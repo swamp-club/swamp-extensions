@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/iotfirmwaredefense"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.IoTFirmwareDefense infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: workspace_firmware_summary, workspace_firmware, workspace_usage_metric, workspace
+  - Updated: workspace_firmware_summary, workspace_usage_metric
 models:
   - workspace.ts
   - workspace_firmware.ts

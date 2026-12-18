@@ -132,47 +132,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const StorageClassTypePropertiesInput = z.looseObject({
-  "type": z.string().describe(
-    "Type of the storage class. Known values: Native, RWX, Blob, NFS, SMB.",
-  ),
-});
-
-const StorageClassPropertiesInput = z.object({
-  "allowVolumeExpansion": z.string().describe(
-    "Volume can be expanded or not Known values: Allow, Disallow.",
-  ).nullish(),
-  "mountOptions": z.array(z.string()).describe("Additional mount options")
-    .nullish(),
-  "provisioner": z.string().describe(
-    "Provisioner name Set at create; cannot change.",
-  ).nullish(),
-  "volumeBindingMode": z.string().describe(
-    "Binding mode of volumes: Immediate, WaitForFirstConsumer Known values: Immediate, WaitForFirstConsumer. Set at create; cannot change.",
-  ).nullish(),
-  "accessModes": z.array(z.string()).describe(
-    "The access mode: [ReadWriteOnce, ReadWriteMany] or [ReadWriteOnce]",
-  ).nullish(),
-  "dataResilience": z.string().describe(
-    "Allow single data node failure Known values: NotDataResilient, DataResilient.",
-  ).nullish(),
-  "failoverSpeed": z.string().describe(
-    "Failover speed: NA, Slow, Fast Known values: NotAvailable, Slow, Fast, Super.",
-  ).nullish(),
-  "limitations": z.array(z.string()).describe(
-    "Limitations of the storage class",
-  ).nullish(),
-  "performance": z.string().describe(
-    "Performance tier Known values: Undefined, Basic, Standard, Premium, Ultra.",
-  ).nullish(),
-  "priority": z.number().int().describe(
-    "Selection priority when multiple storage classes meet the criteria. 0: Highest, -1: Never use",
-  ).nullish(),
-  "typeProperties": StorageClassTypePropertiesInput.describe(
-    "Properties of the StorageClass Set at create; cannot change.",
-  ),
-});
-
 const NativeStorageClassTypePropertiesCreate: z.ZodType = z.object({
   "type": z.literal("Native"),
 });
@@ -437,7 +396,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.KubernetesRuntime/storageClasses. Registered at `@swamp/azure/kubernetesruntime/storage-class`. */
 export const model = {
   type: "@swamp/azure/kubernetesruntime/storage-class",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -680,59 +680,6 @@ const OriginClusterInformationInput = z.object({
   ),
 });
 
-const CachePropertiesInput = z.object({
-  "filePath": z.string().describe(
-    "The file path of the Cache. Set at create; cannot change.",
-  ),
-  "size": z.number().int().describe(
-    "Maximum storage quota allowed for a file system in bytes. Valid values are in the range 50GiB to 1PiB. Values expressed in bytes as multiples of 1GiB.",
-  ),
-  "exportPolicy": CachePropertiesExportPolicyInput.describe(
-    "Set of export policy rules",
-  ).nullish(),
-  "protocolTypes": z.array(z.string()).describe(
-    "Set of supported protocol types, which include NFSv3, NFSv4 and SMB protocol",
-  ).nullish(),
-  "cacheSubnetResourceId": z.string().describe(
-    "The Azure Resource URI for a delegated cache subnet that will be used to allocate data IPs. Set at create; cannot change.",
-  ),
-  "peeringSubnetResourceId": z.string().describe(
-    "The Azure Resource URI for a delegated subnet that will be used for ANF Intercluster Interface IP addresses. Set at create; cannot change.",
-  ),
-  "kerberos": z.string().describe(
-    "Describe if a cache is Kerberos enabled. Known values: Disabled, Enabled. Set at create; cannot change.",
-  ).nullish(),
-  "smbSettings": SmbSettingsInput.describe("SMB information for the cache")
-    .nullish(),
-  "throughputMibps": z.number().describe(
-    "Maximum throughput in MiB/s that can be achieved by this cache volume and this will be accepted as input only for manual qosType cache",
-  ).nullish(),
-  "encryptionKeySource": z.string().describe(
-    "Source of key used to encrypt data in the cache. Applicable if NetApp account has encryption.keySource = 'Microsoft.KeyVault'. Possible values (case-insensitive) are: 'Microsoft.NetApp, Microsoft.KeyVault' Known values: Microsoft.NetApp, Microsoft.KeyVault. Set at create; cannot change.",
-  ),
-  "keyVaultPrivateEndpointResourceId": z.string().describe(
-    "The resource ID of private endpoint for KeyVault. It must reside in the same VNET as the volume. Only applicable if encryptionKeySource = 'Microsoft.KeyVault'.",
-  ).nullish(),
-  "ldap": z.string().describe(
-    "Specifies whether LDAP is enabled or not for flexcache volume. Known values: Disabled, Enabled. Set at create; cannot change.",
-  ).nullish(),
-  "ldapServerType": z.string().describe(
-    "Specifies the type of LDAP server for flexcache volume. Known values: ActiveDirectory, OpenLDAP, OpenLdap. Set at create; cannot change.",
-  ).nullish(),
-  "originClusterInformation": OriginClusterInformationInput.describe(
-    "Origin cluster information Set at create; cannot change.",
-  ),
-  "cifsChangeNotifications": z.string().describe(
-    "Flag indicating whether a CIFS change notification is enabled for the cache. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "globalFileLocking": z.string().describe(
-    "Flag indicating whether the global file lock is enabled for the cache. Known values: Disabled, Enabled. Set at create; cannot change.",
-  ).nullish(),
-  "writeBack": z.string().describe(
-    "Flag indicating whether writeback is enabled for the cache. Known values: Disabled, Enabled.",
-  ).nullish(),
-});
-
 const ExportPolicyRuleCreate: z.ZodType = z.object({
   "ruleIndex": z.number().int().nullish(),
   "unixReadOnly": z.boolean().nullish(),
@@ -1127,7 +1074,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/capacityPools/caches. Registered at `@swamp/azure/netapp/net-app-account-capacity-pool-cache`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-capacity-pool-cache",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, poolName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

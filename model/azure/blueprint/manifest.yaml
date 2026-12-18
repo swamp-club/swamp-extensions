@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/blueprint"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Blueprint infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: blueprint_artifact, blueprint_assignment_assignment_operation, blueprint_assignment, blueprint_version_artifact, blueprint_version, blueprint
+  - Updated: blueprint_artifact, blueprint_assignment_assignment_operation, blueprint_version_artifact
 models:
   - blueprint.ts
   - blueprint_artifact.ts

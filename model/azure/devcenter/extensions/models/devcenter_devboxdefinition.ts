@@ -336,20 +336,6 @@ const SkuInput = z.object({
   ).nullish(),
 });
 
-const DevBoxDefinitionPropertiesInput = z.object({
-  "imageReference": ImageReferenceInput.describe("Image reference information.")
-    .nullish(),
-  "sku": SkuInput.describe(
-    "The SKU for Dev Boxes created using this definition.",
-  ).nullish(),
-  "osStorageType": z.string().describe(
-    "The storage type used for the Operating System disk of Dev Boxes created using this definition.",
-  ).nullish(),
-  "hibernateSupport": z.string().describe(
-    "Indicates whether Dev Boxes created with this definition are capable of hibernation. Not all images are capable of supporting hibernation. To find out more see https://aka.ms/devbox/hibernate Known values: Disabled, Enabled.",
-  ).nullish(),
-});
-
 const ImageReferenceCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -547,7 +533,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/devcenters/devboxdefinitions. Registered at `@swamp/azure/devcenter/devcenter-devboxdefinition`. */
 export const model = {
   type: "@swamp/azure/devcenter/devcenter-devboxdefinition",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, devCenterName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

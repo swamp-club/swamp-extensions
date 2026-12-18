@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   listResources,
   type ModelContext,
@@ -99,7 +98,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "errorCode": z.string().describe("Error code.").nullish(),
   "errorMessage": z.string().describe("Error message.").nullish(),
 });
@@ -110,7 +109,7 @@ const DetailedTransferStatus = z.looseObject({
   "productId": z.string().describe("Id of product being transferred.")
     .nullish(),
   "transferStatus": z.string().describe("Transfer status.").nullish(),
-  "errorDetails": Error.describe("Error details for transfer execution.")
+  "errorDetails": ErrorSchema.describe("Error details for transfer execution.")
     .nullish(),
 });
 
@@ -161,7 +160,19 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/invoiceSections/transfers. Registered at `@swamp/azure/billing/billing-account-invoice-section-transfer`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-invoice-section-transfer",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: billingAccountName, invoiceSectionName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "Added: billingAccountName, invoiceSectionName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

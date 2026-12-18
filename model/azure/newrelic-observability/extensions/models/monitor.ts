@@ -655,27 +655,6 @@ const SaaSDataInput = z.object({
   "saaSResourceId": z.string().describe("SaaS resource id").nullish(),
 });
 
-const MonitorPropertiesInput = z.object({
-  "newRelicAccountProperties": NewRelicAccountPropertiesInput.describe(
-    "MarketplaceSubscriptionStatus of the resource",
-  ).nullish(),
-  "userInfo": UserInfoInput.describe("User Info").nullish(),
-  "planData": PlanDataInput.describe("Plan details").nullish(),
-  "saaSData": SaaSDataInput.describe("SaaS details").nullish(),
-  "orgCreationSource": z.string().describe(
-    "Source of org creation Known values: LIFTR, NEWRELIC.",
-  ).nullish(),
-  "accountCreationSource": z.string().describe(
-    "Source of account creation Known values: LIFTR, NEWRELIC.",
-  ).nullish(),
-  "subscriptionState": z.string().describe(
-    "State of the Azure Subscription containing the monitor resource",
-  ).nullish(),
-  "saaSAzureSubscriptionStatus": z.string().describe(
-    "Status of Azure Subscription where Marketplace SaaS is located.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1045,7 +1024,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for NewRelic.Observability/monitors. Registered at `@swamp/azure/newrelic-observability/monitor`. */
 export const model = {
   type: "@swamp/azure/newrelic-observability/monitor",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

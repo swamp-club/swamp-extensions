@@ -259,63 +259,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NetworkInput = z.object({
-  "publicAccess": z.string().describe(
-    "Specifies whether public access is enabled for the cluster. The service defaults to Disabled when this property is omitted. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
-const BackupPropertiesInput = z.object({
-  "geoRedundancy": z.string().describe(
-    "The geo-redundancy state. When creationMode is PointInTimeRestore, the service ignores the requested value during cluster creation and configures the new cluster with the same geo-redundancy setting as the source cluster, for both same-location and cross-location restores. The response reports the inherited setting. Geo-redundant backup is not supported when dataEncryption.type is AzureKeyVault. Known values: Enabled, Disabled. Set at create; cannot change.",
-  ),
-  "retentionDays": z.number().int().describe(
-    "The number of days that automatic backups are retained. The service defaults to 7 days when this property is omitted.",
-  ).nullish(),
-});
-
-const HorizonDbClusterDataEncryptionInput = z.object({
-  "type": z.string().describe(
-    "The type of data encryption used by the cluster. When the data encryption configuration is supplied during initial cluster creation, this property is required. For PUT updates of an existing cluster, this property may be omitted; if provided, it must match the existing encryption type. This value is selected at cluster creation and cannot later be changed from SystemManaged to AzureKeyVault or from AzureKeyVault to SystemManaged. Known values: SystemManaged, AzureKeyVault.",
-  ).nullish(),
-  "primaryKeyUri": z.string().describe(
-    "The versionless Azure Key Vault key URI used to encrypt the cluster's primary storage. Key version paths are not supported. During initial cluster creation, this property can be provided together with primaryUserAssignedIdentityId. For updates to an existing cluster through PUT or PATCH, this property and primaryUserAssignedIdentityId cannot both change in the same request; the first update must complete before submitting a separate update for the other property.",
-  ).nullish(),
-  "primaryUserAssignedIdentityId": z.string().describe(
-    "The Azure resource ID of the user-assigned managed identity used to access the primary encryption key. The identity must also be assigned to the Cluster through its top-level identity property. During initial cluster creation, this property can be provided together with primaryKeyUri. For updates to an existing cluster through PUT or PATCH, this property and primaryKeyUri cannot both change in the same request; the first update must complete before submitting a separate update for the other property.",
-  ).nullish(),
-});
-
-const ClusterPropertiesInput = z.object({
-  "postgreSqlVersion": z.string().describe(
-    "The PostgreSQL major version used by the HorizonDB cluster. API version 2026-10-01-preview supports versions 17 and 18. For ordinary cluster creation, the version is supplied in the request and is immutable after creation. For point-in-time restore, the service obtains the version from the source backup metadata and the request must omit this property. This API version does not support in-place PostgreSQL major-version upgrades. Known values: 17, 18. Set at create; cannot change.",
-  ).nullish(),
-  "creationMode": z.string().describe(
-    "The mode used to create the cluster. When this property is omitted while creating a new cluster, the service records Create. PointInTimeRestore creates a new cluster from an available backup; pointInTimeUtc and creationSourceClusterResourceId are then required, postgreSqlVersion must be omitted because it is obtained from the backup metadata, and creationSourceClusterLocation is required when the source and target cluster locations differ. During PointInTimeRestore creation, the service ignores the requested backup.geoRedundancy value and configures the new cluster with the same geo-redundancy setting as the source cluster. This property is immutable and is returned as creation provenance. On replacement, omission preserves the recorded value, resubmitting the same value is accepted, and changing it is rejected. Known values: Create, PointInTimeRestore. Set at create; cannot change.",
-  ).nullish(),
-  "pointInTimeUtc": z.string().describe(
-    "The requested point in time, in UTC. This property is required in every PointInTimeRestore request. For a same-location restore, the service restores the latest backup available at or before this value. For a cross-location restore, the service requires but ignores this value and restores the latest available backup; cross-location responses omit this property. This property must be absent for other creation modes or when creationMode is omitted and can only be specified during resource creation. Set at create; cannot change.",
-  ).nullish(),
-  "creationSourceClusterResourceId": z.string().describe(
-    "The Azure resource ID of the source HorizonDB cluster used by the selected creation mode. This property is required for PointInTimeRestore and other source-based creation modes, and must be absent when creationMode is Create or omitted. A source cluster does not need to have a pool to be restored, provided an available backup exists. This immutable creation-provenance value does not change after creation. Set at create; cannot change.",
-  ).nullish(),
-  "creationSourceClusterLocation": z.string().describe(
-    "The Azure location of the source HorizonDB cluster used for point-in-time restore. This property is optional when the source and target cluster locations are the same. It is required when the source cluster location differs from the target cluster location and must identify the source cluster's location. This property must be absent for creation modes other than PointInTimeRestore or when creationMode is omitted. This immutable creation-provenance value does not change after creation. Set at create; cannot change.",
-  ).nullish(),
-  "network": NetworkInput.describe(
-    "The network configuration for the cluster. When this object is omitted, the service defaults it to publicAccess Disabled.",
-  ).nullish(),
-  "backup": BackupPropertiesInput.describe(
-    "The backup configuration for the cluster.",
-  ).nullish(),
-  "dataEncryption": HorizonDbClusterDataEncryptionInput.describe(
-    "The data encryption configuration for the cluster. When omitted during initial cluster creation, the service uses SystemManaged encryption. When supplied during initial cluster creation, type is required. For PUT updates of an existing cluster, type may be omitted; if provided, it must match the existing encryption type. The encryption type is selected at cluster creation; switching between SystemManaged and AzureKeyVault after creation is not supported.",
-  ).nullish(),
-  "aiModelManagement": z.string().describe(
-    "Specifies whether AI Model Management is enabled for the cluster. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const HorizonDbClusterManagedServiceIdentityInput = z.object({
@@ -640,7 +583,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters. Registered at `@swamp/azure/horizondb/cluster`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

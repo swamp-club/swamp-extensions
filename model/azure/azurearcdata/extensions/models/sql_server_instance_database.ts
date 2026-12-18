@@ -1058,7 +1058,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureArcData/sqlServerInstances/databases. Registered at `@swamp/azure/azurearcdata/sql-server-instance-database`. */
 export const model = {
   type: "@swamp/azure/azurearcdata/sql-server-instance-database",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

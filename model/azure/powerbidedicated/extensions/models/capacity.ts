@@ -207,15 +207,6 @@ const DedicatedCapacityAdministratorsInput = z.object({
   ).nullish(),
 });
 
-const DedicatedCapacityPropertiesInput = z.object({
-  "administration": DedicatedCapacityAdministratorsInput.describe(
-    "A collection of Dedicated capacity administrators",
-  ).nullish(),
-  "mode": z.string().describe(
-    "Specifies the generation of the Power BI Embedded capacity. If no value is specified, the default value 'Gen2' is used. [Learn More](https://docs.microsoft.com/power-bi/developer/embedded/power-bi-embedded-generation-2) Known values: Gen1, Gen2.",
-  ).nullish(),
-});
-
 const CapacitySkuInput = z.object({
   "name": z.string().describe("Name of the SKU level."),
   "tier": z.string().describe(
@@ -388,7 +379,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.PowerBIDedicated/capacities. Registered at `@swamp/azure/powerbidedicated/capacity`. */
 export const model = {
   type: "@swamp/azure/powerbidedicated/capacity",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

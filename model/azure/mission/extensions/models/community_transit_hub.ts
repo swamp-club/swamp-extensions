@@ -205,18 +205,6 @@ const TransitOptionInput = z.object({
     .nullish(),
 });
 
-const TransitHubPropertiesInput = z.object({
-  "state": z.string().describe(
-    "The state of the transitHub. Known values: PendingApproval, Approved, PendingUpdate, Active, Failed.",
-  ).nullish(),
-  "transitOption": TransitOptionInput.describe(
-    "The TransitOption of the transitHub.",
-  ).nullish(),
-  "securityProvider": z.string().describe(
-    "Specifies the security provider for the transit hub. Known values: None, AzureFirewall.",
-  ).nullish(),
-});
-
 const TransitOptionParamsCreate: z.ZodType = z.object({
   "scaleUnits": z.number().int().nullish(),
   "remoteVirtualNetworkId": z.string().nullish(),
@@ -380,7 +368,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/communities/transitHubs. Registered at `@swamp/azure/mission/community-transit-hub`. */
 export const model = {
   type: "@swamp/azure/mission/community-transit-hub",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, communityName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

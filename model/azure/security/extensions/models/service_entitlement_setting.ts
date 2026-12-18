@@ -140,12 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ServiceEntitlementSettingPropertiesInput = z.object({
-  "isDefault": z.boolean().describe(
-    "Indicates whether the containing subscription is the default subscription for service entitlements in the tenant. Only one subscription in a tenant can be marked as the default.",
-  ),
-});
-
 const ServiceEntitlementSettingPropertiesCreate: z.ZodType = z.object({
   "isDefault": z.boolean().nullish(),
 });
@@ -257,7 +251,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Security/serviceEntitlementSettings. Registered at `@swamp/azure/security/service-entitlement-setting`. */
 export const model = {
   type: "@swamp/azure/security/service-entitlement-setting",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

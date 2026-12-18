@@ -136,25 +136,6 @@ const ParameterValueInput = z.object({
   ).nullish(),
 });
 
-const TemplateArtifactPropertiesInput = z.object({
-  "displayName": z.string().describe("One-liner string explain this resource.")
-    .nullish(),
-  "description": z.string().describe("Multi-line explain this resource.")
-    .nullish(),
-  "dependsOn": z.array(z.string()).describe(
-    "Artifacts which need to be deployed before the specified artifact.",
-  ).nullish(),
-  "template": z.unknown().describe(
-    "The Resource Manager template blueprint artifact body.",
-  ),
-  "resourceGroup": z.string().describe(
-    "If applicable, the name of the resource group placeholder to which the Resource Manager template blueprint artifact will be deployed.",
-  ).nullish(),
-  "parameters": z.record(z.string(), ParameterValueInput.nullable()).describe(
-    "Resource Manager template blueprint artifact parameter values.",
-  ),
-});
-
 const KeyVaultReferenceCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -281,7 +262,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Blueprint/blueprints/artifacts. Registered at `@swamp/azure/blueprint/blueprint-artifact`. */
 export const model = {
   type: "@swamp/azure/blueprint/blueprint-artifact",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: resourceScope, blueprintName, name, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

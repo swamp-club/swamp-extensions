@@ -133,17 +133,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ValidationExecutionPlanPropertiesInput: z.ZodType = z.object({
-  "description": z.string().describe("The description of the resource.")
-    .nullish(),
-  "planConfigurationUri": z.string().describe(
-    "URI where the configuration of the execution plan is defined.\nEither this property or `planConfigurationJson` is mandatory while creating; they are mutually exclusive.\nThis must be a plain, non-SAS reference (no embedded credentials, tokens, or query-string secrets);\nthe service reads the referenced content using its managed identity.\nThis value is returned as-is in get responses, so it must not contain credentials or other secrets.",
-  ).nullish(),
-  "planConfigurationJson": z.string().describe(
-    "Entire execution plan configuration/manifest json.\nEither this property or `planConfigurationUri` is mandatory while creating; they are mutually exclusive.\nIn get, always return the entire json configuration.\nThis value is returned as-is in get responses, so it must not contain credentials or other secrets.",
-  ).nullish(),
-});
-
 const ValidationExecutionPlanPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "planConfigurationUri": z.string().nullish(),
@@ -290,7 +279,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/platformvalidation/cloud-validation-validation-execution-plan",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, cloudValidationName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

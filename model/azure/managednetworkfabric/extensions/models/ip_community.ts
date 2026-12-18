@@ -241,14 +241,6 @@ const IpCommunityRuleInput = z.object({
   ),
 });
 
-const IpCommunityPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "ipCommunityRules": z.array(IpCommunityRuleInput).describe(
-    "List of IP Community Rules.",
-  ),
-});
-
 const IpCommunityRuleCreate: z.ZodType = z.object({
   "action": z.string().nullish(),
   "sequenceNumber": z.number().int().nullish(),
@@ -405,7 +397,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/ipCommunities. Registered at `@swamp/azure/managednetworkfabric/ip-community`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/ip-community",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

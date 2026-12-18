@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -211,7 +210,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Security/iotSecuritySolutions/analyticsModels. Registered at `@swamp/azure/security/iot-security-solution-analytics-model`. */
 export const model = {
   type: "@swamp/azure/security/iot-security-solution-analytics-model",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, resourceGroupName, solutionName",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

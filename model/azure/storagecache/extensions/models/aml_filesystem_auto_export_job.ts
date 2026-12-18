@@ -152,15 +152,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AutoExportJobPropertiesInput = z.object({
-  "adminStatus": z.string().describe(
-    "The administrative status of the auto export job. Possible values: 'Enable', 'Disable'. Passing in a value of 'Disable' will disable the current active auto export job. By default it is set to 'Enable'. Known values: Enable, Disable. Set at create; cannot change.",
-  ).nullish(),
-  "autoExportPrefixes": z.array(z.string()).describe(
-    "An array of blob paths/prefixes that get auto exported to the cluster namespace. It has '/' as the default value. Number of maximum allowed paths for now is 1. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const AutoExportJobPropertiesCreate: z.ZodType = z.object({
   "adminStatus": z.string().nullish(),
   "autoExportPrefixes": z.array(z.string()).nullish(),
@@ -326,7 +317,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageCache/amlFilesystems/autoExportJobs. Registered at `@swamp/azure/storagecache/aml-filesystem-auto-export-job`. */
 export const model = {
   type: "@swamp/azure/storagecache/aml-filesystem-auto-export-job",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, amlFilesystemName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

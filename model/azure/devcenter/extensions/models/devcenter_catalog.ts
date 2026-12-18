@@ -410,22 +410,6 @@ const GitCatalogInput = z.object({
   ).nullish(),
 });
 
-const CatalogPropertiesInput = z.object({
-  "gitHub": GitCatalogInput.describe("Properties for a GitHub catalog type.")
-    .nullish(),
-  "adoGit": GitCatalogInput.describe(
-    "Properties for an Azure DevOps catalog type.",
-  ).nullish(),
-  "syncType": z.string().describe(
-    "Indicates the type of sync that is configured for the catalog. Known values: Manual, Scheduled.",
-  ).nullish(),
-  "autoImageBuildEnableStatus": z.string().describe(
-    "Indicates whether the catalog is configured to automatically build image definitions. Defaults to disabled for newly created catalogs. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
-    .nullish(),
-});
-
 const GitCatalogCreate: z.ZodType = z.object({
   "uri": z.string().nullish(),
   "branch": z.string().nullish(),
@@ -607,7 +591,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/devcenters/catalogs. Registered at `@swamp/azure/devcenter/devcenter-catalog`. */
 export const model = {
   type: "@swamp/azure/devcenter/devcenter-catalog",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, devCenterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

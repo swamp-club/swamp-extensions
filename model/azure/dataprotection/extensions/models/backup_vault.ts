@@ -776,26 +776,6 @@ const FeatureSettingsInput = z.object({
   "crossRegionRestoreSettings": CrossRegionRestoreSettingsInput.nullish(),
 });
 
-const BackupVaultInput = z.object({
-  "monitoringSettings": MonitoringSettingsInput.describe("Monitoring Settings")
-    .nullish(),
-  "costManagementSettings": CostManagementSettingsInput.describe(
-    "Cost Management Settings of the vault",
-  ).nullish(),
-  "securitySettings": SecuritySettingsInput.describe("Security Settings")
-    .nullish(),
-  "storageSettings": z.array(StorageSettingInput).describe("Storage Settings")
-    .nullish(),
-  "featureSettings": FeatureSettingsInput.describe("Feature Settings")
-    .nullish(),
-  "resourceGuardOperationRequests": z.array(z.string()).describe(
-    "ResourceGuardOperationRequests on which LAC check will be performed",
-  ).nullish(),
-  "replicatedRegions": z.array(z.string()).describe(
-    "List of replicated regions for Backup Vault",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const DppIdentityDetailsInput = z.object({
@@ -1382,7 +1362,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataProtection/backupVaults. Registered at `@swamp/azure/dataprotection/backup-vault`. */
 export const model = {
   type: "@swamp/azure/dataprotection/backup-vault",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, eTag",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

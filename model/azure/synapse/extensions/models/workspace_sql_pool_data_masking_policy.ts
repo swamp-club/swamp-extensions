@@ -206,7 +206,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Synapse/workspaces/sqlPools/dataMaskingPolicies. Registered at `@swamp/azure/synapse/workspace-sql-pool-data-masking-policy`. */
 export const model = {
   type: "@swamp/azure/synapse/workspace-sql-pool-data-masking-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/networkcloud"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.NetworkCloud infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: access_bridge, bare_metal_machine, cloud_services_network, cluster_bare_metal_machine_key_set, cluster_bmc_key_set, cluster_manager, cluster_metrics_configuration, cluster, kubernetes_cluster_agent_pool, kubernetes_cluster_feature, kubernetes_cluster, kubernetes_version, l2_network, l3_network, rack_sku, rack, storage_appliance, trunked_network, virtual_machine_console, virtual_machine, volume
+  - Updated: access_bridge, bare_metal_machine, cloud_services_network, cluster_bare_metal_machine_key_set, cluster_bmc_key_set, cluster_manager, cluster_metrics_configuration, cluster, kubernetes_cluster_agent_pool, kubernetes_cluster_feature, kubernetes_cluster, rack_sku, rack, storage_appliance, virtual_machine_console, virtual_machine
 models:
   - access_bridge.ts
   - bare_metal_machine.ts

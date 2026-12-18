@@ -388,27 +388,6 @@ const NamespaceUpdatingInput = z.object({
   ).nullish(),
 });
 
-const NamespacePropertiesInput = z.object({
-  "messaging": MessagingInput.describe(
-    "Assigned and unassigned messaging endpoints.",
-  ).nullish(),
-  "management": ManagementInput.describe(
-    "Assigned and unassigned management endpoints.",
-  ).nullish(),
-  "provisioning": NamespaceProvisioningInput.describe(
-    "The provisioning endpoints associated with this namespace.",
-  ).nullish(),
-  "outboundIdentity": OutboundIdentityInput.describe(
-    "The identity used for outbound calls from the ADR namespace. If not specified and the namespace has a system-assigned identity enabled, the system-assigned identity is used by default.",
-  ).nullish(),
-  "observability": NamespaceObservabilityInput.describe(
-    "The observability configuration associated with this namespace.\nOn create or replace, this property replaces the complete observability\nconfiguration. Omitting it removes any existing configuration. On PATCH,\nomitting it preserves the existing configuration.",
-  ).nullish(),
-  "updating": NamespaceUpdatingInput.describe(
-    "The device update endpoints associated with this namespace.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -923,7 +902,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/namespaces. Registered at `@swamp/azure/deviceregistry/namespace`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/namespace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

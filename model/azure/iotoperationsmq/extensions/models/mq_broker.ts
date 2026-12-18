@@ -355,44 +355,6 @@ const CertManagerCertOptionsInput = z.object({
   "renewBefore": z.string().describe("Renew before time of CA cert."),
 });
 
-const BrokerPropertiesInput = z.object({
-  "authImage": ContainerImageInput.describe(
-    "The details of Authentication Docker Image.",
-  ),
-  "brokerImage": ContainerImageInput.describe(
-    "The details of Broker Docker Image.",
-  ),
-  "brokerNodeTolerations": NodeTolerationsInput.describe(
-    "The details of Node Tolerations for Broker Pods.",
-  ).nullish(),
-  "cardinality": CardinalityInput.describe(
-    "The cardinality details of the broker.",
-  ).nullish(),
-  "diagnostics": BrokerDiagnosticsInput.describe(
-    "The diagnostic details of the broker deployment.",
-  ).nullish(),
-  "diskBackedMessageBufferSettings": DiskBackedMessageBufferSettingsInput
-    .describe("The settings of the disk-backed message buffer.").nullish(),
-  "encryptInternalTraffic": z.boolean().describe(
-    "The setting to enable or disable encryption of internal Traffic.",
-  ).nullish(),
-  "healthManagerImage": ContainerImageInput.describe(
-    "The details of Health Manager Docker Image.",
-  ),
-  "healthManagerNodeTolerations": NodeTolerationsInput.describe(
-    "The details of Node Tolerations for Health Manager Pods.",
-  ).nullish(),
-  "internalCerts": CertManagerCertOptionsInput.describe(
-    "Details of the internal CA cert that will be used to secure communication between pods.",
-  ).nullish(),
-  "memoryProfile": z.string().describe(
-    "Memory profile of broker. Known values: tiny, low, medium, high.",
-  ).nullish(),
-  "mode": z.string().describe(
-    "The Running Mode of the Broker Deployment. Known values: auto, distributed.",
-  ),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -1083,7 +1045,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/broker. Registered at `@swamp/azure/iotoperationsmq/mq-broker`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-broker",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -862,156 +862,6 @@ const AccessControlListMatchConfigurationInput = z.object({
   ).nullish(),
 });
 
-const IpGroupPropertiesInput = z.object({
-  "name": z.string().describe("IP Group name.").nullish(),
-  "ipAddressType": z.string().describe(
-    "IP Address type. Known values: IPv4, IPv6.",
-  ).nullish(),
-  "ipPrefixes": z.array(z.string()).describe("List of IP Prefixes.").nullish(),
-});
-
-const VlanGroupPropertiesInput = z.object({
-  "name": z.string().describe("Vlan group name.").nullish(),
-  "vlans": z.array(z.string()).describe("List of vlans.").nullish(),
-});
-
-const PortGroupPropertiesInput = z.object({
-  "name": z.string().describe("The name of the port group.").nullish(),
-  "ports": z.array(z.string()).describe(
-    "List of the ports that need to be matched.",
-  ).nullish(),
-});
-
-const CommonDynamicMatchConfigurationInput = z.object({
-  "ipGroups": z.array(IpGroupPropertiesInput).describe("List of IP Groups.")
-    .nullish(),
-  "vlanGroups": z.array(VlanGroupPropertiesInput).describe(
-    "List of vlan groups.",
-  ).nullish(),
-  "portGroups": z.array(PortGroupPropertiesInput).describe(
-    "List of the port groups.",
-  ).nullish(),
-});
-
-const GlobalAccessControlListActionPropertiesInput = z.object({
-  "enableCount": z.string().describe(
-    "Configuration to enable or disable ACL action count. Known values: True, False.",
-  ).nullish(),
-});
-
-const ControlPlanAclIpMatchConditionInput = z.object({
-  "sourceIpPrefix": z.string().describe(
-    "List of the source IP addresses that need to be matched.",
-  ).nullish(),
-  "destinationIpPrefix": z.string().describe(
-    "List of the destination IP addresses that need to be matched.",
-  ).nullish(),
-});
-
-const ControlPlaneAclTtlMatchConditionInput = z.object({
-  "ttlValue": z.string().describe(
-    "TTL [Time To Live] values that need to be matched.",
-  ).nullish(),
-  "ttlMatchType": z.string().describe(
-    "TTL [Time To Live] match type. Example: eq | neq | gt | lt | range Known values: eq, neq, gt, lt.",
-  ).nullish(),
-});
-
-const ControlPlaneAclPortConditionInput = z.object({
-  "ports": z.array(z.string()).describe(
-    "List of the ports that need to be matched. Possible values: 1234, 1234-1235, 1234,1235,1236",
-  ).nullish(),
-  "portMatchType": z.string().describe(
-    "Port match type. Example: eq | neq | gt | lt | range Known values: eq, neq, gt, lt, range.",
-  ).nullish(),
-});
-
-const ControlPlaneAclPortMatchConditionInput = z.object({
-  "sourcePorts": ControlPlaneAclPortConditionInput.describe(
-    "List of the ports that need to be matched.",
-  ).nullish(),
-  "destinationPorts": ControlPlaneAclPortConditionInput.describe(
-    "List of the destination ports that need to be matched.",
-  ).nullish(),
-});
-
-const ControlPlaneAclMatchConditionInput = z.object({
-  "protocolTypes": z.string().describe("Protocols that need to be matched.")
-    .nullish(),
-  "ipCondition": ControlPlanAclIpMatchConditionInput.describe(
-    "IP condition that needs to be matched.",
-  ).nullish(),
-  "ttlMatchCondition": ControlPlaneAclTtlMatchConditionInput.describe(
-    "TTL [Time To Live] values that need to be matched.",
-  ).nullish(),
-  "portCondition": ControlPlaneAclPortMatchConditionInput.describe(
-    "Port condition that needs to be matched.",
-  ).nullish(),
-  "flags": z.array(z.string()).describe(
-    "Flags that need to be matched. Example: established | initial | <List-of-TCP-flags>. List of eligible TCP Flags are ack, cwr, ece, fin, psh, rst, syn, urg, established",
-  ).nullish(),
-  "icmpConfiguration": IcmpConfigurationPropertiesInput.describe(
-    "Internet Control Message Protocol (ICMP) configuration",
-  ).nullish(),
-});
-
-const ControlPlaneAclActionInput = z.object({
-  "type": z.string().describe(
-    "Type of actions that can be performed. Known values: Permit, Deny, Remark.",
-  ).nullish(),
-  "remarkComment": z.string().describe("Remark comment").nullish(),
-});
-
-const ControlPlaneAclMatchConfigurationPropertiesInput = z.object({
-  "matchConfigurationName": z.string().describe(
-    "The name of the match configuration.",
-  ).nullish(),
-  "sequenceNumber": z.number().int().describe(
-    "Sequence Number of the match configuration.",
-  ).nullish(),
-  "matchCondition": ControlPlaneAclMatchConditionInput.describe(
-    "Match conditions",
-  ).nullish(),
-  "action": ControlPlaneAclActionInput.describe(
-    "Action that need to be performed for the matched conditions.",
-  ).nullish(),
-});
-
-const ControlPlaneAclPropertiesInput = z.object({
-  "ipAddressType": z.string().describe(
-    "IP Address Type. IPv4 or IPv6 Known values: IPv4, IPv6.",
-  ).nullish(),
-  "matchConfigurations": z.array(
-    ControlPlaneAclMatchConfigurationPropertiesInput,
-  ).describe("Access Control List (ACL) match configurations.").nullish(),
-});
-
-const AccessControlListPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "configurationType": z.string().describe(
-    "Input method to configure Access Control List. Known values: File, Inline.",
-  ),
-  "aclsUrl": z.string().describe("Access Control List file URL.").nullish(),
-  "defaultAction": z.string().describe(
-    "Default action that needs to be applied when no condition is matched. Example: Permit | Deny. Known values: Permit, Deny.",
-  ).nullish(),
-  "matchConfigurations": z.array(AccessControlListMatchConfigurationInput)
-    .describe("List of match configurations.").nullish(),
-  "dynamicMatchConfigurations": z.array(CommonDynamicMatchConfigurationInput)
-    .describe("List of dynamic match configurations.").nullish(),
-  "aclType": z.string().describe(
-    "Access Control List (ACL) Type Known values: ControlPlaneTrafficPolicy, Tenant, Management, ControlPlaneAcl.",
-  ).nullish(),
-  "deviceRole": z.string().describe(
-    "Device Role Known values: CE, ToR, NPB, ManagementSwitch, TerminalServer.",
-  ).nullish(),
-  "globalAccessControlListActions": GlobalAccessControlListActionPropertiesInput
-    .describe("Global Access Control List (ACL) actions").nullish(),
-  "controlPlaneAclConfiguration": z.array(ControlPlaneAclPropertiesInput)
-    .describe("Access Control List (ACL) configurations.").nullish(),
-});
-
 const VlanMatchConditionPatchInput = z.object({
   "vlans": z.array(z.string()).describe(
     "List of vlans that need to be matched. Inputs can be single vlan or the range of vlans.",
@@ -1129,6 +979,37 @@ const AccessControlListMatchConfigurationPatchInput = z.object({
   ).nullish(),
 });
 
+const IpGroupPropertiesInput = z.object({
+  "name": z.string().describe("IP Group name.").nullish(),
+  "ipAddressType": z.string().describe(
+    "IP Address type. Known values: IPv4, IPv6.",
+  ).nullish(),
+  "ipPrefixes": z.array(z.string()).describe("List of IP Prefixes.").nullish(),
+});
+
+const VlanGroupPropertiesInput = z.object({
+  "name": z.string().describe("Vlan group name.").nullish(),
+  "vlans": z.array(z.string()).describe("List of vlans.").nullish(),
+});
+
+const PortGroupPropertiesInput = z.object({
+  "name": z.string().describe("The name of the port group.").nullish(),
+  "ports": z.array(z.string()).describe(
+    "List of the ports that need to be matched.",
+  ).nullish(),
+});
+
+const CommonDynamicMatchConfigurationInput = z.object({
+  "ipGroups": z.array(IpGroupPropertiesInput).describe("List of IP Groups.")
+    .nullish(),
+  "vlanGroups": z.array(VlanGroupPropertiesInput).describe(
+    "List of vlan groups.",
+  ).nullish(),
+  "portGroups": z.array(PortGroupPropertiesInput).describe(
+    "List of the port groups.",
+  ).nullish(),
+});
+
 const IpGroupPatchPropertiesInput = z.object({
   "name": z.string().describe("IP Group name.").nullish(),
   "ipAddressType": z.string().describe(
@@ -1159,6 +1040,93 @@ const CommonDynamicMatchConfigurationPatchInput = z.object({
   "portGroups": z.array(PortGroupPatchPropertiesInput).describe(
     "List of the port groups.",
   ).nullish(),
+});
+
+const ControlPlanAclIpMatchConditionInput = z.object({
+  "sourceIpPrefix": z.string().describe(
+    "List of the source IP addresses that need to be matched.",
+  ).nullish(),
+  "destinationIpPrefix": z.string().describe(
+    "List of the destination IP addresses that need to be matched.",
+  ).nullish(),
+});
+
+const ControlPlaneAclTtlMatchConditionInput = z.object({
+  "ttlValue": z.string().describe(
+    "TTL [Time To Live] values that need to be matched.",
+  ).nullish(),
+  "ttlMatchType": z.string().describe(
+    "TTL [Time To Live] match type. Example: eq | neq | gt | lt | range Known values: eq, neq, gt, lt.",
+  ).nullish(),
+});
+
+const ControlPlaneAclPortConditionInput = z.object({
+  "ports": z.array(z.string()).describe(
+    "List of the ports that need to be matched. Possible values: 1234, 1234-1235, 1234,1235,1236",
+  ).nullish(),
+  "portMatchType": z.string().describe(
+    "Port match type. Example: eq | neq | gt | lt | range Known values: eq, neq, gt, lt, range.",
+  ).nullish(),
+});
+
+const ControlPlaneAclPortMatchConditionInput = z.object({
+  "sourcePorts": ControlPlaneAclPortConditionInput.describe(
+    "List of the ports that need to be matched.",
+  ).nullish(),
+  "destinationPorts": ControlPlaneAclPortConditionInput.describe(
+    "List of the destination ports that need to be matched.",
+  ).nullish(),
+});
+
+const ControlPlaneAclMatchConditionInput = z.object({
+  "protocolTypes": z.string().describe("Protocols that need to be matched.")
+    .nullish(),
+  "ipCondition": ControlPlanAclIpMatchConditionInput.describe(
+    "IP condition that needs to be matched.",
+  ).nullish(),
+  "ttlMatchCondition": ControlPlaneAclTtlMatchConditionInput.describe(
+    "TTL [Time To Live] values that need to be matched.",
+  ).nullish(),
+  "portCondition": ControlPlaneAclPortMatchConditionInput.describe(
+    "Port condition that needs to be matched.",
+  ).nullish(),
+  "flags": z.array(z.string()).describe(
+    "Flags that need to be matched. Example: established | initial | <List-of-TCP-flags>. List of eligible TCP Flags are ack, cwr, ece, fin, psh, rst, syn, urg, established",
+  ).nullish(),
+  "icmpConfiguration": IcmpConfigurationPropertiesInput.describe(
+    "Internet Control Message Protocol (ICMP) configuration",
+  ).nullish(),
+});
+
+const ControlPlaneAclActionInput = z.object({
+  "type": z.string().describe(
+    "Type of actions that can be performed. Known values: Permit, Deny, Remark.",
+  ).nullish(),
+  "remarkComment": z.string().describe("Remark comment").nullish(),
+});
+
+const ControlPlaneAclMatchConfigurationPropertiesInput = z.object({
+  "matchConfigurationName": z.string().describe(
+    "The name of the match configuration.",
+  ).nullish(),
+  "sequenceNumber": z.number().int().describe(
+    "Sequence Number of the match configuration.",
+  ).nullish(),
+  "matchCondition": ControlPlaneAclMatchConditionInput.describe(
+    "Match conditions",
+  ).nullish(),
+  "action": ControlPlaneAclActionInput.describe(
+    "Action that need to be performed for the matched conditions.",
+  ).nullish(),
+});
+
+const ControlPlaneAclPropertiesInput = z.object({
+  "ipAddressType": z.string().describe(
+    "IP Address Type. IPv4 or IPv6 Known values: IPv4, IPv6.",
+  ).nullish(),
+  "matchConfigurations": z.array(
+    ControlPlaneAclMatchConfigurationPropertiesInput,
+  ).describe("Access Control List (ACL) match configurations.").nullish(),
 });
 
 const ControlPlaneAclIpMatchConditionPatchInput = z.object({
@@ -1970,7 +1938,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/accessControlLists. Registered at `@swamp/azure/managednetworkfabric/access-control-list`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/access-control-list",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

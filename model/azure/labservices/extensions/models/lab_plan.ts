@@ -375,30 +375,6 @@ const SupportInfoInput = z.object({
   "instructions": z.string().describe("Support instructions.").nullish(),
 });
 
-const LabPlanPropertiesInput = z.object({
-  "defaultConnectionProfile": ConnectionProfileInput.describe(
-    "The default lab connection profile. This can be changed on a lab resource and only provides a default profile.",
-  ).nullish(),
-  "defaultAutoShutdownProfile": AutoShutdownProfileInput.describe(
-    "The default lab shutdown profile. This can be changed on a lab resource and only provides a default profile.",
-  ).nullish(),
-  "defaultNetworkProfile": LabPlanNetworkProfileInput.describe(
-    "The lab plan network profile. To enforce lab network policies they must be defined here and cannot be changed when there are existing labs associated with this lab plan.",
-  ).nullish(),
-  "allowedRegions": z.array(z.string()).describe(
-    "The allowed regions for the lab creator to use when creating labs using this lab plan.",
-  ).nullish(),
-  "sharedGalleryId": z.string().describe(
-    "Resource ID of the Shared Image Gallery attached to this lab plan. When saving a lab template virtual machine image it will be persisted in this gallery. Shared images from the gallery can be made available to use when creating new labs.",
-  ).nullish(),
-  "supportInfo": SupportInfoInput.describe(
-    "Support contact information and instructions for users of the lab plan. This information is displayed to lab owners and virtual machine users for all labs in the lab plan.",
-  ).nullish(),
-  "linkedLmsInstance": z.string().describe(
-    "Base Url of the lms instance this lab plan can link lab rosters against.",
-  ).nullish(),
-});
-
 const IdentityInput = z.object({
   "type": z.enum(["SystemAssigned"]).describe("The identity type.").nullish(),
 });
@@ -690,7 +666,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labPlans. Registered at `@swamp/azure/labservices/lab-plan`. */
 export const model = {
   type: "@swamp/azure/labservices/lab-plan",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

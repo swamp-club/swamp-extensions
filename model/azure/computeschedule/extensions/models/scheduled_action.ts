@@ -374,30 +374,6 @@ const NotificationPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ScheduledActionPropertiesInput = z.object({
-  "resourceType": z.string().describe(
-    "The type of resource the scheduled action is targeting Known values: VirtualMachine, VirtualMachineScaleSet.",
-  ),
-  "actionType": z.string().describe(
-    "The action the scheduled action should perform in the resources Known values: Start, Deallocate, Hibernate.",
-  ),
-  "startTime": z.string().describe(
-    "The time which the scheduled action is supposed to start running",
-  ),
-  "endTime": z.string().describe(
-    "The time when the scheduled action is supposed to stop scheduling",
-  ).nullish(),
-  "schedule": ScheduledActionsScheduleInput.describe(
-    "The schedule the scheduled action is supposed to follow",
-  ),
-  "notificationSettings": z.array(NotificationPropertiesInput).describe(
-    "The notification settings for the scheduled action",
-  ),
-  "disabled": z.boolean().describe(
-    "Tell if the scheduled action is disabled or not",
-  ).nullish(),
-});
-
 const RetryPolicyCreate: z.ZodType = z.object({
   "retryCount": z.number().int().nullish(),
   "retryWindowInMinutes": z.number().int().nullish(),
@@ -671,7 +647,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ComputeSchedule/scheduledActions. Registered at `@swamp/azure/computeschedule/scheduled-action`. */
 export const model = {
   type: "@swamp/azure/computeschedule/scheduled-action",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

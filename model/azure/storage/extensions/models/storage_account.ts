@@ -1861,100 +1861,6 @@ const StorageDataCollaborationPolicyPropertiesInput = z.object({
   ).nullish(),
 });
 
-const StorageAccountPropertiesCreateParametersInput = z.object({
-  "allowedCopyScope": z.string().describe(
-    "Restrict copy to and from Storage Accounts within an AAD tenant or with Private Links to the same VNet. Known values: PrivateLink, AAD, All.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Allow, disallow, or let Network Security Perimeter configuration to evaluate public network access to Storage Account. Value is optional but if passed in, must be 'Enabled', 'Disabled' or 'SecuredByPerimeter'. Known values: Enabled, Disabled, SecuredByPerimeter.",
-  ).nullish(),
-  "sasPolicy": SasPolicyInput.describe(
-    "SasPolicy assigned to the storage account.",
-  ).nullish(),
-  "keyPolicy": KeyPolicyInput.describe(
-    "KeyPolicy assigned to the storage account.",
-  ).nullish(),
-  "customDomain": CustomDomainInput.describe(
-    "User domain assigned to the storage account. Name is the CNAME source. Only one custom domain is supported per storage account at this time. To clear the existing custom domain, use an empty string for the custom domain name property.",
-  ).nullish(),
-  "encryption": EncryptionInput.describe(
-    "Encryption settings to be used for server-side encryption for the storage account.",
-  ).nullish(),
-  "networkAcls": NetworkRuleSetInput.describe("Network rule set").nullish(),
-  "accessTier": z.enum(["Hot", "Cool", "Premium", "Cold", "Smart"]).describe(
-    "Required for storage accounts where kind = BlobStorage. The access tier is used for billing. The 'Premium' access tier is the default value for premium block blobs storage account type and it cannot be changed for the premium block blobs storage account type.",
-  ).nullish(),
-  "turboTier": TurboTierInput.describe(
-    "Configures Turbo Tier for the storage account.",
-  ).nullish(),
-  "azureFilesIdentityBasedAuthentication":
-    AzureFilesIdentityBasedAuthenticationInput.describe(
-      "Provides the identity based authentication settings for Azure Files.",
-    ).nullish(),
-  "supportsHttpsTrafficOnly": z.boolean().describe(
-    "Allows https traffic only to storage service if sets to true. The default value is true since API version 2019-04-01.",
-  ).nullish(),
-  "isSftpEnabled": z.boolean().describe(
-    "Enables Secure File Transfer Protocol, if set to true",
-  ).nullish(),
-  "isLocalUserEnabled": z.boolean().describe(
-    "Enables local users feature, if set to true",
-  ).nullish(),
-  "enableExtendedGroups": z.boolean().describe(
-    "Enables extended group support with local users feature, if set to true",
-  ).nullish(),
-  "isHnsEnabled": z.boolean().describe(
-    "Account HierarchicalNamespace enabled if sets to true.",
-  ).nullish(),
-  "largeFileSharesState": z.string().describe(
-    "Allow large file shares if sets to Enabled. It cannot be disabled once it is enabled. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "routingPreference": RoutingPreferenceInput.describe(
-    "Maintains information about the network routing choice opted by the user for data transfer",
-  ).nullish(),
-  "dualStackEndpointPreference": DualStackEndpointPreferenceInput.describe(
-    "Maintains information about the Internet protocol opted by the user.",
-  ).nullish(),
-  "allowBlobPublicAccess": z.boolean().describe(
-    "Allow or disallow public access to all blobs or containers in the storage account. The default interpretation is false for this property.",
-  ).nullish(),
-  "minimumTlsVersion": z.string().describe(
-    "Set the minimum TLS version to be permitted on requests to storage. The default interpretation is TLS 1.0 for this property. Minimum TLS version 1.3 version is not supported. Known values: TLS1_0, TLS1_1, TLS1_2, TLS1_3.",
-  ).nullish(),
-  "allowSharedKeyAccess": z.boolean().describe(
-    "Indicates whether the storage account permits requests to be authorized with the account access key via Shared Key. If false, then all requests, including shared access signatures, must be authorized with Azure Active Directory (Azure AD). The default value is null, which is equivalent to true.",
-  ).nullish(),
-  "isNfsV3Enabled": z.boolean().describe(
-    "NFS 3.0 protocol support enabled if set to true.",
-  ).nullish(),
-  "allowCrossTenantReplication": z.boolean().describe(
-    "Allow or disallow cross AAD tenant object replication. Set this property to true for new or existing accounts only if object replication policies will involve storage accounts in different AAD tenants. The default interpretation is false for new accounts to follow best security practices by default.",
-  ).nullish(),
-  "defaultToOAuthAuthentication": z.boolean().describe(
-    "A boolean flag which indicates whether the default authentication is OAuth or not. The default interpretation is false for this property.",
-  ).nullish(),
-  "immutableStorageWithVersioning": ImmutableStorageAccountInput.describe(
-    "The property is immutable and can only be set to true at the account creation time. When set to true, it enables object level immutability for all the new containers in the account by default.",
-  ).nullish(),
-  "dnsEndpointType": z.string().describe(
-    "Allows you to specify the type of endpoint. Set this to AzureDNSZone to create a large number of accounts in a single subscription, which creates accounts in an Azure DNS Zone and the endpoint URL will have an alphanumeric DNS Zone identifier. Known values: Standard, AzureDnsZone.",
-  ).nullish(),
-  "geoPriorityReplicationStatus": GeoPriorityReplicationStatusInput.describe(
-    "Status indicating whether Geo Priority Replication is enabled for the account.",
-  ).nullish(),
-  "allowSharedKeyAccessForServices":
-    StorageAccountSharedKeyAccessPropertiesInput.describe(
-      "Indicate shared key access properties at service level",
-    ).nullish(),
-  "dataCollaborationPolicyProperties":
-    StorageDataCollaborationPolicyPropertiesInput.describe(
-      "Data Collaboration policy for the storage account.",
-    ).nullish(),
-  "allowCrossTenantDelegationSas": z.boolean().describe(
-    "Allow or disallow cross AAD tenant user delegation SAS (shared access signature). The default interpretation is false for this property.",
-  ).nullish(),
-});
-
 const SkuCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
 });
@@ -3204,7 +3110,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Storage/storageAccounts. Registered at `@swamp/azure/storage/storage-account`. */
 export const model = {
   type: "@swamp/azure/storage/storage-account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, sku, kind, location, extendedLocation, zones, placement, tags, identity, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

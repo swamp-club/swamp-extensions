@@ -615,26 +615,6 @@ const ArcConnectivityPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ArcSettingPropertiesInput = z.object({
-  "arcInstanceResourceGroup": z.string().describe(
-    "The resource group that hosts the Arc agents, ie. Hybrid Compute Machine resources.",
-  ).nullish(),
-  "arcApplicationClientId": z.string().describe("App id of arc AAD identity.")
-    .nullish(),
-  "arcApplicationTenantId": z.string().describe(
-    "Tenant id of arc AAD identity.",
-  ).nullish(),
-  "arcServicePrincipalObjectId": z.string().describe(
-    "Object id of arc AAD service principal.",
-  ).nullish(),
-  "arcApplicationObjectId": z.string().describe(
-    "Object id of arc AAD identity.",
-  ).nullish(),
-  "connectivityProperties": ArcConnectivityPropertiesInput.describe(
-    "contains connectivity related configuration for ARC resources",
-  ).nullish(),
-});
-
 const ServiceConfigurationCreate: z.ZodType = z.object({
   "serviceName": z.string().nullish(),
   "port": z.number().int().nullish(),
@@ -834,7 +814,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureStackHCI/clusters/arcSettings. Registered at `@swamp/azure/azurestackhci/cluster-arc-setting`. */
 export const model = {
   type: "@swamp/azure/azurestackhci/cluster-arc-setting",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, properties, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

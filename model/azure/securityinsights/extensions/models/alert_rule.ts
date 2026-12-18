@@ -350,15 +350,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const MLBehaviorAnalyticsAlertRulePropertiesInput = z.object({
-  "alertRuleTemplateName": z.string().describe(
-    "The Name of the alert rule template used to create this rule.",
-  ),
-  "enabled": z.boolean().describe(
-    "Determines whether this alert rule is enabled or disabled.",
-  ),
-});
-
 const FusionSubTypeSeverityFiltersItemInput = z.object({
   "severity": z.string().describe(
     "The Severity for a given source subtype consumed in Fusion detection. Known values: High, Medium, Low, Informational.",
@@ -839,7 +830,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SecurityInsights/alertRules. Registered at `@swamp/azure/securityinsights/alert-rule`. */
 export const model = {
   type: "@swamp/azure/securityinsights/alert-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name, kind, etag, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

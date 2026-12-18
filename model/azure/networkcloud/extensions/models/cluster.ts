@@ -638,255 +638,6 @@ const BareMetalMachineConfigurationDataInput = z.object({
   ),
 });
 
-const StorageApplianceConfigurationDataInput = z.object({
-  "adminCredentials": AdministrativeCredentialsInput.describe(
-    "The credentials of the administrative interface on this storage appliance. The password field is expected to be an Azure Key Vault key URL. Until the cluster is converted to utilize managed identity by setting the secret archive settings, the actual password value should be provided instead.",
-  ),
-  "rackSlot": z.number().int().describe(
-    "The slot that storage appliance is in the rack based on the BOM configuration.",
-  ),
-  "serialNumber": z.string().describe("The serial number of the appliance."),
-  "storageApplianceName": z.string().describe(
-    "The user-provided name for the storage appliance that will be created from this specification.",
-  ).nullish(),
-});
-
-const RackDefinitionInput = z.object({
-  "availabilityZone": z.string().describe(
-    "The zone name used for this rack when created. Availability zones are used for workload placement.",
-  ).nullish(),
-  "bareMetalMachineConfigurationData": z.array(
-    BareMetalMachineConfigurationDataInput,
-  ).describe("The unordered list of bare metal machine configuration.")
-    .nullish(),
-  "networkRackId": z.string().describe(
-    "The resource ID of the network rack that matches this rack definition.",
-  ),
-  "rackLocation": z.string().describe(
-    "The free-form description of the rack's location.",
-  ).nullish(),
-  "rackSerialNumber": z.string().describe(
-    "The unique identifier for the rack within Network Cloud cluster. An alternate unique alphanumeric value other than a serial number may be provided if desired.",
-  ),
-  "rackSkuId": z.string().describe(
-    "The resource ID of the sku for the rack being added.",
-  ),
-  "storageApplianceConfigurationData": z.array(
-    StorageApplianceConfigurationDataInput,
-  ).describe("The list of storage appliance configuration data for this rack.")
-    .nullish(),
-});
-
-const IdentitySelectorInput = z.object({
-  "identityType": z.string().describe(
-    "The type of managed identity that is being selected. Known values: SystemAssignedIdentity, UserAssignedIdentity.",
-  ).nullish(),
-  "userAssignedIdentityResourceId": z.string().describe(
-    "The user assigned managed identity resource ID to use. Mutually exclusive with a system assigned identity type.",
-  ).nullish(),
-});
-
-const AnalyticsOutputSettingsInput = z.object({
-  "analyticsWorkspaceId": z.string().describe(
-    "The resource ID of the analytics workspace that is to be used by the specified identity.",
-  ).nullish(),
-  "associatedIdentity": IdentitySelectorInput.describe(
-    "The selection of the managed identity to use with this analytics workspace. The identity type must be either system assigned or user assigned.",
-  ).nullish(),
-});
-
-const ServicePrincipalInformationInput = z.object({
-  "applicationId": z.string().describe(
-    "The application ID, also known as client ID, of the service principal.",
-  ),
-  "password": z.string().meta({ sensitive: true }).describe(
-    "The password of the service principal.",
-  ),
-  "principalId": z.string().describe(
-    "The principal ID, also known as the object ID, of the service principal.",
-  ),
-  "tenantId": z.string().describe(
-    "The tenant ID, also known as the directory ID, of the tenant in which the service principal is created.",
-  ),
-});
-
-const CommandOutputOverrideInput = z.object({
-  "associatedIdentity": IdentitySelectorInput.describe(
-    "The selection of the managed identity to use with this storage account container. The identity type must be either system assigned or user assigned.",
-  ).nullish(),
-  "commandOutputType": z.string().describe(
-    "The type of command output for the override. Known values: BareMetalMachineRunCommand, BareMetalMachineRunDataExtracts, BareMetalMachineRunReadCommands, ClusterSupportAdministrativeActions, StorageRunReadCommands, BareMetalMachineRunDataExtractsRestricted.",
-  ).nullish(),
-  "containerUrl": z.string().describe(
-    "The URL of the storage account container that is to be used by the specified identities.",
-  ).nullish(),
-});
-
-const CommandOutputSettingsInput = z.object({
-  "associatedIdentity": IdentitySelectorInput.describe(
-    "The selection of the managed identity to use with this storage account container. The identity type must be either system assigned or user assigned.",
-  ).nullish(),
-  "containerUrl": z.string().describe(
-    "The URL of the storage account container that is to be used by the specified identities.",
-  ).nullish(),
-  "overrides": z.array(CommandOutputOverrideInput).describe(
-    "The list of optional overrides allowing for association of storage containers and identities to specific types of command output. If a type is not overridden, the default identity and storage container will be utilized.",
-  ).nullish(),
-});
-
-const ValidationThresholdInput = z.object({
-  "grouping": z.string().describe(
-    "Selection of how the type evaluation is applied to the cluster calculation. Known values: PerCluster, PerRack.",
-  ),
-  "type": z.string().describe(
-    "Selection of how the threshold should be evaluated. Known values: CountSuccess, PercentSuccess.",
-  ),
-  "value": z.number().int().describe("The numeric threshold value."),
-});
-
-const ManagedResourceGroupConfigurationInput = z.object({
-  "location": z.string().describe(
-    "The location of the managed resource group. If not specified, the location of the parent resource is chosen. Set at create; cannot change.",
-  ).nullish(),
-  "name": z.string().describe(
-    "The name for the managed resource group. If not specified, the unique name is automatically generated. Set at create; cannot change.",
-  ).nullish(),
-});
-
-const RuntimeProtectionConfigurationInput = z.object({
-  "definitionUpdateMode": z.string().describe(
-    "The definition update mode for runtime protection. Known values: Automatic, None.",
-  ).nullish(),
-  "enforcementLevel": z.string().describe(
-    "The mode of operation for runtime protection. Known values: Audit, Disabled, OnDemand, Passive, RealTime.",
-  ).nullish(),
-});
-
-const ClusterSecretArchiveInput = z.object({
-  "keyVaultId": z.string().describe(
-    "The resource ID of the key vault to archive the secrets of the cluster.",
-  ),
-  "useKeyVault": z.string().describe(
-    "The indicator if the specified key vault should be used to archive the secrets of the cluster. Known values: True, False.",
-  ).nullish(),
-});
-
-const SecretArchiveProviderConfigurationInput = z.looseObject({
-  "provider": z.string().describe(
-    "The provider of the secret archive. Known values: CyberArk, HashiCorpVault, OpenBao.",
-  ),
-});
-
-const SecretArchiveSettingsInput = z.object({
-  "associatedIdentity": IdentitySelectorInput.describe(
-    "The selection of the managed identity to use with this vault URI. The identity type must be either system assigned or user assigned.",
-  ).nullish(),
-  "encryptionPublicKey": z.string().describe(
-    "The public key used to encrypt secrets before they are written to the secret archive. Expected encoding is a PEM-encoded RSA public key with a minimum key size of 3072 bits. Additional key formats or sizes may be supported in future versions.",
-  ).nullish(),
-  "providerConfiguration": SecretArchiveProviderConfigurationInput.describe(
-    "The configuration indicating the use of self-supplied secret archive software. Specification of a provider configuration indicates that the provided configuration will be used. Exclusion of any providerConfiguration indicates the use of Azure Key Vault. If providerConfiguration is included in a PATCH, the body must be a complete, valid configuration for the chosen provider, including all fields required for that provider; omit providerConfiguration from PATCH bodies that do not change it.",
-  ).nullish(),
-  "vaultUri": z.string().describe(
-    "The URI of the secret archive endpoint. The URI must use the `https://` scheme.",
-  ).nullish(),
-});
-
-const ClusterUpdateStrategyInput = z.object({
-  "maxUnavailable": z.number().int().describe(
-    "The maximum number of worker nodes that can be offline within the increment of update, e.g., rack-by-rack. Limited by the maximum number of machines in the increment. Defaults to the whole increment size.",
-  ).nullish(),
-  "strategyType": z.string().describe(
-    "The strategy for updating the cluster. Known values: Rack, PauseAfterRack.",
-  ),
-  "thresholdType": z.string().describe(
-    "Selection of how the threshold should be evaluated. Known values: CountSuccess, PercentSuccess.",
-  ),
-  "thresholdValue": z.number().int().describe("The numeric threshold value."),
-  "waitTimeMinutes": z.number().int().describe(
-    "The time to wait between the increments of update defined by the strategy.",
-  ).nullish(),
-});
-
-const VulnerabilityScanningSettingsInput = z.object({
-  "containerScan": z.string().describe(
-    "The mode selection for container vulnerability scanning. Known values: Disabled, Enabled.",
-  ).nullish(),
-});
-
-const ClusterPropertiesInput = z.object({
-  "aggregatorOrSingleRackDefinition": RackDefinitionInput.describe(
-    "The rack definition that is intended to reflect only a single rack in a single rack cluster, or an aggregator rack in a multi-rack cluster.",
-  ),
-  "analyticsOutputSettings": AnalyticsOutputSettingsInput.describe(
-    "The settings for the log analytics workspace used for output of logs from this cluster.",
-  ).nullish(),
-  "analyticsWorkspaceId": z.string().describe(
-    "Field Deprecated. The resource ID of the Log Analytics Workspace that will be used for storing relevant logs. Set at create; cannot change.",
-  ).nullish(),
-  "clusterLocation": z.string().describe(
-    "The customer-provided location information to identify where the cluster resides.",
-  ).nullish(),
-  "clusterServicePrincipal": ServicePrincipalInformationInput.describe(
-    "Field Deprecated: Use managed identity to provide cluster privileges. The service principal to be used by the cluster during Arc Appliance installation.",
-  ).nullish(),
-  "clusterType": z.string().describe(
-    "The type of rack configuration for the cluster. Known values: SingleRack, MultiRack.",
-  ),
-  "clusterVersion": z.string().describe(
-    "The current runtime version of the cluster.",
-  ),
-  "commandOutputSettings": CommandOutputSettingsInput.describe(
-    "The settings for commands run in this cluster, such as bare metal machine run read only commands and data extracts.",
-  ).nullish(),
-  "computeDeploymentThreshold": ValidationThresholdInput.describe(
-    "The validation threshold indicating the allowable failures of compute machines during environment validation and deployment.",
-  ).nullish(),
-  "computeRackDefinitions": z.array(RackDefinitionInput).describe(
-    "The list of rack definitions for the compute racks in a multi-rack cluster, or an empty list in a single-rack cluster.",
-  ).nullish(),
-  "managedResourceGroupConfiguration": ManagedResourceGroupConfigurationInput
-    .describe(
-      "The configuration of the managed resource group associated with the resource.",
-    ).nullish(),
-  "networkFabricId": z.string().describe(
-    "The resource ID of the Network Fabric associated with the cluster. Set at create; cannot change.",
-  ),
-  "runtimeProtectionConfiguration": RuntimeProtectionConfigurationInput
-    .describe("The settings for cluster runtime protection.").nullish(),
-  "secretArchive": ClusterSecretArchiveInput.describe(
-    "The configuration for use of a key vault to store secrets for later retrieval by the operator.",
-  ).nullish(),
-  "secretArchiveSettings": SecretArchiveSettingsInput.describe(
-    "The settings for the secret archive used to hold credentials for the cluster.",
-  ).nullish(),
-  "updateStrategy": ClusterUpdateStrategyInput.describe(
-    "The strategy for updating the cluster.",
-  ).nullish(),
-  "vulnerabilityScanningSettings": VulnerabilityScanningSettingsInput.describe(
-    "The settings for how security vulnerability scanning is applied to the cluster.",
-  ).nullish(),
-});
-
-const ExtendedLocationInput = z.object({
-  "name": z.string().describe("The name of the extended location."),
-  "type": z.string().describe(
-    "The type of the extended location. Known values: EdgeZone, CustomLocation.",
-  ),
-});
-
-const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const AdministrativeCredentialsPatchInput = z.object({
   "password": z.string().meta({ sensitive: true }).describe(
     "The password of the administrator of the device used during initialization.",
@@ -920,6 +671,19 @@ const BareMetalMachineConfigurationDataPatchInput = z.object({
   ).nullish(),
 });
 
+const StorageApplianceConfigurationDataInput = z.object({
+  "adminCredentials": AdministrativeCredentialsInput.describe(
+    "The credentials of the administrative interface on this storage appliance. The password field is expected to be an Azure Key Vault key URL. Until the cluster is converted to utilize managed identity by setting the secret archive settings, the actual password value should be provided instead.",
+  ),
+  "rackSlot": z.number().int().describe(
+    "The slot that storage appliance is in the rack based on the BOM configuration.",
+  ),
+  "serialNumber": z.string().describe("The serial number of the appliance."),
+  "storageApplianceName": z.string().describe(
+    "The user-provided name for the storage appliance that will be created from this specification.",
+  ).nullish(),
+});
+
 const StorageApplianceConfigurationDataPatchInput = z.object({
   "adminCredentials": AdministrativeCredentialsPatchInput.describe(
     "The credentials of the administrative interface on this storage appliance. The password field is expected to be an Azure Key Vault key URL. Until the cluster is converted to utilize managed identity by setting the secret archive settings, the actual password value should be provided instead.",
@@ -932,6 +696,74 @@ const StorageApplianceConfigurationDataPatchInput = z.object({
   "storageApplianceName": z.string().describe(
     "The user-provided name for the storage appliance that will be created from this specification.",
   ).nullish(),
+});
+
+const IdentitySelectorInput = z.object({
+  "identityType": z.string().describe(
+    "The type of managed identity that is being selected. Known values: SystemAssignedIdentity, UserAssignedIdentity.",
+  ).nullish(),
+  "userAssignedIdentityResourceId": z.string().describe(
+    "The user assigned managed identity resource ID to use. Mutually exclusive with a system assigned identity type.",
+  ).nullish(),
+});
+
+const AnalyticsOutputSettingsInput = z.object({
+  "analyticsWorkspaceId": z.string().describe(
+    "The resource ID of the analytics workspace that is to be used by the specified identity.",
+  ).nullish(),
+  "associatedIdentity": IdentitySelectorInput.describe(
+    "The selection of the managed identity to use with this analytics workspace. The identity type must be either system assigned or user assigned.",
+  ).nullish(),
+});
+
+const CommandOutputOverrideInput = z.object({
+  "associatedIdentity": IdentitySelectorInput.describe(
+    "The selection of the managed identity to use with this storage account container. The identity type must be either system assigned or user assigned.",
+  ).nullish(),
+  "commandOutputType": z.string().describe(
+    "The type of command output for the override. Known values: BareMetalMachineRunCommand, BareMetalMachineRunDataExtracts, BareMetalMachineRunReadCommands, ClusterSupportAdministrativeActions, StorageRunReadCommands, BareMetalMachineRunDataExtractsRestricted.",
+  ).nullish(),
+  "containerUrl": z.string().describe(
+    "The URL of the storage account container that is to be used by the specified identities.",
+  ).nullish(),
+});
+
+const CommandOutputSettingsInput = z.object({
+  "associatedIdentity": IdentitySelectorInput.describe(
+    "The selection of the managed identity to use with this storage account container. The identity type must be either system assigned or user assigned.",
+  ).nullish(),
+  "containerUrl": z.string().describe(
+    "The URL of the storage account container that is to be used by the specified identities.",
+  ).nullish(),
+  "overrides": z.array(CommandOutputOverrideInput).describe(
+    "The list of optional overrides allowing for association of storage containers and identities to specific types of command output. If a type is not overridden, the default identity and storage container will be utilized.",
+  ).nullish(),
+});
+
+const RackDefinitionInput = z.object({
+  "availabilityZone": z.string().describe(
+    "The zone name used for this rack when created. Availability zones are used for workload placement.",
+  ).nullish(),
+  "bareMetalMachineConfigurationData": z.array(
+    BareMetalMachineConfigurationDataInput,
+  ).describe("The unordered list of bare metal machine configuration.")
+    .nullish(),
+  "networkRackId": z.string().describe(
+    "The resource ID of the network rack that matches this rack definition.",
+  ),
+  "rackLocation": z.string().describe(
+    "The free-form description of the rack's location.",
+  ).nullish(),
+  "rackSerialNumber": z.string().describe(
+    "The unique identifier for the rack within Network Cloud cluster. An alternate unique alphanumeric value other than a serial number may be provided if desired.",
+  ),
+  "rackSkuId": z.string().describe(
+    "The resource ID of the sku for the rack being added.",
+  ),
+  "storageApplianceConfigurationData": z.array(
+    StorageApplianceConfigurationDataInput,
+  ).describe("The list of storage appliance configuration data for this rack.")
+    .nullish(),
 });
 
 const RackDefinitionPatchInput = z.object({
@@ -958,6 +790,55 @@ const RackDefinitionPatchInput = z.object({
     StorageApplianceConfigurationDataPatchInput,
   ).describe("The list of storage appliance configuration data for this rack.")
     .nullish(),
+});
+
+const ManagedResourceGroupConfigurationInput = z.object({
+  "location": z.string().describe(
+    "The location of the managed resource group. If not specified, the location of the parent resource is chosen. Set at create; cannot change.",
+  ).nullish(),
+  "name": z.string().describe(
+    "The name for the managed resource group. If not specified, the unique name is automatically generated. Set at create; cannot change.",
+  ).nullish(),
+});
+
+const SecretArchiveProviderConfigurationInput = z.looseObject({
+  "provider": z.string().describe(
+    "The provider of the secret archive. Known values: CyberArk, HashiCorpVault, OpenBao.",
+  ),
+});
+
+const SecretArchiveSettingsInput = z.object({
+  "associatedIdentity": IdentitySelectorInput.describe(
+    "The selection of the managed identity to use with this vault URI. The identity type must be either system assigned or user assigned.",
+  ).nullish(),
+  "encryptionPublicKey": z.string().describe(
+    "The public key used to encrypt secrets before they are written to the secret archive. Expected encoding is a PEM-encoded RSA public key with a minimum key size of 3072 bits. Additional key formats or sizes may be supported in future versions.",
+  ).nullish(),
+  "providerConfiguration": SecretArchiveProviderConfigurationInput.describe(
+    "The configuration indicating the use of self-supplied secret archive software. Specification of a provider configuration indicates that the provided configuration will be used. Exclusion of any providerConfiguration indicates the use of Azure Key Vault. If providerConfiguration is included in a PATCH, the body must be a complete, valid configuration for the chosen provider, including all fields required for that provider; omit providerConfiguration from PATCH bodies that do not change it.",
+  ).nullish(),
+  "vaultUri": z.string().describe(
+    "The URI of the secret archive endpoint. The URI must use the `https://` scheme.",
+  ).nullish(),
+});
+
+const ExtendedLocationInput = z.object({
+  "name": z.string().describe("The name of the extended location."),
+  "type": z.string().describe(
+    "The type of the extended location. Known values: EdgeZone, CustomLocation.",
+  ),
+});
+
+const UserAssignedIdentityInput = z.object({});
+
+const ManagedServiceIdentityInput = z.object({
+  "type": z.string().describe(
+    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
+  ),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserAssignedIdentityInput.nullable().nullable(),
+  ).describe("The identities assigned to this resource by the user.").nullish(),
 });
 
 const AdministrativeCredentialsCreate: z.ZodType = z.object({
@@ -2003,7 +1884,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/clusters. Registered at `@swamp/azure/networkcloud/cluster`. */
 export const model = {
   type: "@swamp/azure/networkcloud/cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation, identity, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -346,22 +346,6 @@ const StorageInfoInput = z.object({
   ).nullish(),
 });
 
-const ReportPropertiesInput = z.object({
-  "triggerTime": z.string().describe("Report collection trigger time."),
-  "timeZone": z.string().describe(
-    'Report collection trigger time\'s time zone, the available list can be obtained by executing "Get-TimeZone -ListAvailable" in PowerShell.\nAn example of valid timezone id is "Pacific Standard Time".',
-  ),
-  "resources": z.array(ResourceMetadataInput).describe(
-    "List of resource data.",
-  ),
-  "offerGuid": z.string().describe(
-    'A list of comma-separated offerGuids indicates a series of offerGuids that map to the report. For example, "00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000002" and "00000000-0000-0000-0000-000000000003".',
-  ).nullish(),
-  "storageInfo": StorageInfoInput.describe(
-    "The information of 'bring your own storage' binding to the report",
-  ).nullish(),
-});
-
 const ResourceMetadataCreate: z.ZodType = z.object({
   "resourceId": z.string().nullish(),
   "resourceType": z.string().nullish(),
@@ -617,7 +601,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppComplianceAutomation/reports. Registered at `@swamp/azure/appcomplianceautomation/report`. */
 export const model = {
   type: "@swamp/azure/appcomplianceautomation/report",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

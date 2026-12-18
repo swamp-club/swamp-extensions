@@ -754,27 +754,6 @@ const VirtualMachineInstancePropertiesHardwareProfileVirtualMachineGPUInput:
     "gpuName": z.string().describe("Name of the GPU").nullish(),
   });
 
-const VirtualMachineInstancePropertiesHardwareProfileInput: z.ZodType = z
-  .object({
-    "vmSize": z.string().describe(
-      "Enum of VM Sizes Known values: Default, Standard_A2_v2, Standard_A4_v2, Standard_D2s_v3, Standard_D4s_v3, Standard_D8s_v3, Standard_D16s_v3, Standard_D32s_v3, Standard_DS2_v2, Standard_DS3_v2, Standard_DS4_v2, Standard_DS5_v2, Standard_DS13_v2, Standard_K8S_v1, Standard_K8S2_v1, Standard_K8S3_v1, Standard_K8S4_v1, Standard_NK6, Standard_NK12, Standard_NV6, Standard_NV12, Standard_K8S5_v1, Custom.",
-    ).nullish(),
-    "processors": z.number().int().describe(
-      "number of processors for the virtual machine instance",
-    ).nullish(),
-    "memoryMB": z.number().int().describe(
-      "RAM in MB for the virtual machine instance",
-    ).nullish(),
-    "dynamicMemoryConfig":
-      VirtualMachineInstancePropertiesHardwareProfileDynamicMemoryConfigInput
-        .describe("Dynamic memory config").nullish(),
-    "virtualMachineGPUs": z.array(
-      VirtualMachineInstancePropertiesHardwareProfileVirtualMachineGPUInput,
-    ).describe(
-      "virtualMachineGPUs - list of gpus to be attached to the virtual machine instance",
-    ).nullish(),
-  });
-
 const VirtualMachineInstancePropertiesPlacementProfileInput: z.ZodType = z
   .object({
     "zone": z.string().describe("The zone in which the VM should be placed in.")
@@ -789,14 +768,6 @@ const NetworkInterfaceArmReferenceInput: z.ZodType = z.object({
     .nullish(),
 });
 
-const VirtualMachineInstancePropertiesNetworkProfileInput: z.ZodType = z.object(
-  {
-    "networkInterfaces": z.array(NetworkInterfaceArmReferenceInput).describe(
-      "NetworkInterfaces - list of network interfaces to be attached to the virtual machine instance",
-    ).nullish(),
-  },
-);
-
 const SshPublicKeyInput: z.ZodType = z.object({
   "path": z.string().describe(
     "Specifies the full path on the created VM where ssh public key is stored. If the file already exists, the specified key is appended to the file. Example: /home/user/.ssh/authorized_keys",
@@ -810,58 +781,6 @@ const SshConfigurationInput: z.ZodType = z.object({
   "publicKeys": z.array(SshPublicKeyInput).describe(
     "The list of SSH public keys used to authenticate with linux based VMs.",
   ).nullish(),
-});
-
-const VirtualMachineInstancePropertiesOsProfileLinuxConfigurationInput:
-  z.ZodType = z.object({
-    "disablePasswordAuthentication": z.boolean().describe(
-      "DisablePasswordAuthentication - whether password authentication should be disabled",
-    ).nullish(),
-    "ssh": SshConfigurationInput.describe(
-      "Specifies the ssh key configuration for a Linux OS.",
-    ).nullish(),
-    "provisionVMAgent": z.boolean().describe(
-      "Used to indicate whether Arc for Servers agent onboarding should be triggered during the virtual machine instance creation process.",
-    ).nullish(),
-    "provisionVMConfigAgent": z.boolean().describe(
-      "Used to indicate whether the VM Config Agent should be installed during the virtual machine creation process.",
-    ).nullish(),
-  });
-
-const VirtualMachineInstancePropertiesOsProfileWindowsConfigurationInput:
-  z.ZodType = z.object({
-    "enableAutomaticUpdates": z.boolean().describe(
-      "Whether to EnableAutomaticUpdates on the machine",
-    ).nullish(),
-    "ssh": SshConfigurationInput.describe(
-      "Specifies the ssh key configuration for Windows OS.",
-    ).nullish(),
-    "timeZone": z.string().describe("TimeZone for the virtual machine instance")
-      .nullish(),
-    "provisionVMAgent": z.boolean().describe(
-      "Used to indicate whether Arc for Servers agent onboarding should be triggered during the virtual machine instance creation process.",
-    ).nullish(),
-    "provisionVMConfigAgent": z.boolean().describe(
-      "Used to indicate whether the VM Config Agent should be installed during the virtual machine creation process.",
-    ).nullish(),
-  });
-
-const VirtualMachineInstancePropertiesOsProfileInput: z.ZodType = z.object({
-  "adminPassword": z.string().meta({ sensitive: true }).describe(
-    "AdminPassword - admin password Set at create; cannot change.",
-  ).nullish(),
-  "adminUsername": z.string().describe("AdminUsername - admin username")
-    .nullish(),
-  "computerName": z.string().describe("ComputerName - name of the compute")
-    .nullish(),
-  "linuxConfiguration":
-    VirtualMachineInstancePropertiesOsProfileLinuxConfigurationInput.describe(
-      "LinuxConfiguration - linux specific configuration values for the virtual machine instance",
-    ).nullish(),
-  "windowsConfiguration":
-    VirtualMachineInstancePropertiesOsProfileWindowsConfigurationInput.describe(
-      "Windows Configuration for the virtual machine instance",
-    ).nullish(),
 });
 
 const VirtualMachineInstancePropertiesSecurityProfileUefiSettingsInput:
@@ -918,22 +837,6 @@ const VirtualMachineInstancePropertiesStorageProfileOsDiskInput: z.ZodType = z
     ).nullish(),
   });
 
-const VirtualMachineInstancePropertiesStorageProfileInput: z.ZodType = z.object(
-  {
-    "dataDisks": z.array(VirtualHardDiskArmReferenceInput).describe(
-      "adds data disks to the virtual machine instance",
-    ).nullish(),
-    "imageReference": ImageArmReferenceInput.describe(
-      "Which Image to use for the virtual machine instance Set at create; cannot change.",
-    ).nullish(),
-    "osDisk": VirtualMachineInstancePropertiesStorageProfileOsDiskInput
-      .describe("VHD to attach as OS disk").nullish(),
-    "vmConfigStoragePathId": z.string().describe(
-      "Id of the storage container that hosts the VM configuration file",
-    ).nullish(),
-  },
-);
-
 const HttpProxyConfigurationInput: z.ZodType = z.object({
   "httpProxy": z.string().meta({ sensitive: true }).describe(
     "The HTTP proxy server endpoint to use.",
@@ -951,47 +854,6 @@ const HttpProxyConfigurationInput: z.ZodType = z.object({
 
 const GuestAgentInstallStatusInput: z.ZodType = z.object({});
 
-const VirtualMachineInstancePropertiesInput: z.ZodType = z.object({
-  "hardwareProfile": VirtualMachineInstancePropertiesHardwareProfileInput
-    .describe(
-      "HardwareProfile - Specifies the hardware settings for the virtual machine instance.",
-    ).nullish(),
-  "placementProfile": VirtualMachineInstancePropertiesPlacementProfileInput
-    .describe(
-      "PlacementProfile - Specifies the placement related settings for the virtual machine.",
-    ).nullish(),
-  "networkProfile": VirtualMachineInstancePropertiesNetworkProfileInput
-    .describe(
-      "NetworkProfile - describes the network configuration the virtual machine instance",
-    ).nullish(),
-  "osProfile": VirtualMachineInstancePropertiesOsProfileInput.describe(
-    "OsProfile - describes the configuration of the operating system and sets login data",
-  ).nullish(),
-  "securityProfile": VirtualMachineInstancePropertiesSecurityProfileInput
-    .describe(
-      "SecurityProfile - Specifies the security settings for the virtual machine instance.",
-    ).nullish(),
-  "storageProfile": VirtualMachineInstancePropertiesStorageProfileInput
-    .describe(
-      "StorageProfile - contains information about the disks and storage information for the virtual machine instance",
-    ).nullish(),
-  "httpProxyConfig": HttpProxyConfigurationInput.describe(
-    "HTTP Proxy configuration for the VM.",
-  ).nullish(),
-  "createFromLocal": z.boolean().describe(
-    "Boolean indicating whether this is an existing local virtual machine or if one should be created.",
-  ).nullish(),
-  "localVmName": z.string().describe(
-    "HyperV name of the VM. This is only applicable when createFromLocal is true.",
-  ).nullish(),
-  "guestAgentInstallStatus": GuestAgentInstallStatusInput.describe(
-    "Guest agent install status.",
-  ).nullish(),
-  "resourceUid": z.string().describe(
-    "Unique identifier defined by ARC to identify the guest of the VM.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput: z.ZodType = z.object({
   "name": z.string().describe("The name of the extended location.").nullish(),
   "type": z.string().describe(
@@ -1000,16 +862,6 @@ const ExtendedLocationInput: z.ZodType = z.object({
 });
 
 const UserAssignedIdentityInput: z.ZodType = z.object({});
-
-const ManagedServiceIdentityInput: z.ZodType = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const VirtualMachineInstancePropertiesHardwareProfileDynamicMemoryConfigCreate:
   z.ZodType = z.object({
@@ -1850,7 +1702,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureStackHCI/virtualMachineInstances. Registered at `@swamp/azure/azurestackhci/virtual-machine-instance`. */
 export const model = {
   type: "@swamp/azure/azurestackhci/virtual-machine-instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, properties, extendedLocation, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

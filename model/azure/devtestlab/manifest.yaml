@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/devtestlab"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DevTestLab infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: lab_artifactsource_armtemplate, lab_artifactsource_artifact, lab_artifactsource, lab_cost, lab_costinsight, lab_customimage, lab_formula, lab_notificationchannel, lab_policyset_policy, lab_schedule, lab_servicerunner, lab_user_disk, lab_user_environment, lab_user_secret, lab_user_servicefabric_schedule, lab_user_servicefabric, lab_user, lab_virtualmachine_schedule, lab_virtualmachine, lab_virtualnetwork, lab, location_operation, schedule
+  - Updated: lab_artifactsource_armtemplate, lab_artifactsource_artifact, lab_costinsight, location_operation
 models:
   - lab.ts
   - lab_artifactsource.ts

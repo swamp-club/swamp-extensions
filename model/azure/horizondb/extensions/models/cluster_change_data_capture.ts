@@ -127,15 +127,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ChangeDataCaptureCapabilityPropertiesInput = z.object({
-  "desiredState": z.string().describe(
-    "The requested capability state. Known values: Enabled, Disabled.",
-  ),
-  "autoUpgradeExtension": z.boolean().describe(
-    "Whether HorizonDB may automatically upgrade the service-owned change data capture extension within the supported compatibility policy.",
-  ).nullish(),
-});
-
 const ChangeDataCaptureCapabilityPropertiesCreate: z.ZodType = z.object({
   "desiredState": z.string().nullish(),
   "autoUpgradeExtension": z.boolean().nullish(),
@@ -289,7 +280,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters/changeDataCapture. Registered at `@swamp/azure/horizondb/cluster-change-data-capture`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster-change-data-capture",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

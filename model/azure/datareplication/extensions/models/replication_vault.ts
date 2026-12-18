@@ -216,16 +216,6 @@ const VaultModelPropertiesInput = z.object({
 
 const UserAssignedIdentityInput = z.object({});
 
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const VaultModelPropertiesCreate: z.ZodType = z.object({
   "vaultType": z.string().nullish(),
   "publicNetworkAccess": z.string().nullish(),
@@ -434,7 +424,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataReplication/replicationVaults. Registered at `@swamp/azure/datareplication/replication-vault`. */
 export const model = {
   type: "@swamp/azure/datareplication/replication-vault",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

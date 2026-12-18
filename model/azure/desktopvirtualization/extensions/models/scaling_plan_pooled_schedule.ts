@@ -445,71 +445,6 @@ const TimeInput = z.object({
   "minute": z.number().int().describe("The minute."),
 });
 
-const ScalingPlanPooledSchedulePropertiesInput = z.object({
-  "daysOfWeek": z.array(
-    z.enum([
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-      "Sunday",
-    ]),
-  ).describe("Set of days of the week on which this schedule is active.")
-    .nullish(),
-  "scalingMethod": z.string().describe(
-    "The desired scaling method to be used to scale the hosts in the assigned host pool. Known values: PowerManage, CreateDeletePowerManage.",
-  ).nullish(),
-  "createDelete": CreateDeletePropertiesInput.nullable().describe(
-    "The properties that control how Scaling will manage the size of the hostpool by creating and deleting hosts.",
-  ).nullish(),
-  "rampUpStartTime": TimeInput.describe("Starting time for ramp up period.")
-    .nullish(),
-  "rampUpLoadBalancingAlgorithm": z.string().describe(
-    "Load balancing algorithm for ramp up period. Known values: BreadthFirst, DepthFirst.",
-  ).nullish(),
-  "rampUpMinimumHostsPct": z.number().int().describe(
-    "Minimum host percentage for ramp up period.",
-  ).nullish(),
-  "rampUpCapacityThresholdPct": z.number().int().describe(
-    "Capacity threshold for ramp up period.",
-  ).nullish(),
-  "peakStartTime": TimeInput.describe("Starting time for peak period.")
-    .nullish(),
-  "peakLoadBalancingAlgorithm": z.string().describe(
-    "Load balancing algorithm for peak period. Known values: BreadthFirst, DepthFirst.",
-  ).nullish(),
-  "rampDownStartTime": TimeInput.describe("Starting time for ramp down period.")
-    .nullish(),
-  "rampDownLoadBalancingAlgorithm": z.string().describe(
-    "Load balancing algorithm for ramp down period. Known values: BreadthFirst, DepthFirst.",
-  ).nullish(),
-  "rampDownMinimumHostsPct": z.number().int().describe(
-    "Minimum host percentage for ramp down period.",
-  ).nullish(),
-  "rampDownCapacityThresholdPct": z.number().int().describe(
-    "Capacity threshold for ramp down period.",
-  ).nullish(),
-  "rampDownForceLogoffUsers": z.boolean().describe(
-    "Should users be logged off forcefully from hosts.",
-  ).nullish(),
-  "rampDownStopHostsWhen": z.string().describe(
-    "Specifies when to stop hosts during ramp down period. Known values: ZeroSessions, ZeroActiveSessions.",
-  ).nullish(),
-  "rampDownWaitTimeMinutes": z.number().int().describe(
-    "Number of minutes to wait to stop hosts during ramp down period.",
-  ).nullish(),
-  "rampDownNotificationMessage": z.string().describe(
-    "Notification message for users during ramp down period.",
-  ).nullish(),
-  "offPeakStartTime": TimeInput.describe("Starting time for off-peak period.")
-    .nullish(),
-  "offPeakLoadBalancingAlgorithm": z.string().describe(
-    "Load balancing algorithm for off-peak period. Known values: BreadthFirst, DepthFirst.",
-  ).nullish(),
-});
-
 const CreateDeletePropertiesCreate: z.ZodType = z.object({
   "rampUpMaximumHostPoolSize": z.number().int().nullable().nullish(),
   "rampUpMinimumHostPoolSize": z.number().int().nullable().nullish(),
@@ -793,7 +728,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/scalingPlans/pooledSchedules. Registered at `@swamp/azure/desktopvirtualization/scaling-plan-pooled-schedule`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/scaling-plan-pooled-schedule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, scalingPlanName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

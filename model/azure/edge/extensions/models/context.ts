@@ -187,11 +187,6 @@ const HierarchyInput = z.object({
   "description": z.string().describe("Description of Hierarchy"),
 });
 
-const ContextPropertiesInput = z.object({
-  "capabilities": z.array(CapabilityInput).describe("List of Capabilities"),
-  "hierarchies": z.array(HierarchyInput).describe("List of Hierarchies"),
-});
-
 const CapabilityCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "description": z.string().nullish(),
@@ -340,7 +335,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Edge/contexts. Registered at `@swamp/azure/edge/context`. */
 export const model = {
   type: "@swamp/azure/edge/context",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/vmwarecloudsimple"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.VMwareCloudSimple infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: dedicated_cloud_node, dedicated_cloud_service, location_operation_result, location_private_cloud_customization_policy, location_private_cloud_resource_pool, location_private_cloud_virtual_machine_template, location_private_cloud_virtual_network, location_private_cloud, virtual_machine
+  - Updated: location_operation_result, location_private_cloud_customization_policy, location_private_cloud_resource_pool, location_private_cloud_virtual_machine_template, location_private_cloud_virtual_network, location_private_cloud
 models:
   - dedicated_cloud_node.ts
   - dedicated_cloud_service.ts

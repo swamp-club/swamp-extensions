@@ -288,46 +288,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SAPConfigurationInput: z.ZodType = z.looseObject({
-  "configurationType": z.string().describe(
-    "The configuration type. Eg: Deployment/Discovery Known values: Deployment, Discovery, DeploymentWithOSConfig.",
-  ),
-});
-
-const ManagedRGConfigurationInput: z.ZodType = z.object({
-  "name": z.string().describe("Managed resource group name").nullish(),
-});
-
-const SAPVirtualInstancePropertiesInput: z.ZodType = z.object({
-  "environment": z.string().describe(
-    "Defines the environment type - Production/Non Production. Known values: NonProd, Prod. Set at create; cannot change.",
-  ),
-  "sapProduct": z.string().describe(
-    "Defines the SAP Product type. Known values: ECC, S4HANA, Other. Set at create; cannot change.",
-  ),
-  "managedResourcesNetworkAccessType": z.string().describe(
-    "Specifies the network access configuration for the resources that will be deployed in the Managed Resource Group. The options to choose from are Public and Private. If 'Private' is chosen, the Storage Account service tag should be enabled on the subnets in which the SAP VMs exist. This is required for establishing connectivity between VM extensions and the managed resource group storage account. This setting is currently applicable only to Storage Account. Learn more here https://go.microsoft.com/fwlink/?linkid=2247228 Known values: Public, Private.",
-  ).nullish(),
-  "configuration": SAPConfigurationInput.describe(
-    "Defines if the SAP system is being created using Azure Center for SAP solutions (ACSS) or if an existing SAP system is being registered with ACSS",
-  ),
-  "managedResourceGroupConfiguration": ManagedRGConfigurationInput.describe(
-    "Managed resource group configuration",
-  ).nullish(),
-});
-
-const UserAssignedIdentityInput: z.ZodType = z.object({});
-
-const SAPVirtualInstanceIdentityInput: z.ZodType = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const NetworkConfigurationInput: z.ZodType = z.object({
   "isSecondaryIpEnabled": z.boolean().describe(
     "Specifies whether a secondary IP address should be added to the network interface on all VMs of the SAP system being deployed",
@@ -548,6 +508,22 @@ const OsSapConfigurationInput: z.ZodType = z.object({
   ).nullish(),
   "sapFqdn": z.string().describe("The FQDN to set for the SAP system")
     .nullish(),
+});
+
+const ManagedRGConfigurationInput: z.ZodType = z.object({
+  "name": z.string().describe("Managed resource group name").nullish(),
+});
+
+const UserAssignedIdentityInput: z.ZodType = z.object({});
+
+const SAPVirtualInstanceIdentityInput: z.ZodType = z.object({
+  "type": z.string().describe(
+    "The type of managed identity assigned to this resource. Known values: None, UserAssigned.",
+  ),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserAssignedIdentityInput.nullable().nullable(),
+  ).describe("The identities assigned to this resource by the user.").nullish(),
 });
 
 const DiscoveryConfigurationCreate: z.ZodType = z.object({
@@ -1191,7 +1167,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Workloads/sapVirtualInstances. Registered at `@swamp/azure/workloads/sap-virtual-instance`. */
 export const model = {
   type: "@swamp/azure/workloads/sap-virtual-instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

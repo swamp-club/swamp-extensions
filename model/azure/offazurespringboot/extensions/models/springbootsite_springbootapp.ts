@@ -353,7 +353,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ErrorInput = z.object({
+const ErrorSchemaInput = z.object({
   "id": z.number().int().describe("The error ID.").nullish(),
   "code": z.string().describe("The error code.").nullish(),
   "summaryMessage": z.string().describe("The summarized error message.")
@@ -441,13 +441,13 @@ const SpringbootappsPropertiesInput = z.object({
   "lastUpdatedTime": z.string().describe(
     "Time when this springbootapps instance was last refreshed.",
   ).nullish(),
-  "errors": z.array(ErrorInput).describe("The list of errors.").nullish(),
+  "errors": z.array(ErrorSchemaInput).describe("The list of errors.").nullish(),
   "labels": z.record(z.string(), z.string().nullable()).describe(
     "Resource labels",
   ).nullish(),
 });
 
-const ErrorCreate: z.ZodType = z.object({
+const ErrorSchemaCreate: z.ZodType = z.object({
   "id": z.number().int().nullish(),
   "code": z.string().nullish(),
   "summaryMessage": z.string().nullish(),
@@ -495,11 +495,11 @@ const SpringbootappsPropertiesCreate: z.ZodType = z.object({
   "connectionStrings": z.array(z.string()).nullish(),
   "lastModifiedTime": z.string().nullish(),
   "lastUpdatedTime": z.string().nullish(),
-  "errors": z.array(ErrorCreate).nullish(),
+  "errors": z.array(ErrorSchemaCreate).nullish(),
   "labels": z.record(z.string(), z.string().nullable()).nullish(),
 });
 
-const ErrorUpdate: z.ZodType = z.object({
+const ErrorSchemaUpdate: z.ZodType = z.object({
   "id": z.number().int().nullish(),
   "code": z.string().nullish(),
   "summaryMessage": z.string().nullish(),
@@ -547,7 +547,7 @@ const SpringbootappsPropertiesUpdate: z.ZodType = z.object({
   "connectionStrings": z.array(z.string()).nullish(),
   "lastModifiedTime": z.string().nullish(),
   "lastUpdatedTime": z.string().nullish(),
-  "errors": z.array(ErrorUpdate).nullish(),
+  "errors": z.array(ErrorSchemaUpdate).nullish(),
   "labels": z.record(z.string(), z.string().nullable()).nullish(),
 });
 
@@ -570,7 +570,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "id": z.number().int().describe("The error ID.").nullish(),
   "code": z.string().describe("The error code.").nullish(),
   "summaryMessage": z.string().describe("The summarized error message.")
@@ -660,7 +660,7 @@ const SpringbootappsProperties = z.looseObject({
   ).nullish(),
   "provisioningState": z.string().describe("The resource provisioning state.")
     .nullish(),
-  "errors": z.array(Error).describe("The list of errors.").nullish(),
+  "errors": z.array(ErrorSchema).describe("The list of errors.").nullish(),
   "labels": z.record(z.string(), z.string().nullable()).describe(
     "Resource labels",
   ).nullish(),
@@ -722,7 +722,20 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzureSpringBoot/springbootsites/springbootapps. Registered at `@swamp/azure/offazurespringboot/springbootsite-springbootapp`. */
 export const model = {
   type: "@swamp/azure/offazurespringboot/springbootsite-springbootapp",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, siteName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

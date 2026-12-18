@@ -198,18 +198,6 @@ const SkuInput = z.object({
     .nullish(),
 });
 
-const WorkspacePropertiesInput = z.object({
-  "userStorageAccountId": z.string().describe(
-    "The fully qualified arm id of the storage account associated with this workspace.",
-  ),
-  "ownerEmail": z.string().describe(
-    "The email id of the owner for this workspace.",
-  ),
-  "keyVaultIdentifierId": z.string().describe(
-    "The key vault identifier used for encrypted workspaces.",
-  ).nullish(),
-});
-
 const SkuCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "tier": z.string().nullish(),
@@ -347,7 +335,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearning/workspaces. Registered at `@swamp/azure/machinelearning/workspace`. */
 export const model = {
   type: "@swamp/azure/machinelearning/workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, sku, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

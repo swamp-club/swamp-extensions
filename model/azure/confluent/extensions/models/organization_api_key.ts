@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   type ModelContext,
   type OpDescriptor,
@@ -184,7 +183,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Confluent/organizations/apiKeys. Registered at `@swamp/azure/confluent/organization-api-key`. */
 export const model = {
   type: "@swamp/azure/confluent/organization-api-key",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, organizationName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

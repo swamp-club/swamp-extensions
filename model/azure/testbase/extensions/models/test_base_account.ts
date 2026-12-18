@@ -367,10 +367,6 @@ const TestBaseAccountSKUInput = z.object({
   ).nullish(),
 });
 
-const TestBaseAccountResourcePropertiesInput = z.object({
-  "sku": TestBaseAccountSKUInput.describe("The SKU of the Test Base Account."),
-});
-
 const SystemAssignedServiceIdentityInput = z.object({
   "type": z.string().describe(
     "Type of managed service identity (either system assigned, or none). Known values: None, SystemAssigned.",
@@ -550,7 +546,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.TestBase/testBaseAccounts. Registered at `@swamp/azure/testbase/test-base-account`. */
 export const model = {
   type: "@swamp/azure/testbase/test-base-account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

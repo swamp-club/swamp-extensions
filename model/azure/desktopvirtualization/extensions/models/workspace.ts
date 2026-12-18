@@ -600,23 +600,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const WorkspacePropertiesInput = z.object({
-  "description": z.string().describe("Description of Workspace.").nullish(),
-  "friendlyName": z.string().describe("Friendly name of Workspace.").nullish(),
-  "applicationGroupReferences": z.array(z.string()).describe(
-    "List of applicationGroup resource Ids.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Enabled allows this resource to be accessed from both public and private networks, Disabled allows this resource to only be accessed via private endpoints Known values: Enabled, Disabled.",
-  ).nullish(),
-  "oboTenantId": z.string().describe(
-    "Tenant that the resource is being requested on behalf of.",
-  ).nullish(),
-  "deploymentScope": z.string().describe(
-    "DeploymentScope type for Workspace. Known values: Geographical, Regional.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -968,7 +951,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/workspaces. Registered at `@swamp/azure/desktopvirtualization/workspace`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind, managedBy, plan, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

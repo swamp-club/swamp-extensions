@@ -259,18 +259,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NamespaceTopicPropertiesInput = z.object({
-  "publisherType": z.string().describe(
-    "Publisher type of the namespace topic. Known values: Custom.",
-  ).nullish(),
-  "inputSchema": z.string().describe(
-    "This determines the format that is expected for incoming events published to the topic. Known values: CloudEventSchemaV1_0.",
-  ).nullish(),
-  "eventRetentionInDays": z.number().int().describe(
-    "Event retention for the namespace topic expressed in days. The property default value is 1 day.\nMin event retention duration value is 1 day and max event retention duration value is 1 day.",
-  ).nullish(),
-});
-
 const NamespaceTopicPropertiesCreate: z.ZodType = z.object({
   "publisherType": z.string().nullish(),
   "inputSchema": z.string().nullish(),
@@ -379,7 +367,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/namespaces/topics. Registered at `@swamp/azure/eventgrid/namespace-topic`. */
 export const model = {
   type: "@swamp/azure/eventgrid/namespace-topic",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

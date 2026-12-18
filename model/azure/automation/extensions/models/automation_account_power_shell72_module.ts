@@ -143,10 +143,6 @@ const ContentLinkInput = z.object({
   "version": z.string().describe("Sets the version of the content.").nullish(),
 });
 
-const ModuleCreateOrUpdatePropertiesInput = z.object({
-  "contentLink": ContentLinkInput.describe("Sets the hash."),
-});
-
 const ContentHashCreate: z.ZodType = z.object({
   "algorithm": z.string().nullish(),
   "value": z.string().nullish(),
@@ -289,7 +285,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/powerShell72Modules. Registered at `@swamp/azure/automation/automation-account-power-shell72-module`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-power-shell72-module",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

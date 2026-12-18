@@ -328,21 +328,6 @@ const AdministratorConfigurationInput = z.object({
   ).nullish(),
 });
 
-const ControlPlaneNodeConfigurationInput = z.object({
-  "administratorConfiguration": AdministratorConfigurationInput.describe(
-    "The administrator credentials to be used for the nodes in the control plane. Set at create; cannot change.",
-  ).nullish(),
-  "availabilityZones": z.array(z.string()).describe(
-    "The list of availability zones of the Network Cloud cluster to be used for the provisioning of nodes in the control plane. If not specified, all availability zones will be used. Set at create; cannot change.",
-  ).nullish(),
-  "count": z.number().int().describe(
-    "The number of virtual machines that use this configuration.",
-  ),
-  "vmSkuName": z.string().describe(
-    "The name of the VM SKU supplied during creation. Set at create; cannot change.",
-  ),
-});
-
 const AgentOptionsInput = z.object({
   "hugepagesCount": z.number().int().describe(
     "The number of hugepages to allocate.",
@@ -572,32 +557,6 @@ const NetworkConfigurationInput = z.object({
   "serviceCidrs": z.array(z.string()).describe(
     "The CIDR notation IP ranges from which to assign service IPs. One IPv4 CIDR is expected for single-stack networking. Two CIDRs, one for each IP family (IPv4/IPv6), is expected for dual-stack networking. Set at create; cannot change.",
   ).nullish(),
-});
-
-const KubernetesClusterPropertiesInput = z.object({
-  "aadConfiguration": AadConfigurationInput.describe(
-    "The Azure Active Directory Integration properties. Set at create; cannot change.",
-  ).nullish(),
-  "administratorConfiguration": AdministratorConfigurationInput.describe(
-    "The administrative credentials that will be applied to the control plane and agent pool nodes that do not specify their own values.",
-  ).nullish(),
-  "controlPlaneNodeConfiguration": ControlPlaneNodeConfigurationInput.describe(
-    "The defining characteristics of the control plane for this Kubernetes Cluster.",
-  ),
-  "initialAgentPoolConfigurations": z.array(InitialAgentPoolConfigurationInput)
-    .describe(
-      "The agent pools that are created with this Kubernetes cluster for running critical system services and workloads. This data in this field is only used during creation, and the field will be empty following the creation of the Kubernetes Cluster. After creation, the management of agent pools is done using the agentPools sub-resource. Set at create; cannot change.",
-    ),
-  "kubernetesVersion": z.string().describe(
-    "The Kubernetes version for this cluster.",
-  ),
-  "managedResourceGroupConfiguration": ManagedResourceGroupConfigurationInput
-    .describe(
-      "The configuration of the managed resource group associated with the resource.",
-    ).nullish(),
-  "networkConfiguration": NetworkConfigurationInput.describe(
-    "The configuration of the Kubernetes cluster networking, including the attachment of networks that span the cluster. Set at create; cannot change.",
-  ),
 });
 
 const ExtendedLocationInput = z.object({
@@ -1335,7 +1294,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/kubernetesClusters. Registered at `@swamp/azure/networkcloud/kubernetes-cluster`. */
 export const model = {
   type: "@swamp/azure/networkcloud/kubernetes-cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

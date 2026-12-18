@@ -517,21 +517,6 @@ const RoutePolicyStatementPropertiesInput = z.object({
   ),
 });
 
-const RoutePolicyPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "defaultAction": z.string().describe(
-    "Default action that needs to be applied when no condition is matched. Example: Permit | Deny. Known values: Permit, Deny.",
-  ).nullish(),
-  "statements": z.array(RoutePolicyStatementPropertiesInput).describe(
-    "Route Policy statements.",
-  ),
-  "networkFabricId": z.string().describe("Arm Resource ID of Network Fabric."),
-  "addressFamilyType": z.string().describe(
-    "AddressFamilyType. This parameter decides whether the given ipv4 or ipv6 route policy. Known values: IPv4, IPv6.",
-  ).nullish(),
-});
-
 const StatementConditionPatchPropertiesInput = z.object({
   "ipCommunityIds": z.array(z.string()).describe(
     "List of IP Community resource IDs.",
@@ -891,7 +876,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/routePolicies. Registered at `@swamp/azure/managednetworkfabric/route-policy`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/route-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

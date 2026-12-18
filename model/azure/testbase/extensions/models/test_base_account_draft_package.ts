@@ -413,66 +413,6 @@ const IntuneEnrollmentMetadataInput = z.object({
   ).nullish(),
 });
 
-const DraftPackagePropertiesInput = z.object({
-  "applicationName": z.string().describe("Application name").nullish(),
-  "version": z.string().describe("Application version").nullish(),
-  "appFileName": z.string().describe("The name of the app file.").nullish(),
-  "sourceType": z.string().describe(
-    "The source type. Known values: Native, IntuneWin, TestBasePackage, GalleryApp, IntuneEnrollment.",
-  ).nullish(),
-  "useSample": z.boolean().describe(
-    "Specifies whether a sample package should be used instead of the one uploaded by the user.",
-  ).nullish(),
-  "comments": z.string().describe("Comments added by user.").nullish(),
-  "intuneMetadata": DraftPackageIntuneAppMetadataInput.describe(
-    "Metadata used to generate draft package folder and scripts.",
-  ).nullish(),
-  "highlightedFiles": z.array(HighlightedFileInput).describe(
-    "The highlight files in the package.",
-  ).nullish(),
-  "packageTags": z.record(z.string(), z.string().nullable()).describe(
-    "Tags of the package to be created.",
-  ).nullish(),
-  "editPackage": z.boolean().describe(
-    "Specifies whether this draft package is used to edit a package.",
-  ).nullish(),
-  "packageId": z.string().describe(
-    "Specifies the package id from which the draft package copied.",
-  ).nullish(),
-  "useAutofill": z.boolean().describe(
-    "Indicates whether user choose to enable script auto-fill.",
-  ).nullish(),
-  "executableLaunchCommand": z.string().describe(
-    "The executable launch command for script auto-fill. Will be used to run the application.",
-  ).nullish(),
-  "processName": z.string().describe(
-    "The process name for script auto-fill. Will be used to identify the application process.",
-  ).nullish(),
-  "tabState": TabStateInput.describe("Tab state.").nullish(),
-  "testTypes": z.array(z.string()).describe(
-    "OOB, functional or flow driven. Mapped to the data in 'tests' property.",
-  ).nullish(),
-  "targetOSList": z.array(TargetOSInfoInput).describe(
-    "Specifies the target OSs of specific OS Update types.",
-  ).nullish(),
-  "inplaceUpgradeOSPair": InplaceUpgradeOSInfoInput.describe(
-    "Specifies the baseline os and target os for inplace upgrade.",
-  ).nullish(),
-  "flightingRing": z.string().describe("The flighting ring for feature update.")
-    .nullish(),
-  "firstPartyApps": z.array(FirstPartyAppDefinitionInput).describe(
-    "The list of first party applications to test along with user application.",
-  ).nullish(),
-  "galleryApps": z.array(GalleryAppDefinitionInput).describe(
-    "The list of gallery apps to test along with user application.",
-  ).nullish(),
-  "tests": z.array(TestInput).describe("The detailed test information.")
-    .nullish(),
-  "intuneEnrollmentMetadata": IntuneEnrollmentMetadataInput.describe(
-    "The metadata of Intune enrollment.",
-  ).nullish(),
-});
-
 const DraftPackageIntuneAppMetadataItemCreate: z.ZodType = z.object({
   "appName": z.string().nullish(),
   "version": z.string().nullish(),
@@ -1146,7 +1086,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.TestBase/testBaseAccounts/draftPackages. Registered at `@swamp/azure/testbase/test-base-account-draft-package`. */
 export const model = {
   type: "@swamp/azure/testbase/test-base-account-draft-package",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, testBaseAccountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

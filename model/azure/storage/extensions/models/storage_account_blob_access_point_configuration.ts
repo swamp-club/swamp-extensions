@@ -147,24 +147,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const BlobAccessPointSourcePropertiesInput = z.looseObject({
-  "sourceType": z.string().describe(
-    "The source type. This value determines the remaining shape of the source object. Known values: NetAppOntap, AzureNetAppFiles, DellOneFs, Qumulo, Commvault, Nasuni, S3Compatible.",
-  ),
-});
-
-const BlobAccessPointConfigurationPropertiesInput = z.object({
-  "state": z.string().describe(
-    "The configuration state. A configuration is created in the Active state when this value is not specified. Known values: Active, Inactive.",
-  ).nullish(),
-  "description": z.string().describe(
-    "An arbitrary description of the Blob Access Point configuration.",
-  ).nullish(),
-  "source": BlobAccessPointSourcePropertiesInput.describe(
-    "Information about the backing data source.",
-  ),
-});
-
 const BlobAccessPointEndpointConnectionPropertiesCreate: z.ZodType = z.object({
   "connectionType": z.literal("Endpoint"),
   "endpoint": z.string().nullish(),
@@ -557,7 +539,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Storage/storageAccounts/blobAccessPointConfigurations. Registered at `@swamp/azure/storage/storage-account-blob-access-point-configuration`. */
 export const model = {
   type: "@swamp/azure/storage/storage-account-blob-access-point-configuration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -218,12 +218,6 @@ const StringKeyValuePairInput = z.object({
   ),
 });
 
-const KubernetesClusterFeaturePropertiesInput = z.object({
-  "options": z.array(StringKeyValuePairInput).describe(
-    "The configured options for the feature.",
-  ).nullish(),
-});
-
 const StringKeyValuePairCreate: z.ZodType = z.object({
   "key": z.string().nullish(),
   "value": z.string().nullish(),
@@ -359,7 +353,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/kubernetesClusters/features. Registered at `@swamp/azure/networkcloud/kubernetes-cluster-feature`. */
 export const model = {
   type: "@swamp/azure/networkcloud/kubernetes-cluster-feature",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, kubernetesClusterName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

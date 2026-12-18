@@ -444,18 +444,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const RouteFilterRulePropertiesFormatInput = z.object({
-  "access": z.string().describe(
-    "The access type of the rule. Known values: Allow, Deny.",
-  ),
-  "routeFilterRuleType": z.string().describe(
-    "The rule type of the rule. Known values: Community.",
-  ),
-  "communities": z.array(z.string()).describe(
-    "The collection for bgp community values to filter on. e.g. ['12076:5010','12076:5020'].",
-  ),
-});
-
 const RouteFilterRulePropertiesFormatCreate: z.ZodType = z.object({
   "access": z.string().nullish(),
   "routeFilterRuleType": z.string().nullish(),
@@ -549,7 +537,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/routeFilters/routeFilterRules. Registered at `@swamp/azure/network/route-filter-rule`. */
 export const model = {
   type: "@swamp/azure/network/route-filter-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, routeFilterName, name, id, properties, location",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

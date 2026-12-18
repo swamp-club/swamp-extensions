@@ -295,15 +295,6 @@ const ManagedServiceIdentityInput = z.object({
   ).describe("The identities assigned to this resource by the user.").nullish(),
 });
 
-const StorageSyncServiceCreateParametersPropertiesInput = z.object({
-  "incomingTrafficPolicy": z.string().describe(
-    "Incoming Traffic Policy Known values: AllowAllTraffic, AllowVirtualNetworksOnly.",
-  ).nullish(),
-  "useIdentity": z.boolean().describe(
-    "Use Identity authorization when customer have finished setup RBAC permissions.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityCreate: z.ZodType = z.object({});
 
 const ManagedServiceIdentityCreate: z.ZodType = z.object({
@@ -530,7 +521,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageSync/storageSyncServices. Registered at `@swamp/azure/storagesync/storage-sync-service`. */
 export const model = {
   type: "@swamp/azure/storagesync/storage-sync-service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, identity, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

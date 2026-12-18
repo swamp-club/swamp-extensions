@@ -209,44 +209,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ReferenceVmInput = z.object({
-  "userName": z.string().describe("The username of the virtual machine"),
-  "password": z.string().meta({ sensitive: true }).describe(
-    "The password of the virtual machine. This will be set to null in GET resource API",
-  ).nullish(),
-});
-
-const ResourceSettingsInput = z.object({
-  "galleryImageResourceId": z.string().describe(
-    "The resource id of the gallery image used for creating the virtual machine",
-  ).nullish(),
-  "size": z.string().describe(
-    "The size of the virtual machine Known values: Basic, Standard, Performance.",
-  ).nullish(),
-  "referenceVm": ReferenceVmInput.describe("Details specific to Reference Vm"),
-});
-
-const EnvironmentSettingPropertiesInput = z.object({
-  "configurationState": z.string().describe(
-    "Describes the user's progress in configuring their environment setting Known values: NotApplicable, Completed.",
-  ).nullish(),
-  "description": z.string().describe(
-    "Describes the environment and its resource settings",
-  ).nullish(),
-  "title": z.string().describe(
-    "Brief title describing the environment and its resource settings",
-  ).nullish(),
-  "resourceSettings": ResourceSettingsInput.describe(
-    "The resource specific settings",
-  ),
-  "provisioningState": z.string().describe(
-    "The provisioning status of the resource.",
-  ).nullish(),
-  "uniqueIdentifier": z.string().describe(
-    "The unique immutable identifier of a resource (Guid).",
-  ).nullish(),
-});
-
 const ReferenceVmCreate: z.ZodType = z.object({
   "userName": z.string().nullish(),
   "password": z.string().nullish(),
@@ -470,7 +432,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labaccounts/labs/environmentsettings. Registered at `@swamp/azure/labservices/labaccount-lab-environmentsetting`. */
 export const model = {
   type: "@swamp/azure/labservices/labaccount-lab-environmentsetting",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, labAccountName, labName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

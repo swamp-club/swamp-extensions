@@ -294,15 +294,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ReplicationPropertiesInput = z.object({
-  "regionEndpointEnabled": z.boolean().describe(
-    "Specifies whether the replication's regional endpoint is enabled. Requests will not be routed to a replication whose regional endpoint is disabled, however its data will continue to be synced with other replications.",
-  ).nullish(),
-  "zoneRedundancy": z.string().describe(
-    "Whether or not zone redundancy is enabled for this container registry replication Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const ReplicationPropertiesCreate: z.ZodType = z.object({
   "regionEndpointEnabled": z.boolean().nullish(),
   "zoneRedundancy": z.string().nullish(),
@@ -431,7 +422,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/replications. Registered at `@swamp/azure/containerregistry/registry-replication`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-replication",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

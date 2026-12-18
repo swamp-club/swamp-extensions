@@ -198,22 +198,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const WatcherPropertiesInput = z.object({
-  "executionFrequencyInSeconds": z.number().int().describe(
-    "Gets or sets the frequency at which the watcher is invoked.",
-  ).nullish(),
-  "scriptName": z.string().describe(
-    "Gets or sets the name of the script the watcher is attached to, i.e. the name of an existing runbook.",
-  ).nullish(),
-  "scriptParameters": z.record(z.string(), z.string().nullable()).describe(
-    "Gets or sets the parameters of the script.",
-  ).nullish(),
-  "scriptRunOn": z.string().describe(
-    "Gets or sets the name of the hybrid worker group the watcher will run on.",
-  ).nullish(),
-  "description": z.string().describe("Gets or sets the description.").nullish(),
-});
-
 const WatcherPropertiesCreate: z.ZodType = z.object({
   "executionFrequencyInSeconds": z.number().int().nullish(),
   "scriptName": z.string().nullish(),
@@ -359,7 +343,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/watchers. Registered at `@swamp/azure/automation/automation-account-watcher`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-watcher",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties, etag, tags, location",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

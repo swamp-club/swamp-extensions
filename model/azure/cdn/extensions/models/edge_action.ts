@@ -238,11 +238,6 @@ const RESOURCE: ResourceDescriptor = {
 
 const EdgeActionPropertiesInput = z.object({});
 
-const SkuTypeInput = z.object({
-  "name": z.string().describe("The name of the SKU"),
-  "tier": z.string().describe("The tier of the SKU"),
-});
-
 const EdgeActionPropertiesCreate: z.ZodType = z.object({});
 
 const SkuTypeCreate: z.ZodType = z.object({
@@ -370,7 +365,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/edgeActions. Registered at `@swamp/azure/cdn/edge-action`. */
 export const model = {
   type: "@swamp/azure/cdn/edge-action",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

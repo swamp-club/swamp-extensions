@@ -211,18 +211,6 @@ const KeyEncryptionKeyIdentityUpdateInput = z.object({
   ).nullish(),
 });
 
-const DevCenterEncryptionSetPropertiesInput = z.object({
-  "devboxDisksEncryptionEnableStatus": z.string().describe(
-    "Devbox disk encryption enable or disable status. Indicates if Devbox disks encryption using DevCenter CMK is enabled or not. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "keyEncryptionKeyUrl": z.string().describe(
-    "Key encryption key Url, versioned or non-versioned. Ex: https://contosovault.vault.azure.net/keys/contosokek/562a4bb76b524a1493a6afe8e536ee78 or https://contosovault.vault.azure.net/keys/contosokek.",
-  ).nullish(),
-  "keyEncryptionKeyIdentity": KeyEncryptionKeyIdentityUpdateInput.describe(
-    "The managed identity configuration used for key vault access.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -429,7 +417,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/devcenters/encryptionSets. Registered at `@swamp/azure/devcenter/devcenter-encryption-set`. */
 export const model = {
   type: "@swamp/azure/devcenter/devcenter-encryption-set",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, devCenterName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

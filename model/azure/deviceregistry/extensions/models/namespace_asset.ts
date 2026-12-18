@@ -314,72 +314,6 @@ const ManagementGroupInput = z.object({
   ).nullish(),
 });
 
-const NamespaceAssetPropertiesInput = z.object({
-  "enabled": z.boolean().describe("Enabled/disabled status of the asset.")
-    .nullish(),
-  "externalAssetId": z.string().describe(
-    "Asset ID provided by the customer. Set at create; cannot change.",
-  ).nullish(),
-  "displayName": z.string().describe("Human-readable display name.").nullish(),
-  "description": z.string().describe("Human-readable description of the asset.")
-    .nullish(),
-  "deviceRef": DeviceRefInput.describe(
-    "Reference to the device that provides data for this asset. Must provide device name & endpoint on the device to use. Set at create; cannot change.",
-  ),
-  "assetTypeRefs": z.array(z.string()).describe("URIs or type definition IDs.")
-    .nullish(),
-  "manufacturer": z.string().describe("Asset manufacturer.").nullish(),
-  "manufacturerUri": z.string().describe("Asset manufacturer URI.").nullish(),
-  "model": z.string().describe("Asset model.").nullish(),
-  "productCode": z.string().describe("Asset product code.").nullish(),
-  "hardwareRevision": z.string().describe("Asset hardware revision number.")
-    .nullish(),
-  "softwareRevision": z.string().describe("Asset software revision number.")
-    .nullish(),
-  "documentationUri": z.string().describe("Asset documentation reference.")
-    .nullish(),
-  "serialNumber": z.string().describe("Asset serial number.").nullish(),
-  "attributes": z.record(z.string(), z.unknown().nullable()).describe(
-    "A set of key-value pairs that contain custom attributes set by the customer.",
-  ).nullish(),
-  "discoveredAssetRefs": z.array(z.string()).describe(
-    "Reference to a list of discovered assets. Populated only if the asset has been created from discovery flow. Discovered asset names must be provided. Set at create; cannot change.",
-  ).nullish(),
-  "defaultDatasetsConfiguration": z.string().describe(
-    "Stringified JSON that contains connector-specific default configuration for all datasets. Each dataset can have its own configuration that overrides the default settings here.",
-  ).nullish(),
-  "defaultEventsConfiguration": z.string().describe(
-    "Stringified JSON that contains connector-specific default configuration for all events. Each event can have its own configuration that overrides the default settings here.",
-  ).nullish(),
-  "defaultStreamsConfiguration": z.string().describe(
-    "Stringified JSON that contains connector-specific default configuration for all streams. Each stream can have its own configuration that overrides the default settings here.",
-  ).nullish(),
-  "defaultManagementGroupsConfiguration": z.string().describe(
-    "Stringified JSON that contains connector-specific default configuration for all management groups. Each management group can have its own configuration that overrides the default settings here.",
-  ).nullish(),
-  "defaultDatasetsDestinations": z.array(DatasetDestinationInput).describe(
-    "Default destinations for a dataset.",
-  ).nullish(),
-  "defaultEventsDestinations": z.array(EventDestinationInput).describe(
-    "Default destinations for an event.",
-  ).nullish(),
-  "defaultStreamsDestinations": z.array(StreamDestinationInput).describe(
-    "Default destinations for a stream.",
-  ).nullish(),
-  "datasets": z.array(NamespaceDatasetInput).describe(
-    "Array of datasets that are part of the asset. Each dataset describes the data points that make up the set.",
-  ).nullish(),
-  "eventGroups": z.array(NamespaceEventGroupInput).describe(
-    "Array of event groups that are part of the asset. Each event group can have per-event group configuration.",
-  ).nullish(),
-  "streams": z.array(NamespaceStreamInput).describe(
-    "Array of streams that are part of the asset. Each stream can have a per-stream configuration.",
-  ).nullish(),
-  "managementGroups": z.array(ManagementGroupInput).describe(
-    "Array of management groups that are part of the asset. Each management group can have a per-group configuration.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "type": z.string().describe("The extended location type."),
   "name": z.string().describe("The extended location name."),
@@ -1249,7 +1183,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/namespaces/assets. Registered at `@swamp/azure/deviceregistry/namespace-asset`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/namespace-asset",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

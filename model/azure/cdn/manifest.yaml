@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/cdn"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Cdn infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: cdn_web_application_firewall_policy, edge_action_execution_filter, edge_action_version, edge_action, profile_afd_endpoint_route, profile_afd_endpoint, profile_agent, profile_auth_policy, profile_custom_domain, profile_deployment_version, profile_endpoint_custom_domain, profile_endpoint_origin_group, profile_endpoint_origin, profile_endpoint, profile_key_group, profile_origin_group_origin, profile_origin_group, profile_rule_set_rule, profile_rule_set, profile_secret, profile_security_policy, profile_target_group, profile_tunnel_policy, profile, web_agent_knowledge_source, web_agent
+  - Updated: edge_action_execution_filter, edge_action_version, edge_action, profile_afd_endpoint_route, profile_afd_endpoint, profile_agent, profile_auth_policy, profile_custom_domain, profile_endpoint_origin_group, profile_endpoint_origin, profile_endpoint, profile_origin_group_origin, profile_origin_group, profile_rule_set_rule, profile_security_policy, profile_target_group, profile_tunnel_policy, profile, web_agent_knowledge_source, web_agent
 models:
   - cdn_web_application_firewall_policy.ts
   - edge_action.ts

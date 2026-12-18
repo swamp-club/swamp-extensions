@@ -377,27 +377,6 @@ const EncryptionPropertiesInput = z.object({
     ).nullish(),
 });
 
-const FluidRelayServerPropertiesInput = z.object({
-  "sharedKeyAccess": z.string().describe(
-    "Indicates the current access status for the server using shared keys. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "privateKeyAccess": z.string().describe(
-    "Indicates the current access status for the server using private keys. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "Provision states for FluidRelay RP Known values: Succeeded, Failed, Canceled.",
-  ).nullish(),
-  "encryption": EncryptionPropertiesInput.describe(
-    "All encryption configuration for a resource.",
-  ).nullish(),
-  "storagesku": z.string().describe(
-    "Sku of the storage associated with the resource Known values: standard, basic.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Indicates if public network access is enabled. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const IdentityInput = z.object({
   "type": z.enum([
     "SystemAssigned",
@@ -726,7 +705,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.FluidRelay/fluidRelayServers. Registered at `@swamp/azure/fluidrelay/fluid-relay-server`. */
 export const model = {
   type: "@swamp/azure/fluidrelay/fluid-relay-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroup, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

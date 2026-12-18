@@ -136,18 +136,6 @@ const ResourceReferenceInput = z.object({
   "id": z.string().describe("Resource ID.").nullish(),
 });
 
-const TunnelPolicyPropertiesInput = z.object({
-  "tunnelType": z.string().describe(
-    "Protocol this tunnel will use for allowing traffic to backends. Known values: HttpConnect.",
-  ).nullish(),
-  "domains": z.array(ActivatedResourceReferenceInput).describe(
-    "Domains referenced by this tunnel policy.",
-  ),
-  "targetGroups": z.array(ResourceReferenceInput).describe(
-    "Target Groups referenced by this tunnel policy.",
-  ).nullish(),
-});
-
 const ActivatedResourceReferenceCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -280,7 +268,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/tunnelPolicies. Registered at `@swamp/azure/cdn/profile-tunnel-policy`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-tunnel-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

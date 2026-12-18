@@ -960,18 +960,6 @@ const StorageInput = z.object({
   ).nullish(),
 });
 
-const AuthConfigInput = z.object({
-  "activeDirectoryAuth": z.string().describe(
-    "Indicates if the server supports Microsoft Entra authentication. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "passwordAuth": z.string().describe(
-    "Indicates if the server supports password based authentication. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "tenantId": z.string().describe(
-    "Identifier of the tenant of the delegated resource.",
-  ).nullish(),
-});
-
 const DataEncryptionInput = z.object({
   "primaryKeyURI": z.string().describe(
     "URI of the key in Azure Key Vault used for data encryption of the primary storage associated to a server.",
@@ -996,18 +984,6 @@ const DataEncryptionInput = z.object({
   ).nullish(),
 });
 
-const BackupInput = z.object({
-  "backupRetentionDays": z.number().int().describe(
-    "Backup retention days for the server.",
-  ).nullish(),
-  "geoRedundantBackup": z.string().describe(
-    "Indicates if the server is configured to create geographically redundant backups. Known values: Enabled, Disabled. Set at create; cannot change.",
-  ).nullish(),
-  "immutableBackup": z.string().describe(
-    "Indicates if the server is configured to create immutable backups. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const NetworkInput = z.object({
   "publicNetworkAccess": z.string().describe(
     "Indicates if public network access is enabled or not. This is only supported for servers that are not integrated into a virtual network which is owned and provided by customer when server is deployed. Known values: Enabled, Disabled.",
@@ -1017,30 +993,6 @@ const NetworkInput = z.object({
   ).nullish(),
   "privateDnsZoneArmResourceId": z.string().describe(
     "Identifier of the private DNS zone. Required during creation of a new server, in case you want the server to be integrated into your own virtual network. For an update operation, you only have to provide this property if you want to change the value assigned for the private DNS zone.",
-  ).nullish(),
-});
-
-const HighAvailabilityInput = z.object({
-  "mode": z.string().describe(
-    "High availability mode for a server. Known values: Disabled, ZoneRedundant, SameZone.",
-  ).nullish(),
-  "standbyAvailabilityZone": z.string().describe(
-    "Availability zone associated to the standby server created when high availability is set to SameZone or ZoneRedundant.",
-  ).nullish(),
-});
-
-const MaintenanceWindowInput = z.object({
-  "customWindow": z.string().describe(
-    "Indicates whether custom window is enabled or disabled.",
-  ).nullish(),
-  "startHour": z.number().int().describe(
-    "Start hour to be used for maintenance window.",
-  ).nullish(),
-  "startMinute": z.number().int().describe(
-    "Start minute to be used for maintenance window.",
-  ).nullish(),
-  "dayOfWeek": z.number().int().describe(
-    "Day of the week to be used for maintenance window.",
   ).nullish(),
 });
 
@@ -1063,65 +1015,6 @@ const ClusterInput = z.object({
   "defaultDatabaseName": z.string().describe(
     "Default database name for the elastic cluster.",
   ).nullish(),
-});
-
-const ServerPropertiesInput = z.object({
-  "administratorLogin": z.string().describe(
-    "Name of the login designated as the first password based administrator assigned to your instance of PostgreSQL. Must be specified the first time that you enable password based authentication on a server. Once set to a given value, it cannot be changed for the rest of the life of a server. If you disable password based authentication on a server which had it enabled, this password based role isn't deleted. Set at create; cannot change.",
-  ).nullish(),
-  "administratorLoginPassword": z.string().meta({ sensitive: true }).describe(
-    "Password assigned to the administrator login. As long as password authentication is enabled, this password can be changed at any time.",
-  ).nullish(),
-  "version": z.string().describe("Major version of PostgreSQL database engine.")
-    .nullish(),
-  "storage": StorageInput.describe("Storage properties of a server.").nullish(),
-  "authConfig": AuthConfigInput.describe(
-    "Authentication configuration properties of a server.",
-  ).nullish(),
-  "dataEncryption": DataEncryptionInput.describe(
-    "Data encryption properties of a server.",
-  ).nullish(),
-  "backup": BackupInput.describe("Backup properties of a server.").nullish(),
-  "network": NetworkInput.describe(
-    "Network properties of a server. Only required if you want your server to be integrated into a virtual network provided by customer.",
-  ).nullish(),
-  "highAvailability": HighAvailabilityInput.describe(
-    "High availability properties of a server.",
-  ).nullish(),
-  "maintenanceWindow": MaintenanceWindowInput.describe(
-    "Maintenance window properties of a server.",
-  ).nullish(),
-  "sourceServerResourceId": z.string().describe(
-    "Identifier of the server to be used as the source of the new server. Required when 'createMode' is 'PointInTimeRestore', 'GeoRestore', 'Replica', or 'ReviveDropped'. This property is returned only when the target server is a read replica. Set at create; cannot change.",
-  ).nullish(),
-  "pointInTimeUTC": z.string().describe(
-    "Creation time (in ISO8601 format) of the backup which you want to restore in the new server. It's required when 'createMode' is 'PointInTimeRestore', 'GeoRestore', or 'ReviveDropped'. Set at create; cannot change.",
-  ).nullish(),
-  "availabilityZone": z.string().describe(
-    "Availability zone of a server. Set at create; cannot change.",
-  ).nullish(),
-  "replicationRole": z.string().describe(
-    "Role of the server in a replication set. Known values: None, Primary, AsyncReplica, GeoAsyncReplica.",
-  ).nullish(),
-  "replica": ReplicaInput.describe(
-    "Read replica properties of a server. Required only in case that you want to promote a server.",
-  ).nullish(),
-  "createMode": z.string().describe(
-    "Creation mode of a new server. Known values: Default, Create, Update, PointInTimeRestore, GeoRestore, Replica, ReviveDropped.",
-  ).nullish(),
-  "cluster": ClusterInput.describe("Cluster properties of a server.").nullish(),
-  "fipsMode": z.string().describe(
-    "Indicates if FIPS (Federal Information Processing Standards) mode is enabled on the server. If not specified on create, it defaults to Disabled. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
-const SkuInput = z.object({
-  "name": z.string().describe(
-    "Name by which is known a given compute size assigned to a server.",
-  ),
-  "tier": z.string().describe(
-    "Tier of the compute assigned to a server. Known values: Burstable, GeneralPurpose, MemoryOptimized.",
-  ),
 });
 
 const UserIdentityInput = z.object({
@@ -1819,7 +1712,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforPostgreSQL/flexibleServers. Registered at `@swamp/azure/dbforpostgresql/flexible-server`. */
 export const model = {
   type: "@swamp/azure/dbforpostgresql/flexible-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

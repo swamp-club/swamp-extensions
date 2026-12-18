@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -205,7 +204,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkSecurity/neuroShields/protectedResources/findings. Registered at `@swamp/azure/networksecurity/neuro-shield-protected-resource-finding`. */
 export const model = {
   type: "@swamp/azure/networksecurity/neuro-shield-protected-resource-finding",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, neuroShieldName, protectedResourceName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

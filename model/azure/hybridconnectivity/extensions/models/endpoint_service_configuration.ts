@@ -145,17 +145,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ServiceConfigurationPropertiesInput = z.object({
-  "serviceName": z.string().describe(
-    "Name of the service. Known values: SSH, WAC.",
-  ),
-  "resourceId": z.string().describe(
-    "The resource Id of the connectivity endpoint (optional).",
-  ).nullish(),
-  "port": z.number().int().describe("The port on which service is enabled.")
-    .nullish(),
-});
-
 const ServiceConfigurationPropertiesCreate: z.ZodType = z.object({
   "serviceName": z.string().nullish(),
   "resourceId": z.string().nullish(),
@@ -258,7 +247,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridConnectivity/endpoints/serviceConfigurations. Registered at `@swamp/azure/hybridconnectivity/endpoint-service-configuration`. */
 export const model = {
   type: "@swamp/azure/hybridconnectivity/endpoint-service-configuration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, endpointName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

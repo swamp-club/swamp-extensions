@@ -155,17 +155,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AgentPoolPropertiesInput = z.object({
-  "count": z.number().int().describe("The count of agent machine").nullish(),
-  "tier": z.string().describe("The Tier of agent machine").nullish(),
-  "os": z.string().describe(
-    "The OS of agent machine Known values: Windows, Linux.",
-  ).nullish(),
-  "virtualNetworkSubnetResourceId": z.string().describe(
-    "The Virtual Network Subnet Resource Id of the agent machine",
-  ).nullish(),
-});
-
 const AgentPoolPropertiesCreate: z.ZodType = z.object({
   "count": z.number().int().nullish(),
   "tier": z.string().nullish(),
@@ -284,7 +273,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/agentPools. Registered at `@swamp/azure/containerregistry/registry-agent-pool`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-agent-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

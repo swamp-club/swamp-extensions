@@ -503,7 +503,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AwsConnector/eksNodegroups. Registered at `@swamp/azure/awsconnector/eks-nodegroup`. */
 export const model = {
   type: "@swamp/azure/awsconnector/eks-nodegroup",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

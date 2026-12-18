@@ -249,14 +249,6 @@ const IpPrefixRuleInput = z.object({
   ).nullish(),
 });
 
-const IpPrefixPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "ipPrefixRules": z.array(IpPrefixRuleInput).describe(
-    "The list of IP Prefix Rules.",
-  ),
-});
-
 const IpPrefixRuleCreate: z.ZodType = z.object({
   "action": z.string().nullish(),
   "sequenceNumber": z.number().int().nullish(),
@@ -417,7 +409,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/ipPrefixes. Registered at `@swamp/azure/managednetworkfabric/ip-prefix`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/ip-prefix",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

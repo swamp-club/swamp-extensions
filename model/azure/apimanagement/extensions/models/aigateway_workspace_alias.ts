@@ -169,18 +169,21 @@ const AiGatewayAliasTargetInput = z.object({
   ).nullish(),
 });
 
-const AiGatewaySessionBackendPreferenceInput = z.object({
-  "key": z.string().describe(
-    "CEL expression returning the caller session key.",
-  ),
-});
-
-const AiGatewayModelSelectionInput = z.object({
-  "objective": z.string().describe(
-    "Configured quality/cost objective. Known values: Balanced, Cost, Quality.",
-  ),
-  "allowedRequestOverrides": z.array(z.string()).describe(
-    "Allowed per-request behaviors. Omitting the property or sending an empty array denies overrides and disables function-tool compatibility filtering.",
+const AiGatewayAliasTargetUpdateInput = z.object({
+  "resourceId": z.string().describe(
+    "Azure resource identifier of the target model in the default workspace.",
+  ).nullish(),
+  "selectorModelName": z.string().describe(
+    "Unversioned canonical model name grouping equivalent serving deployments.",
+  ).nullish(),
+  "when": z.string().describe(
+    "Optional Boolean CEL expression wrapped in @cel(...) controlling eligibility for new backend selections.",
+  ).nullish(),
+  "priority": z.number().int().describe(
+    "Routing priority. Lower values are preferred; the effective default is zero.",
+  ).nullish(),
+  "weight": z.number().int().describe(
+    "Relative selection weight within a priority group. The effective default is one.",
   ).nullish(),
 });
 
@@ -188,6 +191,18 @@ const AiGatewayAliasFailureRuleInput = z.object({
   "when": z.string().describe(
     "Boolean @cel(...) expression evaluated against the current routing failure.",
   ),
+  "retryAttempts": z.number().int().describe(
+    "Maximum additional attempts on the same backend; defaults to zero.",
+  ).nullish(),
+  "excludeFor": z.string().describe(
+    "Optional ISO 8601 duration or duration-valued @cel(...) expression for excluding the failed backend.",
+  ).nullish(),
+});
+
+const AiGatewayAliasFailureRuleUpdateInput = z.object({
+  "when": z.string().describe(
+    "Boolean @cel(...) expression evaluated against the current routing failure.",
+  ).nullish(),
   "retryAttempts": z.number().int().describe(
     "Maximum additional attempts on the same backend; defaults to zero.",
   ).nullish(),
@@ -366,63 +381,6 @@ const AiGatewayPolicyInput = z.object({
   ).nullish(),
   "preflightResultMaxAge": z.number().int().describe(
     "Browser preflight cache duration in seconds.",
-  ).nullish(),
-});
-
-const AiGatewayAliasPropertiesInput = z.object({
-  "aliasName": z.string().describe(
-    "Client-facing routing name sent in the request model field.",
-  ).nullish(),
-  "description": z.string().describe("Description of the alias.").nullish(),
-  "backendModels": z.array(AiGatewayAliasTargetInput).describe(
-    "Ordered target models used for routing.",
-  ),
-  "selectionOrder": z.array(z.string()).describe("Ordered routing stages.")
-    .nullish(),
-  "sessionBackendPreference": AiGatewaySessionBackendPreferenceInput.describe(
-    "Stateless backend preference using an existing caller session key.",
-  ).nullish(),
-  "autoModelSelection": AiGatewayModelSelectionInput.describe(
-    "Automatic model selection settings used with the autoModelSelection stage.",
-  ).nullish(),
-  "failures": z.array(AiGatewayAliasFailureRuleInput).describe(
-    "Ordered failure rules; only the first matching rule is applied.",
-  ).nullish(),
-  "maxRetryAttempts": z.number().int().describe(
-    "Maximum additional backend attempts after the first request.",
-  ).nullish(),
-  "policies": z.array(AiGatewayPolicyInput).describe(
-    "Inline policies applied to requests routed through the alias.",
-  ).nullish(),
-});
-
-const AiGatewayAliasTargetUpdateInput = z.object({
-  "resourceId": z.string().describe(
-    "Azure resource identifier of the target model in the default workspace.",
-  ).nullish(),
-  "selectorModelName": z.string().describe(
-    "Unversioned canonical model name grouping equivalent serving deployments.",
-  ).nullish(),
-  "when": z.string().describe(
-    "Optional Boolean CEL expression wrapped in @cel(...) controlling eligibility for new backend selections.",
-  ).nullish(),
-  "priority": z.number().int().describe(
-    "Routing priority. Lower values are preferred; the effective default is zero.",
-  ).nullish(),
-  "weight": z.number().int().describe(
-    "Relative selection weight within a priority group. The effective default is one.",
-  ).nullish(),
-});
-
-const AiGatewayAliasFailureRuleUpdateInput = z.object({
-  "when": z.string().describe(
-    "Boolean @cel(...) expression evaluated against the current routing failure.",
-  ).nullish(),
-  "retryAttempts": z.number().int().describe(
-    "Maximum additional attempts on the same backend; defaults to zero.",
-  ).nullish(),
-  "excludeFor": z.string().describe(
-    "Optional ISO 8601 duration or duration-valued @cel(...) expression for excluding the failed backend.",
   ).nullish(),
 });
 
@@ -1195,7 +1153,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/aigateways/workspaces/aliases. Registered at `@swamp/azure/apimanagement/aigateway-workspace-alias`. */
 export const model = {
   type: "@swamp/azure/apimanagement/aigateway-workspace-alias",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, aiGatewayName, workspaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

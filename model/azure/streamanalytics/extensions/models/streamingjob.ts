@@ -645,7 +645,7 @@ const FunctionPropertiesInput = z.looseObject({
   "properties": FunctionConfigurationInput.nullish(),
 });
 
-const FunctionInput = z.object({
+const FunctionSchemaInput = z.object({
   "name": z.string().describe("Resource name").nullish(),
   "properties": FunctionPropertiesInput.describe(
     "The properties that are associated with a function.",
@@ -747,7 +747,7 @@ const StreamingJobPropertiesInput = z.object({
   "outputs": z.array(OutputInput).describe(
     "A list of one or more outputs for the streaming job. The name property for each output is required when specifying this property in a PUT request. This property cannot be modify via a PATCH operation. You must use the PATCH API available for the individual output.",
   ).nullish(),
-  "functions": z.array(FunctionInput).describe(
+  "functions": z.array(FunctionSchemaInput).describe(
     "A list of one or more functions for the streaming job. The name property for each function is required when specifying this property in a PUT request. This property cannot be modify via a PATCH operation. You must use the PATCH API available for the individual transformation.",
   ).nullish(),
   "jobStorageAccount": JobStorageAccountInput.describe(
@@ -1460,7 +1460,7 @@ const FunctionPropertiesCreate: z.ZodType = z.union([
   }),
 ]);
 
-const FunctionCreate: z.ZodType = z.object({
+const FunctionSchemaCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "properties": FunctionPropertiesCreate.nullish(),
 });
@@ -1504,7 +1504,7 @@ const StreamingJobPropertiesCreate: z.ZodType = z.object({
   "inputs": z.array(InputCreate).nullish(),
   "transformation": TransformationCreate.nullish(),
   "outputs": z.array(OutputCreate).nullish(),
-  "functions": z.array(FunctionCreate).nullish(),
+  "functions": z.array(FunctionSchemaCreate).nullish(),
   "jobStorageAccount": JobStorageAccountCreate.nullish(),
   "contentStoragePolicy": z.string().nullish(),
   "externals": ExternalCreate.nullish(),
@@ -2203,7 +2203,7 @@ const FunctionPropertiesUpdate: z.ZodType = z.union([
   }),
 ]);
 
-const FunctionUpdate: z.ZodType = z.object({
+const FunctionSchemaUpdate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "properties": FunctionPropertiesUpdate.nullish(),
 });
@@ -2247,7 +2247,7 @@ const StreamingJobPropertiesUpdate: z.ZodType = z.object({
   "inputs": z.array(InputUpdate).nullish(),
   "transformation": TransformationUpdate.nullish(),
   "outputs": z.array(OutputUpdate).nullish(),
-  "functions": z.array(FunctionUpdate).nullish(),
+  "functions": z.array(FunctionSchemaUpdate).nullish(),
   "jobStorageAccount": JobStorageAccountUpdate.nullish(),
   "contentStoragePolicy": z.string().nullish(),
   "externals": ExternalUpdate.nullish(),
@@ -2412,7 +2412,7 @@ const Output = z.looseObject({
   ).nullish(),
 });
 
-const FunctionInput2 = z.looseObject({
+const FunctionInput = z.looseObject({
   "dataType": z.string().describe(
     "The (Azure Stream Analytics supported) data type of the function input parameter. A list of valid Azure Stream Analytics data types are described at https://msdn.microsoft.com/en-us/library/azure/dn835065.aspx",
   ).nullish(),
@@ -2432,7 +2432,7 @@ const FunctionBinding = z.looseObject({
 });
 
 const FunctionConfiguration = z.looseObject({
-  "inputs": z.array(FunctionInput2).nullish(),
+  "inputs": z.array(FunctionInput).nullish(),
   "output": FunctionOutput.describe("Describes the output of a function.")
     .nullish(),
   "binding": FunctionBinding.describe(
@@ -2448,7 +2448,7 @@ const FunctionProperties = z.looseObject({
   "properties": FunctionConfiguration.nullish(),
 });
 
-const Function = z.looseObject({
+const FunctionSchema = z.looseObject({
   "id": z.string().describe("Resource Id").nullish(),
   "name": z.string().describe("Resource name").nullish(),
   "type": z.string().describe("Resource type").nullish(),
@@ -2562,7 +2562,7 @@ const StreamingJobProperties = z.looseObject({
   "outputs": z.array(Output).describe(
     "A list of one or more outputs for the streaming job. The name property for each output is required when specifying this property in a PUT request. This property cannot be modify via a PATCH operation. You must use the PATCH API available for the individual output.",
   ).nullish(),
-  "functions": z.array(Function).describe(
+  "functions": z.array(FunctionSchema).describe(
     "A list of one or more functions for the streaming job. The name property for each function is required when specifying this property in a PUT request. This property cannot be modify via a PATCH operation. You must use the PATCH API available for the individual transformation.",
   ).nullish(),
   "etag": z.string().describe(
@@ -2675,7 +2675,20 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StreamAnalytics/streamingjobs. Registered at `@swamp/azure/streamanalytics/streamingjob`. */
 export const model = {
   type: "@swamp/azure/streamanalytics/streamingjob",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, sku, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

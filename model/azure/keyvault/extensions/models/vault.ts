@@ -621,61 +621,6 @@ const WrappingKeyConfigurationInput = z.object({
   ),
 });
 
-const VaultPropertiesInput = z.object({
-  "tenantId": z.string().describe(
-    "The Azure Active Directory tenant ID that should be used for authenticating requests to the key vault.",
-  ),
-  "sku": SkuInput.describe("SKU details"),
-  "accessPolicies": z.array(AccessPolicyEntryInput).describe(
-    "An array of 0 to 1024 identities that have access to the key vault. All identities in the array must use the same tenant ID as the key vault's tenant ID. When `createMode` is set to `recover`, access policies are not required. Otherwise, access policies are required.",
-  ).nullish(),
-  "vaultUri": z.string().describe(
-    "The URI of the vault for performing operations on keys and secrets.",
-  ).nullish(),
-  "enabledForDeployment": z.boolean().describe(
-    "Property to specify whether Azure Virtual Machines are permitted to retrieve certificates stored as secrets from the key vault.",
-  ).nullish(),
-  "enabledForDiskEncryption": z.boolean().describe(
-    "Property to specify whether Azure Disk Encryption is permitted to retrieve secrets from the vault and unwrap keys.",
-  ).nullish(),
-  "enabledForTemplateDeployment": z.boolean().describe(
-    "Property to specify whether Azure Resource Manager is permitted to retrieve secrets from the key vault.",
-  ).nullish(),
-  "enableSoftDelete": z.boolean().describe(
-    "Property to specify whether the 'soft delete' functionality is enabled for this key vault. If it's not set to any value(true or false) when creating new key vault, it will be set to true by default. Once set to true, it cannot be reverted to false.",
-  ).nullish(),
-  "softDeleteRetentionInDays": z.number().int().describe(
-    "softDelete data retention days. It accepts >=7 and <=90.",
-  ).nullish(),
-  "enableRbacAuthorization": z.boolean().describe(
-    "Property that controls how data actions are authorized. When true, the key vault will use Role Based Access Control (RBAC) for authorization of data actions, and the access policies specified in vault properties will be  ignored. When false, the key vault will use the access policies specified in vault properties, and any policy stored on Azure Resource Manager will be ignored. If null or not specified, the vault is created with the default value of false. Note that management actions are always authorized with RBAC.",
-  ).nullish(),
-  "createMode": z.enum(["recover", "default"]).describe(
-    "The vault's create mode to indicate whether the vault need to be recovered or not.",
-  ).nullish(),
-  "enablePurgeProtection": z.boolean().describe(
-    "Property specifying whether protection against purge is enabled for this vault. Setting this property to true activates protection against purge for this vault and its content - only the Key Vault service may initiate a hard, irrecoverable deletion. The setting is effective only if soft delete is also enabled. Enabling this functionality is irreversible - that is, the property does not accept false as its value.",
-  ).nullish(),
-  "networkAcls": NetworkRuleSetInput.describe(
-    "Rules governing the accessibility of the key vault from specific network locations.",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "Provisioning state of the vault. Known values: Succeeded, RegisteringDns.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Property to specify whether the vault will accept traffic from public internet. If set to 'disabled' all traffic except private endpoint traffic and that that originates from trusted services will be blocked. This will override the set firewall rules, meaning that even if the firewall rules are present we will not honor the rules.",
-  ).nullish(),
-  "tokenBindingParameters": TokenBindingParametersInput.describe(
-    "Configuration for Token Binding for Entra tokens",
-  ).nullish(),
-  "enableCrossTenantAccessProtection": z.boolean().describe(
-    "Whether cross-tenant access protection is enabled for this vault. When enabled, the vault tenant ID can only be set or changed to the subscription's home tenant ID. Once enabled, this protection cannot be disabled. If omitted when creating a vault, protection is disabled. If omitted when updating a vault, the existing value is preserved.",
-  ).nullish(),
-  "protectionKeysWrappingKey": WrappingKeyConfigurationInput.describe(
-    "Configures an external Managed HSM key used to wrap the vault's protection keys.\nWhen configured, this property is returned in create, update, get, and list responses.\nResponses contain the persisted key reference and authentication mechanism, not key material or credentials.\nIt can be supplied when creating a vault or enabling wrapping on an existing vault.\nThis property is available starting with API version 2026-10-01-preview, when the protection-key wrapping capability is available for the target vault.\nReapplying an equivalent configuration is supported; replacing or removing it is not.\nA versionless reference can match the persisted versioned reference; resubmitting it does not rotate the key.\nAfter configuration, vault availability depends on the persisted Managed HSM key version remaining usable and accessible to the service.\nDisabling or deleting that key version, or revoking the service's access, can make the vault unavailable.\nOmitting this property preserves the existing configuration.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityCreate: z.ZodType = z.object({});
 
 const ManagedServiceIdentityCreate: z.ZodType = z.object({
@@ -1205,7 +1150,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.KeyVault/vaults. Registered at `@swamp/azure/keyvault/vault`. */
 export const model = {
   type: "@swamp/azure/keyvault/vault",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, identity, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

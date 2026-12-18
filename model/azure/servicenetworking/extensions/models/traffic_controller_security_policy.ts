@@ -174,15 +174,6 @@ const IpAccessRulesPolicyInput = z.object({
     .nullish(),
 });
 
-const SecurityPolicyPropertiesInput = z.object({
-  "wafPolicy": WafPolicyInput.describe(
-    "Web Application Firewall Policy of the Traffic Controller Security Policy. Single Security Policy can have only one policy type set.",
-  ).nullish(),
-  "ipAccessRulesPolicy": IpAccessRulesPolicyInput.describe(
-    "Ip Access Policy of the Traffic Controller Security Policy. Single Security Policy can have only one policy type set.",
-  ).nullish(),
-});
-
 const WafPolicyCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -352,7 +343,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceNetworking/trafficControllers/securityPolicies. Registered at `@swamp/azure/servicenetworking/traffic-controller-security-policy`. */
 export const model = {
   type: "@swamp/azure/servicenetworking/traffic-controller-security-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, trafficControllerName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

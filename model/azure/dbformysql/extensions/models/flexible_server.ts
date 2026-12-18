@@ -1038,60 +1038,6 @@ const ImportSourcePropertiesInput = z.object({
   ).nullish(),
 });
 
-const ServerPropertiesInput = z.object({
-  "administratorLogin": z.string().describe(
-    "The administrator's login name of a server. Can only be specified when the server is being created (and is required for creation). Set at create; cannot change.",
-  ).nullish(),
-  "administratorLoginPassword": z.string().meta({ sensitive: true }).describe(
-    "The password of the administrator login (required for server creation).",
-  ).nullish(),
-  "version": z.string().describe(
-    "Major version of MySQL. 8.0.21 stands for MySQL 8.0, 5.7.44 stands for MySQL 5.7 Known values: 5.7, 8.0.21, 8.4.",
-  ).nullish(),
-  "availabilityZone": z.string().describe(
-    "availability Zone information of the server. Set at create; cannot change.",
-  ).nullish(),
-  "createMode": z.string().describe(
-    "The mode to create a new MySQL server. Known values: Default, PointInTimeRestore, Replica, GeoRestore, Rename. Set at create; cannot change.",
-  ).nullish(),
-  "sourceServerResourceId": z.string().describe(
-    "The source MySQL server id. Set at create; cannot change.",
-  ).nullish(),
-  "restorePointInTime": z.string().describe(
-    "Restore point creation time (ISO8601 format), specifying the time to restore from. Set at create; cannot change.",
-  ).nullish(),
-  "replicationRole": z.string().describe(
-    "The replication role. Known values: None, Source, Replica.",
-  ).nullish(),
-  "dataEncryption": DataEncryptionInput.describe("The Data Encryption for CMK.")
-    .nullish(),
-  "databasePort": z.number().int().describe(
-    "The server database port. Can only be specified when the server is being created. Set at create; cannot change.",
-  ).nullish(),
-  "storage": StorageInput.describe("Storage related properties of a server.")
-    .nullish(),
-  "backup": BackupInput.describe("Backup related properties of a server.")
-    .nullish(),
-  "highAvailability": HighAvailabilityInput.describe(
-    "High availability related properties of a server.",
-  ).nullish(),
-  "network": NetworkInput.describe(
-    "Network related properties of a server. Set at create; cannot change.",
-  ).nullish(),
-  "maintenancePolicy": MaintenancePolicyInput.describe(
-    "Maintenance policy of a server.",
-  ).nullish(),
-  "maintenanceWindow": MaintenanceWindowInput.describe(
-    "Maintenance window of a server. Known issue: cannot be set during server creation or updated with other properties during server update; must be updated separately.",
-  ).nullish(),
-  "importSourceProperties": ImportSourcePropertiesInput.describe(
-    "Source properties for import from storage.",
-  ).nullish(),
-  "lowerCaseTableNames": z.number().int().describe(
-    "The mysql parameter lower_case_table_names. Can only be specified when the server is being created. Allowed values 1 or 2. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const MySQLServerIdentityInput = z.object({
@@ -1686,7 +1632,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforMySQL/flexibleServers. Registered at `@swamp/azure/dbformysql/flexible-server`. */
 export const model = {
   type: "@swamp/azure/dbformysql/flexible-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

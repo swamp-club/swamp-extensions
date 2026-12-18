@@ -381,7 +381,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HealthcareApis/workspaces/analyticsconnectors. Registered at `@swamp/azure/healthcareapis/workspace-analyticsconnector`. */
 export const model = {
   type: "@swamp/azure/healthcareapis/workspace-analyticsconnector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

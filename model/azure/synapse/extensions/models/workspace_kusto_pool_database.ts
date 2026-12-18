@@ -202,15 +202,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ReadWriteDatabasePropertiesInput = z.object({
-  "softDeletePeriod": z.string().describe(
-    "The time the data should be kept before it stops being accessible to queries in TimeSpan.",
-  ).nullish(),
-  "hotCachePeriod": z.string().describe(
-    "The time the data should be kept in cache for fast queries in TimeSpan.",
-  ).nullish(),
-});
-
 const ReadWriteDatabasePropertiesCreate: z.ZodType = z.object({
   "softDeletePeriod": z.string().nullish(),
   "hotCachePeriod": z.string().nullish(),
@@ -348,7 +339,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Synapse/workspaces/kustoPools/databases. Registered at `@swamp/azure/synapse/workspace-kusto-pool-database`. */
 export const model = {
   type: "@swamp/azure/synapse/workspace-kusto-pool-database",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, kustoPoolName, name, location, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -157,13 +157,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const InfrastructureResourcePropertiesInput = z.object({
-  "resourceType": z.string().describe(
-    "The type of the infrastructure resource.",
-  ),
-  "resourceId": z.string().describe("The id of the infrastructure resource."),
-});
-
 const InfrastructureResourcePropertiesCreate: z.ZodType = z.object({
   "resourceType": z.string().nullish(),
   "resourceId": z.string().nullish(),
@@ -265,7 +258,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IntegrationSpaces/spaces/infrastructureResources. Registered at `@swamp/azure/integrationspaces/space-infrastructure-resource`. */
 export const model = {
   type: "@swamp/azure/integrationspaces/space-infrastructure-resource",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, spaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

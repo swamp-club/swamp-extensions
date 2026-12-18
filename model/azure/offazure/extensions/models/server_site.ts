@@ -656,48 +656,6 @@ const SiteAppliancePropertiesInput = z.object({
     .nullish(),
 });
 
-const ArcScopePropertiesInput = z.object({
-  "locations": z.array(z.string()).describe(
-    "Locations to discover Arc resources from.",
-  ).nullish(),
-  "scopeType": z.string().describe(
-    "The type of scope, currently supporting SubscriptionOrResourceGroupIds only. Known values: SubscriptionOrResourceGroupIds.",
-  ),
-  "subscriptionOrResourceGroupIds": z.array(z.string()).describe(
-    "List of subscription or resource group ARM IDs. Allowed only if scopeType is SubscriptionOrResourceGroupIds.",
-  ).nullish(),
-  "syncType": z.string().describe(
-    "The type of sync, currently supporting Manual and Periodic. Known values: Manual, Periodic.",
-  ).nullish(),
-  "tagSyncMode": z.string().describe(
-    "Tag Sync Confirmation. If Enabled, tags on Arc resources will be synced to Azure Migrate resources. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
-const ServerSitesPropertiesInput = z.object({
-  "servicePrincipalIdentityDetails": SiteSpnPropertiesInput.describe(
-    "Gets or sets the service principal identity details used by agent for communication to the service.",
-  ).nullish(),
-  "agentDetails": SiteAgentPropertiesInput.describe(
-    "Gets or sets the on-premises agent details.",
-  ).nullish(),
-  "applianceName": z.string().describe("Gets or sets the Appliance Name.")
-    .nullish(),
-  "discoverySolutionId": z.string().describe(
-    "Gets or sets the ARM ID of migration hub solution for SDS.",
-  ).nullish(),
-  "siteAppliancePropertiesCollection": z.array(SiteAppliancePropertiesInput)
-    .describe(
-      "Gets or sets the appliance details used by service to communicate to the appliance.",
-    ).nullish(),
-  "discoveryScenario": z.string().describe(
-    "Gets or sets the discovery scenario. Known values: Migrate, DR.",
-  ).nullish(),
-  "arcScope": ArcScopePropertiesInput.describe(
-    "Gets or sets the Arc scope properties for the server site.",
-  ).nullish(),
-});
-
 const SiteSpnPropertiesCreate: z.ZodType = z.object({
   "tenantId": z.string().nullish(),
   "applicationId": z.string().nullish(),
@@ -1029,7 +987,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzure/serverSites. Registered at `@swamp/azure/offazure/server-site`. */
 export const model = {
   type: "@swamp/azure/offazure/server-site",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

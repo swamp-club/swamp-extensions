@@ -200,12 +200,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CloudEdgeManagementRolePropertiesInput = z.object({
-  "roleStatus": z.string().describe(
-    "Role status. Known values: Enabled, Disabled.",
-  ),
-});
-
 const AsymmetricEncryptedSecretInput = z.object({
   "value": z.string().describe("The value of the secret."),
   "encryptionCertThumbprint": z.string().meta({ sensitive: true }).describe(
@@ -502,7 +496,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBoxEdge/dataBoxEdgeDevices/roles. Registered at `@swamp/azure/databoxedge/data-box-edge-device-role`. */
 export const model = {
   type: "@swamp/azure/databoxedge/data-box-edge-device-role",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, deviceName, name, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

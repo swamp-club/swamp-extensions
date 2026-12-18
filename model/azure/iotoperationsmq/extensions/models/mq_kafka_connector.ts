@@ -286,30 +286,6 @@ const NodeTolerationsInput = z.object({
   "value": z.string().describe("Toleration Value."),
 });
 
-const KafkaConnectorPropertiesInput = z.object({
-  "clientIdPrefix": z.string().describe(
-    "The client id prefix of the dynamically generated client ids.",
-  ).nullish(),
-  "image": ContainerImageInput.describe(
-    "The details of KafkaConnector Docker Image.",
-  ).nullish(),
-  "instances": z.number().int().describe(
-    "The number of KafkaConnector pods to spin up.",
-  ).nullish(),
-  "kafkaConnection": KafkaRemoteBrokerConnectionSpecInput.describe(
-    "The details for connecting with Remote Kafka Broker.",
-  ),
-  "localBrokerConnection": LocalBrokerConnectionSpecInput.describe(
-    "The details for connecting with Local Broker.",
-  ).nullish(),
-  "logLevel": z.string().describe(
-    "The log level of the Bridge Connector instances.",
-  ).nullish(),
-  "nodeTolerations": NodeTolerationsInput.describe(
-    "The Node Tolerations for the Bridge Connector pods.",
-  ).nullish(),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -858,7 +834,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/kafkaConnector. Registered at `@swamp/azure/iotoperationsmq/mq-kafka-connector`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-kafka-connector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

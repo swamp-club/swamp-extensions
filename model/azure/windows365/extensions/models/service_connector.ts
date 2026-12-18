@@ -149,13 +149,6 @@ const TargetResourceIdentityMappingInput = z.object({
   ),
 });
 
-const ServiceConnectorPropertiesInput = z.object({
-  "targetResourceIdentityMappings": z.array(TargetResourceIdentityMappingInput)
-    .describe(
-      "The mappings from target resources to managed identities assigned to this service connector.\nExisting user-assigned identities can be assigned and mapped in the same PUT request using their known principal IDs.\nConfigure mappings for a system-assigned identity after its principal ID is available.\nEach target resource can appear only once.\nA PUT or PATCH request replaces the entire supplied list; an empty list clears all mappings.\nOmitting this property in a PATCH request leaves existing mappings unchanged.",
-    ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -349,7 +342,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Windows365/serviceConnectors. Registered at `@swamp/azure/windows365/service-connector`. */
 export const model = {
   type: "@swamp/azure/windows365/service-connector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

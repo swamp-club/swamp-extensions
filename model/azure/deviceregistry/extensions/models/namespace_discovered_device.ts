@@ -191,35 +191,6 @@ const DiscoveredMessagingEndpointsInput = z.object({
   ).nullish(),
 });
 
-const NamespaceDiscoveredDevicePropertiesInput = z.object({
-  "externalDeviceId": z.string().describe(
-    "A device ID that represents the device in a system external to Azure. Unique within scope of an Azure tenant.",
-  ).nullish(),
-  "endpoints": DiscoveredMessagingEndpointsInput.describe(
-    "Endpoints for discovered devices.",
-  ).nullish(),
-  "manufacturer": z.string().describe(
-    "Device manufacturer. Set at create; cannot change.",
-  ).nullish(),
-  "model": z.string().describe("Device model. Set at create; cannot change.")
-    .nullish(),
-  "operatingSystem": z.string().describe(
-    "Device operating system name. Set at create; cannot change.",
-  ).nullish(),
-  "operatingSystemVersion": z.string().describe(
-    "Device operating system version.",
-  ).nullish(),
-  "attributes": z.record(z.string(), z.unknown().nullable()).describe(
-    "A set of key-value pairs that contain custom attributes.",
-  ).nullish(),
-  "discoveryId": z.string().describe(
-    "Identifier used to detect changes in the discovered device.",
-  ),
-  "version": z.number().int().describe(
-    "An integer that is incremented each time the resource is modified.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "type": z.string().describe("The extended location type."),
   "name": z.string().describe("The extended location name."),
@@ -497,7 +468,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/namespaces/discoveredDevices. Registered at `@swamp/azure/deviceregistry/namespace-discovered-device`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/namespace-discovered-device",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

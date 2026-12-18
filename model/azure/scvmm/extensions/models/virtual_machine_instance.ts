@@ -601,27 +601,6 @@ const OsProfileForVmInstanceInput = z.object({
   ).nullish(),
 });
 
-const HardwareProfileInput = z.object({
-  "memoryMB": z.number().int().describe(
-    "MemoryMB is the size of a virtual machine's memory, in MB.",
-  ).nullish(),
-  "cpuCount": z.number().int().describe(
-    "Gets or sets the number of vCPUs for the vm.",
-  ).nullish(),
-  "limitCpuForMigration": z.string().describe(
-    "Gets or sets a value indicating whether to enable processor compatibility mode for live migration of VMs. Known values: true, false.",
-  ).nullish(),
-  "dynamicMemoryEnabled": z.string().describe(
-    "Gets or sets a value indicating whether to enable dynamic memory or not. Known values: true, false.",
-  ).nullish(),
-  "dynamicMemoryMaxMB": z.number().int().describe(
-    "Gets or sets the max dynamic memory for the vm.",
-  ).nullish(),
-  "dynamicMemoryMinMB": z.number().int().describe(
-    "Gets or sets the min dynamic memory for the vm.",
-  ).nullish(),
-});
-
 const NetworkInterfaceInput = z.object({
   "name": z.string().describe("Gets or sets the name of the network interface.")
     .nullish(),
@@ -642,10 +621,24 @@ const NetworkInterfaceInput = z.object({
   "nicId": z.string().describe("Gets or sets the nic id.").nullish(),
 });
 
-const NetworkProfileInput = z.object({
-  "networkInterfaces": z.array(NetworkInterfaceInput).describe(
-    "Gets or sets the list of network interfaces associated with the virtual machine.",
+const NetworkInterfaceUpdateInput = z.object({
+  "name": z.string().describe("Gets or sets the name of the network interface.")
+    .nullish(),
+  "macAddress": z.string().describe("Gets or sets the nic MAC address.")
+    .nullish(),
+  "virtualNetworkId": z.string().describe(
+    "Gets or sets the ARM Id of the Microsoft.ScVmm/virtualNetwork resource to connect the nic.",
   ).nullish(),
+  "ipv4AddressType": z.string().describe(
+    "Gets or sets the ipv4 address type. Known values: Dynamic, Static.",
+  ).nullish(),
+  "ipv6AddressType": z.string().describe(
+    "Gets or sets the ipv6 address type. Known values: Dynamic, Static.",
+  ).nullish(),
+  "macAddressType": z.string().describe(
+    "Gets or sets the mac address type. Known values: Dynamic, Static.",
+  ).nullish(),
+  "nicId": z.string().describe("Gets or sets the nic id.").nullish(),
 });
 
 const StorageQosPolicyDetailsInput = z.object({
@@ -673,85 +666,6 @@ const VirtualDiskInput = z.object({
   ).nullish(),
 });
 
-const StorageProfileInput = z.object({
-  "disks": z.array(VirtualDiskInput).describe(
-    "Gets or sets the list of virtual disks associated with the virtual machine.",
-  ).nullish(),
-});
-
-const InfrastructureProfileInput = z.object({
-  "inventoryItemId": z.string().describe(
-    "Gets or sets the inventory Item ID for the resource. Set at create; cannot change.",
-  ).nullish(),
-  "vmmServerId": z.string().describe(
-    "ARM Id of the vmmServer resource in which this resource resides. Set at create; cannot change.",
-  ).nullish(),
-  "cloudId": z.string().describe(
-    "ARM Id of the cloud resource to use for deploying the vm. Set at create; cannot change.",
-  ).nullish(),
-  "templateId": z.string().describe(
-    "ARM Id of the template resource to use for deploying the vm. Set at create; cannot change.",
-  ).nullish(),
-  "vmName": z.string().describe(
-    "VMName is the name of VM on the SCVmm server. Set at create; cannot change.",
-  ).nullish(),
-  "uuid": z.string().describe(
-    "Unique ID of the virtual machine. Set at create; cannot change.",
-  ).nullish(),
-  "checkpointType": z.string().describe(
-    "Type of checkpoint supported for the vm.",
-  ).nullish(),
-  "generation": z.number().int().describe(
-    "Gets or sets the generation for the vm. Set at create; cannot change.",
-  ).nullish(),
-  "biosGuid": z.string().describe(
-    "Gets or sets the bios guid for the vm. Set at create; cannot change.",
-  ).nullish(),
-});
-
-const VirtualMachineInstancePropertiesInput = z.object({
-  "availabilitySets": z.array(AvailabilitySetListItemInput).describe(
-    "Availability Sets in vm.",
-  ).nullish(),
-  "osProfile": OsProfileForVmInstanceInput.describe(
-    "OS properties. Set at create; cannot change.",
-  ).nullish(),
-  "hardwareProfile": HardwareProfileInput.describe("Hardware properties.")
-    .nullish(),
-  "networkProfile": NetworkProfileInput.describe("Network properties.")
-    .nullish(),
-  "storageProfile": StorageProfileInput.describe("Storage properties.")
-    .nullish(),
-  "infrastructureProfile": InfrastructureProfileInput.describe(
-    "Gets the infrastructure profile.",
-  ).nullish(),
-});
-
-const ExtendedLocationInput = z.object({
-  "type": z.string().describe("The extended location type.").nullish(),
-  "name": z.string().describe("The extended location name.").nullish(),
-});
-
-const NetworkInterfaceUpdateInput = z.object({
-  "name": z.string().describe("Gets or sets the name of the network interface.")
-    .nullish(),
-  "macAddress": z.string().describe("Gets or sets the nic MAC address.")
-    .nullish(),
-  "virtualNetworkId": z.string().describe(
-    "Gets or sets the ARM Id of the Microsoft.ScVmm/virtualNetwork resource to connect the nic.",
-  ).nullish(),
-  "ipv4AddressType": z.string().describe(
-    "Gets or sets the ipv4 address type. Known values: Dynamic, Static.",
-  ).nullish(),
-  "ipv6AddressType": z.string().describe(
-    "Gets or sets the ipv6 address type. Known values: Dynamic, Static.",
-  ).nullish(),
-  "macAddressType": z.string().describe(
-    "Gets or sets the mac address type. Known values: Dynamic, Static.",
-  ).nullish(),
-  "nicId": z.string().describe("Gets or sets the nic id.").nullish(),
-});
-
 const VirtualDiskUpdateInput = z.object({
   "name": z.string().describe("Gets or sets the name of the disk.").nullish(),
   "diskId": z.string().describe("Gets or sets the disk id.").nullish(),
@@ -764,6 +678,11 @@ const VirtualDiskUpdateInput = z.object({
   "storageQosPolicy": StorageQosPolicyDetailsInput.describe(
     "The QoS policy for the disk.",
   ).nullish(),
+});
+
+const ExtendedLocationInput = z.object({
+  "type": z.string().describe("The extended location type.").nullish(),
+  "name": z.string().describe("The extended location name.").nullish(),
 });
 
 const AvailabilitySetListItemCreate: z.ZodType = z.object({
@@ -1264,7 +1183,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ScVmm/virtualMachineInstances. Registered at `@swamp/azure/scvmm/virtual-machine-instance`. */
 export const model = {
   type: "@swamp/azure/scvmm/virtual-machine-instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

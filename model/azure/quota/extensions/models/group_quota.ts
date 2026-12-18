@@ -235,11 +235,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const GroupQuotasEntityPropertiesInput = z.object({
-  "displayName": z.string().describe("Display name of the GroupQuota entity.")
-    .nullish(),
-});
-
 const GroupQuotasEntityPropertiesCreate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
 });
@@ -329,7 +324,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Quota/groupQuotas. Registered at `@swamp/azure/quota/group-quota`. */
 export const model = {
   type: "@swamp/azure/quota/group-quota",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: managementGroupId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

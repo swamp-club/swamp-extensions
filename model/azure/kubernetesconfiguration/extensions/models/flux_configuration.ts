@@ -584,139 +584,6 @@ const RepositoryRefDefinitionInput = z.object({
   ).nullish(),
 });
 
-const GitRepositoryDefinitionInput = z.object({
-  "url": z.string().nullable().describe(
-    "The URL to sync for the flux configuration git repository.",
-  ).nullish(),
-  "timeoutInSeconds": z.number().int().nullable().describe(
-    "The maximum time to attempt to reconcile the cluster git repository source with the remote.",
-  ).nullish(),
-  "syncIntervalInSeconds": z.number().int().nullable().describe(
-    "The interval at which to re-reconcile the cluster git repository source with the remote.",
-  ).nullish(),
-  "repositoryRef": RepositoryRefDefinitionInput.describe(
-    "The source reference for the GitRepository object.",
-  ).nullish(),
-  "sshKnownHosts": z.string().nullable().describe(
-    "Base64-encoded known_hosts value containing public SSH keys required to access private git repositories over SSH",
-  ).nullish(),
-  "httpsUser": z.string().nullable().describe(
-    "Plaintext HTTPS username used to access private git repositories over HTTPS",
-  ).nullish(),
-  "httpsCACert": z.string().nullable().describe(
-    "Base64-encoded HTTPS certificate authority contents used to access git private git repositories over HTTPS",
-  ).nullish(),
-  "localAuthRef": z.string().nullable().describe(
-    "Name of a local secret on the Kubernetes cluster to use as the authentication secret rather than the managed or user-provided configuration secrets.",
-  ).nullish(),
-  "provider": z.string().nullable().describe(
-    "Name of the provider used for authentication.",
-  ).nullish(),
-});
-
-const BucketDefinitionInput = z.object({
-  "url": z.string().describe(
-    "The URL to sync for the flux configuration S3 bucket.",
-  ).nullish(),
-  "bucketName": z.string().describe(
-    "The bucket name to sync from the url endpoint for the flux configuration.",
-  ).nullish(),
-  "insecure": z.boolean().describe(
-    "Specify whether to use insecure communication when puling data from the S3 bucket.",
-  ).nullish(),
-  "timeoutInSeconds": z.number().int().nullable().describe(
-    "The maximum time to attempt to reconcile the cluster bucket source with the remote.",
-  ).nullish(),
-  "syncIntervalInSeconds": z.number().int().nullable().describe(
-    "The interval at which to re-reconcile the cluster bucket source with the remote.",
-  ).nullish(),
-  "accessKey": z.string().nullable().describe(
-    "Plaintext access key used to securely access the S3 bucket",
-  ).nullish(),
-  "localAuthRef": z.string().nullable().describe(
-    "Name of a local secret on the Kubernetes cluster to use as the authentication secret rather than the managed or user-provided configuration secrets.",
-  ).nullish(),
-});
-
-const ServicePrincipalDefinitionInput = z.object({
-  "clientId": z.string().nullable().describe(
-    "The client Id for authenticating a Service Principal.",
-  ).nullish(),
-  "tenantId": z.string().nullable().describe(
-    "The tenant Id for authenticating a Service Principal",
-  ).nullish(),
-  "clientSecret": z.string().nullable().meta({ sensitive: true }).describe(
-    "The client secret for authenticating a Service Principal",
-  ).nullish(),
-  "clientCertificate": z.string().nullable().meta({ sensitive: true }).describe(
-    "Base64-encoded certificate used to authenticate a Service Principal",
-  ).nullish(),
-  "clientCertificatePassword": z.string().nullable().meta({ sensitive: true })
-    .describe(
-      "The password for the certificate used to authenticate a Service Principal",
-    ).nullish(),
-  "clientCertificateSendChain": z.boolean().describe(
-    "Specifies whether to include x5c header in client claims when acquiring a token to enable subject name / issuer based authentication for the Client Certificate",
-  ).nullish(),
-});
-
-const ManagedIdentityDefinitionInput = z.object({
-  "clientId": z.string().nullable().describe(
-    "The client Id for authenticating a Managed Identity.",
-  ).nullish(),
-});
-
-const AzureBlobDefinitionInput = z.object({
-  "url": z.string().nullable().describe(
-    "The URL to sync for the flux configuration Azure Blob storage account.",
-  ).nullish(),
-  "containerName": z.string().nullable().describe(
-    "The Azure Blob container name to sync from the url endpoint for the flux configuration.",
-  ).nullish(),
-  "timeoutInSeconds": z.number().int().nullable().describe(
-    "The maximum time to attempt to reconcile the cluster Azure Blob source with the remote.",
-  ).nullish(),
-  "syncIntervalInSeconds": z.number().int().nullable().describe(
-    "The interval at which to re-reconcile the cluster Azure Blob source with the remote.",
-  ).nullish(),
-  "servicePrincipal": ServicePrincipalDefinitionInput.describe(
-    "Parameters to authenticate using Service Principal.",
-  ).nullish(),
-  "accountKey": z.string().nullable().meta({ sensitive: true }).describe(
-    "The account key (shared key) to access the storage account",
-  ).nullish(),
-  "sasToken": z.string().nullable().meta({ sensitive: true }).describe(
-    "The Shared Access token to access the storage container",
-  ).nullish(),
-  "managedIdentity": ManagedIdentityDefinitionInput.describe(
-    "Parameters to authenticate using a Managed Identity.",
-  ).nullish(),
-  "localAuthRef": z.string().nullable().describe(
-    "Name of a local secret on the Kubernetes cluster to use as the authentication secret rather than the managed or user-provided configuration secrets.",
-  ).nullish(),
-});
-
-const OCIRepositoryRefDefinitionInput = z.object({
-  "tag": z.string().nullable().describe(
-    "The OCI repository image tag name to pull. This defaults to 'latest'.",
-  ).nullish(),
-  "semver": z.string().nullable().describe(
-    "The semver range used to match against OCI repository tags. This takes precedence over tag.",
-  ).nullish(),
-  "digest": z.string().nullable().describe(
-    "The image digest to pull from OCI repository, the value should be in the format ‘sha256:’. This takes precedence over semver.",
-  ).nullish(),
-});
-
-const LayerSelectorDefinitionInput = z.object({
-  "mediaType": z.string().nullable().describe(
-    "The first layer matching the specified media type will be used.",
-  ).nullish(),
-  "operation": z.string().nullable().describe(
-    "The operation to be performed on the selected layer. The default value is 'extract', but it can be set to 'copy'.",
-  ).nullish(),
-});
-
 const MatchOidcIdentityDefinitionInput = z.object({
   "issuer": z.string().describe(
     "The regex pattern to match against to verify the OIDC issuer.",
@@ -726,62 +593,12 @@ const MatchOidcIdentityDefinitionInput = z.object({
   ).nullish(),
 });
 
-const VerifyDefinitionInput = z.object({
-  "provider": z.string().describe("Verification provider name.").nullish(),
-  "verificationConfig": z.record(z.string(), z.string().nullable()).nullable()
-    .describe("An object containing trusted public keys of trusted authors.")
-    .nullish(),
-  "matchOidcIdentity": z.array(MatchOidcIdentityDefinitionInput).nullable()
-    .describe(
-      "Array defining the criteria for matching the identity while verifying an OCI artifact.",
-    ).nullish(),
-});
-
-const TlsConfigDefinitionInput = z.object({
-  "clientCertificate": z.string().nullable().meta({ sensitive: true }).describe(
-    "Base64-encoded certificate used to authenticate a client with the OCI repository.",
+const MatchOidcIdentityPatchDefinitionInput = z.object({
+  "issuer": z.string().describe(
+    "The regex pattern to match against to verify the OIDC issuer.",
   ).nullish(),
-  "privateKey": z.string().nullable().meta({ sensitive: true }).describe(
-    "Base64-encoded private key used to authenticate a client with the OCI repository.",
-  ).nullish(),
-  "caCertificate": z.string().nullable().meta({ sensitive: true }).describe(
-    "Base64-encoded CA certificate used to verify the server.",
-  ).nullish(),
-});
-
-const OCIRepositoryDefinitionInput = z.object({
-  "url": z.string().nullable().describe(
-    "The URL to sync for the flux configuration OCI repository.",
-  ).nullish(),
-  "timeoutInSeconds": z.number().int().nullable().describe(
-    "The maximum time to attempt to reconcile the cluster OCI repository source with the remote.",
-  ).nullish(),
-  "syncIntervalInSeconds": z.number().int().nullable().describe(
-    "The interval at which to re-reconcile the cluster OCI repository source with the remote.",
-  ).nullish(),
-  "repositoryRef": OCIRepositoryRefDefinitionInput.describe(
-    "The source reference for the OCIRepository object.",
-  ).nullish(),
-  "layerSelector": LayerSelectorDefinitionInput.describe(
-    "The layer to be pulled from the OCI artifact.",
-  ).nullish(),
-  "verify": VerifyDefinitionInput.describe(
-    "Verification of the authenticity of an OCI Artifact.",
-  ).nullish(),
-  "insecure": z.boolean().describe(
-    "Specify whether to allow connecting to a non-TLS HTTP container registry.",
-  ).nullish(),
-  "useWorkloadIdentity": z.boolean().describe(
-    "Specifies whether to use Workload Identity to authenticate with the OCI repository.",
-  ).nullish(),
-  "serviceAccountName": z.string().nullable().describe(
-    "The service account name to authenticate with the OCI repository.",
-  ).nullish(),
-  "tlsConfig": TlsConfigDefinitionInput.describe(
-    "Parameters to authenticate using TLS config for OCI repository.",
-  ).nullish(),
-  "localAuthRef": z.string().nullable().describe(
-    "Name of a local secret on the Kubernetes cluster to use as the authentication secret rather than the managed or user-provided configuration secrets.",
+  "subject": z.string().describe(
+    "The regex pattern to match against to verify the identity subject.",
   ).nullish(),
 });
 
@@ -833,58 +650,6 @@ const KustomizationDefinitionInput = z.object({
   ).nullish(),
   "postBuild": PostBuildDefinitionInput.nullable().describe(
     "Used for variable substitution for this Kustomization after kustomize build.",
-  ).nullish(),
-});
-
-const FluxConfigurationPropertiesInput = z.object({
-  "scope": z.string().describe(
-    "Scope at which the operator will be installed. Known values: cluster, namespace. Set at create; cannot change.",
-  ).nullish(),
-  "namespace": z.string().describe(
-    "The namespace to which this configuration is installed to. Maximum of 253 lower case alphanumeric characters, hyphen and period only. Set at create; cannot change.",
-  ).nullish(),
-  "sourceKind": z.string().describe(
-    "Source Kind to pull the configuration data from. Known values: GitRepository, Bucket, AzureBlob, OCIRepository.",
-  ).nullish(),
-  "suspend": z.boolean().describe(
-    "Whether this configuration should suspend its reconciliation of its kustomizations and sources.",
-  ).nullish(),
-  "gitRepository": GitRepositoryDefinitionInput.describe(
-    "Parameters to reconcile to the GitRepository source kind type.",
-  ).nullish(),
-  "bucket": BucketDefinitionInput.describe(
-    "Parameters to reconcile to the Bucket source kind type.",
-  ).nullish(),
-  "azureBlob": AzureBlobDefinitionInput.describe(
-    "Parameters to reconcile to the AzureBlob source kind type.",
-  ).nullish(),
-  "ociRepository": OCIRepositoryDefinitionInput.describe(
-    "Parameters to reconcile to the OCIRepository source kind type.",
-  ).nullish(),
-  "kustomizations": z.record(
-    z.string(),
-    KustomizationDefinitionInput.nullable(),
-  ).nullable().describe(
-    "Array of kustomizations used to reconcile the artifact pulled by the source type on the cluster.",
-  ).nullish(),
-  "configurationProtectedSettings": z.record(z.string(), z.string().nullable())
-    .nullable().meta({ sensitive: true }).describe(
-      "Key-value pairs of protected configuration settings for the configuration",
-    ).nullish(),
-  "waitForReconciliation": z.boolean().nullable().describe(
-    "Whether flux configuration deployment should wait for cluster to reconcile the kustomizations.",
-  ).nullish(),
-  "reconciliationWaitDuration": z.string().nullable().describe(
-    "Maximum duration to wait for flux configuration reconciliation. E.g PT1H, PT5M, P1D",
-  ).nullish(),
-});
-
-const MatchOidcIdentityPatchDefinitionInput = z.object({
-  "issuer": z.string().describe(
-    "The regex pattern to match against to verify the OIDC issuer.",
-  ).nullish(),
-  "subject": z.string().describe(
-    "The regex pattern to match against to verify the identity subject.",
   ).nullish(),
 });
 
@@ -1903,7 +1668,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.KubernetesConfiguration/fluxConfigurations. Registered at `@swamp/azure/kubernetesconfiguration/flux-configuration`. */
 export const model = {
   type: "@swamp/azure/kubernetesconfiguration/flux-configuration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterRp, clusterResourceName, clusterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1230,33 +1230,6 @@ const FleetPropertiesInput = z.object({
 
 const UserAssignedIdentityInput = z.object({});
 
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
-const PlanInput = z.object({
-  "name": z.string().describe(
-    "A user defined name of the 3rd Party Artifact that is being procured.",
-  ),
-  "publisher": z.string().describe(
-    "The publisher of the 3rd Party Artifact that is being bought. E.g. NewRelic",
-  ),
-  "product": z.string().describe(
-    "The 3rd Party artifact that is being procured. E.g. NewRelic. Product maps to the OfferID specified for the artifact at the time of Data Market onboarding.",
-  ),
-  "promotionCode": z.string().describe(
-    "A publisher provided promotion code as provisioned in Data Market for the said product/artifact.",
-  ).nullish(),
-  "version": z.string().describe("The version of the desired product/artifact.")
-    .nullish(),
-});
-
 const SpotPriorityProfileCreate: z.ZodType = z.object({
   "capacity": z.number().int().nullish(),
   "minCapacity": z.number().int().nullish(),
@@ -3405,7 +3378,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureFleet/fleets. Registered at `@swamp/azure/azurefleet/fleet`. */
 export const model = {
   type: "@swamp/azure/azurefleet/fleet",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, zones, identity, plan",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

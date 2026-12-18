@@ -216,15 +216,6 @@ const DatastoreInput = z.object({
   ),
 });
 
-const WatcherPropertiesInput = z.object({
-  "datastore": DatastoreInput.describe(
-    "The data store for collected monitoring data.",
-  ).nullish(),
-  "defaultAlertRuleIdentityResourceId": z.string().describe(
-    "The resource ID of a user-assigned managed identity that will be assigned to a new alert rule.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityV4Input = z.object({
@@ -443,7 +434,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DatabaseWatcher/watchers. Registered at `@swamp/azure/databasewatcher/watcher`. */
 export const model = {
   type: "@swamp/azure/databasewatcher/watcher",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

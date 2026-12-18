@@ -135,18 +135,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CertificatePolicyConfigurationInput = z.object({
-  "validityPeriodInDays": z.number().int().describe(
-    "The validity period in days.",
-  ),
-});
-
-const CertificatePolicyPropertiesInput = z.object({
-  "certificate": CertificatePolicyConfigurationInput.describe(
-    "The certificate configuration.",
-  ).nullish(),
-});
-
 const CertificatePolicyConfigurationCreate: z.ZodType = z.object({
   "validityPeriodInDays": z.number().int().nullish(),
 });
@@ -269,7 +257,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/deviceregistry/namespace-certificate-authority-certificate-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, certificateAuthorityName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

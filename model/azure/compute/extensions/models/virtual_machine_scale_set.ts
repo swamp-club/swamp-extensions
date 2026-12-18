@@ -3111,36 +3111,6 @@ const VaultSecretGroupInput = z.object({
   ).nullish(),
 });
 
-const VirtualMachineScaleSetOSProfileInput = z.object({
-  "computerNamePrefix": z.string().describe(
-    "Specifies the computer name prefix for all of the virtual machines in the scale set. Computer name prefixes must be 1 to 15 characters long.",
-  ).nullish(),
-  "adminUsername": z.string().describe(
-    'Specifies the name of the administrator account. <br><br> **Windows-only restriction:** Cannot end in "." <br><br> **Disallowed values:** "administrator", "admin", "user", "user1", "test", "user2", "test1", "user3", "admin1", "1", "123", "a", "actuser", "adm", "admin2", "aspnet", "backup", "console", "david", "guest", "john", "owner", "root", "server", "sql", "support", "support_388945a0", "sys", "test2", "test3", "user4", "user5". <br><br> **Minimum-length (Linux):** 1  character <br><br> **Max-length (Linux):** 64 characters <br><br> **Max-length (Windows):** 20 characters',
-  ).nullish(),
-  "adminPassword": z.string().meta({ sensitive: true }).describe(
-    'Specifies the password of the administrator account. <br><br> **Minimum-length (Windows):** 8 characters <br><br> **Minimum-length (Linux):** 6 characters <br><br> **Max-length (Windows):** 123 characters <br><br> **Max-length (Linux):** 72 characters <br><br> **Complexity requirements:** 3 out of 4 conditions below need to be fulfilled <br> Has lower characters <br>Has upper characters <br> Has a digit <br> Has a special character (Regex match [\\W_]) <br><br> **Disallowed values:** "abc@123", "P@$$w0rd", "P@ssw0rd", "P@ssword123", "Pa$$word", "pass@word1", "Password!", "Password1", "Password22", "iloveyou!" <br><br> For resetting the password, see [How to reset the Remote Desktop service or its login password in a Windows VM](https://docs.microsoft.com/troubleshoot/azure/virtual-machines/reset-rdp) <br><br> For resetting root password, see [Manage users, SSH, and check or repair disks on Azure Linux VMs using the VMAccess Extension](https://docs.microsoft.com/troubleshoot/azure/virtual-machines/troubleshoot-ssh-connection)',
-  ).nullish(),
-  "customData": z.string().describe(
-    "Specifies a base-64 encoded string of custom data. The base-64 encoded string is decoded to a binary array that is saved as a file on the Virtual Machine. The maximum length of the binary array is 65535 bytes. For using cloud-init for your VM, see [Using cloud-init to customize a Linux VM during creation](https://docs.microsoft.com/azure/virtual-machines/linux/using-cloud-init)",
-  ).nullish(),
-  "windowsConfiguration": WindowsConfigurationInput.describe(
-    "Specifies Windows operating system settings on the virtual machine.",
-  ).nullish(),
-  "linuxConfiguration": LinuxConfigurationInput.describe(
-    "Specifies the Linux operating system settings on the virtual machine. For a list of supported Linux distributions, see [Linux on Azure-Endorsed Distributions](https://docs.microsoft.com/azure/virtual-machines/linux/endorsed-distros).",
-  ).nullish(),
-  "secrets": z.array(VaultSecretGroupInput).describe(
-    "Specifies set of certificates that should be installed onto the virtual machines in the scale set. To install certificates on a virtual machine it is recommended to use the [Azure Key Vault virtual machine extension for Linux](https://docs.microsoft.com/azure/virtual-machines/extensions/key-vault-linux) or the [Azure Key Vault virtual machine extension for Windows](https://docs.microsoft.com/azure/virtual-machines/extensions/key-vault-windows).",
-  ).nullish(),
-  "allowExtensionOperations": z.boolean().describe(
-    "Specifies whether extension operations should be allowed on the virtual machine scale set. This may only be set to False when no extensions are present on the virtual machine scale set.",
-  ).nullish(),
-  "requireGuestProvisionSignal": z.boolean().describe(
-    "Optional property which must either be set to True or omitted.",
-  ).nullish(),
-});
-
 const ImageReferenceInput = z.object({
   "id": z.string().describe("Resource Id").nullish(),
   "publisher": z.string().describe("The image publisher.").nullish(),
@@ -3252,43 +3222,6 @@ const VirtualMachineScaleSetManagedDiskParametersInput = z.object({
   ).nullish(),
 });
 
-const VirtualMachineScaleSetOSDiskInput = z.object({
-  "name": z.string().describe("The disk name.").nullish(),
-  "caching": z.enum(["None", "ReadOnly", "ReadWrite"]).describe(
-    "Specifies the caching requirements. Possible values are: **None,** **ReadOnly,** **ReadWrite.** The default values are: **None for Standard storage. ReadOnly for Premium storage.**",
-  ).nullish(),
-  "writeAcceleratorEnabled": z.boolean().describe(
-    "Specifies whether writeAccelerator should be enabled or disabled on the disk.",
-  ).nullish(),
-  "createOption": z.string().describe(
-    "Specifies how the virtual machines in the scale set should be created. The only allowed value is: **FromImage.** This value is used when you are using an image to create the virtual machine. If you are using a platform image, you also use the imageReference element described above. If you are using a marketplace image, you  also use the plan element previously described. Known values: FromImage, Empty, Attach, Copy, Restore.",
-  ),
-  "diffDiskSettings": DiffDiskSettingsInput.describe(
-    "Specifies the ephemeral disk Settings for the operating system disk used by the virtual machine scale set.",
-  ).nullish(),
-  "diskSizeGB": z.number().int().describe(
-    "Specifies the size of an empty data disk in gigabytes. This element can be used to overwrite the size of the disk in a virtual machine image. The property 'diskSizeGB' is the number of bytes x 1024^3 for the disk and the value cannot be larger than 1023.",
-  ).nullish(),
-  "storageFaultDomainAlignment": z.string().describe(
-    "Specifies the storage fault domain alignment type for the disk. Known values: Aligned, BestEffortAligned.",
-  ).nullish(),
-  "osType": z.enum(["Windows", "Linux"]).describe(
-    "This property allows you to specify the type of the OS that is included in the disk if creating a VM from user-image or a specialized VHD. Possible values are: **Windows,** **Linux.**",
-  ).nullish(),
-  "image": VirtualHardDiskInput.describe(
-    "Specifies information about the unmanaged user image to base the scale set on.",
-  ).nullish(),
-  "vhdContainers": z.array(z.string()).describe(
-    "Specifies the container urls that are used to store operating system disks for the scale set.",
-  ).nullish(),
-  "managedDisk": VirtualMachineScaleSetManagedDiskParametersInput.describe(
-    "The managed disk parameters.",
-  ).nullish(),
-  "deleteOption": z.string().describe(
-    "Specifies whether OS Disk should be deleted or detached upon VMSS Flex deletion (This feature is available for VMSS with Flexible OrchestrationMode only). <br><br> Possible values: <br><br> **Delete** If this value is used, the OS disk is deleted when VMSS Flex VM is deleted.<br><br> **Detach** If this value is used, the OS disk is retained after VMSS Flex VM is deleted. <br><br> The default value is set to **Delete**. For an Ephemeral OS Disk, the default value is set to **Delete**. User cannot change the delete option for Ephemeral OS Disk. Known values: Delete, Detach.",
-  ).nullish(),
-});
-
 const VirtualMachineScaleSetDataDiskInput = z.object({
   "name": z.string().describe("The disk name.").nullish(),
   "lun": z.number().int().describe(
@@ -3320,24 +3253,6 @@ const VirtualMachineScaleSetDataDiskInput = z.object({
   ).nullish(),
   "deleteOption": z.string().describe(
     "Specifies whether data disk should be deleted or detached upon VMSS Flex deletion (This feature is available for VMSS with Flexible OrchestrationMode only).<br><br> Possible values: <br><br> **Delete** If this value is used, the data disk is deleted when the VMSS Flex VM is deleted.<br><br> **Detach** If this value is used, the data disk is retained after VMSS Flex VM is deleted.<br><br> The default value is set to **Delete**. Known values: Delete, Detach.",
-  ).nullish(),
-});
-
-const VirtualMachineScaleSetStorageProfileInput = z.object({
-  "imageReference": ImageReferenceInput.describe(
-    "Specifies information about the image to use. You can specify information about platform images, marketplace images, or virtual machine images. This element is required when you want to use a platform image, marketplace image, or virtual machine image, but is not used in other creation operations.",
-  ).nullish(),
-  "osDisk": VirtualMachineScaleSetOSDiskInput.describe(
-    "Specifies information about the operating system disk used by the virtual machines in the scale set. For more information about disks, see [About disks and VHDs for Azure virtual machines](https://docs.microsoft.com/azure/virtual-machines/managed-disks-overview).",
-  ).nullish(),
-  "dataDisks": z.array(VirtualMachineScaleSetDataDiskInput).describe(
-    "Specifies the parameters that are used to add data disks to the virtual machines in the scale set. For more information about disks, see [About disks and VHDs for Azure virtual machines](https://docs.microsoft.com/azure/virtual-machines/managed-disks-overview).",
-  ).nullish(),
-  "diskControllerType": z.string().describe(
-    "Specifies the disk controller type configured for the virtual machines in the scale set. Minimum api-version: 2022-08-01 Known values: SCSI, NVMe.",
-  ).nullish(),
-  "diskApiVersion": z.string().describe(
-    'Specifies the Disk API version used when applying additionalDiskProperties to managed disks. The value must be in the format YYYY-MM-DD (e.g., "2026-03-02"). Known values: 2025-01-02, 2026-03-02.',
   ).nullish(),
 });
 
@@ -3503,27 +3418,127 @@ const VirtualMachineScaleSetNetworkConfigurationInput = z.object({
   ).nullish(),
 });
 
+const VirtualMachineScaleSetUpdatePublicIPAddressConfigurationPropertiesInput =
+  z.object({
+    "idleTimeoutInMinutes": z.number().int().describe(
+      "The idle timeout of the public IP address.",
+    ).nullish(),
+    "dnsSettings":
+      VirtualMachineScaleSetPublicIPAddressConfigurationDnsSettingsInput
+        .describe("The dns settings to be applied on the publicIP addresses .")
+        .nullish(),
+    "publicIPPrefix": SubResourceInput.describe(
+      "The PublicIPPrefix from which to allocate publicIP addresses.",
+    ).nullish(),
+    "deleteOption": z.string().describe(
+      "Specify what happens to the public IP when the VM is deleted Known values: Delete, Detach.",
+    ).nullish(),
+  });
+
+const VirtualMachineScaleSetUpdatePublicIPAddressConfigurationInput = z.object({
+  "name": z.string().describe("The publicIP address configuration name.")
+    .nullish(),
+  "properties":
+    VirtualMachineScaleSetUpdatePublicIPAddressConfigurationPropertiesInput
+      .describe(
+        "Describes a virtual machines scale set IP Configuration's PublicIPAddress configuration",
+      ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe(
+    "Resource tags applied to the publicIP address created by this PublicIPAddressConfiguration",
+  ).nullish(),
+});
+
+const VirtualMachineScaleSetUpdateIPConfigurationPropertiesInput = z.object({
+  "subnet": ApiEntityReferenceInput.describe("The subnet.").nullish(),
+  "primary": z.boolean().describe(
+    "Specifies the primary IP Configuration in case the network interface has more than one IP Configuration.",
+  ).nullish(),
+  "publicIPAddressConfiguration":
+    VirtualMachineScaleSetUpdatePublicIPAddressConfigurationInput.describe(
+      "The publicIPAddressConfiguration.",
+    ).nullish(),
+  "privateIPAddressVersion": z.string().describe(
+    "Available from Api-Version 2017-03-30 onwards, it represents whether the specific ipconfiguration is IPv4 or IPv6. Default is taken as IPv4.  Possible values are: 'IPv4' and 'IPv6'. Known values: IPv4, IPv6.",
+  ).nullish(),
+  "privateIPAddressPrefixLength": z.number().int().nullable().describe(
+    "The private IP address prefix length. If specified and the allocation method is dynamic, the service will allocate a CIDR block instead of a single IP address.",
+  ).nullish(),
+  "applicationGatewayBackendAddressPools": z.array(SubResourceInput).describe(
+    "The application gateway backend address pools.",
+  ).nullish(),
+  "applicationSecurityGroups": z.array(SubResourceInput).describe(
+    "Specifies an array of references to application security group.",
+  ).nullish(),
+  "loadBalancerBackendAddressPools": z.array(SubResourceInput).describe(
+    "The load balancer backend address pools.",
+  ).nullish(),
+  "loadBalancerInboundNatPools": z.array(SubResourceInput).describe(
+    "The load balancer inbound nat pools.",
+  ).nullish(),
+});
+
+const VirtualMachineScaleSetUpdateIPConfigurationInput = z.object({
+  "name": z.string().describe("The IP configuration name.").nullish(),
+  "properties": VirtualMachineScaleSetUpdateIPConfigurationPropertiesInput
+    .describe(
+      "Describes a virtual machine scale set network profile's IP configuration properties.",
+    ).nullish(),
+});
+
+const VirtualMachineScaleSetUpdateNetworkConfigurationPropertiesInput = z
+  .object({
+    "primary": z.boolean().describe(
+      "Whether this is a primary NIC on a virtual machine.",
+    ).nullish(),
+    "enableAcceleratedNetworking": z.boolean().describe(
+      "Specifies whether the network interface is accelerated networking-enabled.",
+    ).nullish(),
+    "disableTcpStateTracking": z.boolean().describe(
+      "Specifies whether the network interface is disabled for tcp state tracking.",
+    ).nullish(),
+    "enableFpga": z.boolean().describe(
+      "Specifies whether the network interface is FPGA networking-enabled.",
+    ).nullish(),
+    "networkSecurityGroup": SubResourceInput.describe(
+      "The network security group.",
+    ).nullish(),
+    "dnsSettings": VirtualMachineScaleSetNetworkConfigurationDnsSettingsInput
+      .describe("The dns settings to be applied on the network interfaces.")
+      .nullish(),
+    "ipConfigurations": z.array(
+      VirtualMachineScaleSetUpdateIPConfigurationInput,
+    ).describe("The virtual machine scale set IP Configuration.").nullish(),
+    "enableIPForwarding": z.boolean().describe(
+      "Whether IP forwarding enabled on this NIC.",
+    ).nullish(),
+    "deleteOption": z.string().describe(
+      "Specify what happens to the network interface when the VM is deleted Known values: Delete, Detach.",
+    ).nullish(),
+    "auxiliaryMode": z.string().describe(
+      "Specifies whether the Auxiliary mode is enabled for the Network Interface resource. Known values: None, AcceleratedConnections, Floating.",
+    ).nullish(),
+    "auxiliarySku": z.string().describe(
+      "Specifies whether the Auxiliary sku is enabled for the Network Interface resource. Known values: None, A1, A2, A4, A8.",
+    ).nullish(),
+  });
+
+const VirtualMachineScaleSetUpdateNetworkConfigurationInput = z.object({
+  "name": z.string().describe("The network configuration name.").nullish(),
+  "properties": VirtualMachineScaleSetUpdateNetworkConfigurationPropertiesInput
+    .describe(
+      "Describes a virtual machine scale set updatable network profile's IP configuration.Use this object for updating network profile's IP Configuration.",
+    ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe(
+    "Resource tags applied to the networkInterface address created by this NetworkInterfaceConfiguration",
+  ).nullish(),
+});
+
 const InterconnectGroupProfileInput = z.object({
   "interconnectGroup": SubResourceInput.describe(
     "Reference to the interconnect group resource.",
   ).nullish(),
   "subgroups": z.array(SubResourceInput).describe(
     "The list of subgroup references within the interconnect group.",
-  ).nullish(),
-});
-
-const VirtualMachineScaleSetNetworkProfileInput = z.object({
-  "healthProbe": ApiEntityReferenceInput.describe(
-    "A reference to a load balancer probe used to determine the health of an instance in the virtual machine scale set. The reference will be in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/loadBalancers/{loadBalancerName}/probes/{probeName}'.",
-  ).nullish(),
-  "networkInterfaceConfigurations": z.array(
-    VirtualMachineScaleSetNetworkConfigurationInput,
-  ).describe("The list of network configurations.").nullish(),
-  "networkApiVersion": z.string().describe(
-    "specifies the Microsoft.Network API version used when creating networking resources in the Network Interface Configurations for Virtual Machine Scale Set with orchestration mode 'Flexible' Known values: 2020-11-01, 2022-11-01.",
-  ).nullish(),
-  "interconnectGroupProfile": InterconnectGroupProfileInput.describe(
-    "Specifies the interconnect group profile to associate with the scale set. Minimum api-version: 2026-03-01.",
   ).nullish(),
 });
 
@@ -3768,75 +3783,6 @@ const ServiceArtifactReferenceInput = z.object({
   ).nullish(),
 });
 
-const SecurityPostureReferenceInput = z.object({
-  "id": z.string().describe(
-    "The security posture reference id in the form of /CommunityGalleries/{communityGalleryName}/securityPostures/{securityPostureName}/versions/{major.minor.patch}|latest",
-  ),
-  "excludeExtensions": z.array(z.string()).describe(
-    "The list of virtual machine extension names to exclude when applying the security posture.",
-  ).nullish(),
-  "isOverridable": z.boolean().describe(
-    "Whether the security posture can be overridden by the user.",
-  ).nullish(),
-});
-
-const VirtualMachineScaleSetVMProfileInput = z.object({
-  "osProfile": VirtualMachineScaleSetOSProfileInput.describe(
-    "Specifies the operating system settings for the virtual machines in the scale set.",
-  ).nullish(),
-  "storageProfile": VirtualMachineScaleSetStorageProfileInput.describe(
-    "Specifies the storage settings for the virtual machine disks.",
-  ).nullish(),
-  "networkProfile": VirtualMachineScaleSetNetworkProfileInput.describe(
-    "Specifies properties of the network interfaces of the virtual machines in the scale set.",
-  ).nullish(),
-  "securityProfile": SecurityProfileInput.describe(
-    "Specifies the Security related profile settings for the virtual machines in the scale set.",
-  ).nullish(),
-  "diagnosticsProfile": DiagnosticsProfileInput.describe(
-    "Specifies the boot diagnostic settings state. Minimum api-version: 2015-06-15.",
-  ).nullish(),
-  "extensionProfile": VirtualMachineScaleSetExtensionProfileInput.describe(
-    "Specifies a collection of settings for extensions installed on virtual machines in the scale set.",
-  ).nullish(),
-  "licenseType": z.string().describe(
-    "Specifies that the image or disk that is being used was licensed on-premises. <br><br> Possible values for Windows Server operating system are: <br><br> Windows_Client <br><br> Windows_Server <br><br> Possible values for Linux Server operating system are: <br><br> RHEL_BYOS (for RHEL) <br><br> SLES_BYOS (for SUSE) <br><br> For more information, see [Azure Hybrid Use Benefit for Windows Server](https://docs.microsoft.com/azure/virtual-machines/windows/hybrid-use-benefit-licensing) <br><br> [Azure Hybrid Use Benefit for Linux Server](https://docs.microsoft.com/azure/virtual-machines/linux/azure-hybrid-benefit-linux) <br><br> Minimum api-version: 2015-06-15",
-  ).nullish(),
-  "priority": z.string().describe(
-    "Specifies the priority for the virtual machines in the scale set. Minimum api-version: 2017-10-30-preview. Known values: Regular, Low, Spot, SpotPlus.",
-  ).nullish(),
-  "evictionPolicy": z.string().describe(
-    "Specifies the eviction policy for the Azure Spot virtual machine and Azure Spot scale set. For Azure Spot virtual machines, both 'Deallocate' and 'Delete' are supported and the minimum api-version is 2019-03-01. For Azure Spot scale sets, both 'Deallocate' and 'Delete' are supported and the minimum api-version is 2017-10-30-preview. Known values: Deallocate, Delete.",
-  ).nullish(),
-  "billingProfile": BillingProfileInput.describe(
-    "Specifies the billing related details of a Azure Spot VMSS. Minimum api-version: 2019-03-01.",
-  ).nullish(),
-  "scheduledEventsProfile": ScheduledEventsProfileInput.describe(
-    "Specifies Scheduled Event related configurations.",
-  ).nullish(),
-  "userData": z.string().describe(
-    "UserData for the virtual machines in the scale set, which must be base-64 encoded. Customer should not pass any secrets in here. Minimum api-version: 2021-03-01.",
-  ).nullish(),
-  "capacityReservation": CapacityReservationProfileInput.describe(
-    "Specifies the capacity reservation related details of a scale set. Minimum api-version: 2021-04-01.",
-  ).nullish(),
-  "interconnectBlockProfile": InterconnectBlockProfileInput.describe(
-    "Specifies the Interconnect Block related details of a Scale Set. Minimum api-version: 2026-03-01.",
-  ).nullish(),
-  "applicationProfile": ApplicationProfileInput.describe(
-    "Specifies the gallery applications that should be made available to the VM/VMSS",
-  ).nullish(),
-  "hardwareProfile": VirtualMachineScaleSetHardwareProfileInput.describe(
-    "Specifies the hardware profile related details of a scale set. Minimum api-version: 2021-11-01.",
-  ).nullish(),
-  "serviceArtifactReference": ServiceArtifactReferenceInput.describe(
-    "Specifies the service artifact reference id used to set same image version for all virtual machines in the scale set when using 'latest' image version. Minimum api-version: 2022-11-01",
-  ).nullish(),
-  "securityPostureReference": SecurityPostureReferenceInput.describe(
-    "Specifies the security posture to be used in the scale set. Minimum api-version: 2023-03-01",
-  ).nullish(),
-});
-
 const AdditionalCapabilitiesInput = z.object({
   "ultraSSDEnabled": z.boolean().describe(
     "The flag that enables or disables a capability to have one or more managed data disks with UltraSSD_LRS storage account type on the VM or VMSS. Managed disks with storage account type UltraSSD_LRS can be added to a virtual machine or virtual machine scale set only if this property is enabled.",
@@ -4026,75 +3972,6 @@ const ExternalHealthPolicyInput = z.object({
   ).nullish(),
 });
 
-const VirtualMachineScaleSetPropertiesInput = z.object({
-  "upgradePolicy": UpgradePolicyInput.describe("The upgrade policy.").nullish(),
-  "scheduledEventsPolicy": ScheduledEventsPolicyInput.describe(
-    "The ScheduledEventsPolicy.",
-  ).nullish(),
-  "automaticRepairsPolicy": AutomaticRepairsPolicyInput.describe(
-    "Policy for automatic repairs.",
-  ).nullish(),
-  "virtualMachineProfile": VirtualMachineScaleSetVMProfileInput.describe(
-    "The virtual machine profile.",
-  ).nullish(),
-  "overprovision": z.boolean().describe(
-    "Specifies whether the Virtual Machine Scale Set should be overprovisioned.",
-  ).nullish(),
-  "doNotRunExtensionsOnOverprovisionedVMs": z.boolean().describe(
-    "When Overprovision is enabled, extensions are launched only on the requested number of VMs which are finally kept. This property will hence ensure that the extensions do not run on the extra overprovisioned VMs.",
-  ).nullish(),
-  "singlePlacementGroup": z.boolean().describe(
-    "When true this limits the scale set to a single placement group, of max size 100 virtual machines. NOTE: If singlePlacementGroup is true, it may be modified to false. However, if singlePlacementGroup is false, it may not be modified to true.",
-  ).nullish(),
-  "zoneBalance": z.boolean().describe(
-    "Whether to force strictly even Virtual Machine distribution cross x-zones in case there is zone outage. zoneBalance property can only be set if the zones property of the scale set contains more than one zone. If there are no zones or only one zone specified, then zoneBalance property should not be set.",
-  ).nullish(),
-  "platformFaultDomainCount": z.number().int().describe(
-    "Fault Domain count for each placement group.",
-  ).nullish(),
-  "proximityPlacementGroup": SubResourceInput.describe(
-    "Specifies information about the proximity placement group that the virtual machine scale set should be assigned to. Minimum api-version: 2018-04-01.",
-  ).nullish(),
-  "hostGroup": SubResourceInput.describe(
-    "Specifies information about the dedicated host group that the virtual machine scale set resides in. Minimum api-version: 2020-06-01.",
-  ).nullish(),
-  "additionalCapabilities": AdditionalCapabilitiesInput.describe(
-    "Specifies additional capabilities enabled or disabled on the Virtual Machines in the Virtual Machine Scale Set. For instance: whether the Virtual Machines have the capability to support attaching managed data disks with UltraSSD_LRS storage account type.",
-  ).nullish(),
-  "scaleInPolicy": ScaleInPolicyInput.describe(
-    "Specifies the policies applied when scaling in Virtual Machines in the Virtual Machine Scale Set.",
-  ).nullish(),
-  "orchestrationMode": z.string().describe(
-    "Specifies the orchestration mode for the virtual machine scale set. Known values: Uniform, Flexible.",
-  ).nullish(),
-  "spotRestorePolicy": SpotRestorePolicyInput.describe(
-    "Specifies the Spot Restore properties for the virtual machine scale set.",
-  ).nullish(),
-  "priorityMixPolicy": PriorityMixPolicyInput.describe(
-    "Specifies the desired targets for mixing Spot and Regular priority VMs within the same VMSS Flex instance.",
-  ).nullish(),
-  "constrainedMaximumCapacity": z.boolean().describe(
-    "Optional property which must either be set to True or omitted.",
-  ).nullish(),
-  "resiliencyPolicy": ResiliencyPolicyInput.describe("Policy for Resiliency")
-    .nullish(),
-  "zonalPlatformFaultDomainAlignMode": z.string().describe(
-    "Specifies the align mode between Virtual Machine Scale Set compute and storage Fault Domain count. Known values: Aligned, Unaligned, BestEffortAligned.",
-  ).nullish(),
-  "skuProfile": SkuProfileInput.describe(
-    "Specifies the sku profile for the virtual machine scale set.",
-  ).nullish(),
-  "highSpeedInterconnectPlacement": z.string().describe(
-    "Specifies the high speed interconnect placement for the virtual machine scale set. Known values: None, Trunk.",
-  ).nullish(),
-  "lifecycleHooksProfile": LifecycleHooksProfileInput.describe(
-    "Specifies the lifecycle hooks profile for the virtual machine scale set.",
-  ).nullish(),
-  "externalHealthPolicy": ExternalHealthPolicyInput.describe(
-    "Specifies the external health policy for the virtual machine scale set.",
-  ).nullish(),
-});
-
 const UserAssignedIdentitiesValueInput = z.object({});
 
 const VirtualMachineScaleSetIdentityInput = z.object({
@@ -4130,121 +4007,6 @@ const PlacementInput = z.object({
   ).nullish(),
   "excludeZones": z.array(z.string()).describe(
     "This property supplements the 'zonePlacementPolicy' property. If 'zonePlacementPolicy' is set to 'Any'/'Auto', availability zone selected by the system must not be present in the list of availability zones passed with 'excludeZones'. If 'excludeZones' is not provided, all availability zones in region will be considered for selection.",
-  ).nullish(),
-});
-
-const VirtualMachineScaleSetUpdatePublicIPAddressConfigurationPropertiesInput =
-  z.object({
-    "idleTimeoutInMinutes": z.number().int().describe(
-      "The idle timeout of the public IP address.",
-    ).nullish(),
-    "dnsSettings":
-      VirtualMachineScaleSetPublicIPAddressConfigurationDnsSettingsInput
-        .describe("The dns settings to be applied on the publicIP addresses .")
-        .nullish(),
-    "publicIPPrefix": SubResourceInput.describe(
-      "The PublicIPPrefix from which to allocate publicIP addresses.",
-    ).nullish(),
-    "deleteOption": z.string().describe(
-      "Specify what happens to the public IP when the VM is deleted Known values: Delete, Detach.",
-    ).nullish(),
-  });
-
-const VirtualMachineScaleSetUpdatePublicIPAddressConfigurationInput = z.object({
-  "name": z.string().describe("The publicIP address configuration name.")
-    .nullish(),
-  "properties":
-    VirtualMachineScaleSetUpdatePublicIPAddressConfigurationPropertiesInput
-      .describe(
-        "Describes a virtual machines scale set IP Configuration's PublicIPAddress configuration",
-      ).nullish(),
-  "tags": z.record(z.string(), z.string().nullable()).describe(
-    "Resource tags applied to the publicIP address created by this PublicIPAddressConfiguration",
-  ).nullish(),
-});
-
-const VirtualMachineScaleSetUpdateIPConfigurationPropertiesInput = z.object({
-  "subnet": ApiEntityReferenceInput.describe("The subnet.").nullish(),
-  "primary": z.boolean().describe(
-    "Specifies the primary IP Configuration in case the network interface has more than one IP Configuration.",
-  ).nullish(),
-  "publicIPAddressConfiguration":
-    VirtualMachineScaleSetUpdatePublicIPAddressConfigurationInput.describe(
-      "The publicIPAddressConfiguration.",
-    ).nullish(),
-  "privateIPAddressVersion": z.string().describe(
-    "Available from Api-Version 2017-03-30 onwards, it represents whether the specific ipconfiguration is IPv4 or IPv6. Default is taken as IPv4.  Possible values are: 'IPv4' and 'IPv6'. Known values: IPv4, IPv6.",
-  ).nullish(),
-  "privateIPAddressPrefixLength": z.number().int().nullable().describe(
-    "The private IP address prefix length. If specified and the allocation method is dynamic, the service will allocate a CIDR block instead of a single IP address.",
-  ).nullish(),
-  "applicationGatewayBackendAddressPools": z.array(SubResourceInput).describe(
-    "The application gateway backend address pools.",
-  ).nullish(),
-  "applicationSecurityGroups": z.array(SubResourceInput).describe(
-    "Specifies an array of references to application security group.",
-  ).nullish(),
-  "loadBalancerBackendAddressPools": z.array(SubResourceInput).describe(
-    "The load balancer backend address pools.",
-  ).nullish(),
-  "loadBalancerInboundNatPools": z.array(SubResourceInput).describe(
-    "The load balancer inbound nat pools.",
-  ).nullish(),
-});
-
-const VirtualMachineScaleSetUpdateIPConfigurationInput = z.object({
-  "name": z.string().describe("The IP configuration name.").nullish(),
-  "properties": VirtualMachineScaleSetUpdateIPConfigurationPropertiesInput
-    .describe(
-      "Describes a virtual machine scale set network profile's IP configuration properties.",
-    ).nullish(),
-});
-
-const VirtualMachineScaleSetUpdateNetworkConfigurationPropertiesInput = z
-  .object({
-    "primary": z.boolean().describe(
-      "Whether this is a primary NIC on a virtual machine.",
-    ).nullish(),
-    "enableAcceleratedNetworking": z.boolean().describe(
-      "Specifies whether the network interface is accelerated networking-enabled.",
-    ).nullish(),
-    "disableTcpStateTracking": z.boolean().describe(
-      "Specifies whether the network interface is disabled for tcp state tracking.",
-    ).nullish(),
-    "enableFpga": z.boolean().describe(
-      "Specifies whether the network interface is FPGA networking-enabled.",
-    ).nullish(),
-    "networkSecurityGroup": SubResourceInput.describe(
-      "The network security group.",
-    ).nullish(),
-    "dnsSettings": VirtualMachineScaleSetNetworkConfigurationDnsSettingsInput
-      .describe("The dns settings to be applied on the network interfaces.")
-      .nullish(),
-    "ipConfigurations": z.array(
-      VirtualMachineScaleSetUpdateIPConfigurationInput,
-    ).describe("The virtual machine scale set IP Configuration.").nullish(),
-    "enableIPForwarding": z.boolean().describe(
-      "Whether IP forwarding enabled on this NIC.",
-    ).nullish(),
-    "deleteOption": z.string().describe(
-      "Specify what happens to the network interface when the VM is deleted Known values: Delete, Detach.",
-    ).nullish(),
-    "auxiliaryMode": z.string().describe(
-      "Specifies whether the Auxiliary mode is enabled for the Network Interface resource. Known values: None, AcceleratedConnections, Floating.",
-    ).nullish(),
-    "auxiliarySku": z.string().describe(
-      "Specifies whether the Auxiliary sku is enabled for the Network Interface resource. Known values: None, A1, A2, A4, A8.",
-    ).nullish(),
-  });
-
-const VirtualMachineScaleSetUpdateNetworkConfigurationInput = z.object({
-  "name": z.string().describe("The network configuration name.").nullish(),
-  "properties": VirtualMachineScaleSetUpdateNetworkConfigurationPropertiesInput
-    .describe(
-      "Describes a virtual machine scale set updatable network profile's IP configuration.Use this object for updating network profile's IP Configuration.",
-    ).nullish(),
-  "tags": z.record(z.string(), z.string().nullable()).describe(
-    "Resource tags applied to the networkInterface address created by this NetworkInterfaceConfiguration",
   ).nullish(),
 });
 
@@ -7195,7 +6957,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/virtualMachineScaleSets. Registered at `@swamp/azure/compute/virtual-machine-scale-set`. */
 export const model = {
   type: "@swamp/azure/compute/virtual-machine-scale-set",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, sku, plan, properties, identity, zones, extendedLocation, placement",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

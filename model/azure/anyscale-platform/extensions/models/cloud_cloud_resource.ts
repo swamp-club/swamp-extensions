@@ -128,30 +128,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CloudResourcePropertiesInput = z.object({
-  "provider": z.string().describe(
-    "Provider of the cloud resource Known values: Azure, Generic, AWS, GCP.",
-  ),
-  "computeStack": z.string().describe(
-    "Compute stack of the cloud resource Known values: K8S.",
-  ),
-  "cloudStorageBucketName": z.string().describe(
-    "A fully qualified storage bucket name for cloud storage,\ne.g. s3://bucket-name, gs://bucket-name, or\nabfss://bucket-name",
-  ),
-  "cloudStorageBucketEndpoint": z.string().describe(
-    "The cloud storage bucket endpoint",
-  ),
-  "region": z.string().describe(
-    "The cloud provider region of this cloud resource, e.g. us-west-2. For Generic clouds this is a\nfree-form routing label and need not match a real cloud provider region.\nDefaults to the resource location when unset. Immutable once the resource is created. Set at create; cannot change.",
-  ).nullish(),
-  "cloudStorageBucketRegion": z.string().describe(
-    "The region of the cloud storage bucket. Defaults to `region` when unset.\nImmutable once the resource is created. Set at create; cannot change.",
-  ).nullish(),
-  "anyscaleOperatorIamIdentity": z.string().describe(
-    "The principal ID of the managed identity that will be used by the Anyscale operator",
-  ).nullish(),
-});
-
 const CloudResourcePropertiesCreate: z.ZodType = z.object({
   "provider": z.string().nullish(),
   "computeStack": z.string().nullish(),
@@ -304,7 +280,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Anyscale.Platform/clouds/cloudResources. Registered at `@swamp/azure/anyscale-platform/cloud-cloud-resource`. */
 export const model = {
   type: "@swamp/azure/anyscale-platform/cloud-cloud-resource",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, cloudName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

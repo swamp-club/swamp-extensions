@@ -158,17 +158,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NetworkBootstrapInterfacePropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "additionalDescription": z.string().describe(
-    "Additional description of the interface.",
-  ).nullish(),
-  "serialNumber": z.string().describe(
-    "Serial number of the interface. Format of serial Number - Make;Model;HardwareRevisionId;SerialNumber.",
-  ).nullish(),
-});
-
 const NetworkBootstrapInterfacePropertiesCreate: z.ZodType = z.object({
   "annotation": z.string().nullish(),
   "additionalDescription": z.string().nullish(),
@@ -298,7 +287,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkBootstrapDevices/networkBootstrapInterfaces. Registered at `@swamp/azure/managednetworkfabric/network-bootstrap-device-interface`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-bootstrap-device-interface",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, networkBootstrapDeviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

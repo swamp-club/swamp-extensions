@@ -154,20 +154,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ADLSGen2FileDataSetMappingPropertiesInput = z.object({
-  "dataSetId": z.string().describe("The id of the source data set."),
-  "filePath": z.string().describe("File path within the file system."),
-  "fileSystem": z.string().describe("File system to which the file belongs."),
-  "outputType": z.string().describe(
-    "Type of output file Known values: Csv, Parquet.",
-  ).nullish(),
-  "resourceGroup": z.string().describe("Resource group of storage account."),
-  "storageAccountName": z.string().describe(
-    "Storage account name of the source data set.",
-  ),
-  "subscriptionId": z.string().describe("Subscription id of storage account."),
-});
-
 const ADLSGen2FileDataSetMappingPropertiesCreate: z.ZodType = z.object({
   "dataSetId": z.string().nullish(),
   "filePath": z.string().nullish(),
@@ -414,7 +400,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataShare/accounts/shareSubscriptions/dataSetMappings. Registered at `@swamp/azure/datashare/account-share-subscription-data-set-mapping`. */
 export const model = {
   type: "@swamp/azure/datashare/account-share-subscription-data-set-mapping",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, shareSubscriptionName, name, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

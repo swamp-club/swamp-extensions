@@ -370,24 +370,6 @@ const ElasticSnapshotPolicyMonthlyScheduleInput = z.object({
   ).nullish(),
 });
 
-const ElasticSnapshotPolicyPropertiesInput = z.object({
-  "hourlySchedule": ElasticSnapshotPolicyHourlyScheduleInput.describe(
-    "Schedule for hourly snapshots",
-  ).nullish(),
-  "dailySchedule": ElasticSnapshotPolicyDailyScheduleInput.describe(
-    "Schedule for daily snapshots",
-  ).nullish(),
-  "weeklySchedule": ElasticSnapshotPolicyWeeklyScheduleInput.describe(
-    "Schedule for weekly snapshots",
-  ).nullish(),
-  "monthlySchedule": ElasticSnapshotPolicyMonthlyScheduleInput.describe(
-    "Schedule for monthly snapshots",
-  ).nullish(),
-  "policyStatus": z.string().describe(
-    "Configures if the snapshot policy is enabled on the volumes connected to the policy. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const ElasticSnapshotPolicyHourlyScheduleCreate: z.ZodType = z.object({
   "snapshotsToKeep": z.number().int().nullish(),
   "minute": z.number().int().nullish(),
@@ -633,7 +615,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/elasticAccounts/elasticSnapshotPolicies. Registered at `@swamp/azure/netapp/elastic-account-elastic-snapshot-policy`. */
 export const model = {
   type: "@swamp/azure/netapp/elastic-account-elastic-snapshot-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

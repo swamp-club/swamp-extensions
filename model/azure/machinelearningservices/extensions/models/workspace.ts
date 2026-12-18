@@ -1670,39 +1670,6 @@ const IdentityForCmkInput = z.object({
   ).nullish(),
 });
 
-const KeyVaultPropertiesInput = z.object({
-  "identityClientId": z.string().describe(
-    "Currently, we support only SystemAssigned MSI.\nWe need this when we support UserAssignedIdentities",
-  ).nullish(),
-  "keyIdentifier": z.string().describe(
-    "KeyVault key identifier to encrypt the data",
-  ),
-  "keyVaultArmId": z.string().describe(
-    "KeyVault Arm Id that contains the data encryption key",
-  ),
-});
-
-const EncryptionPropertyInput = z.object({
-  "cosmosDbResourceId": z.string().describe(
-    "The byok cosmosdb account that customer brings to store customer's data\nwith encryption",
-  ).nullish(),
-  "identity": IdentityForCmkInput.describe(
-    "Identity to be used with the keyVault",
-  ).nullish(),
-  "keyVaultProperties": KeyVaultPropertiesInput.describe(
-    "KeyVault details to do the encryption",
-  ),
-  "searchAccountResourceId": z.string().describe(
-    "The byok search account that customer brings to store customer's data\nwith encryption",
-  ).nullish(),
-  "status": z.string().describe(
-    "Indicates whether or not the encryption is enabled for the workspace. Known values: Enabled, Disabled.",
-  ),
-  "storageAccountResourceId": z.string().describe(
-    "The byok storage account that customer brings to store customer's data\nwith encryption",
-  ).nullish(),
-});
-
 const ComputeRuntimeDtoInput = z.object({
   "sparkRuntimeVersion": z.string().nullish(),
 });
@@ -1805,94 +1772,6 @@ const SharedPrivateLinkResourceInput = z.object({
 const WorkspaceHubConfigInput = z.object({
   "additionalWorkspaceStorageAccounts": z.array(z.string()).nullish(),
   "defaultWorkspaceResourceGroup": z.string().nullish(),
-});
-
-const WorkspacePropertiesInput = z.object({
-  "allowPublicAccessWhenBehindVnet": z.boolean().describe(
-    "The flag to indicate whether to allow public access when behind VNet.",
-  ).nullish(),
-  "allowRoleAssignmentOnRG": z.boolean().describe(
-    "The flag to indicate whether we will do role assignment for the workspace MSI on resource group level.",
-  ).nullish(),
-  "applicationInsights": z.string().describe(
-    "ARM id of the application insights associated with this workspace.",
-  ).nullish(),
-  "associatedWorkspaces": z.array(z.string()).nullish(),
-  "containerRegistries": z.array(z.string()).nullish(),
-  "containerRegistry": z.string().describe(
-    "ARM id of the container registry associated with this workspace.",
-  ).nullish(),
-  "description": z.string().describe("The description of this workspace.")
-    .nullish(),
-  "discoveryUrl": z.string().describe(
-    "Url for the discovery service to identify regional endpoints for machine learning experimentation services",
-  ).nullish(),
-  "enableDataIsolation": z.boolean().nullish(),
-  "enableServiceSideCMKEncryption": z.boolean().nullish(),
-  "enableSimplifiedCmk": z.boolean().describe(
-    "Flag to tell if simplified CMK should be enabled for this workspace.",
-  ).nullish(),
-  "enableSoftwareBillOfMaterials": z.boolean().describe(
-    "Flag to tell if SoftwareBillOfMaterials should be enabled for this workspace.",
-  ).nullish(),
-  "encryption": EncryptionPropertyInput.nullish(),
-  "existingWorkspaces": z.array(z.string()).nullish(),
-  "featureStoreSettings": FeatureStoreSettingsInput.describe(
-    "Settings for feature store type workspace.",
-  ).nullish(),
-  "friendlyName": z.string().describe(
-    "The friendly name for this workspace. This name in mutable",
-  ).nullish(),
-  "hbiWorkspace": z.boolean().describe(
-    "The flag to signal HBI data in the workspace and reduce diagnostic data collected by the service",
-  ).nullish(),
-  "hubResourceId": z.string().nullish(),
-  "imageBuildCompute": z.string().describe("The compute name for image build")
-    .nullish(),
-  "ipAllowlist": z.array(z.string()).describe(
-    "The list of IPv4  addresses that are allowed to access the workspace.",
-  ).nullish(),
-  "keyVault": z.string().describe(
-    "ARM id of the key vault associated with this workspace. This cannot be changed once the workspace has been created",
-  ).nullish(),
-  "keyVaults": z.array(z.string()).nullish(),
-  "managedNetwork": ManagedNetworkSettingsInput.nullish(),
-  "networkAcls": NetworkAclsInput.describe(
-    "A set of rules governing the network accessibility of the workspace.",
-  ).nullish(),
-  "primaryUserAssignedIdentity": z.string().describe(
-    "The user assigned identity resource id that represents the workspace identity.",
-  ).nullish(),
-  "provisionNetworkNow": z.boolean().describe(
-    "Set to trigger the provisioning of the managed VNet with the default Options when creating a Workspace with the managed VNet enabled, or else it does nothing.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether requests from Public Network are allowed. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "serverlessComputeSettings": ServerlessComputeSettingsInput.describe(
-    "Settings for serverless compute in a workspace",
-  ).nullish(),
-  "serviceManagedResourcesSettings": ServiceManagedResourcesSettingsInput
-    .describe("The service managed resource settings.").nullish(),
-  "sharedPrivateLinkResources": z.array(SharedPrivateLinkResourceInput)
-    .describe("The list of shared private link resources in this workspace.")
-    .nullish(),
-  "softDeleteRetentionInDays": z.number().int().describe(
-    "Retention time in days after workspace get soft deleted.",
-  ).nullish(),
-  "storageAccount": z.string().describe(
-    "ARM id of the storage account associated with this workspace. This cannot be changed once the workspace has been created",
-  ).nullish(),
-  "storageAccounts": z.array(z.string()).nullish(),
-  "systemDatastoresAuthMode": z.string().describe(
-    "The auth mode used for accessing the system datastores of the workspace. Known values: AccessKey, Identity, UserDelegationSAS.",
-  ).nullish(),
-  "v1LegacyMode": z.boolean().describe(
-    "Enabling v1_legacy_mode may prevent you from using features provided by the v2 API.",
-  ).nullish(),
-  "workspaceHubConfig": WorkspaceHubConfigInput.describe(
-    "WorkspaceHub's configuration object.",
-  ).nullish(),
 });
 
 const UserAssignedIdentityInput = z.object({});
@@ -2885,7 +2764,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces. Registered at `@swamp/azure/machinelearningservices/workspace`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, properties, identity, kind, location, sku, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -566,24 +566,6 @@ const FiltersConfigurationInput = z.object({
   ).nullish(),
 });
 
-const SubscriptionPropertiesInput = z.object({
-  "deliveryConfiguration": DeliveryConfigurationInput.describe(
-    "Information about the delivery configuration of the event subscription.",
-  ).nullish(),
-  "eventDeliverySchema": z.string().describe(
-    "The event delivery schema for the event subscription. Known values: CloudEventSchemaV1_0.",
-  ).nullish(),
-  "filtersConfiguration": FiltersConfigurationInput.describe(
-    "Information about the filter for the event subscription.",
-  ).nullish(),
-  "expirationTimeUtc": z.string().describe(
-    "Expiration time of the event subscription.",
-  ).nullish(),
-  "tags": z.record(z.string(), z.string().nullable()).describe(
-    "Tags relating to Event Subscription resource.",
-  ).nullish(),
-});
-
 const FederatedIdentityCredentialInfoCreate: z.ZodType = z.object({
   "federatedClientId": z.string().nullish(),
 });
@@ -1590,7 +1572,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/namespaces/topics/eventSubscriptions. Registered at `@swamp/azure/eventgrid/namespace-topic-event-subscription`. */
 export const model = {
   type: "@swamp/azure/eventgrid/namespace-topic-event-subscription",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, topicName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

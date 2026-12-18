@@ -258,12 +258,6 @@ const IncidentManagementConfigurationInput = z.object({
   "oboUser": z.string().describe("The user for the connection").nullish(),
 });
 
-const AgentIdentityInput = z.object({
-  "initialSponsorGroupId": z.string().describe(
-    "Initial sponsor group ID (required for agent identity)",
-  ),
-});
-
 const DefaultModelInput = z.object({
   "provider": z.string().describe(
     "AI provider name (e.g., MicrosoftFoundry, Anthropic)",
@@ -330,34 +324,6 @@ const SandboxConfigurationInput = z.object({
   ).nullish(),
   "packages": z.array(SandboxPackageSpecInput).describe(
     "Packages to preinstall in the sandbox. In PATCH, omission preserves the package list.\nA supplied array replaces the entire list; JSON merge-patch null clears it. An empty array selects no packages.\nEach supplied package must include its name and package manager.",
-  ).nullish(),
-});
-
-const AgentPropertiesInput = z.object({
-  "knowledgeGraphConfiguration": KnowledgeGraphConfigurationInput.describe(
-    "Knowledge graph configuration for agent",
-  ).nullish(),
-  "actionConfiguration": ActionConfigurationInput.describe(
-    "Configuration for action",
-  ).nullish(),
-  "logConfiguration": LogConfigurationInput.describe("Log configurations")
-    .nullish(),
-  "incidentManagementConfiguration": IncidentManagementConfigurationInput
-    .describe("Incident management configurations").nullish(),
-  "upgradeChannel": z.string().describe(
-    "The upgrade channel of the agent Known values: Preview, Stable.",
-  ).nullish(),
-  "agentIdentity": AgentIdentityInput.describe(
-    "Agent identity configuration for accessing resources",
-  ).nullish(),
-  "defaultModel": DefaultModelInput.describe(
-    "Default AI model configuration for the agent",
-  ).nullish(),
-  "vnetConfiguration": VnetConfigurationInput.describe(
-    "Desired virtual network configuration. A subnet and AzureVNet egress mode must be configured together.\nUse PATCH for selective updates. Omitting networking settings from PUT can clear them or fail validation.",
-  ).nullish(),
-  "sandboxConfiguration": SandboxConfigurationInput.describe(
-    "Desired sandbox configuration. PUT represents the complete desired configuration and does not preserve an existing\nvalue when this property is omitted.\nUse PATCH to preserve the stored configuration while updating other properties.",
   ).nullish(),
 });
 
@@ -864,7 +830,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.App/agents. Registered at `@swamp/azure/app/agent`. */
 export const model = {
   type: "@swamp/azure/app/agent",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

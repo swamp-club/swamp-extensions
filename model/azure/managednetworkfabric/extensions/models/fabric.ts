@@ -140,92 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const InfraNetworkInput = z.object({
-  "vlanId": z.number().int().describe("802.1Q VLAN ID."),
-  "ipv4Subnet": z.string().describe("IPv4 subnet in CIDR notation."),
-  "ipv4Gateway": z.string().describe("Default gateway IP."),
-  "ipv4StartAddr": z.string().describe("Start of allocatable IP range."),
-  "ipv4EndAddr": z.string().describe("End of allocatable IP range."),
-  "mtu": z.number().int().describe("Maximum Transmission Unit.").nullish(),
-});
-
-const InfraNetworkOptionalIpInput = z.object({
-  "vlanId": z.number().int().describe("802.1Q VLAN ID."),
-  "ipv4Subnet": z.string().describe("IPv4 subnet in CIDR notation.").nullish(),
-  "ipv4Gateway": z.string().describe("Default gateway IP.").nullish(),
-  "ipv4StartAddr": z.string().describe("Start of allocatable IP range.")
-    .nullish(),
-  "ipv4EndAddr": z.string().describe("End of allocatable IP range.").nullish(),
-  "mtu": z.number().int().describe("Maximum Transmission Unit.").nullish(),
-});
-
-const InfrastructureNetworksInput = z.object({
-  "management": InfraNetworkInput.describe(
-    "OAM management network. Typical VLAN: 39.",
-  ),
-  "pxe": InfraNetworkInput.describe("PXE boot network. Typical VLAN: 40."),
-  "bmc": InfraNetworkInput.describe("BMC/iDRAC network. Typical VLAN: 41."),
-  "storage": InfraNetworkInput.describe(
-    "Storage data plane network. Typical VLAN: 42.",
-  ),
-  "storageMgmt": InfraNetworkOptionalIpInput.describe(
-    "Storage management plane network. Typical VLAN: 37.",
-  ).nullish(),
-  "pdu": InfraNetworkInput.describe("PDU management network. Typical VLAN: 43.")
-    .nullish(),
-});
-
-const PlatformProxyInput = z.object({
-  "httpProxy": z.string().describe(
-    "HTTP proxy endpoint URL, or proxy bare host:port",
-  ),
-  "httpsProxy": z.string().describe(
-    "HTTPS proxy endpoint URL, or proxy bare host:port for 443",
-  ),
-  "noProxy": z.array(z.string()).describe(
-    "CIDRs, hostnames, and domain suffixes that bypass the proxy.",
-  ),
-});
-
-const InfrastructureServicesInput = z.object({
-  "platformProxy": PlatformProxyInput.describe("Platform proxy configuration."),
-  "ntpServers": z.array(z.string()).describe("NTP server IPs or hostnames."),
-  "dnsServers": z.array(z.string()).describe("DNS server IPs."),
-});
-
-const FabricPropertiesInput = z.object({
-  "infrastructureNetworks": InfrastructureNetworksInput.describe(
-    "Infrastructure network definitions.",
-  ).nullish(),
-  "infrastructureServices": InfrastructureServicesInput.describe(
-    "Infrastructure service endpoints.",
-  ).nullish(),
-  "operationPolicy": z.string().describe(
-    "Operation policy for device interaction. Known values: validateOnly, fullControl.",
-  ).nullish(),
-  "controllerEndpoint": z.string().describe(
-    "URL of the SDN controller API endpoint.",
-  ).nullish(),
-  "controllerCredentialRef": z.string().describe(
-    "ARM resource ID of the Key Vault secret for controller credentials.",
-  ).nullish(),
-  "edgeConnectorId": z.string().describe(
-    "ARM resource ID of the EdgeConnector. Set at create; cannot change.",
-  ).nullish(),
-  "managementMode": z.string().describe(
-    "Management mode. Known values: unmanaged, managed. Set at create; cannot change.",
-  ),
-  "controllerType": z.string().describe(
-    "Controller type for device interaction. Known values: ciscoAci, aristaCloudVision, direct.",
-  ).nullish(),
-  "rackCount": z.number().int().describe("Number of physical racks.").nullish(),
-  "fabricSku": z.string().describe("Predefined topology identifier.").nullish(),
-  "customerVnetId": z.string().describe("ARM ID of the customer's Azure VNet.")
-    .nullish(),
-  "customerSubnetId": z.string().describe("ARM ID of the customer's subnet.")
-    .nullish(),
-});
-
 const InfraNetworkCreate: z.ZodType = z.object({
   "vlanId": z.number().int().nullish(),
   "ipv4Subnet": z.string().nullish(),
@@ -609,7 +523,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/fabrics. Registered at `@swamp/azure/managednetworkfabric/fabric`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/fabric",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

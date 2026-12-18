@@ -344,48 +344,6 @@ const OriginCapacityResourcePropertiesInput = z.object({
   ).nullish(),
 });
 
-const AFDOriginPropertiesInput = z.object({
-  "azureOrigin": ResourceReferenceInput.describe(
-    "Resource reference to the Azure origin resource.",
-  ).nullish(),
-  "hostName": z.string().describe(
-    "The address of the origin. Domain names, IPv4 addresses, and IPv6 addresses are supported.This should be unique across all origins in an endpoint.",
-  ).nullish(),
-  "httpPort": z.number().int().describe(
-    "The value of the HTTP port. Must be between 1 and 65535.",
-  ).nullish(),
-  "httpsPort": z.number().int().describe(
-    "The value of the HTTPS port. Must be between 1 and 65535.",
-  ).nullish(),
-  "originHostHeader": z.string().describe(
-    "The host header value sent to the origin with each request. If you leave this blank, the request hostname determines this value. Azure Front Door origins, such as Web Apps, Blob Storage, and Cloud Services require this host header value to match the origin hostname by default. This overrides the host header defined at Endpoint",
-  ).nullish(),
-  "priority": z.number().int().describe(
-    "Priority of origin in given origin group for load balancing. Higher priorities will not be used for load balancing if any lower priority origin is healthy.Must be between 1 and 5",
-  ).nullish(),
-  "weight": z.number().int().describe(
-    "Weight of the origin in given origin group for load balancing. Must be between 1 and 1000",
-  ).nullish(),
-  "sharedPrivateLinkResource": SharedPrivateLinkResourcePropertiesInput
-    .describe("The properties of the private link resource for private origin.")
-    .nullish(),
-  "originCapacityResource": OriginCapacityResourcePropertiesInput.describe(
-    "Origin capacity settings for an origin",
-  ).nullish(),
-  "enabledState": z.string().describe(
-    "Whether to enable health probes to be made against backends defined under backendPools. Health probes can only be disabled if there is a single enabled backend in single enabled backend pool. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "enforceCertificateNameCheck": z.boolean().describe(
-    "Whether to enable certificate name check at origin level",
-  ).nullish(),
-  "certificateNameCheckValidationMode": z.string().describe(
-    "The validation mode for certificate name check. Only applicable when enforceCertificateNameCheck is true. Known values: OriginHostname, CustomCertificateSubject, IncomingHostHeader.",
-  ).nullish(),
-  "customCertificateSubjects": z.array(z.string()).describe(
-    "The list of custom certificate subjects to validate against. Only applicable when certificateNameCheckValidationMode is 'CustomCertificateSubject'. Must contain 1 or 2 entries.",
-  ).nullish(),
-});
-
 const ResourceReferenceCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -661,7 +619,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/originGroups/origins. Registered at `@swamp/azure/cdn/profile-origin-group-origin`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-origin-group-origin",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, originGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

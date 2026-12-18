@@ -184,28 +184,6 @@ const AdvancedScheduleInput = z.object({
     .describe("Occurrences of days within a month.").nullish(),
 });
 
-const ScheduleCreateOrUpdatePropertiesInput = z.object({
-  "description": z.string().describe(
-    "Gets or sets the description of the schedule.",
-  ).nullish(),
-  "startTime": z.string().describe(
-    "Gets or sets the start time of the schedule.",
-  ),
-  "expiryTime": z.string().nullable().describe(
-    "Gets or sets the end time of the schedule.",
-  ).nullish(),
-  "interval": z.unknown().describe("Gets or sets the interval of the schedule.")
-    .nullish(),
-  "frequency": z.string().describe(
-    "Gets or sets the frequency of the schedule. Known values: OneTime, Day, Hour, Week, Month, Minute.",
-  ),
-  "timeZone": z.string().describe("Gets or sets the time zone of the schedule.")
-    .nullish(),
-  "advancedSchedule": AdvancedScheduleInput.describe(
-    "Gets or sets the AdvancedSchedule.",
-  ).nullish(),
-});
-
 const AdvancedScheduleMonthlyOccurrenceCreate: z.ZodType = z.object({
   "occurrence": z.number().int().nullish(),
   "day": z.string().nullish(),
@@ -396,7 +374,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/schedules. Registered at `@swamp/azure/automation/automation-account-schedule`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-schedule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

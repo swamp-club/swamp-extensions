@@ -138,30 +138,6 @@ const ResourceSelectorInput = z.object({
   ).nullish(),
 });
 
-const PolicyEnrollmentPropertiesInput = z.object({
-  "policyAssignmentId": z.string().describe(
-    "The ID of the policy assignment that is being enrolled.",
-  ),
-  "policyDefinitionReferenceIds": z.array(z.string()).describe(
-    "The policy definition reference IDs for policy definitions in an assigned policy set definition.\nThese IDs correspond to a subset of `policyDefinitions[*].policyDefinitionReferenceId` in the policy set definition.\nWhen specified and not empty, only the referenced policy definitions will be enrolled to. Otherwise, the entire policy set is enrolled to",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "The display name of the policy enrollment.",
-  ).nullish(),
-  "description": z.string().describe(
-    "The description of the policy enrollment.",
-  ).nullish(),
-  "metadata": z.unknown().describe(
-    "The policy enrollment metadata. Metadata is an open ended object and is typically a collection of key value pairs.",
-  ).nullish(),
-  "assignmentScopeValidation": z.string().describe(
-    "The option whether to validate the enrollment is at or under the assignment scope. Known values: Default, DoNotValidate.",
-  ).nullish(),
-  "resourceSelectors": z.array(ResourceSelectorInput).describe(
-    "The resource selector list to filter policies by resource properties.",
-  ).nullish(),
-});
-
 const SelectorCreate: z.ZodType = z.object({
   "kind": z.string().nullish(),
   "in": z.array(z.string()).nullish(),
@@ -341,7 +317,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization/policyEnrollments. Registered at `@swamp/azure/authorization/policy-enrollment`. */
 export const model = {
   type: "@swamp/azure/authorization/policy-enrollment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: scope, name, properties, eTag",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

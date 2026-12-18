@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -222,7 +221,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/locations/skuMixPlacementScores. Registered at `@swamp/azure/compute/location-sku-mix-placement-score`. */
 export const model = {
   type: "@swamp/azure/compute/location-sku-mix-placement-score",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, location",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -227,18 +227,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const LabAccountPropertiesInput = z.object({
-  "enabledRegionSelection": z.boolean().describe(
-    "Represents if region selection is enabled",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "The provisioning status of the resource.",
-  ).nullish(),
-  "uniqueIdentifier": z.string().describe(
-    "The unique immutable identifier of a resource (Guid).",
-  ).nullish(),
-});
-
 const LabAccountPropertiesCreate: z.ZodType = z.object({
   "enabledRegionSelection": z.boolean().nullish(),
   "provisioningState": z.string().nullish(),
@@ -420,7 +408,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labaccounts. Registered at `@swamp/azure/labservices/labaccount`. */
 export const model = {
   type: "@swamp/azure/labservices/labaccount",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

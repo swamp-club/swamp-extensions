@@ -321,12 +321,6 @@ const ServiceDeploymentConfigInput = z.object({
   ).nullish(),
 });
 
-const ServicePropertiesInput = z.object({
-  "deploymentConfig": ServiceDeploymentConfigInput.describe(
-    "Deployment config of the Anyscale service.",
-  ).nullish(),
-});
-
 const LogicalResourcesCreate: z.ZodType = z.object({
   "cpu": z.number().int().nullish(),
   "gpu": z.number().int().nullish(),
@@ -841,7 +835,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Anyscale.Platform/clouds/projects/services. Registered at `@swamp/azure/anyscale-platform/cloud-project-service`. */
 export const model = {
   type: "@swamp/azure/anyscale-platform/cloud-project-service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, cloudName, projectName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -294,18 +294,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const FleetMemberPropertiesInput: z.ZodType = z.object({
-  "clusterResourceId": z.string().describe(
-    "The ARM resource id of the cluster that joins the Fleet. Must be a valid Azure resource id. e.g.: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ContainerService/managedClusters/{clusterName}'. Set at create; cannot change.",
-  ),
-  "group": z.string().describe(
-    "The group this member belongs to for multi-cluster update management.",
-  ).nullish(),
-  "labels": z.record(z.string(), z.string().nullable()).describe(
-    "The labels for the fleet member.",
-  ).nullish(),
-});
-
 const FleetMemberPropertiesCreate: z.ZodType = z.object({
   "clusterResourceId": z.string().nullish(),
   "group": z.string().nullish(),
@@ -484,7 +472,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerService/fleets/members. Registered at `@swamp/azure/containerservice/fleet-member`. */
 export const model = {
   type: "@swamp/azure/containerservice/fleet-member",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, fleetName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

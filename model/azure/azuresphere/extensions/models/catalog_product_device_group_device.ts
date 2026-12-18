@@ -149,11 +149,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DevicePropertiesInput = z.object({
-  "deviceId": z.string().describe("Device ID Set at create; cannot change.")
-    .nullish(),
-});
-
 const DevicePropertiesCreate: z.ZodType = z.object({
   "deviceId": z.string().nullish(),
 });
@@ -261,7 +256,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureSphere/catalogs/products/deviceGroups/devices. Registered at `@swamp/azure/azuresphere/catalog-product-device-group-device`. */
 export const model = {
   type: "@swamp/azure/azuresphere/catalog-product-device-group-device",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, catalogName, productName, deviceGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

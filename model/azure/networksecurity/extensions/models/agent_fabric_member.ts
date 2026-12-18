@@ -169,24 +169,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const WorkloadBaseInput = z.looseObject({
-  "type": z.string().describe(
-    "The workload type. Known values: Foundry, ACI, AgentFabricSandbox, AKS. Set at create; cannot change.",
-  ),
-  "memberGuid": z.string().describe(
-    "The unique identifier (GUID) assigned to the member when it is created. For most workload\ntypes this is assigned by the resource provider and is read-only. Starting in API version\n`2026-10-07-preview`, ACI workloads instead supply this value at creation: the ACI resource\nprovider generates the GUID for the sandbox and this field is immutable afterward. Starting in\nAPI version `2026-11-02-preview`, the ACI member resource name is this GUID: the service sets\nmemberGuid from the member name, and a value supplied in the request must match the member name. Set at create; cannot change.",
-  ).nullish(),
-});
-
-const MemberPropertiesInput = z.object({
-  "fqdn": z.string().describe(
-    "The customer-provided fully qualified domain name associated with the member.",
-  ).nullish(),
-  "workload": WorkloadBaseInput.describe(
-    "The workload configuration of the member. Set at creation and immutable\nthereafter; to change the workload, delete and recreate the member. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const AgentIdentityInput = z.object({
   "tenantId": z.string().describe(
     "The Azure tenant ID that owns the agent identity.",
@@ -505,7 +487,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkSecurity/agentFabrics/members. Registered at `@swamp/azure/networksecurity/agent-fabric-member`. */
 export const model = {
   type: "@swamp/azure/networksecurity/agent-fabric-member",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, agentFabricName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

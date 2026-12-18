@@ -1041,72 +1041,6 @@ const StreamSourceAddressesInput = z.object({
   ).nullish(),
 });
 
-const FlowPropertiesInput = z.object({
-  "connection": SelectedResourceInput.describe(
-    "The connection associated with this flow",
-  ).nullish(),
-  "keyVaultUri": z.string().describe(
-    "URI to a Key Vault Secret containing a SAS token.",
-  ).nullish(),
-  "status": z.string().describe(
-    "Status of the current flow Known values: Enabled, Disabled.",
-  ).nullish(),
-  "storageAccountName": z.string().describe("Storage Account").nullish(),
-  "storageAccountId": z.string().describe("Storage Account ID").nullish(),
-  "storageContainerName": z.string().describe("Storage Container Name")
-    .nullish(),
-  "storageTableName": z.string().describe("Storage Table Name").nullish(),
-  "serviceBusQueueId": z.string().describe("Service Bus Queue ID").nullish(),
-  "flowProfile": FlowProfileMetadataInput.describe(
-    "Type of FlowProfile to use for transfer via the flow.",
-  ).nullish(),
-  "flowDataType": z.string().describe(
-    "The Flow's data class. Known values: ServiceBus, EventHub, ApiEndpoint, ApiSDK, Video, Blob, Table.",
-  ).nullish(),
-  "flowType": z.string().describe(
-    "The flow type for this flow. The property has reached end of life support starting version 2025-05-30-preview. Please create and use a FlowProfile resource instead. Known values: Unknown, Complex, DevSecOps, Messaging, Mission, MicrosoftInternal, BasicFiles, Data, Standard, StreamingVideo, Opaque, MissionOpaqueXML, DiskImages, API.",
-  ).nullish(),
-  "dataType": z.string().describe(
-    "Type of data to transfer via the flow. The property has reached end of life support starting version 2025-05-30-preview. Please create and use a FlowProfile resource instead. Known values: Blob, Table.",
-  ).nullish(),
-  "policies": z.array(z.string()).describe(
-    "The policies for this flow. The property has reached end of life support starting version 2025-05-30-preview. Please create and use a FlowProfile resource instead.",
-  ).nullish(),
-  "schema": SchemaInput.describe(
-    "The selected schema for this flow. The property has reached end of life support starting version 2025-05-30-preview. Please create and use a FlowProfile resource instead.",
-  ).nullish(),
-  "messagingOptions": MessagingOptionsInput.describe(
-    "The messaging options for this flow",
-  ).nullish(),
-  "apiFlowOptions": ApiFlowOptionsInput.describe(
-    "The API Flow configuration options for Azure Data Transfer API Flow type.",
-  ).nullish(),
-  "customerManagedKeyVaultUri": z.string().describe(
-    "The URI to the customer managed key for this flow",
-  ).nullish(),
-  "streamId": z.string().describe("The flow stream identifier").nullish(),
-  "streamProtocol": z.string().describe(
-    "The protocol of the stream Known values: UDP, SRT, RTP.",
-  ).nullish(),
-  "streamLatency": z.number().int().describe(
-    "The latency of the stream in milliseconds",
-  ).nullish(),
-  "passphrase": z.string().meta({ sensitive: true }).describe(
-    "The passphrase used for SRT streams",
-  ).nullish(),
-  "sourceAddresses": StreamSourceAddressesInput.describe(
-    "The source IP address and CIDR ranges of the stream",
-  ).nullish(),
-  "destinationEndpoints": z.array(z.string()).describe(
-    "The destination endpoints of the stream",
-  ).nullish(),
-  "destinationEndpointPorts": z.array(z.number().int()).describe(
-    "The destination endpoint ports of the stream",
-  ).nullish(),
-  "eventHubId": z.string().describe("Event Hub ID").nullish(),
-  "consumerGroup": z.string().describe("Event Hub Consumer Group").nullish(),
-});
-
 const PlanInput = z.object({
   "name": z.string().describe(
     "A user defined name of the 3rd Party Artifact that is being procured.",
@@ -1658,7 +1592,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureDataTransfer/connections/flows. Registered at `@swamp/azure/azuredatatransfer/connection-flow`. */
 export const model = {
   type: "@swamp/azure/azuredatatransfer/connection-flow",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, connectionName, name, tags, location, properties, plan, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

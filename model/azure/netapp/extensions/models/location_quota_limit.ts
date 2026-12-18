@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -303,7 +302,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/locations/quotaLimits. Registered at `@swamp/azure/netapp/location-quota-limit`. */
 export const model = {
   type: "@swamp/azure/netapp/location-quota-limit",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, location, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

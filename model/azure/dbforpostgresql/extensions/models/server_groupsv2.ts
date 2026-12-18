@@ -448,78 +448,6 @@ const AuthConfigInput = z.object({
     .nullish(),
 });
 
-const ClusterPropertiesInput = z.object({
-  "administratorLoginPassword": z.string().meta({ sensitive: true }).describe(
-    "The password of the administrator login. Required for creation.",
-  ).nullish(),
-  "dataEncryption": DataEncryptionInput.describe(
-    "The data encryption properties of a cluster.",
-  ).nullish(),
-  "postgresqlVersion": z.string().describe(
-    "The major PostgreSQL version on all cluster servers.",
-  ).nullish(),
-  "citusVersion": z.string().describe(
-    "The Citus extension version on all cluster servers.",
-  ).nullish(),
-  "maintenanceWindow": MaintenanceWindowInput.describe(
-    "Maintenance window of a cluster.",
-  ).nullish(),
-  "preferredPrimaryZone": z.string().describe(
-    "Preferred primary availability zone (AZ) for all cluster servers.",
-  ).nullish(),
-  "enableShardsOnCoordinator": z.boolean().describe(
-    "If distributed tables are placed on coordinator or not. Should be set to 'true' on single node clusters. Requires shard rebalancing after value is changed.",
-  ).nullish(),
-  "enableHa": z.boolean().describe(
-    "If high availability (HA) is enabled or not for the cluster.",
-  ).nullish(),
-  "coordinatorServerEdition": z.string().describe(
-    "The edition of a coordinator server (default: GeneralPurpose). Required for creation.",
-  ).nullish(),
-  "coordinatorStorageQuotaInMb": z.number().int().describe(
-    "The storage of a server in MB. Required for creation. See https://learn.microsoft.com/azure/cosmos-db/postgresql/resources-compute for more information.",
-  ).nullish(),
-  "coordinatorVCores": z.number().int().describe(
-    "The vCores count of a server (max: 96). Required for creation. See https://learn.microsoft.com/azure/cosmos-db/postgresql/resources-compute for more information.",
-  ).nullish(),
-  "coordinatorEnablePublicIpAccess": z.boolean().describe(
-    "If public access is enabled on coordinator.",
-  ).nullish(),
-  "nodeServerEdition": z.string().describe(
-    "The edition of a node server (default: MemoryOptimized).",
-  ).nullish(),
-  "nodeCount": z.number().int().describe(
-    "Worker node count of the cluster. When node count is 0, it represents a single node configuration with the ability to create distributed tables on that node. 2 or more worker nodes represent multi-node configuration. Node count value cannot be 1. Required for creation.",
-  ).nullish(),
-  "nodeStorageQuotaInMb": z.number().int().describe(
-    "The storage in MB on each worker node. See https://learn.microsoft.com/azure/cosmos-db/postgresql/resources-compute for more information.",
-  ).nullish(),
-  "nodeVCores": z.number().int().describe(
-    "The compute in vCores on each worker node (max: 104). See https://learn.microsoft.com/azure/cosmos-db/postgresql/resources-compute for more information.",
-  ).nullish(),
-  "nodeEnablePublicIpAccess": z.boolean().describe(
-    "If public access is enabled on worker nodes.",
-  ).nullish(),
-  "sourceResourceId": z.string().describe(
-    "The resource id of source cluster for read replica clusters.",
-  ).nullish(),
-  "sourceLocation": z.string().describe(
-    "The Azure region of source cluster for read replica clusters.",
-  ).nullish(),
-  "pointInTimeUTC": z.string().describe(
-    "Date and time in UTC (ISO8601 format) for cluster restore.",
-  ).nullish(),
-  "databaseName": z.string().describe(
-    "The database name of the cluster. Only one database per cluster is supported.",
-  ).nullish(),
-  "enableGeoBackup": z.boolean().describe(
-    "If cluster backup is stored in another Azure region in addition to the copy of the backup stored in the cluster's region. Enabled only at the time of cluster creation.",
-  ).nullish(),
-  "authConfig": AuthConfigInput.describe(
-    "Authentication configuration of a cluster.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const IdentityPropertiesInput = z.object({
@@ -980,7 +908,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforPostgreSQL/serverGroupsv2. Registered at `@swamp/azure/dbforpostgresql/server-groupsv2`. */
 export const model = {
   type: "@swamp/azure/dbforpostgresql/server-groupsv2",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

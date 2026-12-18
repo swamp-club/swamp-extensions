@@ -279,109 +279,6 @@ const ClusterSelectorTermInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const ClusterSelectorInput: z.ZodType = z.object({
-  "clusterSelectorTerms": z.array(ClusterSelectorTermInput).describe(
-    "ClusterSelectorTerms is a list of cluster selector terms. The terms are `ORed`.",
-  ),
-});
-
-const ClusterAffinityInput: z.ZodType = z.object({
-  "requiredDuringSchedulingIgnoredDuringExecution": ClusterSelectorInput
-    .describe(
-      "If the affinity requirements specified by this field are not met at scheduling time, the resource will not be scheduled onto the cluster. If the affinity requirements specified by this field cease to be met at some point after the placement (e.g. due to an update), the system may or may not try to eventually remove the resource from the cluster.",
-    ).nullish(),
-});
-
-const AffinityInput: z.ZodType = z.object({
-  "clusterAffinity": ClusterAffinityInput.describe(
-    "ClusterAffinity contains cluster affinity scheduling rules for the selected resources.",
-  ).nullish(),
-});
-
-const TolerationInput: z.ZodType = z.object({
-  "key": z.string().describe(
-    "Key is the taint key that the toleration applies to. Empty means match all taint keys. If the key is empty, operator must be Exists; this combination means to match all values and all keys.",
-  ).nullish(),
-  "operator": z.string().describe(
-    "Operator represents a key's relationship to the value. Valid operators are Exists and Equal. Defaults to Equal. Exists is equivalent to wildcard for value, so that a ClusterResourcePlacement can tolerate all taints of a particular category. Known values: Exists, Equal.",
-  ).nullish(),
-  "value": z.string().describe(
-    "Value is the taint value the toleration matches to. If the operator is Exists, the value should be empty, otherwise just a regular string.",
-  ).nullish(),
-  "effect": z.string().describe(
-    "Effect indicates the taint effect to match. Empty means match all taint effects. When specified, only allowed value is NoSchedule. Known values: NoSchedule.",
-  ).nullish(),
-});
-
-const PlacementPolicyInput: z.ZodType = z.object({
-  "placementType": z.string().describe(
-    'Type of placement. Can be "PickAll", "PickN" or "PickFixed". Default is PickAll. Known values: PickAll, PickFixed.',
-  ).nullish(),
-  "clusterNames": z.array(z.string()).describe(
-    'ClusterNames contains a list of names of MemberCluster to place the selected resources. Only valid if the placement type is "PickFixed"',
-  ).nullish(),
-  "affinity": AffinityInput.describe(
-    'Affinity contains cluster affinity scheduling rules. Defines which member clusters to place the selected resources. Only valid if the placement type is "PickAll" or "PickN".',
-  ).nullish(),
-  "tolerations": z.array(TolerationInput).describe(
-    "If specified, the ClusterResourcePlacement's Tolerations. Tolerations cannot be updated or deleted. This field is beta-level and is for the taints and tolerations feature.",
-  ).nullish(),
-});
-
-const ClusterUpdateStrategyReferenceInput: z.ZodType = z.object({
-  "name": z.string().describe(
-    "The name of an existing cluster staged update strategy.",
-  ).nullish(),
-});
-
-const RolloutStrategyInput: z.ZodType = z.object({
-  "type": z.string().describe(
-    "The type of rollout strategy. Default is RollingUpdate. Known values: RollingUpdate, External.",
-  ).nullish(),
-  "clusterUpdateStrategy": ClusterUpdateStrategyReferenceInput.describe(
-    "Reference to an existing cluster update strategy. Required when type is External.",
-  ).nullish(),
-});
-
-const ClusterResourcePlacementSpecInput: z.ZodType = z.object({
-  "policy": PlacementPolicyInput.describe(
-    "Policy defines how to select member clusters to place the selected resources. If unspecified, all the joined member clusters are selected.",
-  ).nullish(),
-  "rolloutStrategy": RolloutStrategyInput.describe(
-    "The rollout strategy configuration for the cluster resource placement.",
-  ).nullish(),
-});
-
-const PlacementProfileInput: z.ZodType = z.object({
-  "defaultClusterResourcePlacement": ClusterResourcePlacementSpecInput.describe(
-    "The default ClusterResourcePlacement policy configuration.",
-  ).nullish(),
-});
-
-const PropagationPolicyInput: z.ZodType = z.object({
-  "type": z.string().describe(
-    "The type of the policy to be used. Default is Placement. Known values: Placement.",
-  ),
-  "placementProfile": PlacementProfileInput.describe(
-    "The profile to be used for propagation via placement.",
-  ).nullish(),
-});
-
-const FleetManagedNamespacePropertiesInput: z.ZodType = z.object({
-  "managedNamespaceProperties": ManagedNamespacePropertiesInput.describe(
-    "The namespace properties for the fleet managed namespace.",
-  ).nullish(),
-  "adoptionPolicy": z.string().describe(
-    "Action if the managed namespace with the same name already exists. Default is Never. Known values: Never, IfIdentical, Always.",
-  ),
-  "deletePolicy": z.string().describe(
-    "Delete options of a fleet managed namespace. Default is Keep. Known values: Keep, Delete.",
-  ),
-  "propagationPolicy": PropagationPolicyInput.describe(
-    "The profile of the propagation to create the namespace.",
-  ).nullish(),
-});
-
 const LabelSelectorRequirementPatchInput: z.ZodType = z.object({
   "key": z.string().describe(
     "key is the label key that the selector applies to.",
@@ -426,6 +323,36 @@ const ClusterSelectorTermPatchInput: z.ZodType = z.object({
   ).nullish(),
   "propertySelector": PropertySelectorPatchInput.describe(
     "The property selector that can be patched.",
+  ).nullish(),
+});
+
+const TolerationInput: z.ZodType = z.object({
+  "key": z.string().describe(
+    "Key is the taint key that the toleration applies to. Empty means match all taint keys. If the key is empty, operator must be Exists; this combination means to match all values and all keys.",
+  ).nullish(),
+  "operator": z.string().describe(
+    "Operator represents a key's relationship to the value. Valid operators are Exists and Equal. Defaults to Equal. Exists is equivalent to wildcard for value, so that a ClusterResourcePlacement can tolerate all taints of a particular category. Known values: Exists, Equal.",
+  ).nullish(),
+  "value": z.string().describe(
+    "Value is the taint value the toleration matches to. If the operator is Exists, the value should be empty, otherwise just a regular string.",
+  ).nullish(),
+  "effect": z.string().describe(
+    "Effect indicates the taint effect to match. Empty means match all taint effects. When specified, only allowed value is NoSchedule. Known values: NoSchedule.",
+  ).nullish(),
+});
+
+const ClusterUpdateStrategyReferenceInput: z.ZodType = z.object({
+  "name": z.string().describe(
+    "The name of an existing cluster staged update strategy.",
+  ).nullish(),
+});
+
+const RolloutStrategyInput: z.ZodType = z.object({
+  "type": z.string().describe(
+    "The type of rollout strategy. Default is RollingUpdate. Known values: RollingUpdate, External.",
+  ).nullish(),
+  "clusterUpdateStrategy": ClusterUpdateStrategyReferenceInput.describe(
+    "Reference to an existing cluster update strategy. Required when type is External.",
   ).nullish(),
 });
 
@@ -1007,7 +934,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerService/fleets/managedNamespaces. Registered at `@swamp/azure/containerservice/fleet-managed-namespace`. */
 export const model = {
   type: "@swamp/azure/containerservice/fleet-managed-namespace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, fleetName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

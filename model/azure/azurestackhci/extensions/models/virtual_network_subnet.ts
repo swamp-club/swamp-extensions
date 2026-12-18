@@ -270,19 +270,6 @@ const RouteTableInput = z.object({
   ).nullish(),
 });
 
-const VirtualNetworkSubnetPropertiesInput = z.object({
-  "addressPrefix": z.string().describe("Subnet CIDR"),
-  "networkSecurityGroup": NetworkSecurityGroupArmReferenceInput.describe(
-    "Network Security Group attached to the subnet.",
-  ).nullish(),
-  "natGateway": NatGatewayArmReferenceInput.describe(
-    "Nat Gateway attached to the subnet for non-vnet traffic.",
-  ).nullish(),
-  "routeTable": RouteTableInput.describe(
-    "RouteTable defining custom routes for the subnet.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location.").nullish(),
   "type": z.string().describe(
@@ -525,7 +512,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureStackHCI/virtualNetworks/subnets. Registered at `@swamp/azure/azurestackhci/virtual-network-subnet`. */
 export const model = {
   type: "@swamp/azure/azurestackhci/virtual-network-subnet",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, virtualNetworkName, name, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

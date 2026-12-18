@@ -135,12 +135,6 @@ const TargetEndpointInput = z.object({
   ).nullish(),
 });
 
-const AFDTargetGroupPropertiesInput = z.object({
-  "targetEndpoints": z.array(TargetEndpointInput).describe(
-    "TargetEndpoint list referenced by this target group.",
-  ),
-});
-
 const TargetEndpointCreate: z.ZodType = z.object({
   "targetFqdn": z.string().nullish(),
   "ports": z.array(z.number().int()).nullish(),
@@ -248,7 +242,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/targetGroups. Registered at `@swamp/azure/cdn/profile-target-group`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-target-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

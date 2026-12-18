@@ -341,7 +341,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SignalRService/signalR/privateEndpointConnections. Registered at `@swamp/azure/signalrservice/signal-r-private-endpoint-connection`. */
 export const model = {
   type: "@swamp/azure/signalrservice/signal-r-private-endpoint-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

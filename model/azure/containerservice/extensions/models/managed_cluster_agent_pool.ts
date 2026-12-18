@@ -2365,6 +2365,13 @@ const ManualScaleProfileInput: z.ZodType = z.object({
   "count": z.number().int().describe("Number of nodes.").nullish(),
 });
 
+const AgentPoolUpdateManualScaleProfileInput: z.ZodType = z.object({
+  "size": z.string().describe(
+    "VM size that AKS will use when creating and scaling e.g. 'Standard_E4s_v3', 'Standard_E16s_v3' or 'Standard_D16s_v5'.",
+  ).nullish(),
+  "count": z.number().int().describe("Number of nodes.").nullish(),
+});
+
 const AutoScaleProfileInput: z.ZodType = z.object({
   "size": z.string().describe(
     "VM size that AKS will use when creating and scaling e.g. 'Standard_E4s_v3', 'Standard_E16s_v3' or 'Standard_D16s_v5'.",
@@ -2374,21 +2381,6 @@ const AutoScaleProfileInput: z.ZodType = z.object({
   ).nullish(),
   "maxCount": z.number().int().describe(
     "The maximum number of nodes of the specified sizes.",
-  ).nullish(),
-});
-
-const ScaleProfileInput: z.ZodType = z.object({
-  "manual": z.array(ManualScaleProfileInput).describe(
-    "Specifications on how to scale the VirtualMachines agent pool to a fixed size.",
-  ).nullish(),
-  "autoscale": z.array(AutoScaleProfileInput).describe(
-    "Specifications on how to auto-scale the VirtualMachines agent pool within a predefined size range.\nEach profile targets a specific VM SKU and is evaluated independently.\nScaling decisions across profiles are governed by the cluster autoscaler expander,\nconfigurable via `ManagedCluster.properties.autoScalerProfile.expander`.",
-  ).nullish(),
-});
-
-const VirtualMachinesProfileInput: z.ZodType = z.object({
-  "scale": ScaleProfileInput.describe(
-    "Specifications on how to scale a VirtualMachines agent pool.",
   ).nullish(),
 });
 
@@ -2446,185 +2438,6 @@ const PreparedImageSpecificationProfileInput: z.ZodType = z.object({
   "preparedImageSpecificationId": z.string().describe(
     "The resource ID of the prepared image specification resource to use. This can include a version. Omitting the version will use the latest version of the prepared image specification.",
   ).nullish(),
-});
-
-const ManagedClusterAgentPoolProfilePropertiesInput: z.ZodType = z.object({
-  "count": z.number().int().describe(
-    "Number of agents (VMs) to host docker containers. Allowed values must be in the range of 0 to 1000 (inclusive) for user pools and in the range of 1 to 1000 (inclusive) for system pools. The default value is 1.",
-  ).nullish(),
-  "vmSize": z.string().describe(
-    "The size of the agent pool VMs. VM size availability varies by region. If a node contains insufficient compute resources (memory, cpu, etc) pods might fail to run correctly. For more details on restricted VM sizes, see: https://docs.microsoft.com/azure/aks/quotas-skus-regions",
-  ).nullish(),
-  "osDiskSizeGB": z.number().int().describe(
-    "OS Disk Size in GB to be used to specify the disk size for every machine in the master/agent pool. If you specify 0, it will apply the default osDisk size according to the vmSize specified.",
-  ).nullish(),
-  "osDiskType": z.string().describe(
-    "The OS disk type to be used for machines in the agent pool. The default is 'Ephemeral' if the VM supports it and has a cache disk larger than the requested OSDiskSizeGB. Otherwise, defaults to 'Managed'. May not be changed after creation. For more information see [Ephemeral OS](https://docs.microsoft.com/azure/aks/cluster-configuration#ephemeral-os). Known values: Managed, Ephemeral.",
-  ).nullish(),
-  "kubeletDiskType": z.string().describe(
-    "Determines the placement of emptyDir volumes, container runtime data root, and Kubelet ephemeral storage. Known values: OS, Temporary.",
-  ).nullish(),
-  "workloadRuntime": z.string().describe(
-    "Determines the type of workload a node can run. Known values: OCIContainer, WasmWasi, KataMshvVmIsolation, KataVmIsolation.",
-  ).nullish(),
-  "messageOfTheDay": z.string().describe(
-    "Message of the day for Linux nodes, base64-encoded. A base64-encoded string which will be written to /etc/motd after decoding. This allows customization of the message of the day for Linux nodes. It must not be specified for Windows nodes. It must be a static string (i.e., will be printed raw and not be executed as a script).",
-  ).nullish(),
-  "vnetSubnetID": z.string().describe(
-    "The ID of the subnet which agent pool nodes and optionally pods will join on startup. If this is not specified, a VNET and subnet will be generated and used. If no podSubnetID is specified, this applies to nodes and pods, otherwise it applies to just nodes. This is of the form: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/virtualNetworks/{virtualNetworkName}/subnets/{subnetName}",
-  ).nullish(),
-  "podSubnetID": z.string().describe(
-    "The ID of the subnet which pods will join when launched. If omitted, pod IPs are statically assigned on the node subnet (see vnetSubnetID for more details). This is of the form: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/virtualNetworks/{virtualNetworkName}/subnets/{subnetName}",
-  ).nullish(),
-  "podIPAllocationMode": z.string().describe(
-    "Pod IP Allocation Mode. The IP allocation mode for pods in the agent pool. Must be used with podSubnetId. The default is 'DynamicIndividual'. Known values: DynamicIndividual, StaticBlock.",
-  ).nullish(),
-  "maxPods": z.number().int().describe(
-    "The maximum number of pods that can run on a node.",
-  ).nullish(),
-  "osType": z.string().describe(
-    "The operating system type. The default is Linux. Known values: Linux, Windows.",
-  ).nullish(),
-  "osSKU": z.string().describe(
-    "Specifies the OS SKU used by the agent pool. The default is Ubuntu if OSType is Linux. The default is Windows2019 when Kubernetes <= 1.24 or Windows2022 when Kubernetes >= 1.25 if OSType is Windows. Known values: Ubuntu, AzureLinux, AzureLinux3, Mariner, Flatcar, CBLMariner, Windows2019, Windows2022, Ubuntu2204, Windows2025, WindowsAnnual, Ubuntu2404, AzureContainerLinux, Ubuntu2604.",
-  ).nullish(),
-  "maxCount": z.number().int().describe(
-    "The maximum number of nodes for auto-scaling",
-  ).nullish(),
-  "minCount": z.number().int().describe(
-    "The minimum number of nodes for auto-scaling",
-  ).nullish(),
-  "enableAutoScaling": z.boolean().describe("Whether to enable auto-scaler")
-    .nullish(),
-  "scaleDownMode": z.string().describe(
-    "The scale down mode to use when scaling the Agent Pool. This also effects the cluster autoscaler behavior. If not specified, it defaults to Delete. Known values: Delete, Deallocate.",
-  ).nullish(),
-  "type": z.string().describe(
-    "The type of Agent Pool. Known values: VirtualMachineScaleSets, AvailabilitySet, VirtualMachines, FlexNodes.",
-  ).nullish(),
-  "mode": z.string().describe(
-    "The mode of an agent pool. A cluster must have at least one 'System' Agent Pool at all times. For additional information on agent pool restrictions and best practices, see: https://docs.microsoft.com/azure/aks/use-system-pools Known values: System, User, Gateway, ManagedSystem, Machines.",
-  ).nullish(),
-  "orchestratorVersion": z.string().describe(
-    "The version of Kubernetes specified by the user. Both patch version <major.minor.patch> (e.g. 1.20.13) and <major.minor> (e.g. 1.20) are supported. When <major.minor> is specified, the latest supported GA patch version is chosen automatically. Updating the cluster with the same <major.minor> once it has been created (e.g. 1.14.x -> 1.14) will not trigger an upgrade, even if a newer patch version is available. As a best practice, you should upgrade all node pools in an AKS cluster to the same Kubernetes version. The node pool version must have the same major version as the control plane. The node pool minor version must be within two minor versions of the control plane version. The node pool version cannot be greater than the control plane version. For more information see [upgrading a node pool](https://docs.microsoft.com/azure/aks/use-multiple-node-pools#upgrade-a-node-pool).",
-  ).nullish(),
-  "nodeImageVersion": z.string().describe(
-    "The version of the node image. Setting this value triggers an agentPool rollback.\nOnly values from `recentlyUsedVersions` are allowed.",
-  ).nullish(),
-  "upgradeStrategy": z.string().describe(
-    "Defines the upgrade strategy for the agent pool. The default is Rolling. Known values: Rolling, BlueGreen.",
-  ).nullish(),
-  "enableOSDiskFullCaching": z.boolean().describe(
-    "Whether to enable the full-cache ephemeral OS disk feature. When this feature is enabled, the entire operating system will be locally cached on the ephemeral OS disk, preventing E17 events caused by network failures.",
-  ).nullish(),
-  "upgradeSettings": AgentPoolUpgradeSettingsInput.describe(
-    "Settings for upgrading the agentpool",
-  ).nullish(),
-  "upgradeSettingsBlueGreen": AgentPoolBlueGreenUpgradeSettingsInput.describe(
-    "Settings for Blue-Green upgrade on the agentpool. Applies when upgrade strategy is set to BlueGreen.",
-  ).nullish(),
-  "powerState": PowerStateInput.describe(
-    "Whether the Agent Pool is running or stopped. When an Agent Pool is first created it is initially Running. The Agent Pool can be stopped by setting this field to Stopped. A stopped Agent Pool stops all of its VMs and does not accrue billing charges. An Agent Pool can only be stopped if it is Running and provisioning state is Succeeded",
-  ).nullish(),
-  "availabilityZones": z.array(z.string()).describe(
-    "The list of Availability zones to use for nodes. This can only be specified if the AgentPoolType property is 'VirtualMachineScaleSets'.",
-  ).nullish(),
-  "enableNodePublicIP": z.boolean().describe(
-    "Whether each node is allocated its own public IP. Some scenarios may require nodes in a node pool to receive their own dedicated public IP addresses. A common scenario is for gaming workloads, where a console needs to make a direct connection to a cloud virtual machine to minimize hops. For more information see [assigning a public IP per node](https://docs.microsoft.com/azure/aks/use-multiple-node-pools#assign-a-public-ip-per-node-for-your-node-pools). The default is false.",
-  ).nullish(),
-  "nodePublicIPPrefixID": z.string().describe(
-    "The public IP prefix ID which VM nodes should use IPs from. This is of the form: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/publicIPPrefixes/{publicIPPrefixName}",
-  ).nullish(),
-  "scaleSetPriority": z.string().describe(
-    "The Virtual Machine Scale Set priority. Known values: Spot, Regular.",
-  ).nullish(),
-  "scaleSetEvictionPolicy": z.string().describe(
-    "The Virtual Machine Scale Set eviction policy. The eviction policy specifies what to do with the VM when it is evicted. The default is Delete. For more information about eviction see [spot VMs](https://docs.microsoft.com/azure/virtual-machines/spot-vms) Known values: Delete, Deallocate.",
-  ).nullish(),
-  "spotMaxPrice": z.number().describe(
-    "The max price (in US Dollars) you are willing to pay for spot instances. Possible values are any decimal value greater than zero or -1 which indicates default price to be up-to on-demand. Possible values are any decimal value greater than zero or -1 which indicates the willingness to pay any on-demand price. For more details on spot pricing, see [spot VMs pricing](https://docs.microsoft.com/azure/virtual-machines/spot-vms#pricing)",
-  ).nullish(),
-  "tags": z.record(z.string(), z.string().nullable()).describe(
-    "The tags to be persisted on the agent pool virtual machine scale set.",
-  ).nullish(),
-  "nodeLabels": z.record(z.string(), z.string().nullable()).describe(
-    "The node labels to be persisted across all nodes in agent pool.",
-  ).nullish(),
-  "nodeTaints": z.array(z.string()).describe(
-    "The taints added to new nodes during node pool create and scale. For example, key=value:NoSchedule.",
-  ).nullish(),
-  "nodeInitializationTaints": z.array(z.string()).describe(
-    "Taints added on the nodes during creation that will not be reconciled by AKS. These taints will not be reconciled by AKS and can be removed with a kubectl call. This field can be modified after node pool is created, but nodes will not be recreated with new taints until another operation that requires recreation (e.g. node image upgrade) happens. These taints allow for required configuration to run before the node is ready to accept workloads, for example 'key1=value1:NoSchedule' that then can be removed with `kubectl taint nodes node1 key1=value1:NoSchedule-`",
-  ).nullish(),
-  "proximityPlacementGroupID": z.string().describe(
-    "The ID for Proximity Placement Group.",
-  ).nullish(),
-  "kubeletConfig": KubeletConfigInput.describe(
-    "The Kubelet configuration on the agent pool nodes.",
-  ).nullish(),
-  "linuxOSConfig": LinuxOSConfigInput.describe(
-    "The OS configuration of Linux agent nodes.",
-  ).nullish(),
-  "enableEncryptionAtHost": z.boolean().describe(
-    "Whether to enable host based OS and data drive encryption. This is only supported on certain VM sizes and in certain Azure regions. For more information, see: https://docs.microsoft.com/azure/aks/enable-host-encryption",
-  ).nullish(),
-  "enableUltraSSD": z.boolean().describe("Whether to enable UltraSSD")
-    .nullish(),
-  "enableFIPS": z.boolean().describe(
-    "Whether to use a FIPS-enabled OS. See [Add a FIPS-enabled node pool](https://docs.microsoft.com/azure/aks/use-multiple-node-pools#add-a-fips-enabled-node-pool-preview) for more details.",
-  ).nullish(),
-  "gpuInstanceProfile": z.string().describe(
-    "GPUInstanceProfile to be used to specify GPU MIG instance profile for supported GPU VM SKU. Known values: MIG1g, MIG2g, MIG3g, MIG4g, MIG7g.",
-  ).nullish(),
-  "creationData": CreationDataInput.describe(
-    "CreationData to be used to specify the source Snapshot ID if the node pool will be created/upgraded using a snapshot.",
-  ).nullish(),
-  "capacityReservationGroupID": z.string().describe(
-    "The fully qualified resource ID of the Capacity Reservation Group to provide virtual machines from a reserved group of Virtual Machines. This is of the form: '/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/Microsoft.Compute/capacityreservationgroups/{capacityReservationGroupName}' Customers use it to create an agentpool with a specified CRG. For more information see [Capacity Reservation](https://learn.microsoft.com/en-us/azure/virtual-machines/capacity-reservation-overview)",
-  ).nullish(),
-  "hostGroupID": z.string().describe(
-    "The fully qualified resource ID of the Dedicated Host Group to provision virtual machines from, used only in creation scenario and not allowed to changed once set. This is of the form: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Compute/hostGroups/{hostGroupName}. For more information see [Azure dedicated hosts](https://docs.microsoft.com/azure/virtual-machines/dedicated-hosts).",
-  ).nullish(),
-  "networkProfile": AgentPoolNetworkProfileInput.describe(
-    "Network-related settings of an agent pool.",
-  ).nullish(),
-  "windowsProfile": AgentPoolWindowsProfileInput.describe(
-    "The Windows agent pool's specific profile.",
-  ).nullish(),
-  "securityProfile": AgentPoolSecurityProfileInput.describe(
-    "The security settings of an agent pool.",
-  ).nullish(),
-  "gpuProfile": GPUProfileInput.describe("GPU settings for the Agent Pool.")
-    .nullish(),
-  "gatewayProfile": AgentPoolGatewayProfileInput.describe(
-    "Profile specific to a managed agent pool in Gateway mode. This field cannot be set if agent pool mode is not Gateway.",
-  ).nullish(),
-  "artifactStreamingProfile": AgentPoolArtifactStreamingProfileInput.describe(
-    "Configuration for using artifact streaming on AKS.",
-  ).nullish(),
-  "virtualMachinesProfile": VirtualMachinesProfileInput.describe(
-    "Specifications on VirtualMachines agent pool.",
-  ).nullish(),
-  "virtualMachineNodesStatus": z.array(VirtualMachineNodesInput).describe(
-    "The status of nodes in a VirtualMachines agent pool.",
-  ).nullish(),
-  "status": AgentPoolStatusInput.describe(
-    "Contains read-only information about the Agent Pool.",
-  ).nullish(),
-  "localDNSProfile": LocalDNSProfileInput.describe(
-    "Configures the per-node local DNS, with VnetDNS and KubeDNS overrides. LocalDNS helps improve performance and reliability of DNS resolution in an AKS cluster. For more details see aka.ms/aks/localdns.",
-  ).nullish(),
-  "preparedImageSpecificationProfile": PreparedImageSpecificationProfileInput
-    .describe(
-      "Settings to determine the prepared image specification used to provision nodes in a pool.",
-    ).nullish(),
-});
-
-const AgentPoolUpdateManualScaleProfileInput: z.ZodType = z.object({
-  "size": z.string().describe(
-    "VM size that AKS will use when creating and scaling e.g. 'Standard_E4s_v3', 'Standard_E16s_v3' or 'Standard_D16s_v5'.",
-  ).nullish(),
-  "count": z.number().int().describe("Number of nodes.").nullish(),
 });
 
 const UpgradeGateSettingsCreate: z.ZodType = z.object({
@@ -3856,7 +3669,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerService/managedClusters/agentPools. Registered at `@swamp/azure/containerservice/managed-cluster-agent-pool`. */
 export const model = {
   type: "@swamp/azure/containerservice/managed-cluster-agent-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, resourceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

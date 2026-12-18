@@ -602,66 +602,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ImportRoutePolicyInput = z.object({
-  "importIpv4RoutePolicyId": z.string().describe(
-    "ARM resource ID of RoutePolicy.",
-  ).nullish(),
-  "importIpv6RoutePolicyId": z.string().describe(
-    "ARM resource ID of RoutePolicy.",
-  ).nullish(),
-});
-
-const ExportRoutePolicyInput = z.object({
-  "exportIpv4RoutePolicyId": z.string().describe(
-    "ARM resource ID of RoutePolicy.",
-  ).nullish(),
-  "exportIpv6RoutePolicyId": z.string().describe(
-    "ARM resource ID of RoutePolicy.",
-  ).nullish(),
-});
-
-const RouteTargetInformationInput = z.object({
-  "importIpv4RouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for incoming routes into CE.",
-  ).nullish(),
-  "importIpv6RouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for incoming routes from CE.",
-  ).nullish(),
-  "exportIpv4RouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for outgoing routes into CE.",
-  ).nullish(),
-  "exportIpv6RouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for outgoing routes from CE.",
-  ).nullish(),
-});
-
-const L3OptionBPropertiesInput = z.object({
-  "importRouteTargets": z.array(z.string()).describe(
-    "RouteTargets to be applied. This is used for the backward compatibility.",
-  ).nullish(),
-  "exportRouteTargets": z.array(z.string()).describe(
-    "RouteTargets to be applied. This is used for the backward compatibility.",
-  ).nullish(),
-  "routeTargets": RouteTargetInformationInput.describe(
-    "RouteTargets to be applied.",
-  ).nullish(),
-});
-
-const BfdConfigurationInput = z.object({
-  "intervalInMilliSeconds": z.number().int().describe(
-    "Interval in milliseconds. Example: 300.",
-  ).nullish(),
-  "multiplier": z.number().int().describe(
-    "Multiplier for the Bfd Configuration. Example: 5.",
-  ).nullish(),
-});
-
-const ExternalNetworkBmpPropertiesInput = z.object({
-  "configurationState": z.string().describe(
-    "BMP Configuration State. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const PrefixLimitPropertiesInput = z.object({
   "maximumRoutes": z.number().int().describe("Maximum routes allowed.")
     .nullish(),
@@ -673,101 +613,6 @@ const PrefixLimitPropertiesInput = z.object({
   ).nullish(),
 });
 
-const NativeIpv4PrefixLimitPropertiesInput = z.object({
-  "prefixLimits": z.array(PrefixLimitPropertiesInput).describe("Prefix limits")
-    .nullish(),
-});
-
-const NativeIpv6PrefixLimitPropertiesInput = z.object({
-  "prefixLimits": z.array(PrefixLimitPropertiesInput).describe("Prefix limits")
-    .nullish(),
-});
-
-const ExternalNetworkPropertiesOptionAPropertiesInput = z.object({
-  "primaryIpv4Prefix": z.string().describe("IPv4 Address Prefix.").nullish(),
-  "primaryIpv6Prefix": z.string().describe("IPv6 Address Prefix.").nullish(),
-  "secondaryIpv4Prefix": z.string().describe("Secondary IPv4 Address Prefix.")
-    .nullish(),
-  "secondaryIpv6Prefix": z.string().describe("Secondary IPv6 Address Prefix.")
-    .nullish(),
-  "mtu": z.number().int().describe("MTU to use for option A peering.")
-    .nullish(),
-  "vlanId": z.number().int().describe("Vlan identifier. Example : 501"),
-  "peerASN": z.number().int().describe("Peer ASN number.Example : 28"),
-  "bfdConfiguration": BfdConfigurationInput.describe(
-    "BFD configuration properties",
-  ).nullish(),
-  "ingressAclId": z.string().describe(
-    "Ingress Acl. ARM resource ID of Access Control Lists.",
-  ).nullish(),
-  "bmpConfiguration": ExternalNetworkBmpPropertiesInput.describe(
-    "BMP Monitor Configuration.",
-  ).nullish(),
-  "egressAclId": z.string().describe(
-    "Egress Acl. ARM resource ID of Access Control Lists.",
-  ).nullish(),
-  "v4OverV6BgpSession": z.string().describe(
-    "V4OverV6 BGP Session state Known values: Enabled, Disabled.",
-  ).nullish(),
-  "v6OverV4BgpSession": z.string().describe(
-    "V6OverV4 BGP Session state Known values: Enabled, Disabled.",
-  ).nullish(),
-  "nativeIpv4PrefixLimit": NativeIpv4PrefixLimitPropertiesInput.describe(
-    "Native IPv4 prefix limits configuration",
-  ).nullish(),
-  "nativeIpv6PrefixLimit": NativeIpv6PrefixLimitPropertiesInput.describe(
-    "Native IPv6 prefix limits configuration",
-  ).nullish(),
-});
-
-const StaticRoutePropertiesInput = z.object({
-  "prefix": z.string().describe("Prefix of the route."),
-  "nextHop": z.array(z.string()).describe("List of next hop addresses."),
-});
-
-const ExternalNetworkStaticRouteConfigurationInput = z.object({
-  "bfdConfiguration": BfdConfigurationInput.describe(
-    "BFD configuration properties",
-  ).nullish(),
-  "ipv4Routes": z.array(StaticRoutePropertiesInput).describe(
-    "List of IPv4 Routes.",
-  ).nullish(),
-  "ipv6Routes": z.array(StaticRoutePropertiesInput).describe(
-    "List of IPv6 Routes.",
-  ).nullish(),
-});
-
-const ExternalNetworkPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "networkToNetworkInterconnectId": z.string().describe(
-    "ARM Resource ID of the networkToNetworkInterconnectId of the ExternalNetwork resource.",
-  ).nullish(),
-  "importRoutePolicyId": z.string().describe(
-    "ARM Resource ID of the RoutePolicy. This is used for the backward compatibility.",
-  ).nullish(),
-  "exportRoutePolicyId": z.string().describe(
-    "ARM Resource ID of the RoutePolicy. This is used for the backward compatibility.",
-  ).nullish(),
-  "importRoutePolicy": ImportRoutePolicyInput.describe(
-    "Import Route Policy either IPv4 or IPv6.",
-  ).nullish(),
-  "exportRoutePolicy": ExportRoutePolicyInput.describe(
-    "Export Route Policy either IPv4 or IPv6.",
-  ).nullish(),
-  "peeringOption": z.string().describe(
-    "Peering option list. Known values: OptionA, OptionB.",
-  ),
-  "optionBProperties": L3OptionBPropertiesInput.describe(
-    "option B properties object",
-  ).nullish(),
-  "optionAProperties": ExternalNetworkPropertiesOptionAPropertiesInput.describe(
-    "option A properties object",
-  ).nullish(),
-  "staticRouteConfiguration": ExternalNetworkStaticRouteConfigurationInput
-    .describe("Static Route Configuration.").nullish(),
-});
-
 const PrefixLimitPatchPropertiesInput = z.object({
   "maximumRoutes": z.number().int().describe("Maximum routes allowed.")
     .nullish(),
@@ -776,6 +621,11 @@ const PrefixLimitPatchPropertiesInput = z.object({
   ).nullish(),
   "idleTimeExpiry": z.number().int().describe("Idle time expiry in seconds.")
     .nullish(),
+});
+
+const StaticRoutePropertiesInput = z.object({
+  "prefix": z.string().describe("Prefix of the route."),
+  "nextHop": z.array(z.string()).describe("List of next hop addresses."),
 });
 
 const StaticRoutePatchPropertiesInput = z.object({
@@ -1354,7 +1204,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/managednetworkfabric/l3-isolation-domain-external-network",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, l3IsolationDomainName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -165,26 +165,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AiGatewaySubnetInput = z.object({
-  "id": z.string().describe(
-    "Resource identifier of the subnet. The subnet must be delegated to Microsoft.App/environments and be in the same region as the AI Gateway.",
-  ),
-});
-
-const AiGatewayBackendInput = z.object({
-  "subnet": AiGatewaySubnetInput.describe(
-    "Subnet through which the AI Gateway reaches backends.",
-  ).nullish(),
-});
-
-const AiGatewayPropertiesInput = z.object({
-  "backend": AiGatewayBackendInput.describe("Backend networking configuration.")
-    .nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether public network access is allowed for the AI Gateway. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -195,24 +175,6 @@ const ManagedServiceIdentityInput = z.object({
     z.string(),
     UserAssignedIdentityInput.nullable().nullable(),
   ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
-const SkuInput = z.object({
-  "name": z.string().describe(
-    "The name of the SKU. Ex - P3. It is typically a letter+number code",
-  ),
-  "tier": z.enum(["Free", "Basic", "Standard", "Premium"]).describe(
-    "This field is required to be implemented by the Resource Provider if the service has more than one tier, but is not required on a PUT.",
-  ).nullish(),
-  "size": z.string().describe(
-    "The SKU size. When the name field is the combination of tier and some other value, this would be the standalone code.",
-  ).nullish(),
-  "family": z.string().describe(
-    "If the service has different generations of hardware, for the same SKU, then that can be captured here.",
-  ).nullish(),
-  "capacity": z.number().int().describe(
-    "If the SKU supports scale out/in then the capacity integer should be included. If scale out/in is not possible for the resource this may be omitted.",
-  ).nullish(),
 });
 
 const AiGatewaySubnetCreate: z.ZodType = z.object({
@@ -531,7 +493,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/aigateways. Registered at `@swamp/azure/apimanagement/aigateway`. */
 export const model = {
   type: "@swamp/azure/apimanagement/aigateway",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

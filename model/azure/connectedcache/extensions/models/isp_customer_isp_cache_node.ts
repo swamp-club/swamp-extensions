@@ -1023,7 +1023,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ConnectedCache/ispCustomers/ispCacheNodes. Registered at `@swamp/azure/connectedcache/isp-customer-isp-cache-node`. */
 export const model = {
   type: "@swamp/azure/connectedcache/isp-customer-isp-cache-node",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -274,18 +274,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const GatewayPropertiesInput = z.object({
-  "gatewayType": z.string().describe(
-    "The type of the Gateway resource. Known values: Public.",
-  ).nullish(),
-  "allowedFeatures": z.array(z.string()).describe(
-    "Specifies the list of features that are enabled for this Gateway.",
-  ).nullish(),
-  "gatewayBypass": z.array(z.string()).describe(
-    "Specifies the list of domain names that should bypass the gateway. Each entry must be a valid DNS hostname.",
-  ).nullish(),
-});
-
 const GatewayPropertiesCreate: z.ZodType = z.object({
   "gatewayType": z.string().nullish(),
   "allowedFeatures": z.array(z.string()).nullish(),
@@ -409,7 +397,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute/gateways. Registered at `@swamp/azure/hybridcompute/gateway`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/gateway",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

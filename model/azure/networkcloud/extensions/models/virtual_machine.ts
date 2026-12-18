@@ -464,83 +464,11 @@ const StorageProfileInput = z.object({
   ).nullish(),
 });
 
-const ImageRepositoryCredentialsInput = z.object({
-  "password": z.string().meta({ sensitive: true }).describe(
-    "The password or token used to access an image in the target repository.",
-  ),
-  "registryUrl": z.string().describe(
-    "The URL of the authentication server used to validate the repository credentials.",
-  ),
-  "username": z.string().describe(
-    "The username used to access an image in the target repository.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
     "The type of the extended location. Known values: EdgeZone, CustomLocation.",
   ),
-});
-
-const VirtualMachinePropertiesInput = z.object({
-  "adminUsername": z.string().describe(
-    "The name of the administrator to which the ssh public keys will be added into the authorized keys. Set at create; cannot change.",
-  ),
-  "bootMethod": z.string().describe(
-    "Selects the boot method for the virtual machine. Known values: BIOS, UEFI. Set at create; cannot change.",
-  ).nullish(),
-  "cloudServicesNetworkAttachment": NetworkAttachmentInput.describe(
-    "The cloud service network that provides platform-level services for the virtual machine. Set at create; cannot change.",
-  ),
-  "cpuCores": z.number().int().describe(
-    "The number of CPU cores in the virtual machine. Set at create; cannot change.",
-  ),
-  "isolateEmulatorThread": z.string().describe(
-    "Field Deprecated, the value will be ignored if provided. The indicator of whether one of the specified CPU cores is isolated to run the emulator thread for this virtual machine. Known values: False, True. Set at create; cannot change.",
-  ).nullish(),
-  "memorySizeGb": z.number().int().describe(
-    "The memory size of the virtual machine. Allocations are measured in gibibytes. Set at create; cannot change.",
-  ),
-  "networkAttachments": z.array(NetworkAttachmentInput).describe(
-    "The list of network attachments to the virtual machine. Set at create; cannot change.",
-  ).nullish(),
-  "networkData": z.string().describe(
-    "Field Deprecated: The Base64 encoded cloud-init network data. The networkDataContent property will be used in preference to this property. Set at create; cannot change.",
-  ).nullish(),
-  "networkDataContent": z.string().meta({ sensitive: true }).describe(
-    "The Base64 encoded cloud-init network data. Set at create; cannot change.",
-  ).nullish(),
-  "placementHints": z.array(VirtualMachinePlacementHintInput).describe(
-    "The scheduling hints for the virtual machine. Set at create; cannot change.",
-  ).nullish(),
-  "sshPublicKeys": z.array(SshPublicKeyInput).describe(
-    "The list of ssh public keys. Each key will be added to the virtual machine using the cloud-init ssh_authorized_keys mechanism for the adminUsername. Set at create; cannot change.",
-  ).nullish(),
-  "storageProfile": StorageProfileInput.describe(
-    "The storage profile that specifies size and other parameters about the disks related to the virtual machine. Set at create; cannot change.",
-  ),
-  "userData": z.string().describe(
-    "Field Deprecated: The Base64 encoded cloud-init user data. The userDataContent property will be used in preference to this property. Set at create; cannot change.",
-  ).nullish(),
-  "userDataContent": z.string().meta({ sensitive: true }).describe(
-    "The Base64 encoded cloud-init user data. Set at create; cannot change.",
-  ).nullish(),
-  "virtioInterface": z.string().describe(
-    "Field Deprecated, use virtualizationModel instead. The type of the virtio interface. Known values: Modern, Transitional. Set at create; cannot change.",
-  ).nullish(),
-  "vmDeviceModel": z.string().describe(
-    "The type of the device model to use. Known values: T1, T2, T3. Set at create; cannot change.",
-  ).nullish(),
-  "vmImage": z.string().describe(
-    "The virtual machine image that is currently provisioned to the OS disk, using the full url and tag notation used to pull the image. Set at create; cannot change.",
-  ),
-  "vmImageRepositoryCredentials": ImageRepositoryCredentialsInput.describe(
-    "The credentials used to login to the image repository that has access to the specified image.",
-  ).nullish(),
-  "consoleExtendedLocation": ExtendedLocationInput.describe(
-    "The extended location to use for creation of a VM console resource.",
-  ).nullish(),
 });
 
 const UserAssignedIdentityInput = z.object({});
@@ -1004,7 +932,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/virtualMachines. Registered at `@swamp/azure/networkcloud/virtual-machine`. */
 export const model = {
   type: "@swamp/azure/networkcloud/virtual-machine",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

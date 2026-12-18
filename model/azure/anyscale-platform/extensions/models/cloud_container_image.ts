@@ -128,15 +128,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ContainerImagePropertiesInput = z.object({
-  "containerfile": z.string().describe(
-    "Containerfile content to use to build the container image. Mutually exclusive with containerImageUri.",
-  ).nullish(),
-  "containerImageUri": z.string().describe(
-    "A pre-built container image reference from an external registry, such as registry/repository:tag or registry/repository@sha256:digest. Mutually exclusive with containerfile.",
-  ).nullish(),
-});
-
 const ContainerImagePropertiesCreate: z.ZodType = z.object({
   "containerfile": z.string().nullish(),
   "containerImageUri": z.string().nullish(),
@@ -248,7 +239,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Anyscale.Platform/clouds/containerImages. Registered at `@swamp/azure/anyscale-platform/cloud-container-image`. */
 export const model = {
   type: "@swamp/azure/anyscale-platform/cloud-container-image",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, cloudName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1378,146 +1378,6 @@ const ActiveDirectoryInput = z.object({
   ).nullish(),
 });
 
-const EntraIdAkvConfigInput = z.object({
-  "azureKeyVaultUri": z.string().describe(
-    "The Azure Key Vault URI where the Entra ID credentials are stored.",
-  ),
-  "certificateName": z.string().describe(
-    "The name of the certificate in Azure Key Vault.",
-  ),
-  "userAssignedIdentity": z.string().describe(
-    "The ARM resource identifier of the user assigned identity used to authenticate with key vault.",
-  ).nullish(),
-});
-
-const EntraIdConfigInput = z.object({
-  "applicationId": z.string().describe(
-    "ApplicationId of the app created by customer to provide authentication and required API permissions for Microsoft Graph endpoint.",
-  ),
-  "domain": z.string().describe(
-    "Domain of the Active directory synced to Entra ID for hybrid identities.",
-  ),
-  "serverNamePrefix": z.string().describe(
-    "Using ServerNamePrefix, FQDN (Fully Qualified Domain Name) will be generated for SMB share, using this FQDN, SMB Share will be mounted on Entra Joined VM.",
-  ),
-  "entraIdAkvConfig": EntraIdAkvConfigInput.describe(
-    "Using AKV config, certificate will be fetched, which will contain private key & public certificate, that correspond to the public certificate which is uploaded on the application created by customer. This will be used further for authentication.",
-  ).nullish(),
-});
-
-const KeyVaultPropertiesInput = z.object({
-  "keyVaultUri": z.string().describe("The Uri of KeyVault."),
-  "keyName": z.string().describe("The name of KeyVault key."),
-  "keyVaultResourceId": z.string().describe("The resource ID of KeyVault.")
-    .nullish(),
-});
-
-const EncryptionIdentityInput = z.object({
-  "userAssignedIdentity": z.string().describe(
-    "The ARM resource identifier of the user assigned identity used to authenticate with key vault. Applicable if identity.type has 'UserAssigned'. It should match key of identity.userAssignedIdentities.",
-  ).nullish(),
-  "federatedClientId": z.string().describe(
-    "ClientId of the multi-tenant Entra ID Application. Used to access cross-tenant keyvaults.",
-  ).nullish(),
-});
-
-const AccountEncryptionInput = z.object({
-  "keySource": z.string().describe(
-    "The encryption keySource (provider). Possible values (case-insensitive):  Microsoft.NetApp, Microsoft.KeyVault Known values: Microsoft.NetApp, Microsoft.KeyVault.",
-  ).nullish(),
-  "keyVaultProperties": KeyVaultPropertiesInput.describe(
-    "Properties provided by KeVault. Applicable if keySource is 'Microsoft.KeyVault'.",
-  ).nullish(),
-  "identity": EncryptionIdentityInput.describe(
-    "Identity used to authenticate to KeyVault. Applicable if keySource is 'Microsoft.KeyVault'.",
-  ).nullish(),
-});
-
-const BindPasswordAkvConfigInput = z.object({
-  "azureKeyVaultUri": z.string().describe(
-    "The Azure Key Vault URI where the Bind DN user password is stored.",
-  ),
-  "secretName": z.string().describe(
-    "The name of the secret in Azure Key Vault that contains the Bind DN user password.",
-  ),
-  "userAssignedIdentity": z.string().describe(
-    "The ARM resource identifier of the user assigned identity used to authenticate with key vault.",
-  ).nullish(),
-});
-
-const LdapConfigurationInput = z.object({
-  "domain": z.string().describe("Name of the LDAP configuration domain")
-    .nullish(),
-  "ldapServers": z.array(z.string()).describe(
-    "List of LDAP server IP addresses (IPv4 only) for the LDAP domain.",
-  ).nullish(),
-  "ldapOverTLS": z.boolean().describe(
-    "Specifies whether or not the LDAP traffic needs to be secured via TLS.",
-  ).nullish(),
-  "secureLdapType": z.string().describe(
-    "Indicates the secure LDAP mode for encrypting communication between ANF storage and customer LDAP servers. Known values: LdapOverTLS, None.",
-  ).nullish(),
-  "serverCACertificate": z.string().meta({ sensitive: true }).describe(
-    "When LDAP over SSL/TLS is enabled, the LDAP client is required to have base64 encoded ldap servers CA certificate.",
-  ).nullish(),
-  "certificateCNHost": z.string().nullable().describe(
-    "The CN host name used while generating the certificate, LDAP Over TLS requires the CN host name to create DNS host entry.",
-  ).nullish(),
-  "dnsServers": z.array(z.string()).describe(
-    "List of DNS server IPv4 addresses for resolving the CN host certificate. This parameter is used when LDAP over TLS is enabled.",
-  ).nullish(),
-  "ldapPort": z.number().int().describe(
-    "Port number for LDAP communication. Default is 389 for LDAP.",
-  ).nullish(),
-  "userDN": z.string().describe(
-    "This specifies the user DN (Distinguished Name), which overrides the base DN for user lookups.",
-  ).nullish(),
-  "groupDN": z.string().describe(
-    "This specifies the group DN (Distinguished Name), which overrides the base DN for group lookups.",
-  ).nullish(),
-  "netGroupDN": z.string().describe(
-    "This specifies the netgroup DN (Distinguished Name), which overrides the base DN for netgroup lookups.",
-  ).nullish(),
-  "bindAuthenticationLevel": z.string().describe(
-    "The authentication level to use when binding to the LDAP server, defaults to Anonymous. Known values: Anonymous, Simple.",
-  ).nullish(),
-  "bindDN": z.string().describe(
-    "The distinguished name (DN) to bind as when performing LDAP operations.",
-  ).nullish(),
-  "bindPasswordAkvConfig": BindPasswordAkvConfigInput.describe(
-    "The Azure Key Vault configuration where the Bind DN (Distinguished Name) user password is stored.",
-  ).nullish(),
-});
-
-const AccountPropertiesInput = z.object({
-  "activeDirectories": z.array(ActiveDirectoryInput).describe(
-    "Active Directories",
-  ).nullish(),
-  "entraIdConfig": EntraIdConfigInput.describe(
-    "Entra ID configuration for the account.",
-  ).nullish(),
-  "encryption": AccountEncryptionInput.describe("Encryption settings")
-    .nullish(),
-  "nfsV4IDDomain": z.string().nullable().describe(
-    "Domain for NFSv4 user ID mapping. This property will be set for all NetApp accounts in the subscription and region and only affect non ldap NFSv4 volumes.",
-  ).nullish(),
-  "ldapConfiguration": LdapConfigurationInput.describe(
-    "LDAP Configuration for the account.",
-  ).nullish(),
-});
-
-const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const ActiveDirectoryPatchInput = z.object({
   "activeDirectoryId": z.string().nullable().describe(
     "Id of the Active Directory",
@@ -1581,6 +1441,18 @@ const ActiveDirectoryPatchInput = z.object({
   "preferredServersForLdapClient": z.string().describe(
     "Comma separated list of IPv4 addresses of preferred servers for LDAP client. At most two comma separated IPv4 addresses can be passed.",
   ).nullish(),
+});
+
+const UserAssignedIdentityInput = z.object({});
+
+const ManagedServiceIdentityInput = z.object({
+  "type": z.string().describe(
+    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
+  ),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserAssignedIdentityInput.nullable().nullable(),
+  ).describe("The identities assigned to this resource by the user.").nullish(),
 });
 
 const LdapSearchScopeOptCreate: z.ZodType = z.object({
@@ -2242,7 +2114,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts. Registered at `@swamp/azure/netapp/net-app-account`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

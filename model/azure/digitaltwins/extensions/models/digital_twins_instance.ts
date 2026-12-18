@@ -299,14 +299,6 @@ const PrivateEndpointConnectionInput = z.object({
   ),
 });
 
-const DigitalTwinsPropertiesInput = z.object({
-  "privateEndpointConnections": z.array(PrivateEndpointConnectionInput)
-    .describe("The private endpoint connections.").nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Public network access for the DigitalTwinsInstance. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityCreate: z.ZodType = z.object({});
 
 const DigitalTwinsIdentityCreate: z.ZodType = z.object({
@@ -529,7 +521,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DigitalTwins/digitalTwinsInstances. Registered at `@swamp/azure/digitaltwins/digital-twins-instance`. */
 export const model = {
   type: "@swamp/azure/digitaltwins/digital-twins-instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, identity, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

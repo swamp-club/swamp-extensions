@@ -183,12 +183,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const WorkloadPropertiesInput = z.object({
-  "resourceGroupCollection": z.array(z.string()).describe(
-    "List of resource group ids.",
-  ).nullish(),
-});
-
 const WorkloadPropertiesCreate: z.ZodType = z.object({
   "resourceGroupCollection": z.array(z.string()).nullish(),
 });
@@ -319,7 +313,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/virtualEnclaves/workloads. Registered at `@swamp/azure/mission/virtual-enclave-workload`. */
 export const model = {
   type: "@swamp/azure/mission/virtual-enclave-workload",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, virtualEnclaveName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

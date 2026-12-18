@@ -239,38 +239,39 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const PlatformPropertiesInput = z.object({
-  "os": z.string().describe(
-    "The operating system type required for the run. Known values: Windows, Linux.",
-  ),
-  "architecture": z.string().describe(
-    "The OS architecture. Known values: amd64, x86, 386, arm, arm64.",
-  ).nullish(),
-  "variant": z.string().describe(
-    "Variant of the CPU. Known values: v6, v7, v8.",
-  ).nullish(),
-});
-
 const AgentPropertiesInput = z.object({
   "cpu": z.number().int().describe(
     "The CPU configuration in terms of number of cores required for the run.",
   ).nullish(),
 });
 
-const TaskStepPropertiesInput = z.looseObject({
-  "type": z.string().describe(
-    "The type of the step. Known values: Docker, FileTask, EncodedTask.",
-  ),
-  "contextPath": z.string().describe(
-    "The URL(absolute or relative) of the source context for the task step.",
+const ArgumentInput = z.object({
+  "name": z.string().describe("The name of the argument."),
+  "value": z.string().describe("The value of the argument."),
+  "isSecret": z.boolean().describe(
+    "Flag to indicate whether the argument represents a secret and want to be removed from build logs.",
   ).nullish(),
-  "contextAccessToken": z.string().describe(
-    "The token (git PAT or SAS token of storage account blob) associated with the context for a step.",
+});
+
+const SetValueInput = z.object({
+  "name": z.string().describe("The name of the overridable value."),
+  "value": z.string().describe("The overridable value."),
+  "isSecret": z.boolean().describe(
+    "Flag to indicate whether the value represents a secret or not.",
   ).nullish(),
 });
 
 const TimerTriggerInput = z.object({
   "schedule": z.string().describe("The CRON expression for the task schedule"),
+  "status": z.string().describe(
+    "The current status of trigger. Known values: Disabled, Enabled.",
+  ).nullish(),
+  "name": z.string().describe("The name of the trigger."),
+});
+
+const TimerTriggerUpdateParametersInput = z.object({
+  "schedule": z.string().describe("The CRON expression for the task schedule")
+    .nullish(),
   "status": z.string().describe(
     "The current status of trigger. Known values: Disabled, Enabled.",
   ).nullish(),
@@ -320,32 +321,47 @@ const SourceTriggerInput = z.object({
   "name": z.string().describe("The name of the trigger."),
 });
 
-const BaseImageTriggerInput = z.object({
-  "baseImageTriggerType": z.string().describe(
-    "The type of the auto trigger for base image dependency updates. Known values: All, Runtime.",
-  ),
-  "updateTriggerEndpoint": z.string().describe(
-    "The endpoint URL for receiving update triggers.",
+const AuthInfoUpdateParametersInput = z.object({
+  "tokenType": z.string().describe(
+    "The type of Auth token. Known values: PAT, OAuth.",
   ).nullish(),
-  "updateTriggerPayloadType": z.string().describe(
-    "Type of Payload body for Base image update triggers. Known values: Default, Token.",
+  "token": z.string().describe(
+    "The access token used to access the source control provider.",
+  ).nullish(),
+  "refreshToken": z.string().describe(
+    "The refresh token used to refresh the access token.",
+  ).nullish(),
+  "scope": z.string().describe("The scope of the access token.").nullish(),
+  "expiresIn": z.number().int().describe(
+    "Time in seconds that the token remains valid",
+  ).nullish(),
+});
+
+const SourceUpdateParametersInput = z.object({
+  "sourceControlType": z.string().describe(
+    "The type of source control service. Known values: Github, VisualStudioTeamService.",
+  ).nullish(),
+  "repositoryUrl": z.string().describe(
+    "The full URL to the source code repository",
+  ).nullish(),
+  "branch": z.string().describe("The branch name of the source code.")
+    .nullish(),
+  "sourceControlAuthProperties": AuthInfoUpdateParametersInput.describe(
+    "The authorization properties for accessing the source code repository and to set up\nwebhooks for notifications.",
+  ).nullish(),
+});
+
+const SourceTriggerUpdateParametersInput = z.object({
+  "sourceRepository": SourceUpdateParametersInput.describe(
+    "The properties that describes the source(code) for the task.",
+  ).nullish(),
+  "sourceTriggerEvents": z.array(z.string()).describe(
+    "The source event corresponding to the trigger.",
   ).nullish(),
   "status": z.string().describe(
     "The current status of trigger. Known values: Disabled, Enabled.",
   ).nullish(),
   "name": z.string().describe("The name of the trigger."),
-});
-
-const TriggerPropertiesInput = z.object({
-  "timerTriggers": z.array(TimerTriggerInput).describe(
-    "The collection of timer triggers.",
-  ).nullish(),
-  "sourceTriggers": z.array(SourceTriggerInput).describe(
-    "The collection of triggers based on source code repository.",
-  ).nullish(),
-  "baseImageTrigger": BaseImageTriggerInput.describe(
-    "The trigger based on base image dependencies.",
-  ).nullish(),
 });
 
 const SourceRegistryCredentialsInput = z.object({
@@ -390,35 +406,6 @@ const CredentialsInput = z.object({
   ).nullish(),
 });
 
-const TaskPropertiesInput = z.object({
-  "status": z.string().describe(
-    "The current status of task. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "platform": PlatformPropertiesInput.describe(
-    "The platform properties against which the run has to happen.",
-  ).nullish(),
-  "agentConfiguration": AgentPropertiesInput.describe(
-    "The machine configuration of the run agent.",
-  ).nullish(),
-  "agentPoolName": z.string().describe("The dedicated agent pool for the task.")
-    .nullish(),
-  "timeout": z.number().int().describe("Run timeout in seconds.").nullish(),
-  "step": TaskStepPropertiesInput.describe("The properties of a task step.")
-    .nullish(),
-  "trigger": TriggerPropertiesInput.describe(
-    "The properties that describe all triggers for the task.",
-  ).nullish(),
-  "credentials": CredentialsInput.describe(
-    "The properties that describes a set of credentials that will be used when this run is invoked.",
-  ).nullish(),
-  "logTemplate": z.string().describe(
-    "The template that describes the repository and tag information for run log artifact.",
-  ).nullish(),
-  "isSystemTask": z.boolean().describe(
-    "The value of this property indicates whether the task resource is system task or not.",
-  ).nullish(),
-});
-
 const UserIdentityPropertiesInput = z.object({});
 
 const IdentityPropertiesInput = z.object({
@@ -434,74 +421,6 @@ const IdentityPropertiesInput = z.object({
   ).describe(
     "The list of user identities associated with the resource. The user identity\ndictionary key references will be ARM resource ids in the form:\n'/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/\nproviders/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}'.",
   ).nullish(),
-});
-
-const ArgumentInput = z.object({
-  "name": z.string().describe("The name of the argument."),
-  "value": z.string().describe("The value of the argument."),
-  "isSecret": z.boolean().describe(
-    "Flag to indicate whether the argument represents a secret and want to be removed from build logs.",
-  ).nullish(),
-});
-
-const SetValueInput = z.object({
-  "name": z.string().describe("The name of the overridable value."),
-  "value": z.string().describe("The overridable value."),
-  "isSecret": z.boolean().describe(
-    "Flag to indicate whether the value represents a secret or not.",
-  ).nullish(),
-});
-
-const TimerTriggerUpdateParametersInput = z.object({
-  "schedule": z.string().describe("The CRON expression for the task schedule")
-    .nullish(),
-  "status": z.string().describe(
-    "The current status of trigger. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "name": z.string().describe("The name of the trigger."),
-});
-
-const AuthInfoUpdateParametersInput = z.object({
-  "tokenType": z.string().describe(
-    "The type of Auth token. Known values: PAT, OAuth.",
-  ).nullish(),
-  "token": z.string().describe(
-    "The access token used to access the source control provider.",
-  ).nullish(),
-  "refreshToken": z.string().describe(
-    "The refresh token used to refresh the access token.",
-  ).nullish(),
-  "scope": z.string().describe("The scope of the access token.").nullish(),
-  "expiresIn": z.number().int().describe(
-    "Time in seconds that the token remains valid",
-  ).nullish(),
-});
-
-const SourceUpdateParametersInput = z.object({
-  "sourceControlType": z.string().describe(
-    "The type of source control service. Known values: Github, VisualStudioTeamService.",
-  ).nullish(),
-  "repositoryUrl": z.string().describe(
-    "The full URL to the source code repository",
-  ).nullish(),
-  "branch": z.string().describe("The branch name of the source code.")
-    .nullish(),
-  "sourceControlAuthProperties": AuthInfoUpdateParametersInput.describe(
-    "The authorization properties for accessing the source code repository and to set up\nwebhooks for notifications.",
-  ).nullish(),
-});
-
-const SourceTriggerUpdateParametersInput = z.object({
-  "sourceRepository": SourceUpdateParametersInput.describe(
-    "The properties that describes the source(code) for the task.",
-  ).nullish(),
-  "sourceTriggerEvents": z.array(z.string()).describe(
-    "The source event corresponding to the trigger.",
-  ).nullish(),
-  "status": z.string().describe(
-    "The current status of trigger. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "name": z.string().describe("The name of the trigger."),
 });
 
 const PlatformPropertiesCreate: z.ZodType = z.object({
@@ -1207,7 +1126,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/tasks. Registered at `@swamp/azure/containerregistry/registry-task`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-task",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

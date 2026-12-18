@@ -331,35 +331,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SubscriptionCreateParameterPropertiesInput = z.object({
-  "ownerId": z.string().describe(
-    "User (user id path) for whom subscription is being created in form /users/{userId}",
-  ).nullish(),
-  "scope": z.string().describe(
-    "Scope like /products/{productId} or /apis or /apis/{apiId}.",
-  ),
-  "displayName": z.string().describe("Subscription name."),
-  "primaryKey": z.string().meta({ sensitive: true }).describe(
-    "Primary subscription key. If not specified during request key will be generated automatically.",
-  ).nullish(),
-  "secondaryKey": z.string().meta({ sensitive: true }).describe(
-    "Secondary subscription key. If not specified during request key will be generated automatically.",
-  ).nullish(),
-  "state": z.enum([
-    "suspended",
-    "active",
-    "expired",
-    "submitted",
-    "rejected",
-    "cancelled",
-  ]).describe(
-    "Initial subscription state. If no value is specified, subscription is created with Submitted state. Possible states are * active – the subscription is active, * suspended – the subscription is blocked, and the subscriber cannot call any APIs of the product, * submitted – the subscription request has been made by the developer, but has not yet been approved or rejected, * rejected – the subscription request has been denied by an administrator, * cancelled – the subscription has been cancelled by the developer or administrator, * expired – the subscription reached its expiration date and was deactivated.",
-  ).nullish(),
-  "allowTracing": z.boolean().describe(
-    "Determines whether tracing can be enabled",
-  ).nullish(),
-});
-
 const SubscriptionCreateParameterPropertiesCreate: z.ZodType = z.object({
   "ownerId": z.string().nullish(),
   "scope": z.string().nullish(),
@@ -532,7 +503,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/subscriptions. Registered at `@swamp/azure/apimanagement/service-workspace-subscription`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-subscription",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

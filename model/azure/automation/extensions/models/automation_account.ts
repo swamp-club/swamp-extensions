@@ -620,19 +620,6 @@ const EncryptionPropertiesInput = z.object({
   ).nullish(),
 });
 
-const AutomationAccountCreateOrUpdatePropertiesInput = z.object({
-  "sku": SkuInput.describe("Gets or sets account SKU.").nullish(),
-  "encryption": EncryptionPropertiesInput.describe(
-    "Set the encryption properties for the automation account",
-  ).nullish(),
-  "publicNetworkAccess": z.boolean().describe(
-    "Indicates whether traffic on the non-ARM endpoint (Webhook/Agent) is allowed from the public internet",
-  ).nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "Indicates whether requests using non-AAD authentication are blocked",
-  ).nullish(),
-});
-
 const UserAssignedIdentitiesPropertiesInput = z.object({});
 
 const IdentityInput = z.object({
@@ -967,7 +954,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts. Registered at `@swamp/azure/automation/automation-account`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, properties, location, identity, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

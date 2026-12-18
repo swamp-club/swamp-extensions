@@ -621,25 +621,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ApplicationGroupPropertiesInput = z.object({
-  "description": z.string().describe("Description of ApplicationGroup.")
-    .nullish(),
-  "friendlyName": z.string().describe("Friendly name of ApplicationGroup.")
-    .nullish(),
-  "hostPoolArmPath": z.string().describe(
-    "HostPool arm path of ApplicationGroup.",
-  ),
-  "applicationGroupType": z.string().describe(
-    "Resource Type of ApplicationGroup. Known values: RemoteApp, Desktop.",
-  ),
-  "showInFeed": z.boolean().describe(
-    "Boolean representing whether the applicationGroup is show in the feed.",
-  ).nullish(),
-  "oboTenantId": z.string().describe(
-    "Tenant that the resource is being requested on behalf of.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -950,7 +931,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/applicationGroups. Registered at `@swamp/azure/desktopvirtualization/application-group`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/application-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind, managedBy, plan, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

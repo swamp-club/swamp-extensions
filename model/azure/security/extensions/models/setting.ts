@@ -125,10 +125,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DataExportSettingPropertiesInput = z.object({
-  "enabled": z.boolean().describe("Is the data export setting enabled"),
-});
-
 const DataExportSettingPropertiesCreate: z.ZodType = z.object({
   "enabled": z.boolean().nullish(),
 });
@@ -218,7 +214,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Security/settings. Registered at `@swamp/azure/security/setting`. */
 export const model = {
   type: "@swamp/azure/security/setting",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, name, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

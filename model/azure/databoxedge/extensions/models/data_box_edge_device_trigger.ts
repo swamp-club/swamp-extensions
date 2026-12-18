@@ -205,20 +205,8 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const FileSourceInfoInput = z.object({
-  "shareId": z.string().describe("File share ID."),
-});
-
 const RoleSinkInfoInput = z.object({
   "roleId": z.string().describe("Compute role ID."),
-});
-
-const FileTriggerPropertiesInput = z.object({
-  "sourceInfo": FileSourceInfoInput.describe("File event source details."),
-  "sinkInfo": RoleSinkInfoInput.describe("Role sink info."),
-  "customContextTag": z.string().describe(
-    "A custom context tag typically used to correlate the trigger against its usage. For example, if a periodic timer trigger is intended for certain specific IoT modules in the device, the tag can be the name or the image URL of the module.",
-  ).nullish(),
 });
 
 const FileSourceInfoCreate: z.ZodType = z.object({
@@ -345,7 +333,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBoxEdge/dataBoxEdgeDevices/triggers. Registered at `@swamp/azure/databoxedge/data-box-edge-device-trigger`. */
 export const model = {
   type: "@swamp/azure/databoxedge/data-box-edge-device-trigger",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, deviceName, name, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

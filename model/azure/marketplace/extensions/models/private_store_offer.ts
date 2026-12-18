@@ -211,7 +211,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Marketplace/privateStores/offers. Registered at `@swamp/azure/marketplace/private-store-offer`. */
 export const model = {
   type: "@swamp/azure/marketplace/private-store-offer",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

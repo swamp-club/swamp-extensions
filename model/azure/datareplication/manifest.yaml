@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/datareplication"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DataReplication infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: location_operation_result, replication_fabric_fabric_agent_operation, replication_fabric_fabric_agent, replication_fabric_operation, replication_fabric, replication_vault_alert_setting, replication_vault_event, replication_vault_job_operation, replication_vault_job, replication_vault_operation, replication_vault_private_endpoint_connection, replication_vault_private_link_resource, replication_vault_protected_item_operation, replication_vault_protected_item_recovery_point, replication_vault_protected_item, replication_vault_replication_extension_operation, replication_vault_replication_extension, replication_vault_replication_policy_operation, replication_vault_replication_policy, replication_vault
+  - Updated: location_operation_result, replication_fabric_fabric_agent_operation, replication_fabric_operation, replication_vault_event, replication_vault_job_operation, replication_vault_job, replication_vault_operation, replication_vault_private_link_resource, replication_vault_protected_item_operation, replication_vault_protected_item_recovery_point, replication_vault_protected_item, replication_vault_replication_extension_operation, replication_vault_replication_policy_operation, replication_vault
 models:
   - location_operation_result.ts
   - replication_fabric.ts

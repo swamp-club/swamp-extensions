@@ -723,21 +723,6 @@ const ApplicationUpgradePolicyInput = z.object({
   ).nullish(),
 });
 
-const ApplicationResourcePropertiesInput = z.object({
-  "managedIdentities": z.array(ApplicationUserAssignedIdentityInput).describe(
-    "List of user assigned identities for the application, each mapped to a friendly name.",
-  ).nullish(),
-  "version": z.string().describe(
-    "The version of the application type as defined in the application manifest.\nThis name must be the full Arm Resource ID for the referenced application type version.",
-  ).nullish(),
-  "parameters": z.record(z.string(), z.string().nullable()).describe(
-    "List of application parameters with overridden values from their default values specified in the application manifest.",
-  ).nullish(),
-  "upgradePolicy": ApplicationUpgradePolicyInput.describe(
-    "Describes the policy for a monitored application upgrade.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedIdentityInput = z.object({
@@ -1113,7 +1098,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceFabric/managedClusters/applications. Registered at `@swamp/azure/servicefabric/managed-cluster-application`. */
 export const model = {
   type: "@swamp/azure/servicefabric/managed-cluster-application",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, properties, tags, identity, location",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

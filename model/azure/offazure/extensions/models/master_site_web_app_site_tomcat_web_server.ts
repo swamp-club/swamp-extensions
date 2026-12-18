@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -325,7 +324,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzure/masterSites/webAppSites/tomcatWebServers. Registered at `@swamp/azure/offazure/master-site-web-app-site-tomcat-web-server`. */
 export const model = {
   type: "@swamp/azure/offazure/master-site-web-app-site-tomcat-web-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, siteName, webAppSiteName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

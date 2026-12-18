@@ -140,23 +140,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SandboxGroupPropertiesInput = z.object({
-  "environmentId": z.string().describe(
-    "The resource ID of the Azure Container Apps environment to link to the sandbox group. A sandbox group can be linked after creation, but the link cannot then be changed or removed. For subsequent create-or-update (PUT) requests, specify the same environment ID; omitting or changing it returns 409 Conflict. Omitting it from an update (PATCH) request leaves the existing link unchanged.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const SandboxGroupPropertiesCreate: z.ZodType = z.object({
   "environmentId": z.string().nullish(),
@@ -330,7 +314,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.App/sandboxGroups. Registered at `@swamp/azure/app/sandbox-group`. */
 export const model = {
   type: "@swamp/azure/app/sandbox-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

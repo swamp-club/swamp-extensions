@@ -270,8 +270,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AnomaliesSettingsPropertiesInput = z.object({});
-
 const AnomaliesSettingsPropertiesCreate: z.ZodType = z.object({});
 
 const EyesOnSettingsPropertiesCreate: z.ZodType = z.object({});
@@ -394,7 +392,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SecurityInsights/settings. Registered at `@swamp/azure/securityinsights/setting`. */
 export const model = {
   type: "@swamp/azure/securityinsights/setting",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name, kind, etag, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

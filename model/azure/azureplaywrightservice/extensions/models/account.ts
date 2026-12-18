@@ -197,21 +197,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AccountPropertiesInput = z.object({
-  "regionalAffinity": z.string().describe(
-    "This property sets the connection region for Playwright client workers to cloud-hosted browsers. If enabled, workers connect to browsers in the closest Azure region, ensuring lower latency. If disabled, workers connect to browsers in the Azure region in which the workspace was initially created. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "scalableExecution": z.string().describe(
-    "When enabled, Playwright client workers can connect to cloud-hosted browsers. This can increase the number of parallel workers for a test run, significantly minimizing test completion durations. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "reporting": z.string().describe(
-    "When enabled, this feature allows the workspace to upload and display test results, including artifacts like traces and screenshots, in the Playwright portal. This enables faster and more efficient troubleshooting. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "localAuth": z.string().describe(
-    "When enabled, this feature allows the workspace to use local auth (through service access token) for executing operations. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const AccountPropertiesCreate: z.ZodType = z.object({
   "regionalAffinity": z.string().nullish(),
   "scalableExecution": z.string().nullish(),
@@ -343,7 +328,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzurePlaywrightService/accounts. Registered at `@swamp/azure/azureplaywrightservice/account`. */
 export const model = {
   type: "@swamp/azure/azureplaywrightservice/account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

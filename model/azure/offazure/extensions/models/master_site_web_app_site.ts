@@ -379,16 +379,6 @@ const SiteAppliancePropertiesInput = z.object({
     .nullish(),
 });
 
-const WebAppSitePropertiesInput = z.object({
-  "siteAppliancePropertiesCollection": z.array(SiteAppliancePropertiesInput)
-    .describe(
-      "Gets or sets the appliance details used by service to communicate\n\nto the appliance.",
-    ).nullish(),
-  "discoveryScenario": z.string().describe(
-    "Gets or sets the discovery scenario. Known values: Migrate, DR.",
-  ).nullish(),
-});
-
 const SiteSpnPropertiesCreate: z.ZodType = z.object({
   "tenantId": z.string().nullish(),
   "applicationId": z.string().nullish(),
@@ -594,7 +584,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzure/masterSites/webAppSites. Registered at `@swamp/azure/offazure/master-site-web-app-site`. */
 export const model = {
   type: "@swamp/azure/offazure/master-site-web-app-site",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, siteName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

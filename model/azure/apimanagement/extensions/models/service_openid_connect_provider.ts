@@ -376,28 +376,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const OpenidConnectProviderContractPropertiesInput = z.object({
-  "displayName": z.string().describe(
-    "User-friendly OpenID Connect Provider name.",
-  ),
-  "description": z.string().describe(
-    "User-friendly description of OpenID Connect Provider.",
-  ).nullish(),
-  "metadataEndpoint": z.string().describe("Metadata endpoint URI."),
-  "clientId": z.string().describe(
-    "Client ID of developer console which is the client application.",
-  ),
-  "clientSecret": z.string().meta({ sensitive: true }).describe(
-    "Client Secret of developer console which is the client application.",
-  ).nullish(),
-  "useInTestConsole": z.boolean().describe(
-    "If true, the Open ID Connect provider may be used in the developer portal test console. True by default if no value is provided.",
-  ).nullish(),
-  "useInApiDocumentation": z.boolean().describe(
-    "If true, the Open ID Connect provider will be used in the API documentation in the developer portal. False by default if no value is provided.",
-  ).nullish(),
-});
-
 const OpenidConnectProviderContractPropertiesCreate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
   "description": z.string().nullish(),
@@ -536,7 +514,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/openidConnectProviders. Registered at `@swamp/azure/apimanagement/service-openid-connect-provider`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-openid-connect-provider",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

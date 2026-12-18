@@ -1381,111 +1381,6 @@ const RESOURCE: ResourceDescriptor = {
 
 const DatabaseKeyInput = z.object({});
 
-const DatabasePropertiesInput = z.object({
-  "createMode": z.string().describe(
-    "Specifies the mode of database creation.\n\nDefault: regular database creation.\n\nCopy: creates a database as a copy of an existing database. sourceDatabaseId must be specified as the resource ID of the source database.\n\nSecondary: creates a database as a secondary replica of an existing database. sourceDatabaseId must be specified as the resource ID of the existing primary database.\n\nPointInTimeRestore: Creates a database by restoring a point in time backup of an existing database. sourceDatabaseId must be specified as the resource ID of the existing database, and restorePointInTime must be specified.\n\nRecovery: Creates a database by restoring a geo-replicated backup. sourceDatabaseId must be specified as the recoverable database resource ID to restore.\n\nRestore: Creates a database by restoring a backup of a deleted database. sourceDatabaseId must be specified. If sourceDatabaseId is the database's original resource ID, then sourceDatabaseDeletionDate must be specified. Otherwise sourceDatabaseId must be the restorable dropped database resource ID and sourceDatabaseDeletionDate is ignored. restorePointInTime may also be specified to restore from an earlier point in time.\n\nRestoreLongTermRetentionBackup: Creates a database by restoring from a long term retention vault. recoveryServicesRecoveryPointResourceId must be specified as the recovery point resource ID.\n\nCopy, Secondary, and RestoreLongTermRetentionBackup are not supported for DataWarehouse edition. Known values: Default, Copy, Secondary, PointInTimeRestore, Restore, Recovery, RestoreExternalBackup, RestoreExternalBackupSecondary, RestoreLongTermRetentionBackup, OnlineSecondary. Set at create; cannot change.",
-  ).nullish(),
-  "collation": z.string().describe(
-    "The collation of the database. Set at create; cannot change.",
-  ).nullish(),
-  "maxSizeBytes": z.number().int().describe(
-    "The max size of the database expressed in bytes.",
-  ).nullish(),
-  "sampleName": z.string().describe(
-    "The name of the sample schema to apply when creating this database. Known values: AdventureWorksLT, WideWorldImportersStd, WideWorldImportersFull. Set at create; cannot change.",
-  ).nullish(),
-  "elasticPoolId": z.string().describe(
-    "The resource identifier of the elastic pool containing this database.",
-  ).nullish(),
-  "sourceDatabaseId": z.string().describe(
-    "The resource identifier of the source database associated with create operation of this database. Set at create; cannot change.",
-  ).nullish(),
-  "restorePointInTime": z.string().describe(
-    "Specifies the point in time (ISO8601 format) of the source database that will be restored to create the new database. Set at create; cannot change.",
-  ).nullish(),
-  "sourceDatabaseDeletionDate": z.string().describe(
-    "Specifies the time that the database was deleted. Set at create; cannot change.",
-  ).nullish(),
-  "recoveryServicesRecoveryPointId": z.string().describe(
-    "The resource identifier of the recovery point associated with create operation of this database. Set at create; cannot change.",
-  ).nullish(),
-  "longTermRetentionBackupResourceId": z.string().describe(
-    "The resource identifier of the long term retention backup associated with create operation of this database. Set at create; cannot change.",
-  ).nullish(),
-  "recoverableDatabaseId": z.string().describe(
-    "The resource identifier of the recoverable database associated with create operation of this database. Set at create; cannot change.",
-  ).nullish(),
-  "restorableDroppedDatabaseId": z.string().describe(
-    "The resource identifier of the restorable dropped database associated with create operation of this database. Set at create; cannot change.",
-  ).nullish(),
-  "catalogCollation": z.string().describe(
-    "Collation of the metadata catalog. Known values: DATABASE_DEFAULT, SQL_Latin1_General_CP1_CI_AS. Set at create; cannot change.",
-  ).nullish(),
-  "zoneRedundant": z.boolean().describe(
-    "Whether or not this database is zone redundant, which means the replicas of this database will be spread across multiple availability zones.",
-  ).nullish(),
-  "licenseType": z.string().describe(
-    "The license type to apply for this database. `LicenseIncluded` if you need a license, or `BasePrice` if you have a license and are eligible for the Azure Hybrid Benefit. Known values: LicenseIncluded, BasePrice.",
-  ).nullish(),
-  "readScale": z.string().describe(
-    "The state of read-only routing. If enabled, connections that have application intent set to readonly in their connection string may be routed to a readonly secondary replica in the same region. Not applicable to a Hyperscale database within an elastic pool. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "highAvailabilityReplicaCount": z.number().int().describe(
-    "The number of secondary replicas associated with the Business Critical, Premium, or Hyperscale edition database that are used to provide high availability. Not applicable to a Hyperscale database within an elastic pool.",
-  ).nullish(),
-  "secondaryType": z.string().describe(
-    "The secondary type of the database if it is a secondary.  Valid values are Geo, Named and Standby. Known values: Geo, Named, Standby.",
-  ).nullish(),
-  "autoPauseDelay": z.number().int().describe(
-    "Time in minutes after which database is automatically paused. A value of -1 means that automatic pause is disabled",
-  ).nullish(),
-  "requestedBackupStorageRedundancy": z.string().describe(
-    "The storage account type to be used to store backups for this database. Known values: Geo, Local, Zone, GeoZone.",
-  ).nullish(),
-  "minCapacity": z.number().describe(
-    "Minimal capacity that database will always have allocated, if not paused",
-  ).nullish(),
-  "maintenanceConfigurationId": z.string().describe(
-    "Maintenance configuration id assigned to the database. This configuration defines the period when the maintenance updates will occur.",
-  ).nullish(),
-  "isLedgerOn": z.boolean().describe(
-    "Whether or not this database is a ledger database, which means all tables in the database are ledger tables. Note: the value of this property cannot be changed after the database has been created.",
-  ).nullish(),
-  "federatedClientId": z.string().describe(
-    "The Client id used for cross tenant per database CMK scenario",
-  ).nullish(),
-  "keys": z.record(z.string(), DatabaseKeyInput.nullable()).describe(
-    "The resource ids of the user assigned identities to use",
-  ).nullish(),
-  "encryptionProtector": z.string().describe(
-    "The azure key vault URI of the database if it's configured with per Database Customer Managed Keys.",
-  ).nullish(),
-  "preferredEnclaveType": z.string().describe(
-    "Type of enclave requested on the database i.e. Default or VBS enclaves. Known values: Default, VBS.",
-  ).nullish(),
-  "useFreeLimit": z.boolean().describe(
-    "Whether or not the database uses free monthly limits. Allowed on one database in a subscription.",
-  ).nullish(),
-  "freeLimitExhaustionBehavior": z.string().describe(
-    "Specifies the behavior when monthly free limits are exhausted for the free database.\n\nAutoPause: The database will be auto paused upon exhaustion of free limits for remainder of the month.\n\nBillForUsage: The database will continue to be online upon exhaustion of free limits and any overage will be billed. Known values: AutoPause, BillOverUsage.",
-  ).nullish(),
-  "sourceResourceId": z.string().describe(
-    "The resource identifier of the source associated with the create operation of this database.\n\nThis property is only supported for DataWarehouse edition and allows to restore across subscriptions.\n\nWhen sourceResourceId is specified, sourceDatabaseId, recoverableDatabaseId, restorableDroppedDatabaseId and sourceDatabaseDeletionDate must not be specified and CreateMode must be PointInTimeRestore, Restore or Recover.\n\nWhen createMode is PointInTimeRestore, sourceResourceId must be the resource ID of the existing database or existing sql pool, and restorePointInTime must be specified.\n\nWhen createMode is Restore, sourceResourceId must be the resource ID of restorable dropped database or restorable dropped sql pool.\n\nWhen createMode is Recover, sourceResourceId must be the resource ID of recoverable database or recoverable sql pool.\n\nWhen source subscription belongs to a different tenant than target subscription, “x-ms-authorization-auxiliary” header must contain authentication token for the source tenant. For more details about “x-ms-authorization-auxiliary” header see https://docs.microsoft.com/en-us/azure/azure-resource-manager/management/authenticate-multi-tenant Set at create; cannot change.",
-  ).nullish(),
-  "manualCutover": z.boolean().describe(
-    "Whether or not customer controlled manual cutover needs to be done during Update Database operation to Hyperscale tier.\n\nThis property is only applicable when scaling database from Business Critical/General Purpose/Premium/Standard tier to Hyperscale tier.\n\nWhen manualCutover is specified, the scaling operation will wait for user input to trigger cutover to Hyperscale database.\n\nTo trigger cutover, please provide 'performCutover' parameter when the Scaling operation is in Waiting state.",
-  ).nullish(),
-  "performCutover": z.boolean().describe(
-    "To trigger customer controlled manual cutover during the wait state while Scaling operation is in progress.\n\nThis property parameter is only applicable for scaling operations that are initiated along with 'manualCutover' parameter.\n\nThis property is only applicable when scaling database from Business Critical/General Purpose/Premium/Standard tier to Hyperscale tier is already in progress.\n\nWhen performCutover is specified, the scaling operation will trigger cutover and perform role-change to Hyperscale database.",
-  ).nullish(),
-  "availabilityZone": z.string().describe(
-    "Specifies the availability zone the database is pinned to. Known values: NoPreference, 1, 2, 3.",
-  ).nullish(),
-  "encryptionProtectorAutoRotation": z.boolean().describe(
-    "The flag to enable or disable auto rotation of database encryption protector AKV key.",
-  ).nullish(),
-});
-
 const SkuInput = z.object({
   "name": z.string().describe(
     "The name of the SKU, typically, a letter + Number code, e.g. P3.",
@@ -2064,7 +1959,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Sql/servers/databases. Registered at `@swamp/azure/sql/server-database`. */
 export const model = {
   type: "@swamp/azure/sql/server-database",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serverName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

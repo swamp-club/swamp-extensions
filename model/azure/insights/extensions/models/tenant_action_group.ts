@@ -364,30 +364,6 @@ const VoiceReceiverInput = z.object({
   "phoneNumber": z.string().describe("The phone number of the voice receiver."),
 });
 
-const TenantActionGroupInput = z.object({
-  "groupShortName": z.string().describe(
-    "The short name of the action group. This will be used in SMS messages.",
-  ),
-  "enabled": z.boolean().describe(
-    "Indicates whether this tenant action group is enabled. If a tenant action group is not enabled, then none of its receivers will receive communications.",
-  ),
-  "emailReceivers": z.array(EmailReceiverInput).describe(
-    "The list of email receivers that are part of this tenant action group.",
-  ).nullish(),
-  "smsReceivers": z.array(SmsReceiverInput).describe(
-    "The list of SMS receivers that are part of this tenant action group.",
-  ).nullish(),
-  "webhookReceivers": z.array(WebhookReceiverInput).describe(
-    "The list of webhook receivers that are part of this tenant action group.",
-  ).nullish(),
-  "azureAppPushReceivers": z.array(AzureAppPushReceiverInput).describe(
-    "The list of AzureAppPush receivers that are part of this tenant action group.",
-  ).nullish(),
-  "voiceReceivers": z.array(VoiceReceiverInput).describe(
-    "The list of voice receivers that are part of this tenant action group.",
-  ).nullish(),
-});
-
 const EmailReceiverCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "emailAddress": z.string().nullish(),
@@ -626,7 +602,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/tenantActionGroups. Registered at `@swamp/azure/insights/tenant-action-group`. */
 export const model = {
   type: "@swamp/azure/insights/tenant-action-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: managementGroupId, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

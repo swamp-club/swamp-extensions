@@ -528,16 +528,6 @@ const BatchEndpointPropertiesInput = z.object({
 
 const UserAssignedIdentityInput = z.object({});
 
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const SkuInput = z.object({
   "name": z.string().describe(
     "The name of the SKU. Ex - P3. It is typically a letter+number code",
@@ -799,7 +789,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces/batchEndpoints. Registered at `@swamp/azure/machinelearningservices/workspace-batch-endpoint`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace-batch-endpoint",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name, tags, location, properties, identity, kind, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

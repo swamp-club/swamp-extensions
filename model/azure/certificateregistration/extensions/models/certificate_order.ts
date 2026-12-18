@@ -528,30 +528,6 @@ const AppServiceCertificateInput = z.object({
   "keyVaultSecretName": z.string().describe("Key Vault secret name.").nullish(),
 });
 
-const AppServiceCertificateOrderPropertiesInput = z.object({
-  "certificates": z.record(z.string(), AppServiceCertificateInput.nullable())
-    .describe("State of the Key Vault secret.").nullish(),
-  "distinguishedName": z.string().describe(
-    "Certificate distinguished name. Set at create; cannot change.",
-  ).nullish(),
-  "validityInYears": z.number().int().describe(
-    "Duration in years (must be 1). Set at create; cannot change.",
-  ).nullish(),
-  "keySize": z.number().int().describe(
-    "Certificate key size. Set at create; cannot change.",
-  ).nullish(),
-  "productType": z.enum([
-    "StandardDomainValidatedSsl",
-    "StandardDomainValidatedWildCardSsl",
-  ]).describe("Certificate product type. Set at create; cannot change."),
-  "autoRenew": z.boolean().describe(
-    "<code>true</code> if the certificate should be automatically renewed when it expires; otherwise, <code>false</code>.",
-  ).nullish(),
-  "csr": z.string().describe(
-    "Last CSR that was created for this order. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const AppServiceCertificateCreate: z.ZodType = z.object({
   "keyVaultId": z.string().nullish(),
   "keyVaultSecretName": z.string().nullish(),
@@ -782,7 +758,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.CertificateRegistration/certificateOrders. Registered at `@swamp/azure/certificateregistration/certificate-order`. */
 export const model = {
   type: "@swamp/azure/certificateregistration/certificate-order",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

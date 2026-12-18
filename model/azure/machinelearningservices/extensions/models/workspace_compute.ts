@@ -980,54 +980,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ComputeInput: z.ZodType = z.looseObject({
-  "computeType": z.string().describe(
-    "The type of compute Known values: AKS, Kubernetes, AmlCompute, ComputeInstance, DataFactory, VirtualMachine, HDInsight, Databricks, DataLakeAnalytics, SynapseSpark.",
-  ),
-  "computeLocation": z.string().describe(
-    "Location for the underlying compute Set at create; cannot change.",
-  ).nullish(),
-  "description": z.string().nullable().describe(
-    "The description of the Machine Learning compute.",
-  ).nullish(),
-  "resourceId": z.string().nullable().describe(
-    "ARM resource id of the underlying compute",
-  ).nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "Opt-out of local authentication and ensure customers can use only MSI and AAD exclusively for authentication. Set at create; cannot change.",
-  ).nullish(),
-});
-
-const SkuInput: z.ZodType = z.object({
-  "name": z.string().describe(
-    "The name of the SKU. Ex - P3. It is typically a letter+number code",
-  ),
-  "tier": z.enum(["Free", "Basic", "Standard", "Premium"]).describe(
-    "This field is required to be implemented by the Resource Provider if the service has more than one tier, but is not required on a PUT.",
-  ).nullish(),
-  "size": z.string().describe(
-    "The SKU size. When the name field is the combination of tier and some other value, this would be the standalone code.",
-  ).nullish(),
-  "family": z.string().describe(
-    "If the service has different generations of hardware, for the same SKU, then that can be captured here.",
-  ).nullish(),
-  "capacity": z.number().int().describe(
-    "If the SKU supports scale out/in then the capacity integer should be included. If scale out/in is not possible for the resource this may be omitted.",
-  ).nullish(),
-});
-
-const UserAssignedIdentityInput: z.ZodType = z.object({});
-
-const ManagedServiceIdentityInput: z.ZodType = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const SslConfigurationInput: z.ZodType = z.object({
   "status": z.string().describe(
     "Enable or disable ssl for scoring Known values: Disabled, Enabled, Auto.",
@@ -1375,6 +1327,36 @@ const AutoScalePropertiesInput: z.ZodType = z.object({
 const AutoPausePropertiesInput: z.ZodType = z.object({
   "delayInMinutes": z.number().int().nullish(),
   "enabled": z.boolean().nullish(),
+});
+
+const SkuInput: z.ZodType = z.object({
+  "name": z.string().describe(
+    "The name of the SKU. Ex - P3. It is typically a letter+number code",
+  ),
+  "tier": z.enum(["Free", "Basic", "Standard", "Premium"]).describe(
+    "This field is required to be implemented by the Resource Provider if the service has more than one tier, but is not required on a PUT.",
+  ).nullish(),
+  "size": z.string().describe(
+    "The SKU size. When the name field is the combination of tier and some other value, this would be the standalone code.",
+  ).nullish(),
+  "family": z.string().describe(
+    "If the service has different generations of hardware, for the same SKU, then that can be captured here.",
+  ).nullish(),
+  "capacity": z.number().int().describe(
+    "If the SKU supports scale out/in then the capacity integer should be included. If scale out/in is not possible for the resource this may be omitted.",
+  ).nullish(),
+});
+
+const UserAssignedIdentityInput: z.ZodType = z.object({});
+
+const ManagedServiceIdentityInput: z.ZodType = z.object({
+  "type": z.string().describe(
+    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
+  ),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserAssignedIdentityInput.nullable().nullable(),
+  ).describe("The identities assigned to this resource by the user.").nullish(),
 });
 
 const SslConfigurationCreate: z.ZodType = z.object({
@@ -2211,7 +2193,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces/computes. Registered at `@swamp/azure/machinelearningservices/workspace-compute`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace-compute",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name, properties, location, tags, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

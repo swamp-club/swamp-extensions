@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -265,7 +264,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBoxEdge/dataBoxEdgeDevices/deviceCapacityInfo. Registered at `@swamp/azure/databoxedge/data-box-edge-device-device-capacity-info`. */
 export const model = {
   type: "@swamp/azure/databoxedge/data-box-edge-device-device-capacity-info",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, resourceGroupName, deviceName",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

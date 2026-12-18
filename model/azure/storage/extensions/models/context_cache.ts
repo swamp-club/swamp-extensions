@@ -180,15 +180,6 @@ const EncryptionInput = z.object({
   ).nullish(),
 });
 
-const ContextCachePropertiesInput = z.object({
-  "accountKind": z.string().describe(
-    "The kind of account determining storage topology. Known values: Regional, DataZone, Global. Set at create; cannot change.",
-  ),
-  "description": z.string().describe("Account description.").nullish(),
-  "encryption": EncryptionInput.describe("Encryption settings for the account.")
-    .nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -440,7 +431,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Storage/contextCaches. Registered at `@swamp/azure/storage/context-cache`. */
 export const model = {
   type: "@swamp/azure/storage/context-cache",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

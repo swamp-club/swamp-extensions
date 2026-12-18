@@ -177,15 +177,6 @@ const ArcDeploymentModelInput = z.object({
   "assetId": z.string().describe("AzureML Registry model asset URI."),
 });
 
-const ArcDeploymentCpuMemoryResourceRequirementsInput = z.object({
-  "cpu": z.string().describe(
-    "Kubernetes CPU quantity string, for example 500m, 2, 4, or 8.",
-  ),
-  "memory": z.string().describe(
-    "Kubernetes memory quantity string, for example 512Mi, 2Gi, or 16Gi.",
-  ),
-});
-
 const ArcDeploymentResourceRequirementsInput = z.object({
   "cpu": z.string().describe(
     "Kubernetes CPU quantity string, for example 500m, 2, 4, or 8.\nRequired with memory when specifying CPU and memory limits. Do not specify with gpu.",
@@ -196,46 +187,6 @@ const ArcDeploymentResourceRequirementsInput = z.object({
   "gpu": z.number().int().describe(
     "Kubernetes GPU quantity, for example 1, 2, or 5.\nRequired when specifying GPU limits. Do not specify with cpu or memory.",
   ).nullish(),
-});
-
-const ArcDeploymentKubernetesResourcesInput = z.object({
-  "requests": ArcDeploymentCpuMemoryResourceRequirementsInput.describe(
-    "Kubernetes CPU and memory resource requests for each deployment replica.",
-  ).nullish(),
-  "limits": ArcDeploymentResourceRequirementsInput.describe(
-    "Kubernetes resource limits for each deployment replica.",
-  ).nullish(),
-});
-
-const ArcDeploymentPropertiesInput = z.object({
-  "model": ArcDeploymentModelInput.describe(
-    "Model reference. Required on creation and immutable after creation. Set at create; cannot change.",
-  ),
-  "extensionId": z.string().describe(
-    "Full Azure resource ID of the Foundry inference extension on the target Arc-enabled Kubernetes cluster. Required on creation and immutable after creation. Set at create; cannot change.",
-  ),
-  "legacyRuntime": z.string().describe(
-    "Inference runtime. Required on creation and immutable after creation. Known values: vllm, onnx-genai. Set at create; cannot change.",
-  ),
-  "legacyCompute": z.string().describe(
-    "Compute type for the deployment. Required on creation and immutable after creation. Known values: gpu, cpu. Set at create; cannot change.",
-  ),
-  "deploymentTemplate": z.string().describe(
-    "Optional deployment template identifier for advanced vLLM tuning. Allowed only when runtime is vllm.\nExample: azureml://registries/{registry}/deploymenttemplates/{template}/versions/{version} Set at create; cannot change.",
-  ).nullish(),
-  "replicas": z.number().int().describe(
-    "Physical replica count on the Arc cluster.",
-  ),
-  "resources": ArcDeploymentKubernetesResourcesInput.describe(
-    "Per-replica Kubernetes resource requests and limits.",
-  ),
-  "nodeSelector": z.record(z.string(), z.string().nullable()).describe(
-    "Kubernetes node selector key-value map used to schedule pods onto nodes with matching labels.",
-  ).nullish(),
-  "deploymentState": z.string().describe(
-    "The deployment state. Known values: Running, Paused.",
-  ).nullish(),
-  "raiPolicyName": z.string().describe("The name of RAI policy.").nullish(),
 });
 
 const ArcDeploymentSkuInput = z.object({
@@ -555,7 +506,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.CognitiveServices/accounts/arcDeployments. Registered at `@swamp/azure/cognitiveservices/account-arc-deployment`. */
 export const model = {
   type: "@swamp/azure/cognitiveservices/account-arc-deployment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

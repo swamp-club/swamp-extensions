@@ -457,7 +457,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/diskAccesses. Registered at `@swamp/azure/compute/disk-access`. */
 export const model = {
   type: "@swamp/azure/compute/disk-access",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -749,39 +749,6 @@ const McpServerSettingsInput = z.object({
   ).nullish(),
 });
 
-const SessionPoolPropertiesInput = z.object({
-  "environmentId": z.string().describe(
-    "Resource ID of the session pool's environment. Set at create; cannot change.",
-  ).nullish(),
-  "containerType": z.string().describe(
-    "The container type of the sessions. You can use your own container to build the session pool, or you can use a predefined container to run workload with specific language. Known values: CustomContainer, PythonLTS, Shell, NodeLTS.",
-  ).nullish(),
-  "poolManagementType": z.string().describe(
-    "The pool management type of the session pool. Known values: Manual, Dynamic.",
-  ).nullish(),
-  "scaleConfiguration": ScaleConfigurationInput.describe(
-    "The scale configuration of the session pool.",
-  ).nullish(),
-  "secrets": z.array(SessionPoolSecretInput).describe(
-    "The secrets of the session pool.",
-  ).nullish(),
-  "dynamicPoolConfiguration": DynamicPoolConfigurationInput.describe(
-    "The pool configuration if the poolManagementType is dynamic.",
-  ).nullish(),
-  "customContainerTemplate": CustomContainerTemplateInput.describe(
-    "The custom container configuration if the containerType is CustomContainer.",
-  ).nullish(),
-  "sessionNetworkConfiguration": SessionNetworkConfigurationInput.describe(
-    "The network configuration of the sessions in the session pool.",
-  ).nullish(),
-  "managedIdentitySettings": z.array(ManagedIdentitySettingInput).describe(
-    "Optional settings for a Managed Identity that is assigned to the Session pool.",
-  ).nullish(),
-  "mcpServerSettings": McpServerSettingsInput.describe(
-    "The MCP (Model Context Protocol) server settings of the session pool.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1441,7 +1408,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.App/sessionPools. Registered at `@swamp/azure/app/session-pool`. */
 export const model = {
   type: "@swamp/azure/app/session-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

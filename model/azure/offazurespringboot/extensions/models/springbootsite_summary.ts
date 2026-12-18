@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -108,7 +107,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "id": z.number().int().describe("The error ID.").nullish(),
   "code": z.string().describe("The error code.").nullish(),
   "summaryMessage": z.string().describe("The summarized error message.")
@@ -132,7 +131,7 @@ const SummariesProperties = z.looseObject({
   "discoveredApps": z.number().int().describe(
     "The of number discovered spring boot apps.",
   ).nullish(),
-  "errors": z.array(Error).describe("The list of errors.").nullish(),
+  "errors": z.array(ErrorSchema).describe("The list of errors.").nullish(),
   "provisioningState": z.string().describe("The resource provisioning state.")
     .nullish(),
 });
@@ -174,7 +173,19 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzureSpringBoot/springbootsites/summaries. Registered at `@swamp/azure/offazurespringboot/springbootsite-summary`. */
 export const model = {
   type: "@swamp/azure/offazurespringboot/springbootsite-summary",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, resourceGroupName, siteName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "Added: subscriptionId, resourceGroupName, siteName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -231,15 +231,6 @@ const CapacityAdministrationInput = z.object({
   ),
 });
 
-const FabricCapacityPropertiesInput = z.object({
-  "overage": CapacityOveragePropertiesInput.describe(
-    "The capacity overage properties of the Fabric capacity resource.",
-  ),
-  "administration": CapacityAdministrationInput.describe(
-    "The capacity administration",
-  ),
-});
-
 const RpSkuInput = z.object({
   "name": z.string().describe("The name of the SKU level."),
   "tier": z.string().describe(
@@ -425,7 +416,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Fabric/capacities. Registered at `@swamp/azure/fabric/capacity`. */
 export const model = {
   type: "@swamp/azure/fabric/capacity",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

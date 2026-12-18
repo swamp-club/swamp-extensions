@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   listResources,
   type ModelContext,
@@ -294,7 +293,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/cloudServices/roleInstances. Registered at `@swamp/azure/compute/cloud-service-role-instance`. */
 export const model = {
   type: "@swamp/azure/compute/cloud-service-role-instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, cloudServiceName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

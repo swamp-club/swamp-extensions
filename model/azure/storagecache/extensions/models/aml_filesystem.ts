@@ -410,22 +410,6 @@ const AmlFilesystemEncryptionSettingsInput = z.object({
   ).nullish(),
 });
 
-const AmlFilesystemPropertiesMaintenanceWindowInput = z.object({
-  "dayOfWeek": z.enum([
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-  ]).describe("Day of the week on which the maintenance window will occur.")
-    .nullish(),
-  "timeOfDayUTC": z.string().describe(
-    "The time of day (in UTC) to start the maintenance window.",
-  ).nullish(),
-});
-
 const AmlFilesystemHsmSettingsInput = z.object({
   "container": z.string().describe(
     "Resource ID of storage container used for hydrating the namespace and archiving from the namespace. The resource provider must have permission to create SAS tokens on the storage account.",
@@ -456,27 +440,6 @@ const AmlFilesystemRootSquashSettingsInput = z.object({
   ).nullish(),
   "squashUID": z.number().int().describe("User ID to squash to.").nullish(),
   "squashGID": z.number().int().describe("Group ID to squash to.").nullish(),
-});
-
-const AmlFilesystemPropertiesInput = z.object({
-  "storageCapacityTiB": z.number().describe(
-    "The size of the AML file system, in TiB. This might be rounded up. Set at create; cannot change.",
-  ),
-  "filesystemSubnet": z.string().describe(
-    "Subnet used for managing the AML file system and for client-facing operations. This subnet should have at least a /24 subnet mask within the VNET's address space. Set at create; cannot change.",
-  ),
-  "encryptionSettings": AmlFilesystemEncryptionSettingsInput.describe(
-    "Specifies encryption settings of the AML file system.",
-  ).nullish(),
-  "maintenanceWindow": AmlFilesystemPropertiesMaintenanceWindowInput.describe(
-    "Start time of a 30-minute weekly maintenance window.",
-  ),
-  "hsm": AmlFilesystemPropertiesHsmInput.describe(
-    "Hydration and archive settings and status",
-  ).nullish(),
-  "rootSquashSettings": AmlFilesystemRootSquashSettingsInput.describe(
-    "Specifies root squash settings of the AML file system.",
-  ).nullish(),
 });
 
 const UserAssignedIdentitiesValueInput = z.object({});
@@ -916,7 +879,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageCache/amlFilesystems. Registered at `@swamp/azure/storagecache/aml-filesystem`. */
 export const model = {
   type: "@swamp/azure/storagecache/aml-filesystem",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

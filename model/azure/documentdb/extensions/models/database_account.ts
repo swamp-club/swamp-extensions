@@ -2813,15 +2813,21 @@ const BackupPolicyMigrationStateInput = z.object({
   ).nullish(),
 });
 
-const BackupPolicyInput = z.looseObject({
-  "type": z.string().describe(
-    "Describes the mode of backups. Known values: Periodic, Continuous.",
-  ),
-  "migrationState": BackupPolicyMigrationStateInput.describe(
-    "The object representing the state of the migration between the backup policies.",
+const PeriodicModePropertiesInput = z.object({
+  "backupIntervalInMinutes": z.number().int().describe(
+    "An integer representing the interval in minutes between two backups",
   ).nullish(),
-  "backupRetentionLockExpirationTimestamp": z.string().describe(
-    "The UTC timestamp until which changes that reduce backup retention are locked.\nWhile active, this timestamp can only be extended.",
+  "backupRetentionIntervalInHours": z.number().int().describe(
+    "An integer representing the time (in hours) that each backup is retained",
+  ).nullish(),
+  "backupStorageRedundancy": z.string().describe(
+    "Enum to indicate type of backup residency Known values: Geo, Local, Zone.",
+  ).nullish(),
+});
+
+const ContinuousModePropertiesInput = z.object({
+  "tier": z.string().describe(
+    "Enum to indicate type of Continuos backup mode Known values: Continuous7Days, Continuous30Days, Continuous35Days.",
   ).nullish(),
 });
 
@@ -2909,149 +2915,6 @@ const SoftDeleteConfigurationInput = z.object({
   ).nullish(),
   "softDeleteRetentionPeriodInMinutes": z.number().int().describe(
     "Soft delete retention period in minutes for resources.",
-  ).nullish(),
-});
-
-const DatabaseAccountCreateUpdatePropertiesInput = z.object({
-  "consistencyPolicy": ConsistencyPolicyInput.describe(
-    "The consistency policy for the Cosmos DB account.",
-  ).nullish(),
-  "locations": z.array(LocationInput).describe(
-    "An array that contains the georeplication locations enabled for the Cosmos DB account.",
-  ),
-  "databaseAccountOfferType": z.literal("Standard").describe(
-    "The offer type for the Cosmos DB database account.",
-  ),
-  "ipRules": z.array(IpAddressOrRangeInput).describe("List of IpRules.")
-    .nullish(),
-  "isVirtualNetworkFilterEnabled": z.boolean().describe(
-    "Flag to indicate whether to enable/disable Virtual Network ACL rules.",
-  ).nullish(),
-  "enableAutomaticFailover": z.boolean().describe(
-    "Enables automatic failover of the write region in the rare event that the region is unavailable due to an outage. Automatic failover will result in a new write region for the account and is chosen based on the failover priorities configured for the account.",
-  ).nullish(),
-  "capabilities": z.array(CapabilityInput).describe(
-    "List of Cosmos DB capabilities for the account",
-  ).nullish(),
-  "virtualNetworkRules": z.array(VirtualNetworkRuleInput).describe(
-    "List of Virtual Network ACL rules configured for the Cosmos DB account.",
-  ).nullish(),
-  "enableMultipleWriteLocations": z.boolean().describe(
-    "Enables the account to write in multiple locations",
-  ).nullish(),
-  "enableCassandraConnector": z.boolean().describe(
-    "Enables the cassandra connector on the Cosmos DB C* account",
-  ).nullish(),
-  "connectorOffer": z.string().describe(
-    "The cassandra connector offer type for the Cosmos DB database C* account. Known values: Small.",
-  ).nullish(),
-  "disableKeyBasedMetadataWriteAccess": z.boolean().describe(
-    "Disable write operations on metadata resources (databases, containers, throughput) via account keys",
-  ).nullish(),
-  "keyVaultKeyUri": z.string().describe("The URI of the key vault").nullish(),
-  "defaultIdentity": z.string().describe(
-    'The default identity for accessing key vault used in features like customer managed keys. The default identity needs to be explicitly set by the users. It can be "FirstPartyIdentity", "SystemAssignedIdentity" and more.',
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether requests from Public Network are allowed Known values: Enabled, Disabled, SecuredByPerimeter.",
-  ).nullish(),
-  "enableFreeTier": z.boolean().describe(
-    "Flag to indicate whether Free Tier is enabled.",
-  ).nullish(),
-  "apiProperties": ApiPropertiesInput.describe(
-    "API specific properties. Currently, supported only for MongoDB API.",
-  ).nullish(),
-  "enableAnalyticalStorage": z.boolean().describe(
-    "Flag to indicate whether to enable storage analytics.",
-  ).nullish(),
-  "analyticalStorageConfiguration": AnalyticalStorageConfigurationInput
-    .describe("Analytical storage specific properties.").nullish(),
-  "createMode": z.string().describe(
-    "Enum to indicate the mode of account creation. Known values: Default, Restore.",
-  ).nullish(),
-  "backupPolicy": BackupPolicyInput.describe(
-    "The object representing the policy for taking backups on an account.",
-  ).nullish(),
-  "cors": z.array(CorsPolicyInput).describe(
-    "The CORS policy for the Cosmos DB database account.",
-  ).nullish(),
-  "networkAclBypass": z.enum(["None", "AzureServices"]).describe(
-    "Indicates what services are allowed to bypass firewall checks.",
-  ).nullish(),
-  "networkAclBypassResourceIds": z.array(z.string()).describe(
-    "An array that contains the Resource Ids for Network Acl Bypass for the Cosmos DB account.",
-  ).nullish(),
-  "diagnosticLogSettings": DiagnosticLogSettingsInput.describe(
-    "The Object representing the different Diagnostic log settings for the Cosmos DB Account.",
-  ).nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "Opt-out of local authentication and ensure only MSI and AAD can be used exclusively for authentication.",
-  ).nullish(),
-  "restoreParameters": RestoreParametersInput.describe(
-    "Parameters to indicate the information about the restore.",
-  ).nullish(),
-  "capacity": CapacityInput.describe(
-    "The object that represents all properties related to capacity enforcement on an account.",
-  ).nullish(),
-  "capacityMode": z.string().describe(
-    "Indicates the capacityMode of the Cosmos DB account. Known values: None, Provisioned, Serverless.",
-  ).nullish(),
-  "enableMaterializedViews": z.boolean().describe(
-    "Flag to indicate whether to enable MaterializedViews on the Cosmos DB account",
-  ).nullish(),
-  "enableEmbeddingGenerator": z.boolean().describe(
-    "Set to true when creating a Cosmos DB for NoSQL account to enable Integrated Embeddings. Enabling it requires continuous backup and all versions and deletes change feed. This setting cannot be changed after account creation. Set at create; cannot change.",
-  ).nullish(),
-  "enablePartitionMerge": z.boolean().describe(
-    "Flag to indicate enabling/disabling of Partition Merge feature on the account",
-  ).nullish(),
-  "enableBurstCapacity": z.boolean().describe(
-    "Flag to indicate enabling/disabling of Burst Capacity Preview feature on the account",
-  ).nullish(),
-  "minimalTlsVersion": z.string().describe(
-    "Indicates the minimum allowed Tls version. The default is Tls 1.0, except for Cassandra and Mongo API's, which only work with Tls 1.2. Known values: Tls, Tls11, Tls12.",
-  ).nullish(),
-  "customerManagedKeyStatus": z.string().describe(
-    "Indicates the status of the Customer Managed Key feature on the account. In case there are errors, the property provides troubleshooting guidance.",
-  ).nullish(),
-  "enablePriorityBasedExecution": z.boolean().describe(
-    "Flag to indicate enabling/disabling of Priority Based Execution Preview feature on the account",
-  ).nullish(),
-  "defaultPriorityLevel": z.string().describe(
-    "Enum to indicate default Priority Level of request for Priority Based Execution. Known values: High, Low.",
-  ).nullish(),
-  "enablePerRegionPerPartitionAutoscale": z.boolean().describe(
-    "Flag to indicate enabling/disabling of Per-Region Per-partition autoscale Preview feature on the account",
-  ).nullish(),
-  "enableAllVersionsAndDeletesChangeFeed": z.boolean().describe(
-    "Flag to indicate if All Versions and Deletes Change feed feature is enabled on the account",
-  ).nullish(),
-  "softDeleteConfiguration": SoftDeleteConfigurationInput.describe(
-    "The configuration for soft delete on the Cosmos DB account.",
-  ).nullish(),
-  "enforceHierarchicalPartitionKeyIdLastLevel": z.boolean().describe(
-    "Flag to indicate enabling/disabling of hierarchical partition key ID last level enforcement on the account.",
-  ).nullish(),
-  "perPartitionAutomaticFailoverEnabled": z.boolean().describe(
-    "Flag to indicate enabling/disabling of per-partition automatic failover on the account, which automatically fails over individual partitions to available regions during a regional outage. Opt-in; defaults to false.",
-  ).nullish(),
-});
-
-const PeriodicModePropertiesInput = z.object({
-  "backupIntervalInMinutes": z.number().int().describe(
-    "An integer representing the interval in minutes between two backups",
-  ).nullish(),
-  "backupRetentionIntervalInHours": z.number().int().describe(
-    "An integer representing the time (in hours) that each backup is retained",
-  ).nullish(),
-  "backupStorageRedundancy": z.string().describe(
-    "Enum to indicate type of backup residency Known values: Geo, Local, Zone.",
-  ).nullish(),
-});
-
-const ContinuousModePropertiesInput = z.object({
-  "tier": z.string().describe(
-    "Enum to indicate type of Continuos backup mode Known values: Continuous7Days, Continuous30Days, Continuous35Days.",
   ).nullish(),
 });
 
@@ -4092,7 +3955,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DocumentDB/databaseAccounts. Registered at `@swamp/azure/documentdb/database-account`. */
 export const model = {
   type: "@swamp/azure/documentdb/database-account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, identity, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -403,20 +403,6 @@ const NotificationsInput = z.object({
   ).nullish(),
 });
 
-const IssuePropertiesInput = z.object({
-  "title": z.string().describe("The issue title"),
-  "status": z.string().describe(
-    "The issue status Known values: New, InProgress, Mitigated, Closed, Canceled.",
-  ),
-  "severity": z.string().describe("The issue severity"),
-  "impactTime": z.string().describe("The issue impact time (in UTC)"),
-  "background": BackgroundInput.describe("The issue background information")
-    .nullish(),
-  "notifications": NotificationsInput.describe(
-    "The issue notification settings",
-  ).nullish(),
-});
-
 const BackgroundDetailsCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "value": z.string().nullish(),
@@ -753,7 +739,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Monitor/accounts/issues. Registered at `@swamp/azure/monitor/account-issue`. */
 export const model = {
   type: "@swamp/azure/monitor/account-issue",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, azureMonitorWorkspaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

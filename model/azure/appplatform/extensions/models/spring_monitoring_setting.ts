@@ -186,7 +186,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ErrorInput = z.object({
+const ErrorSchemaInput = z.object({
   "code": z.string().describe("The code of error.").nullish(),
   "message": z.string().describe("The message of error.").nullish(),
 });
@@ -194,8 +194,9 @@ const ErrorInput = z.object({
 const ApplicationInsightsAgentVersionsInput = z.object({});
 
 const MonitoringSettingPropertiesInput = z.object({
-  "error": ErrorInput.describe("Error when apply Monitoring Setting changes.")
-    .nullish(),
+  "error": ErrorSchemaInput.describe(
+    "Error when apply Monitoring Setting changes.",
+  ).nullish(),
   "traceEnabled": z.boolean().describe(
     "Indicates whether enable the trace functionality, which will be deprecated since api version 2020-11-01-preview. Please leverage appInsightsInstrumentationKey to indicate if monitoringSettings enabled or not",
   ).nullish(),
@@ -210,7 +211,7 @@ const MonitoringSettingPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ErrorCreate: z.ZodType = z.object({
+const ErrorSchemaCreate: z.ZodType = z.object({
   "code": z.string().nullish(),
   "message": z.string().nullish(),
 });
@@ -218,14 +219,14 @@ const ErrorCreate: z.ZodType = z.object({
 const ApplicationInsightsAgentVersionsCreate: z.ZodType = z.object({});
 
 const MonitoringSettingPropertiesCreate: z.ZodType = z.object({
-  "error": ErrorCreate.nullish(),
+  "error": ErrorSchemaCreate.nullish(),
   "traceEnabled": z.boolean().nullish(),
   "appInsightsInstrumentationKey": z.string().nullish(),
   "appInsightsSamplingRate": z.number().nullish(),
   "appInsightsAgentVersions": ApplicationInsightsAgentVersionsCreate.nullish(),
 });
 
-const ErrorUpdate: z.ZodType = z.object({
+const ErrorSchemaUpdate: z.ZodType = z.object({
   "code": z.string().nullish(),
   "message": z.string().nullish(),
 });
@@ -233,7 +234,7 @@ const ErrorUpdate: z.ZodType = z.object({
 const ApplicationInsightsAgentVersionsUpdate: z.ZodType = z.object({});
 
 const MonitoringSettingPropertiesUpdate: z.ZodType = z.object({
-  "error": ErrorUpdate.nullish(),
+  "error": ErrorSchemaUpdate.nullish(),
   "traceEnabled": z.boolean().nullish(),
   "appInsightsInstrumentationKey": z.string().nullish(),
   "appInsightsSamplingRate": z.number().nullish(),
@@ -259,7 +260,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "code": z.string().describe("The code of error.").nullish(),
   "message": z.string().describe("The message of error.").nullish(),
 });
@@ -273,7 +274,7 @@ const ApplicationInsightsAgentVersions = z.looseObject({
 const MonitoringSettingProperties = z.looseObject({
   "provisioningState": z.string().describe("State of the Monitoring Setting.")
     .nullish(),
-  "error": Error.describe("Error when apply Monitoring Setting changes.")
+  "error": ErrorSchema.describe("Error when apply Monitoring Setting changes.")
     .nullish(),
   "traceEnabled": z.boolean().describe(
     "Indicates whether enable the trace functionality, which will be deprecated since api version 2020-11-01-preview. Please leverage appInsightsInstrumentationKey to indicate if monitoringSettings enabled or not",
@@ -339,7 +340,20 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppPlatform/Spring/monitoringSettings. Registered at `@swamp/azure/appplatform/spring-monitoring-setting`. */
 export const model = {
   type: "@swamp/azure/appplatform/spring-monitoring-setting",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

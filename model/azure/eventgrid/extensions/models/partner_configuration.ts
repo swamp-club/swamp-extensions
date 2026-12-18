@@ -366,15 +366,6 @@ const PartnerAuthorizationInput = z.object({
   ).nullish(),
 });
 
-const PartnerConfigurationPropertiesInput = z.object({
-  "partnerAuthorization": PartnerAuthorizationInput.describe(
-    "The details of authorized partners.",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "Provisioning state of the partner configuration. Known values: Creating, Updating, Deleting, Succeeded, Canceled, Failed.",
-  ).nullish(),
-});
-
 const PartnerCreate: z.ZodType = z.object({
   "partnerRegistrationImmutableId": z.string().nullish(),
   "partnerName": z.string().nullish(),
@@ -515,7 +506,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/partnerConfigurations. Registered at `@swamp/azure/eventgrid/partner-configuration`. */
 export const model = {
   type: "@swamp/azure/eventgrid/partner-configuration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, properties, tags, location",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -137,31 +137,6 @@ const ContainerImageInput = z.object({
   "tag": z.string().describe("The Docker  image tag."),
 });
 
-const DiagnosticServicePropertiesInput = z.object({
-  "dataExportFrequencySeconds": z.number().int().describe(
-    "The frequency at which the data will be exported.",
-  ).nullish(),
-  "image": ContainerImageInput.describe(
-    "The details of Diagnostic Service Docker Image.",
-  ),
-  "logFormat": z.string().describe("The format for the logs generated.")
-    .nullish(),
-  "logLevel": z.string().describe("The format for the logs generated.")
-    .nullish(),
-  "maxDataStorageSize": z.number().int().describe(
-    "The maximum data stored in MiB.",
-  ).nullish(),
-  "metricsPort": z.number().int().describe(
-    "The port at which metrics is exposed.",
-  ).nullish(),
-  "openTelemetryTracesCollectorAddr": z.string().describe(
-    "The destination to collect traces. Diagnostic service will push traces to this endpoint",
-  ).nullish(),
-  "staleDataTimeoutSeconds": z.number().int().describe(
-    "Metric inactivity timeout.",
-  ).nullish(),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -371,7 +346,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/diagnosticService. Registered at `@swamp/azure/iotoperationsmq/mq-diagnostic-service`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-diagnostic-service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

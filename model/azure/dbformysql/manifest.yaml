@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/dbformysql"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DBforMySQL infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: flexible_server_administrator, flexible_server_advanced_threat_protection_setting, flexible_server_backup, flexible_server_backups_v2, flexible_server_configuration, flexible_server_database, flexible_server_fabric_mirroring_setting, flexible_server_firewall_rule, flexible_server_key, flexible_server_maintenance, flexible_server_private_endpoint_connection, flexible_server_private_link_resource, flexible_server, location_capability_set, location_operation_progress, location_operation_result, location_recommended_action_sessions_azure_async_operation, location_recommended_action_sessions_operation_result, server_administrator, server_advisor_recommended_action, server_advisor, server_configuration, server_database, server_firewall_rule, server_key, server_private_endpoint_connection, server_private_link_resource, server_query_text, server_security_alert_policy, server_top_query_statistic, server_virtual_network_rule, server_wait_statistic, server
+  - Updated: flexible_server_advanced_threat_protection_setting, flexible_server_private_link_resource, flexible_server, location_capability_set, location_operation_progress, location_operation_result, location_recommended_action_sessions_azure_async_operation, location_recommended_action_sessions_operation_result, server_advisor_recommended_action, server_advisor, server_private_link_resource, server_query_text, server_top_query_statistic, server_wait_statistic, server
 models:
   - flexible_server.ts
   - flexible_server_administrator.ts

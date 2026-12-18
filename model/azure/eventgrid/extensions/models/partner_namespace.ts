@@ -376,27 +376,6 @@ const InboundIpRuleInput = z.object({
   ).nullish(),
 });
 
-const PartnerNamespacePropertiesInput = z.object({
-  "partnerRegistrationFullyQualifiedId": z.string().describe(
-    "The fully qualified ARM Id of the partner registration that should be associated with this partner namespace. This takes the following format:\n/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.EventGrid/partnerRegistrations/{partnerRegistrationName}.",
-  ).nullish(),
-  "minimumTlsVersionAllowed": z.string().describe(
-    "Minimum TLS version of the publisher allowed to publish to this partner namespace Known values: 1.0, 1.1, 1.2, 1.3.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    'This determines if traffic is allowed over public network. By default it is enabled.\nYou can further restrict to specific IPs by configuring <seealso cref="P:Microsoft.Azure.Events.ResourceProvider.Common.Contracts.PartnerNamespaceProperties.InboundIpRules" /> Known values: Enabled, Disabled, SecuredByPerimeter.',
-  ).nullish(),
-  "inboundIpRules": z.array(InboundIpRuleInput).describe(
-    "This can be used to restrict traffic from specific IPs instead of all IPs. Note: These are considered only if PublicNetworkAccess is enabled.",
-  ).nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "This boolean is used to enable or disable local auth. Default value is false. When the property is set to true, only Microsoft Entra ID token will be used to authenticate if user is allowed to publish to the partner namespace.",
-  ).nullish(),
-  "partnerTopicRoutingMode": z.string().describe(
-    "This determines if events published to this partner namespace should use the source attribute in the event payload\nor use the channel name in the header when matching to the partner topic. If none is specified, source attribute routing will be used to match the partner topic. Known values: SourceEventAttribute, ChannelNameHeader.",
-  ).nullish(),
-});
-
 const InboundIpRuleCreate: z.ZodType = z.object({
   "ipMask": z.string().nullish(),
   "action": z.string().nullish(),
@@ -609,7 +588,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/partnerNamespaces. Registered at `@swamp/azure/eventgrid/partner-namespace`. */
 export const model = {
   type: "@swamp/azure/eventgrid/partner-namespace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

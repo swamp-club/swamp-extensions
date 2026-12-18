@@ -200,17 +200,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AssociationSubnetInput = z.object({
-  "id": z.string().describe("Association ID."),
-});
-
-const AssociationPropertiesInput = z.object({
-  "associationType": z.string().describe(
-    "Association Type Known values: subnets.",
-  ),
-  "subnet": AssociationSubnetInput.describe("Association Subnet").nullish(),
-});
-
 const AssociationSubnetCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -335,7 +324,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceNetworking/trafficControllers/associations. Registered at `@swamp/azure/servicenetworking/traffic-controller-association`. */
 export const model = {
   type: "@swamp/azure/servicenetworking/traffic-controller-association",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, trafficControllerName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

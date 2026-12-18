@@ -243,19 +243,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const RackPropertiesInput = z.object({
-  "availabilityZone": z.string().describe(
-    "The value that will be used for machines in this rack to represent the availability zones that can be referenced by Hybrid AKS Clusters for node arrangement.",
-  ),
-  "rackLocation": z.string().describe(
-    'The free-form description of the rack location. (e.g. "DTN Datacenter, Floor 3, Isle 9, Rack 2B")',
-  ),
-  "rackSerialNumber": z.string().describe(
-    "The unique identifier for the rack within Network Cloud cluster. An alternate unique alphanumeric value other than a serial number may be provided if desired.",
-  ),
-  "rackSkuId": z.string().describe("The SKU for the rack."),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -412,7 +399,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/racks. Registered at `@swamp/azure/networkcloud/rack`. */
 export const model = {
   type: "@swamp/azure/networkcloud/rack",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -3,6 +3,7 @@
 // and deterministic rules for two types that map to one model name.
 
 import type { AzureModel } from "./extensionModelGenerator.ts";
+import { namespaceSlug } from "./naming.ts";
 
 export type ModelSource = "typespec" | "swagger";
 
@@ -33,7 +34,10 @@ export class ModelMerger {
     const variant = `${k}#${built.fileName}`;
     if (source === "swagger") {
       if (this.typeSpecKeys.has(variant)) return;
-      if (this.failedNamespaces.has(built.namespace)) {
+      if (
+        this.failedNamespaces.has(built.namespace) ||
+        this.failedNamespaces.has(namespaceSlug(built.key.split("/")[0]))
+      ) {
         this.skipped.push({
           resource: built.key,
           reason:

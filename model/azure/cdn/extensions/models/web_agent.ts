@@ -146,17 +146,6 @@ const AgentPathInput = z.object({
   "path": z.string().describe("The actual path value."),
 });
 
-const WebAgentPropertiesInput = z.object({
-  "description": z.string().describe(
-    "Optional textual description of the agent.",
-  ).nullish(),
-  "systemPrompt": z.string().describe("System prompt for the web agent.")
-    .nullish(),
-  "paths": z.array(AgentPathInput).describe(
-    "List of paths associated with the web agent.",
-  ).nullish(),
-});
-
 const AgentPathCreate: z.ZodType = z.object({
   "type": z.string().nullish(),
   "path": z.string().nullish(),
@@ -297,7 +286,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/webAgents. Registered at `@swamp/azure/cdn/web-agent`. */
 export const model = {
   type: "@swamp/azure/cdn/web-agent",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

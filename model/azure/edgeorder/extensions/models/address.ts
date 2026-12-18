@@ -333,18 +333,6 @@ const ContactDetailsInput = z.object({
   ).nullish(),
 });
 
-const AddressPropertiesInput = z.object({
-  "addressClassification": z.string().describe(
-    "Type of address based on its usage context. Known values: Shipping, Site.",
-  ).nullish(),
-  "shippingAddress": ShippingAddressInput.describe(
-    "Shipping details for the address.",
-  ).nullish(),
-  "contactDetails": ContactDetailsInput.describe(
-    "Contact details for the address.",
-  ).nullish(),
-});
-
 const ShippingAddressCreate: z.ZodType = z.object({
   "streetAddress1": z.string().nullish(),
   "streetAddress2": z.string().nullish(),
@@ -535,7 +523,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EdgeOrder/addresses. Registered at `@swamp/azure/edgeorder/address`. */
 export const model = {
   type: "@swamp/azure/edgeorder/address",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

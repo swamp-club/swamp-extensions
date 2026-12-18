@@ -128,12 +128,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CreateOrUpdateTrustedIdProviderPropertiesInput = z.object({
-  "idProvider": z.string().describe(
-    "The URL of this trusted identity provider.",
-  ),
-});
-
 const CreateOrUpdateTrustedIdProviderPropertiesCreate: z.ZodType = z.object({
   "idProvider": z.string().nullish(),
 });
@@ -201,7 +195,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataLakeStore/accounts/trustedIdProviders. Registered at `@swamp/azure/datalakestore/account-trusted-id-provider`. */
 export const model = {
   type: "@swamp/azure/datalakestore/account-trusted-id-provider",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

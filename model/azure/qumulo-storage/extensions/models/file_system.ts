@@ -286,26 +286,6 @@ const UserDetailsInput = z.object({
   "email": z.string().meta({ sensitive: true }).describe("User Email"),
 });
 
-const FileSystemResourcePropertiesInput = z.object({
-  "marketplaceDetails": MarketplaceDetailsInput.describe("Marketplace details"),
-  "storageSku": z.string().describe("Storage Sku"),
-  "userDetails": UserDetailsInput.describe("User Details"),
-  "delegatedSubnetId": z.string().describe(
-    "Delegated subnet id for Vnet injection",
-  ),
-  "performanceTier": z.string().describe(
-    "Pre-Provisioned Performance of the Resource",
-  ).nullish(),
-  "clusterLoginUrl": z.string().describe("File system Id of the resource")
-    .nullish(),
-  "privateIPs": z.array(z.string()).describe("Private IPs of the resource")
-    .nullish(),
-  "adminPassword": z.string().meta({ sensitive: true }).describe(
-    "Initial administrator password of the resource",
-  ),
-  "availabilityZone": z.string().describe("Availability zone").nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -558,7 +538,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Qumulo.Storage/fileSystems. Registered at `@swamp/azure/qumulo-storage/file-system`. */
 export const model = {
   type: "@swamp/azure/qumulo-storage/file-system",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

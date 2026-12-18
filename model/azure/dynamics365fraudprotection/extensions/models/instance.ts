@@ -146,12 +146,6 @@ const DFPInstanceAdministratorsInput = z.object({
   ).nullish(),
 });
 
-const DFPInstancePropertiesInput = z.object({
-  "administration": DFPInstanceAdministratorsInput.describe(
-    "A collection of DFP instance administrators",
-  ).nullish(),
-});
-
 const DFPInstanceAdministratorsCreate: z.ZodType = z.object({
   "members": z.array(z.string()).nullish(),
 });
@@ -270,7 +264,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Dynamics365FraudProtection/instances. Registered at `@swamp/azure/dynamics365fraudprotection/instance`. */
 export const model = {
   type: "@swamp/azure/dynamics365fraudprotection/instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, properties, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

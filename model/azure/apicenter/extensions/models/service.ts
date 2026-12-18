@@ -223,12 +223,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ServicePropertiesInput = z.object({
-  "restore": z.boolean().describe(
-    "Flag used to restore soft-deleted API Center service. If specified and set to 'true' all other properties will be ignored.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -399,7 +393,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiCenter/services. Registered at `@swamp/azure/apicenter/service`. */
 export const model = {
   type: "@swamp/azure/apicenter/service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

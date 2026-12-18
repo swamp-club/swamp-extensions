@@ -188,18 +188,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ClusterAssociationPropertiesInput = z.object({
-  "clusterResourceId": z.string().describe(
-    "The AKS managed cluster or ACI SandboxGroup to enroll. The resource must be\nin the same subscription as the AgentFabric; a different resource group is\nallowed. Set at creation and immutable thereafter; to enroll a different\nresource, delete and recreate the association. AF rejects the request if\nthe resource is already associated with another fabric. Set at create; cannot change.",
-  ),
-  "sku": z.string().describe(
-    "Determines which AgentFabric components are deployed to the cluster.\nDefaults to Standard when omitted at creation. An update may upgrade\nStandard to Premium but cannot downgrade Premium to Standard. The SKU\nremains unchanged when omitted during an update. Known values: Standard, Premium.",
-  ).nullish(),
-  "workloadClusterGatewayIp": z.string().describe(
-    "The IPv4 or IPv6 address of the workload cluster gateway used for\ninternal Agent Fabric routing. The resource provider validates the value.",
-  ).nullish(),
-});
-
 const ClusterAssociationPropertiesCreate: z.ZodType = z.object({
   "clusterResourceId": z.string().nullish(),
   "sku": z.string().nullish(),
@@ -332,7 +320,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkSecurity/agentFabrics/clusterAssociations. Registered at `@swamp/azure/networksecurity/agent-fabric-cluster-association`. */
 export const model = {
   type: "@swamp/azure/networksecurity/agent-fabric-cluster-association",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, agentFabricName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

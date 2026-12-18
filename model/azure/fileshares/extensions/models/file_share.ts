@@ -262,45 +262,6 @@ const FileShareEncryptionInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const FileSharePropertiesInput: z.ZodType = z.object({
-  "mountName": z.string().describe(
-    "The name of the file share as seen by the end user when mounting the share, such as in a URI or UNC format in their operating system. Set at create; cannot change.",
-  ).nullish(),
-  "mediaTier": z.string().describe(
-    "The storage media tier of the file share. Known values: SSD, HDD. Set at create; cannot change.",
-  ).nullish(),
-  "redundancy": z.string().describe(
-    "The chosen redundancy level of the file share. Known values: Local, Zone. Set at create; cannot change.",
-  ).nullish(),
-  "protocol": z.string().describe(
-    "The file sharing protocol for this file share. Known values: NFS. Set at create; cannot change.",
-  ).nullish(),
-  "scaleMode": z.string().describe(
-    "The scale mode selected when the file share is created. Known values: Compatibility, Scale. Set at create; cannot change.",
-  ).nullish(),
-  "provisionedStorageGiB": z.number().int().describe(
-    "The provisioned storage size of the share in GiB (1 GiB is 1024^3 bytes or 1073741824 bytes). A component of the file share's bill is the provisioned storage, regardless of the amount of used storage.",
-  ).nullish(),
-  "provisionedIOPerSec": z.number().int().describe(
-    "The provisioned IO / sec of the share.",
-  ).nullish(),
-  "provisionedThroughputMiBPerSec": z.number().int().describe(
-    "The provisioned throughput / sec of the share.",
-  ).nullish(),
-  "nfsProtocolProperties": NfsProtocolPropertiesInput.describe(
-    "Protocol settings specific NFS.",
-  ).nullish(),
-  "publicAccessProperties": PublicAccessPropertiesInput.describe(
-    "The set of properties for control public access.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Gets or sets allow or disallow public network access to azure managed file share Known values: Enabled, Disabled.",
-  ).nullish(),
-  "encryption": FileShareEncryptionInput.describe(
-    "Encryption settings for the file share.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput: z.ZodType = z.object({});
 
 const ManagedServiceIdentityInput: z.ZodType = z.object({
@@ -771,7 +732,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.FileShares/fileShares. Registered at `@swamp/azure/fileshares/file-share`. */
 export const model = {
   type: "@swamp/azure/fileshares/file-share",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

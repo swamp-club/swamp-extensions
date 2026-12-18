@@ -140,24 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const RegistryDevicePropertiesInput = z.object({
-  "enablementState": z.string().describe(
-    "Whether the device is enabled or disabled. A disabled device cannot send messages, be updated, or reprovision. Known values: Enabled, Disabled.",
-  ),
-  "deviceTypeRefs": z.array(z.string()).describe(
-    "Pointers to type metadata about this device (e.g., The WoT Thing Model for the device).",
-  ).nullish(),
-  "externalDeviceId": z.string().describe(
-    "A Device ID provided by the customer. Set at create; cannot change.",
-  ).nullish(),
-  "manufacturer": z.string().describe("Device manufacturer.").nullish(),
-  "model": z.string().describe("Device model.").nullish(),
-  "hardwareRevision": z.string().describe("Device hardware revision.")
-    .nullish(),
-  "softwareRevision": z.string().describe("Device software revision.")
-    .nullish(),
-});
-
 const RegistryDevicePropertiesCreate: z.ZodType = z.object({
   "enablementState": z.string().nullish(),
   "deviceTypeRefs": z.array(z.string()).nullish(),
@@ -306,7 +288,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/namespaces/registryDevices. Registered at `@swamp/azure/deviceregistry/namespace-registry-device`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/namespace-registry-device",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -491,45 +491,6 @@ const RegistrySyncResultInput = z.object({
   ).nullish(),
 });
 
-const ConnectedRegistryPropertiesInput = z.object({
-  "mode": z.string().describe(
-    "The mode of the connected registry resource that indicates the permissions of the registry. Known values: ReadWrite, ReadOnly, Registry, Mirror.",
-  ),
-  "parent": ParentPropertiesInput.describe(
-    "The parent of the connected registry.",
-  ),
-  "clientTokenIds": z.array(z.string()).describe(
-    "The list of the ACR token resource IDs used to authenticate clients to the connected registry.",
-  ).nullish(),
-  "loginServer": LoginServerPropertiesInput.describe(
-    "The login server properties of the connected registry.",
-  ).nullish(),
-  "logging": LoggingPropertiesInput.describe(
-    "The logging properties of the connected registry.",
-  ).nullish(),
-  "notificationsList": z.array(z.string()).describe(
-    "The list of notifications subscription information for the connected registry.",
-  ).nullish(),
-  "garbageCollection": GarbageCollectionPropertiesInput.describe(
-    "The garbage collection properties of the connected registry.",
-  ).nullish(),
-  "registrySyncResult": RegistrySyncResultInput.describe(
-    "The result of the connected registry's most recent sync with its parent.",
-  ).nullish(),
-});
-
-const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const SyncUpdatePropertiesInput = z.object({
   "schedule": z.string().describe(
     "The cron expression indicating the schedule that the connected registry will sync with its parent.",
@@ -543,6 +504,18 @@ const SyncUpdatePropertiesInput = z.object({
   "authType": z.string().describe(
     "The authentication type used for the connected registry to sync with its parent. Known values: SyncToken, ManagedIdentity.",
   ).nullish(),
+});
+
+const UserAssignedIdentityInput = z.object({});
+
+const ManagedServiceIdentityInput = z.object({
+  "type": z.string().describe(
+    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
+  ),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserAssignedIdentityInput.nullable().nullable(),
+  ).describe("The identities assigned to this resource by the user.").nullish(),
 });
 
 const SyncPropertiesCreate: z.ZodType = z.object({
@@ -927,7 +900,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/connectedRegistries. Registered at `@swamp/azure/containerregistry/registry-connected-registry`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-connected-registry",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

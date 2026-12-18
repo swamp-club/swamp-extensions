@@ -287,29 +287,6 @@ const StorageProfileInput = z.object({
   ).nullish(),
 });
 
-const ServerPropertiesForCreateInput = z.looseObject({
-  "version": z.string().describe(
-    "Server version. Known values: 9.5, 9.6, 10, 10.0, 10.2, 11.",
-  ).nullish(),
-  "sslEnforcement": z.enum(["Enabled", "Disabled"]).describe(
-    "Enable ssl enforcement or not when connect to server.",
-  ).nullish(),
-  "minimalTlsVersion": z.string().describe(
-    "Enforce a minimal Tls version for the server. Known values: TLS1_0, TLS1_1, TLS1_2, TLSEnforcementDisabled.",
-  ).nullish(),
-  "infrastructureEncryption": z.string().describe(
-    "Status showing whether the server enabled infrastructure encryption. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether or not public network access is allowed for this server. Value is optional but if passed in, must be 'Enabled' or 'Disabled' Known values: Enabled, Disabled.",
-  ).nullish(),
-  "storageProfile": StorageProfileInput.describe("Storage profile of a server.")
-    .nullish(),
-  "createMode": z.string().describe(
-    "The mode to create a new server. Known values: Default, PointInTimeRestore, GeoRestore, Replica.",
-  ),
-});
-
 const ResourceIdentityCreate: z.ZodType = z.object({
   "type": z.string().nullish(),
 });
@@ -654,7 +631,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforPostgreSQL/servers. Registered at `@swamp/azure/dbforpostgresql/server`. */
 export const model = {
   type: "@swamp/azure/dbforpostgresql/server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, identity, sku, properties, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -2773,11 +2773,6 @@ const ExportPolicyRuleInput = z.object({
   ).nullish(),
 });
 
-const VolumePropertiesExportPolicyInput = z.object({
-  "rules": z.array(ExportPolicyRuleInput).describe("Export policy rule")
-    .nullish(),
-});
-
 const VolumeBackupPropertiesInput = z.object({
   "backupPolicyId": z.string().describe("Backup Policy Resource ID").nullish(),
   "policyEnforced": z.boolean().describe("Policy Enforced").nullish(),
@@ -2816,26 +2811,6 @@ const VolumeRelocationPropertiesInput = z.object({
   ).nullish(),
 });
 
-const RansomwareProtectionSettingsInput = z.object({
-  "desiredRansomwareProtectionState": z.string().describe(
-    "The desired value of the Advanced Ransomware Protection feature state available to the volume Known values: Disabled, Enabled.",
-  ).nullish(),
-});
-
-const VolumePropertiesDataProtectionInput = z.object({
-  "backup": VolumeBackupPropertiesInput.describe("Backup Properties").nullish(),
-  "replication": ReplicationObjectInput.describe("Replication properties")
-    .nullish(),
-  "snapshot": VolumeSnapshotPropertiesInput.describe("Snapshot properties.")
-    .nullish(),
-  "volumeRelocation": VolumeRelocationPropertiesInput.describe(
-    "VolumeRelocation properties",
-  ).nullish(),
-  "ransomwareProtection": RansomwareProtectionSettingsInput.describe(
-    "Advanced Ransomware Protection settings",
-  ).nullish(),
-});
-
 const AsyncDirectoryDeleteInput = z.object({
   "status": z.string().describe(
     "Specifies whether Async Directory Delete is enabled for the volume. Known values: Enabled, Disabled.",
@@ -2852,162 +2827,6 @@ const PlacementKeyValuePairsInput = z.object({
   "value": z.string().describe(
     "Value for an application specific parameter for the placement of volumes in the volume group",
   ),
-});
-
-const VolumeNamespacePropertiesInput = z.object({
-  "originVolume": z.string().describe(
-    "Indicates whether this volume is designated as an origin for cache volumes. Known values: Disabled, Enabled.",
-  ).nullish(),
-});
-
-const VolumePropertiesInput = z.object({
-  "creationToken": z.string().describe(
-    "A unique file path for the volume. Used when creating mount targets Set at create; cannot change.",
-  ),
-  "serviceLevel": z.string().describe(
-    "The service level of the file system Known values: Standard, Premium, Ultra, StandardZRS, Flexible.",
-  ).nullish(),
-  "usageThresholdOld": z.number().int().describe(
-    "Maximum storage quota allowed for a file system in bytes. This is a soft quota used for alerting only. For regular volumes, valid values are in the range 50GiB to 100TiB. For large volumes, valid values are in the range 100TiB to 500TiB, and on an exceptional basis, from to 2400GiB to 2400TiB. Values expressed in bytes as multiples of 1 GiB.",
-  ),
-  "usageThreshold": z.number().int().describe(
-    "Maximum storage quota allowed for a file system in bytes. This is a soft quota used for alerting only. For regular volumes, valid values are in the range 50GiB to 100TiB.\nFor large volumes, valid values are in the range 100TiB to 500TiB, and on an exceptional basis, from to 2400GiB to 2400TiB.\nFor extra large volumes, valid values are in the range 2400GiB to 7200TiB. Values expressed in bytes as multiples of 1 GiB.",
-  ),
-  "exportPolicy": VolumePropertiesExportPolicyInput.describe(
-    "Set of export policy rules",
-  ).nullish(),
-  "protocolTypes": z.array(z.string()).describe(
-    "Specify the protocol types for the volume. Supported values are NFSv3, NFSv4.1, and CIFS. For SMB volumes, specify CIFS.\nThe value SMB isn't supported in the protocolTypes property. Default: NFSv3",
-  ).nullish(),
-  "snapshotId": z.string().nullable().describe(
-    "Resource identifier used to identify the Snapshot. Set at create; cannot change.",
-  ).nullish(),
-  "deleteBaseSnapshot": z.boolean().describe(
-    "If enabled (true) the snapshot the volume was created from will be automatically deleted after the volume create operation has finished.  Defaults to false",
-  ).nullish(),
-  "backupId": z.string().nullable().describe(
-    "Resource identifier used to identify the Backup. Set at create; cannot change.",
-  ).nullish(),
-  "subnetId": z.string().describe(
-    "The Azure Resource URI for a delegated subnet. Must have the delegation Microsoft.NetApp/volumes",
-  ),
-  "networkFeatures": z.string().describe(
-    "The original value of the network features type available to the volume at the time it was created. Known values: Basic, Standard, Basic_Standard, Standard_Basic. Set at create; cannot change.",
-  ).nullish(),
-  "volumeType": z.string().describe(
-    "What type of volume is this. For destination volumes in Cross Region Replication, set type to DataProtection. For creating clone volume, set type to ShortTermClone Set at create; cannot change.",
-  ).nullish(),
-  "dataProtection": VolumePropertiesDataProtectionInput.describe(
-    "DataProtection type volumes include an object containing details of the replication",
-  ).nullish(),
-  "acceptGrowCapacityPoolForShortTermCloneSplit": z.string().describe(
-    "While auto splitting the short term clone volume, if the parent pool does not have enough space to accommodate the volume after split, it will be automatically resized, which will lead to increased billing. To accept capacity pool size auto grow and create a short term clone volume, set the property as accepted. Known values: Accepted, Declined. Set at create; cannot change.",
-  ).nullish(),
-  "snapshotDirectoryVisible": z.boolean().describe(
-    "If enabled (true) the volume will contain a read-only snapshot directory which provides access to each of the volume's snapshots (defaults to true).",
-  ).nullish(),
-  "kerberosEnabled": z.boolean().describe(
-    "Describe if a volume is KerberosEnabled. To be use with swagger version 2020-05-01 or later Set at create; cannot change.",
-  ).nullish(),
-  "securityStyle": z.string().describe(
-    "The security style of volume, default unix, defaults to ntfs for dual protocol or CIFS protocol Known values: ntfs, unix. Set at create; cannot change.",
-  ).nullish(),
-  "smbEncryption": z.boolean().describe(
-    "Enables encryption for in-flight smb3 data. Only applicable for SMB/DualProtocol volume. To be used with swagger version 2020-08-01 or later",
-  ).nullish(),
-  "smbAccessBasedEnumeration": z.string().nullable().describe(
-    "Enables access-based enumeration share property for SMB Shares. Only applicable for SMB/DualProtocol volume",
-  ).nullish(),
-  "smbNonBrowsable": z.string().describe(
-    "Enables non-browsable property for SMB Shares. Only applicable for SMB/DualProtocol volume Known values: Disabled, Enabled.",
-  ).nullish(),
-  "smbContinuouslyAvailable": z.boolean().describe(
-    "Enables continuously available share property for smb volume. Only applicable for SMB volume",
-  ).nullish(),
-  "smbOplocks": z.string().describe(
-    "Enables or disables SMB opportunistic lock property for SMB Shares. Only applicable for SMB/DualProtocol volume Known values: Disabled, Enabled.",
-  ).nullish(),
-  "throughputMibps": z.number().nullable().describe(
-    "Maximum throughput in MiB/s that can be achieved by this volume and this will be accepted as input only for manual qosType volume",
-  ).nullish(),
-  "encryptionKeySource": z.string().describe(
-    "Source of key used to encrypt data in volume. Applicable if NetApp account has encryption.keySource = 'Microsoft.KeyVault'. Possible values (case-insensitive) are: 'Microsoft.NetApp, Microsoft.KeyVault' Known values: Microsoft.NetApp, Microsoft.KeyVault.",
-  ).nullish(),
-  "keyVaultPrivateEndpointResourceId": z.string().describe(
-    "The resource ID of private endpoint for KeyVault. It must reside in the same VNET as the volume. Only applicable if encryptionKeySource = 'Microsoft.KeyVault'.",
-  ).nullish(),
-  "ldapEnabled": z.boolean().describe(
-    "Specifies whether LDAP is enabled or not for a given NFS volume. Set at create; cannot change.",
-  ).nullish(),
-  "ldapServerType": z.string().describe(
-    "Specifies the type of LDAP server for a given NFS volume. Known values: ActiveDirectory, OpenLDAP, OpenLdap. Set at create; cannot change.",
-  ).nullish(),
-  "coolAccess": z.boolean().describe(
-    "Specifies whether Cool Access(tiering) is enabled for the volume.",
-  ).nullish(),
-  "coolnessPeriod": z.number().int().describe(
-    "Specifies the number of days after which data that is not accessed by clients will be tiered.",
-  ).nullish(),
-  "coolAccessRetrievalPolicy": z.string().describe(
-    "coolAccessRetrievalPolicy determines the data retrieval behavior from the cool tier to standard storage based on the read pattern for cool access enabled volumes. The possible values for this field are:\nDefault - Data will be pulled from cool tier to standard storage on random reads. This policy is the default.\nOnRead - All client-driven data read is pulled from cool tier to standard storage on both sequential and random reads.\nNever - No client-driven data is pulled from cool tier to standard storage. Known values: Default, OnRead, Never.",
-  ).nullish(),
-  "coolAccessTieringPolicy": z.string().describe(
-    "coolAccessTieringPolicy determines which cold data blocks are moved to cool tier. The possible values for this field are: Auto - Moves cold user data blocks in both the Snapshot copies and the active file system to the cool tier tier. This policy is the default. SnapshotOnly - Moves user data blocks of the Volume Snapshot copies that are not associated with the active file system to the cool tier. Known values: Auto, SnapshotOnly.",
-  ).nullish(),
-  "unixPermissions": z.string().nullable().describe(
-    "UNIX permissions for NFS volume accepted in octal 4 digit format. First digit selects the set user ID(4), set group ID (2) and sticky (1) attributes. Second digit selects permission for the owner of the file: read (4), write (2) and execute (1). Third selects permissions for other users in the same group. the fourth for other users not in the group. 0755 - gives read/write/execute permissions to owner and read/execute to group and other users.",
-  ).nullish(),
-  "avsDataStore": z.string().describe(
-    "Specifies whether the volume is enabled for Azure VMware Solution (AVS) datastore purpose Known values: Enabled, Disabled. Set at create; cannot change.",
-  ).nullish(),
-  "isDefaultQuotaEnabled": z.boolean().describe(
-    "Specifies if default quota is enabled for the volume.",
-  ).nullish(),
-  "asyncDirectoryDelete": AsyncDirectoryDeleteInput.describe(
-    "Async Directory Delete configuration for the volume.",
-  ).nullish(),
-  "defaultUserQuotaInKiBs": z.number().int().describe(
-    "Default user quota for volume in KiBs. If isDefaultQuotaEnabled is set, the minimum value of 4 KiBs applies .",
-  ).nullish(),
-  "defaultGroupQuotaInKiBs": z.number().int().describe(
-    "Default group quota for volume in KiBs. If isDefaultQuotaEnabled is set, the minimum value of 4 KiBs applies.",
-  ).nullish(),
-  "capacityPoolResourceId": z.string().describe(
-    "Pool Resource Id used in case of creating a volume through volume group",
-  ).nullish(),
-  "proximityPlacementGroup": z.string().describe(
-    "Proximity placement group associated with the volume",
-  ).nullish(),
-  "volumeSpecName": z.string().describe(
-    "Volume spec name is the application specific designation or identifier for the particular volume in a volume group for e.g. data, log",
-  ).nullish(),
-  "placementRules": z.array(PlacementKeyValuePairsInput).describe(
-    "Application specific placement rules for the particular volume",
-  ).nullish(),
-  "enableSubvolumes": z.string().describe(
-    "Flag indicating whether subvolume operations are enabled on the volume\nDeprecated. Subvolume operations and this flag will be removed in a future API version. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "isLargeVolume": z.boolean().describe(
-    "Specifies whether volume is a Large Volume or Regular Volume. Set at create; cannot change.",
-  ).nullish(),
-  "largeVolumeType": z.string().describe(
-    "Specifies the type of the Large Volume. When set to 'LargeVolume', the large volume is created with standard configuration.\nIf it is set to 'ExtraLargeVolume7Dot2PiB', the extra large volume is created with higher capacity limit 7.2PiB with cool access enabled,\ndelivering higher capacity limit with lower costs. Known values: LargeVolume, PremExtraLargeVolume7Dot2PiB. Set at create; cannot change.",
-  ).nullish(),
-  "language": z.string().describe(
-    "Language supported for volume. Known values: c.utf-8, utf8mb4, ar, ar.utf-8, hr, hr.utf-8, cs, cs.utf-8, da, da.utf-8, nl, nl.utf-8, en, en.utf-8, fi, fi.utf-8, fr, fr.utf-8, de, de.utf-8, he, he.utf-8, hu, hu.utf-8, it, it.utf-8, ja, ja.utf-8, ja-v1, ja-v1.utf-8, ja-jp.pck, ja-jp.pck.utf-8, ja-jp.932, ja-jp.932.utf-8, ja-jp.pck-v2, ja-jp.pck-v2.utf-8, ko, ko.utf-8, no, no.utf-8, pl, pl.utf-8, pt, pt.utf-8, c, ro, ro.utf-8, ru, ru.utf-8, zh, zh.utf-8, zh.gbk, zh.gbk.utf-8, zh-tw.big5, zh-tw.big5.utf-8, zh-tw, zh-tw.utf-8, sk, sk.utf-8, sl, sl.utf-8, es, es.utf-8, sv, sv.utf-8, tr, tr.utf-8, en-us, en-us.utf-8.",
-  ).nullish(),
-  "breakthroughModeOld": z.string().describe(
-    "Specifies whether the volume operates in Breakthrough Mode. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "breakthroughMode": z.string().describe(
-    "Specifies whether the volume operates in Breakthrough Mode. Known values: Enabled, Disabled. Set at create; cannot change.",
-  ).nullish(),
-  "geoNamespaceProperties": VolumeNamespacePropertiesInput.describe(
-    "Geographic namespace properties for this volume.",
-  ).nullish(),
-  "workloadApplicationType": z.string().describe(
-    "Specifies the workload application type. Known values: DatabaseSAPHANA, DatabaseDB2, DatabaseOracle, DatabaseOther, AVDFSLogix, AVDOther, CitrixFSLogix, CitrixOther, AzureVMwareSolutionDatastore, AzureVMwareSolutionGuestMount, AzureRedHatOpenShift, AzureKubernetesService, Other. Set at create; cannot change.",
-  ).nullish(),
 });
 
 const ExportPolicyRuleCreate: z.ZodType = z.object({
@@ -3843,7 +3662,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/capacityPools/volumes. Registered at `@swamp/azure/netapp/net-app-account-capacity-pool-volume`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-capacity-pool-volume",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, poolName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

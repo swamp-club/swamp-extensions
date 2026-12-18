@@ -285,21 +285,6 @@ const DiskInput = z.object({
   "id": z.string().describe("Unique Azure Resource ID of the Managed Disk."),
 });
 
-const DiskPoolCreatePropertiesInput = z.object({
-  "availabilityZones": z.array(z.string()).describe(
-    'Logical zone for Disk Pool resource; example: ["1"].',
-  ).nullish(),
-  "disks": z.array(DiskInput).describe(
-    "List of Azure Managed Disks to attach to a Disk Pool.",
-  ).nullish(),
-  "subnetId": z.string().describe(
-    "Azure Resource ID of a Subnet for the Disk Pool. Set at create; cannot change.",
-  ),
-  "additionalCapabilities": z.array(z.string()).describe(
-    "List of additional capabilities for a Disk Pool.",
-  ).nullish(),
-});
-
 const SkuCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "tier": z.string().nullish(),
@@ -474,7 +459,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StoragePool/diskPools. Registered at `@swamp/azure/storagepool/disk-pool`. */
 export const model = {
   type: "@swamp/azure/storagepool/disk-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, sku, properties, tags, location, managedBy, managedByExtended",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

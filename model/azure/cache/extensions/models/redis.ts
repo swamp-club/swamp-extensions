@@ -740,52 +740,6 @@ const SkuInput = z.object({
   ),
 });
 
-const RedisCreatePropertiesInput = z.object({
-  "redisConfiguration": RedisCommonPropertiesRedisConfigurationInput.describe(
-    "All Redis Settings. Few possible keys: rdb-backup-enabled,rdb-storage-connection-string,rdb-backup-frequency,maxmemory-delta, maxmemory-policy,notify-keyspace-events, aof-backup-enabled, aof-storage-connection-string-0, aof-storage-connection-string-1 etc.",
-  ).nullish(),
-  "redisVersion": z.string().describe(
-    "Redis version. This should be in the form 'major[.minor]' (only 'major' is required) or the value 'latest' which refers to the latest stable Redis version that is available. Supported versions: 4.0, 6.0 (latest). Default value is 'latest'.",
-  ).nullish(),
-  "enableNonSslPort": z.boolean().describe(
-    "Specifies whether the non-ssl Redis server port (6379) is enabled.",
-  ).nullish(),
-  "replicasPerMaster": z.number().int().describe(
-    "The number of replicas to be created per primary.",
-  ).nullish(),
-  "replicasPerPrimary": z.number().int().describe(
-    "The number of replicas to be created per primary.",
-  ).nullish(),
-  "tenantSettings": z.record(z.string(), z.string().nullable()).describe(
-    "A dictionary of tenant settings",
-  ).nullish(),
-  "shardCount": z.number().int().describe(
-    "The number of shards to be created on a Premium Cluster Cache.",
-  ).nullish(),
-  "minimumTlsVersion": z.string().describe(
-    "Optional: requires clients to use a specified TLS version (or higher) to connect (e,g, '1.0', '1.1', '1.2') Known values: 1.0, 1.1, 1.2.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether or not public endpoint access is allowed for this cache.  Value is optional but if passed in, must be 'Enabled' or 'Disabled'. If 'Disabled', private endpoints are the exclusive access method. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "updateChannel": z.string().describe(
-    "Optional: Specifies the update channel for the monthly Redis updates your Redis Cache will receive. Caches using 'Preview' update channel get latest Redis updates at least 4 weeks ahead of 'Stable' channel caches. Default value is 'Stable'. Known values: Stable, Preview.",
-  ).nullish(),
-  "disableAccessKeyAuthentication": z.boolean().describe(
-    "Authentication to Redis through access keys is disabled when set as true. Default value is false.",
-  ).nullish(),
-  "zonalAllocationPolicy": z.string().describe(
-    "Optional: Specifies how availability zones are allocated to the Redis cache. 'Automatic' enables zone redundancy and Azure will automatically select zones based on regional availability and capacity. 'UserDefined' will select availability zones passed in by you using the 'zones' parameter. 'NoZones' will produce a non-zonal cache. If 'zonalAllocationPolicy' is not passed, it will be set to 'UserDefined' when zones are passed in, otherwise, it will be set to 'Automatic' in regions where zones are supported and 'NoZones' in regions where zones are not supported. Known values: Automatic, UserDefined, NoZones.",
-  ).nullish(),
-  "sku": SkuInput.describe("The SKU of the Redis cache to deploy."),
-  "subnetId": z.string().describe(
-    "The full resource ID of a subnet in a virtual network to deploy the Redis cache in. Example format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/Microsoft.{Network|ClassicNetwork}/VirtualNetworks/vnet1/subnets/subnet1",
-  ).nullish(),
-  "staticIP": z.string().describe(
-    "Static IP address. Optionally, may be specified when deploying a Redis cache inside an existing Azure Virtual Network; auto assigned by default. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1293,7 +1247,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cache/redis. Registered at `@swamp/azure/cache/redis`. */
 export const model = {
   type: "@swamp/azure/cache/redis",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, properties, zones, location, tags, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

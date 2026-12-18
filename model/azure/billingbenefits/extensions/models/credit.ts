@@ -493,45 +493,6 @@ const CreditBreakdownItemInput = z.object({
   ).nullish(),
 });
 
-const CreditPropertiesInput = z.object({
-  "status": z.string().describe(
-    "Status of the credit Known values: Unknown, Pending, Active, Succeeded, Canceled, Failed, Expired, Exhausted, NotStarted.",
-  ).nullish(),
-  "productCode": z.string().describe("Product UPN for the credit type")
-    .nullish(),
-  "displayName": z.string().describe("Display name").nullish(),
-  "reason": CreditReasonInput.describe(
-    "The reason for the credit. Not required if not applicable.",
-  ).nullish(),
-  "credit": CommitmentInput.describe(
-    "The entire investment amount for the credit contract, including currency and amount",
-  ).nullish(),
-  "startAt": z.string().describe("Start DateTime.").nullish(),
-  "endAt": z.string().describe("End DateTime in UTC.").nullish(),
-  "policies": CreditPoliciesInput.describe(
-    "Credit breakdown item representing a milestone, line-item, or no-charge service",
-  ).nullish(),
-  "billingAccountResourceId": z.string().describe(
-    "Fully-qualified identifier of the billing account where the benefit is applied. Present only for Enterprise Agreement customers.",
-  ).nullish(),
-  "breakdown": z.array(CreditBreakdownItemInput).describe(
-    "Credit line-items/milestones/no-charge services breakdown",
-  ).nullish(),
-  "systemId": z.string().describe("System identifier").nullish(),
-  "fundingSystemId": z.string().describe(
-    "Unique identifier (UUID) of the funding lot assigned by the benefit publisher. Used in credit transfer scenarios to trace the originating credit lot. Set at create; cannot change.",
-  ).nullish(),
-  "resourceId": z.string().describe(
-    "Fully-qualified resource identifier of the resource. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.BillingBenefits/{benefitType}/{benefitName}.",
-  ).nullish(),
-  "invitationId": z.string().describe(
-    "Invitation identifier Set at create; cannot change.",
-  ).nullish(),
-  "appliedScopeType": z.string().describe(
-    "Type of the applied scope for the credit. Known values: BillingAccount, BillingProfile, Customer.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -997,7 +958,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.BillingBenefits/credits. Registered at `@swamp/azure/billingbenefits/credit`. */
 export const model = {
   type: "@swamp/azure/billingbenefits/credit",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, managedBy, kind, identity, sku, plan",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

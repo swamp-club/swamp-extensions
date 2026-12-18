@@ -140,14 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const EdgeConnectorPropertiesInput = z.object({
-  "connectivityModel": z.string().describe(
-    "How the EdgeConnector establishes connectivity to on-prem infrastructure. Known values: none, direct, arcProxy, expressRoute.",
-  ).nullish(),
-  "version": z.string().describe("Software version of the control plane.")
-    .nullish(),
-});
-
 const EdgeConnectorPropertiesCreate: z.ZodType = z.object({
   "connectivityModel": z.string().nullish(),
   "version": z.string().nullish(),
@@ -261,7 +253,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/edgeConnectors. Registered at `@swamp/azure/managednetworkfabric/edge-connector`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/edge-connector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1338,137 +1338,17 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
+const FeatureFlagPropertiesInput = z.object({
+  "featureFlagName": z.string().describe("Feature flag name.").nullish(),
+  "featureFlagValue": z.string().describe("Feature flag value.").nullish(),
+});
+
 const IdentitySelectorInput = z.object({
   "identityType": z.string().describe(
     "The type of managed identity that is being selected. Known values: SystemAssignedIdentity, UserAssignedIdentity.",
   ),
   "userAssignedIdentityResourceId": z.string().describe(
     "The user assigned managed identity resource ID to use. Mutually exclusive with a system assigned identity type.",
-  ).nullish(),
-});
-
-const StorageAccountConfigurationInput = z.object({
-  "storageAccountId": z.string().describe(
-    "Network Fabric storage account resource identifier.",
-  ).nullish(),
-  "storageAccountIdentity": IdentitySelectorInput.describe(
-    "The selection of the managed identity to use with this storage account. The identity type must be either system assigned or user assigned.",
-  ).nullish(),
-});
-
-const TerminalServerConfigurationInput = z.object({
-  "username": z.string().describe(
-    "Username for the terminal server connection.",
-  ),
-  "password": z.string().meta({ sensitive: true }).describe(
-    "Password for the terminal server connection.",
-  ),
-  "serialNumber": z.string().describe("Serial Number of Terminal server.")
-    .nullish(),
-  "primaryIpv4Prefix": z.string().describe("IPv4 Address Prefix."),
-  "primaryIpv6Prefix": z.string().describe("IPv6 Address Prefix.").nullish(),
-  "secondaryIpv4Prefix": z.string().describe("Secondary IPv4 Address Prefix."),
-  "secondaryIpv6Prefix": z.string().describe("Secondary IPv6 Address Prefix.")
-    .nullish(),
-});
-
-const RouteTargetInformationInput = z.object({
-  "importIpv4RouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for incoming routes into CE.",
-  ).nullish(),
-  "importIpv6RouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for incoming routes from CE.",
-  ).nullish(),
-  "exportIpv4RouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for outgoing routes into CE.",
-  ).nullish(),
-  "exportIpv6RouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for outgoing routes from CE.",
-  ).nullish(),
-});
-
-const VpnOptionBPropertiesInput = z.object({
-  "importRouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for incoming routes into CE. This is for backward compatibility.",
-  ).nullish(),
-  "exportRouteTargets": z.array(z.string()).describe(
-    "Route Targets to be applied for outgoing routes from CE. This is for backward compatibility.",
-  ).nullish(),
-  "routeTargets": RouteTargetInformationInput.describe(
-    "Route Targets to be applied.",
-  ).nullish(),
-});
-
-const BfdConfigurationInput = z.object({
-  "intervalInMilliSeconds": z.number().int().describe(
-    "Interval in milliseconds. Example: 300.",
-  ).nullish(),
-  "multiplier": z.number().int().describe(
-    "Multiplier for the Bfd Configuration. Example: 5.",
-  ).nullish(),
-});
-
-const VpnOptionAPropertiesInput = z.object({
-  "primaryIpv4Prefix": z.string().describe("IPv4 Address Prefix.").nullish(),
-  "primaryIpv6Prefix": z.string().describe("IPv6 Address Prefix.").nullish(),
-  "secondaryIpv4Prefix": z.string().describe("Secondary IPv4 Address Prefix.")
-    .nullish(),
-  "secondaryIpv6Prefix": z.string().describe("Secondary IPv6 Address Prefix.")
-    .nullish(),
-  "mtu": z.number().int().describe("MTU to use for option A peering.")
-    .nullish(),
-  "vlanId": z.number().int().describe("Vlan Id.Example : 501"),
-  "peerASN": z.number().int().describe("Peer ASN number.Example : 28"),
-  "bfdConfiguration": BfdConfigurationInput.describe(
-    "BFD Configuration properties.",
-  ).nullish(),
-});
-
-const VpnConfigurationPropertiesInput = z.object({
-  "networkToNetworkInterconnectId": z.string().describe(
-    "ARM Resource ID of the Network To Network Interconnect.",
-  ).nullish(),
-  "peeringOption": z.string().describe(
-    "Peering option list. Known values: OptionA, OptionB.",
-  ),
-  "optionBProperties": VpnOptionBPropertiesInput.describe("option B properties")
-    .nullish(),
-  "optionAProperties": VpnOptionAPropertiesInput.describe("option A properties")
-    .nullish(),
-});
-
-const ManagementNetworkConfigurationPropertiesInput = z.object({
-  "infrastructureVpnConfiguration": VpnConfigurationPropertiesInput.describe(
-    "VPN Configuration properties.",
-  ),
-  "workloadVpnConfiguration": VpnConfigurationPropertiesInput.describe(
-    "VPN Configuration properties.",
-  ),
-});
-
-const FeatureFlagPropertiesInput = z.object({
-  "featureFlagName": z.string().describe("Feature flag name.").nullish(),
-  "featureFlagValue": z.string().describe("Feature flag value.").nullish(),
-});
-
-const UniqueRouteDistinguisherPropertiesInput = z.object({
-  "uniqueRdConfigurationState": z.string().describe(
-    "Unique Route Distinguisher configuration state. Default is Enabled. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "nniDerivedUniqueRdConfigurationState": z.string().describe(
-    "NNI derived unique Route Distinguisher state. Default is Disabled. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
-const AuthorizedTransceiverPropertiesInput = z.object({
-  "vendor": z.string().describe("Vendor of the transceiver.").nullish(),
-  "key": z.string().describe("Key that must be configured on the fabric.")
-    .nullish(),
-});
-
-const QosPropertiesInput = z.object({
-  "qosConfigurationState": z.string().describe(
-    "QoS configuration state. Default is Disabled. Known values: Disabled, Enabled.",
   ).nullish(),
 });
 
@@ -1479,6 +1359,24 @@ const SecretArchiveSettingsInput = z.object({
   "vaultUri": z.string().describe(
     "The URI for the key vault used as the secret archive.",
   ),
+});
+
+const IdentitySelectorPatchInput = z.object({
+  "identityType": z.string().describe(
+    "The type of managed identity that is being selected. Known values: SystemAssignedIdentity, UserAssignedIdentity.",
+  ).nullish(),
+  "userAssignedIdentityResourceId": z.string().describe(
+    "The user assigned managed identity resource ID to use. Mutually exclusive with a system assigned identity type.",
+  ).nullish(),
+});
+
+const SecretArchivePatchSettingsInput = z.object({
+  "associatedIdentity": IdentitySelectorPatchInput.describe(
+    "The selection of the managed identity to use with this vault URI. The identity type must be either system assigned or user assigned.",
+  ).nullish(),
+  "vaultUri": z.string().describe(
+    "The URI for the key vault used as the secret archive.",
+  ).nullish(),
 });
 
 const PreUpgradeProfilePropertiesInput = z.object({
@@ -1505,104 +1403,6 @@ const UpgradeProfilePropertiesInput = z.object({
   ).nullish(),
 });
 
-const NetworkFabricPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "networkFabricSku": z.string().describe(
-    "Supported Network Fabric SKU.Example: Compute / Aggregate racks. Once the user chooses a particular SKU, only supported racks can be added to the Network Fabric. The SKU determines whether it is a single / multi rack Network Fabric. Set at create; cannot change.",
-  ),
-  "fabricVersion": z.string().describe("The version of Network Fabric.")
-    .nullish(),
-  "storageAccountConfiguration": StorageAccountConfigurationInput.describe(
-    "Bring your own storage account configurations for Network Fabric.",
-  ).nullish(),
-  "networkFabricControllerId": z.string().describe(
-    "Azure resource ID for the NetworkFabricController the NetworkFabric belongs. Set at create; cannot change.",
-  ),
-  "rackCount": z.number().int().describe(
-    "Number of compute racks associated to Network Fabric.",
-  ).nullish(),
-  "serverCountPerRack": z.number().int().describe(
-    "Number of servers.Possible values are from 1-16.",
-  ),
-  "ipv4Prefix": z.string().describe(
-    "IPv4Prefix for Management Network. Example: 10.1.0.0/19.",
-  ),
-  "ipv6Prefix": z.string().describe(
-    "IPv6Prefix for Management Network. Example: 3FFE:FFFF:0:CD40::/59",
-  ).nullish(),
-  "fabricASN": z.number().int().describe(
-    "ASN of CE devices for CE/PE connectivity.",
-  ),
-  "terminalServerConfiguration": TerminalServerConfigurationInput.describe(
-    "Network and credentials configuration currently applied to terminal server.",
-  ),
-  "managementNetworkConfiguration":
-    ManagementNetworkConfigurationPropertiesInput.describe(
-      "Configuration to be used to setup the management network.",
-    ),
-  "hardwareAlertThreshold": z.number().int().describe(
-    "Hardware alert threshold percentage. Possible values are from 20 to 100.",
-  ).nullish(),
-  "controlPlaneAcls": z.array(z.string()).describe(
-    "Control Plane Access Control List ARM resource IDs.",
-  ).nullish(),
-  "featureFlags": z.array(FeatureFlagPropertiesInput).describe(
-    "NetworkFabric feature flag configuration information",
-  ).nullish(),
-  "trustedIpPrefixes": z.array(z.string()).describe(
-    "Trusted IP Prefixes ARM resource IDs.",
-  ).nullish(),
-  "uniqueRdConfiguration": UniqueRouteDistinguisherPropertiesInput.describe(
-    "Unique Route Distinguisher configuration",
-  ).nullish(),
-  "storageArrayCount": z.number().int().describe(
-    "Number of Storage arrays associated with the Network Fabric.",
-  ).nullish(),
-  "authorizedTransceiver": AuthorizedTransceiverPropertiesInput.describe(
-    "Authorized transciever configuration for NetworkFabric.",
-  ).nullish(),
-  "qosConfiguration": QosPropertiesInput.describe(
-    "NetworkFabric QoS Configuration",
-  ).nullish(),
-  "secretArchiveSettings": SecretArchiveSettingsInput.describe(
-    "The settings for a customer secret archive that may be used to hold copies of credentials for the Network Fabric.",
-  ).nullish(),
-  "upgradeProfile": z.array(UpgradeProfilePropertiesInput).describe(
-    "The upgrade profile to be used by devices in the network fabric during device operations",
-  ).nullish(),
-});
-
-const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
-const IdentitySelectorPatchInput = z.object({
-  "identityType": z.string().describe(
-    "The type of managed identity that is being selected. Known values: SystemAssignedIdentity, UserAssignedIdentity.",
-  ).nullish(),
-  "userAssignedIdentityResourceId": z.string().describe(
-    "The user assigned managed identity resource ID to use. Mutually exclusive with a system assigned identity type.",
-  ).nullish(),
-});
-
-const SecretArchivePatchSettingsInput = z.object({
-  "associatedIdentity": IdentitySelectorPatchInput.describe(
-    "The selection of the managed identity to use with this vault URI. The identity type must be either system assigned or user assigned.",
-  ).nullish(),
-  "vaultUri": z.string().describe(
-    "The URI for the key vault used as the secret archive.",
-  ).nullish(),
-});
-
 const PreUpgradeProfilePatchPropertiesInput = z.object({
   "maxEnteringMaintenanceTimeoutInSeconds": z.number().int().describe(
     "Maximum wait time in seconds for during the pre-upgrade process for devices in the network fabric to successfully move into maintenance mode.",
@@ -1626,6 +1426,8 @@ const UpgradeProfilePropertiesPatchPropertiesInput = z.object({
     "The post-upgrade configuration parameters to be used by devices in the network fabric during device upgrade operations",
   ).nullish(),
 });
+
+const UserAssignedIdentityInput = z.object({});
 
 const IdentitySelectorCreate: z.ZodType = z.object({
   "identityType": z.string().nullish(),
@@ -2579,7 +2381,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkFabrics. Registered at `@swamp/azure/managednetworkfabric/network-fabric`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-fabric",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

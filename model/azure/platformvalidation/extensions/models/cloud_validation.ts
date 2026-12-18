@@ -150,11 +150,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CloudValidationPropertiesInput: z.ZodType = z.object({
-  "description": z.string().describe("The description of the resource.")
-    .nullish(),
-});
-
 const CloudValidationPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
 });
@@ -298,7 +293,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.PlatformValidation/cloudValidations. Registered at `@swamp/azure/platformvalidation/cloud-validation`. */
 export const model = {
   type: "@swamp/azure/platformvalidation/cloud-validation",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

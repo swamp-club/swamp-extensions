@@ -388,45 +388,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const IdentityProviderCreateContractPropertiesInput = z.object({
-  "type": z.string().describe(
-    "Identity Provider Type identifier. Known values: facebook, google, microsoft, twitter, aad, aadB2C.",
-  ).nullish(),
-  "signinTenant": z.string().describe(
-    "The TenantId to use instead of Common when logging into Active Directory",
-  ).nullish(),
-  "allowedTenants": z.array(z.string()).describe(
-    "List of Allowed Tenants when configuring Azure Active Directory login.",
-  ).nullish(),
-  "authority": z.string().describe(
-    "OpenID Connect discovery endpoint hostname for AAD or AAD B2C.",
-  ).nullish(),
-  "signupPolicyName": z.string().describe(
-    "Signup Policy Name. Only applies to AAD B2C Identity Provider.",
-  ).nullish(),
-  "signinPolicyName": z.string().describe(
-    "Signin Policy Name. Only applies to AAD B2C Identity Provider.",
-  ).nullish(),
-  "profileEditingPolicyName": z.string().describe(
-    "Profile Editing Policy Name. Only applies to AAD B2C Identity Provider.",
-  ).nullish(),
-  "passwordResetPolicyName": z.string().describe(
-    "Password Reset Policy Name. Only applies to AAD B2C Identity Provider.",
-  ).nullish(),
-  "clientLibrary": z.string().describe(
-    "The client library to be used in the developer portal. Only applies to AAD and AAD B2C Identity Provider.",
-  ).nullish(),
-  "clientId": z.string().describe(
-    "Client Id of the Application in the external Identity Provider. It is App ID for Facebook login, Client ID for Google login, App ID for Microsoft.",
-  ),
-  "clientSecret": z.string().meta({ sensitive: true }).describe(
-    "Client secret of the Application in external Identity Provider, used to authenticate login request. For example, it is App Secret for Facebook login, API Key for Google login, Public Key for Microsoft. This property will not be filled on 'GET' operations! Use '/listSecrets' POST request to get the value.",
-  ),
-  "certificateId": z.string().describe(
-    "Certificate full resource ID used in external Identity Provider",
-  ).nullish(),
-});
-
 const IdentityProviderCreateContractPropertiesCreate: z.ZodType = z.object({
   "type": z.string().nullish(),
   "signinTenant": z.string().nullish(),
@@ -604,7 +565,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/identityProviders. Registered at `@swamp/azure/apimanagement/service-identity-provider`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-identity-provider",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

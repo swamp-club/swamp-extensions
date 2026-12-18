@@ -229,20 +229,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ElasticBackupPolicyPropertiesInput = z.object({
-  "dailyBackupsToKeep": z.number().int().describe("Daily backups count to keep")
-    .nullish(),
-  "weeklyBackupsToKeep": z.number().int().describe(
-    "Weekly backups count to keep",
-  ).nullish(),
-  "monthlyBackupsToKeep": z.number().int().describe(
-    "Monthly backups count to keep",
-  ).nullish(),
-  "policyState": z.string().describe(
-    "The property to identify whether Backup Policy is enabled or not Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const ElasticBackupPolicyPropertiesCreate: z.ZodType = z.object({
   "dailyBackupsToKeep": z.number().int().nullish(),
   "weeklyBackupsToKeep": z.number().int().nullish(),
@@ -384,7 +370,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/elasticAccounts/elasticBackupPolicies. Registered at `@swamp/azure/netapp/elastic-account-elastic-backup-policy`. */
 export const model = {
   type: "@swamp/azure/netapp/elastic-account-elastic-backup-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

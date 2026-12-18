@@ -156,24 +156,6 @@ const KubernetesSecretObjectMappingInput = z.object({
   ),
 });
 
-const SecretSyncPropertiesInput = z.object({
-  "secretProviderClassName": z.string().describe(
-    "SecretProviderClassName specifies the name of the SecretProviderClass resource, which contains the information needed to access the cloud provider secret store.",
-  ),
-  "serviceAccountName": z.string().describe(
-    "ServiceAccountName specifies the name of the service account used to access the cloud provider secret store. The audience field in the service account token must be passed as parameter in the controller configuration. The audience is used when requesting a token from the API server for the service account; the supported audiences are defined by each provider.",
-  ),
-  "kubernetesSecretType": z.string().describe(
-    "Type specifies the type of the Kubernetes secret object, e.g. `Opaque` or `kubernetes.io/tls`. The controller must have permission to create secrets of the specified type. Known values: Opaque, kubernetes.io/tls. Set at create; cannot change.",
-  ),
-  "forceSynchronization": z.string().describe(
-    "ForceSynchronization can be used to force the secret synchronization. The secret synchronization is triggered by changing the value in this field. This field is not used to resolve synchronization conflicts.",
-  ).nullish(),
-  "objectSecretMapping": z.array(KubernetesSecretObjectMappingInput).describe(
-    "An array of SecretObjectData that maps secret data from the external secret provider to the Kubernetes secret. Each entry specifies the source secret in the external provider and the corresponding key in the Kubernetes secret.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -386,7 +368,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SecretSyncController/secretSyncs. Registered at `@swamp/azure/secretsynccontroller/secret-sync`. */
 export const model = {
   type: "@swamp/azure/secretsynccontroller/secret-sync",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

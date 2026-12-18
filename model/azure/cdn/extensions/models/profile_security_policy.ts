@@ -260,18 +260,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SecurityPolicyPropertiesParametersInput = z.looseObject({
-  "type": z.string().describe(
-    "The type of the Security policy to create. Known values: WebApplicationFirewall, WebApplicationFirewallEmbedded.",
-  ),
-});
-
-const SecurityPolicyPropertiesInput = z.object({
-  "parameters": SecurityPolicyPropertiesParametersInput.describe(
-    "object which contains security policy parameters",
-  ).nullish(),
-});
-
 const WebApplicationFirewallScrubbingRulesInput = z.object({
   "matchVariable": z.string().describe(
     "The variable to be scrubbed from the logs. Known values: RequestIPAddress, RequestUri, QueryStringArgNames, RequestHeaderNames, RequestCookieNames, RequestBodyPostArgNames, RequestBodyJsonArgNames.",
@@ -890,7 +878,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/securityPolicies. Registered at `@swamp/azure/cdn/profile-security-policy`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-security-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

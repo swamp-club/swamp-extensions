@@ -201,68 +201,7 @@ const LiftrBaseUserDetailsInput = z.object({
   "email": z.string().meta({ sensitive: true }).describe("User Email"),
 });
 
-const LiftrBaseEncryptionIdentityPropertiesInput = z.object({
-  "identityType": z.string().describe(
-    "Identity type - SystemAssigned/UserAssigned - Only UserAssigned is supported now Known values: SystemAssigned, UserAssigned.",
-  ).nullish(),
-  "identityResourceId": z.string().describe(
-    "User-assigned identity resource id - Only when user opts for UserAssigned identity and hence optional",
-  ).nullish(),
-});
-
-const LiftrBaseEncryptionPropertiesInput = z.object({
-  "encryptionType": z.string().describe(
-    "Encryption Type - MMK/CMK Known values: Microsoft-managed keys (MMK), Customer-managed keys (CMK).",
-  ),
-  "keyUrl": z.string().describe(
-    "Versioned Encryption Key Url - Only when user opts for CMK and hence optional",
-  ).nullish(),
-  "encryptionIdentityProperties": LiftrBaseEncryptionIdentityPropertiesInput
-    .describe(
-      "Identity configuration for Customer-managed key settings defining which identity should be used to auth to Key Vault - Only when user opts for CMK and hence optional",
-    ).nullish(),
-});
-
-const LiftrBaseStorageFileSystemResourcePropertiesInput = z.object({
-  "capacity": LiftrBaseStorageCapacityInput.describe(
-    "Capacity for Dell Filesystem, Will be received as part of Job Status",
-  ).nullish(),
-  "marketplace": LiftrBaseMarketplaceDetailsInput.describe(
-    "Marketplace details",
-  ),
-  "delegatedSubnetId": z.string().describe(
-    "Delegated subnet id for Vnet injection",
-  ),
-  "delegatedSubnetCidr": z.string().describe(
-    "Domain range for the delegated subnet",
-  ),
-  "user": LiftrBaseUserDetailsInput.describe("User Details"),
-  "fileSystemId": z.string().describe("File system Id of the resource")
-    .nullish(),
-  "smartConnectFqdn": z.string().describe("Smart Connect FQDN of the resource")
-    .nullish(),
-  "oneFsUrl": z.string().describe("OneFS url").nullish(),
-  "dellReferenceNumber": z.string().describe(
-    "DellReferenceNumber of the resource",
-  ),
-  "encryption": LiftrBaseEncryptionPropertiesInput.describe(
-    "EncryptionProperties of the resource",
-  ),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "Type of managed service identity (where both SystemAssigned and UserAssigned types are allowed). Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe(
-    "The set of user assigned identities associated with the resource. The userAssignedIdentities dictionary keys will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}. The dictionary values can be empty objects ({}) in requests.",
-  ).nullish(),
-});
 
 const LiftrBaseStorageCapacityCreate: z.ZodType = z.object({
   "min": z.string().nullish(),
@@ -606,7 +545,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Dell.Storage/filesystems. Registered at `@swamp/azure/dell-storage/filesystem`. */
 export const model = {
   type: "@swamp/azure/dell-storage/filesystem",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

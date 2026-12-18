@@ -178,16 +178,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ToolPropertiesInput = z.object({
-  "version": z.string().describe("The version of a resource definition"),
-  "environmentVariables": z.record(z.string(), z.string().nullable()).describe(
-    "Environment variables to make available",
-  ).nullish(),
-  "definitionContent": z.record(z.string(), z.unknown().nullable()).describe(
-    "The JSON content for defining a resource",
-  ),
-});
-
 const ToolPropertiesCreate: z.ZodType = z.object({
   "version": z.string().nullish(),
   "environmentVariables": z.record(z.string(), z.string().nullable()).nullish(),
@@ -304,7 +294,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Discovery/tools. Registered at `@swamp/azure/discovery/tool`. */
 export const model = {
   type: "@swamp/azure/discovery/tool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

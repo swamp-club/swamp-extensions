@@ -819,19 +819,6 @@ const RecoveryPlanProviderSpecificInputInput = z.looseObject({
   "instanceType": z.string().describe("Gets the Instance type."),
 });
 
-const CreateRecoveryPlanInputPropertiesInput = z.object({
-  "primaryFabricId": z.string().describe("The primary fabric Id."),
-  "recoveryFabricId": z.string().describe("The recovery fabric Id."),
-  "failoverDeploymentModel": z.string().describe(
-    "The failover deployment model. Known values: NotApplicable, Classic, ResourceManager.",
-  ).nullish(),
-  "groups": z.array(RecoveryPlanGroupInput).describe(
-    "The recovery plan groups.",
-  ),
-  "providerSpecificInput": z.array(RecoveryPlanProviderSpecificInputInput)
-    .describe("The provider specific input.").nullish(),
-});
-
 const RecoveryPlanProtectedItemCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
   "virtualMachineId": z.string().nullish(),
@@ -1180,7 +1167,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.RecoveryServices/vaults/replicationRecoveryPlans. Registered at `@swamp/azure/recoveryservices/vault-replication-recovery-plan`. */
 export const model = {
   type: "@swamp/azure/recoveryservices/vault-replication-recovery-plan",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, resourceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

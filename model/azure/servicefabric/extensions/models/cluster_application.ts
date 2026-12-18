@@ -480,36 +480,6 @@ const ApplicationUserAssignedIdentityInput = z.object({
   ),
 });
 
-const ApplicationResourcePropertiesInput = z.object({
-  "typeVersion": z.string().describe(
-    "The version of the application type as defined in the application manifest.",
-  ).nullish(),
-  "parameters": z.record(z.string(), z.string().nullable()).describe(
-    "List of application parameters with overridden values from their default values specified in the application manifest.",
-  ).nullish(),
-  "upgradePolicy": ApplicationUpgradePolicyInput.describe(
-    "Describes the policy for a monitored application upgrade.",
-  ).nullish(),
-  "minimumNodes": z.number().int().describe(
-    "The minimum number of nodes where Service Fabric will reserve capacity for this application. Note that this does not mean that the services of this application will be placed on all of those nodes. If this property is set to zero, no capacity will be reserved. The value of this property cannot be more than the value of the MaximumNodes property.",
-  ).nullish(),
-  "maximumNodes": z.number().int().describe(
-    "The maximum number of nodes where Service Fabric will reserve capacity for this application. Note that this does not mean that the services of this application will be placed on all of those nodes. By default, the value of this property is zero and it means that the services can be placed on any node.",
-  ).nullish(),
-  "removeApplicationCapacity": z.boolean().describe(
-    "Remove the current application capacity settings.",
-  ).nullish(),
-  "metrics": z.array(ApplicationMetricDescriptionInput).describe(
-    "List of application capacity metric description.",
-  ).nullish(),
-  "managedIdentities": z.array(ApplicationUserAssignedIdentityInput).describe(
-    "List of user assigned identities for the application, each mapped to a friendly name.",
-  ).nullish(),
-  "typeName": z.string().describe(
-    "The application type name as defined in the application manifest.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedIdentityInput = z.object({
@@ -961,7 +931,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceFabric/clusters/applications. Registered at `@swamp/azure/servicefabric/cluster-application`. */
 export const model = {
   type: "@swamp/azure/servicefabric/cluster-application",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, properties, location, tags, identity, systemData",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

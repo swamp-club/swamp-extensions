@@ -203,7 +203,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridNetwork/vendors/vendorSkus/previewSubscriptions. Registered at `@swamp/azure/hybridnetwork/vendor-vendor-sku-preview-subscription`. */
 export const model = {
   type: "@swamp/azure/hybridnetwork/vendor-vendor-sku-preview-subscription",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

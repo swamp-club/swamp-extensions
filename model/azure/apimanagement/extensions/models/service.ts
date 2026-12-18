@@ -2054,71 +2054,6 @@ const RemotePrivateEndpointConnectionWrapperInput = z.object({
   ).nullish(),
 });
 
-const ApiManagementServicePropertiesInput = z.object({
-  "notificationSenderEmail": z.string().describe(
-    "Email address from which the notification will be sent.",
-  ).nullish(),
-  "hostnameConfigurations": z.array(HostnameConfigurationInput).describe(
-    "Custom hostname configuration of the API Management service.",
-  ).nullish(),
-  "publicIpAddressId": z.string().describe(
-    "Public Standard SKU IP V4 based IP address to be associated with Virtual Network deployed service in the region. Supported only for Developer and Premium SKU being deployed in Virtual Network.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether or not public endpoint access is allowed for this API Management service.  Value is optional but if passed in, must be 'Enabled' or 'Disabled'. If 'Disabled', private endpoints are the exclusive access method. Default value is 'Enabled' Known values: Enabled, Disabled.",
-  ).nullish(),
-  "configurationApi": ConfigurationApiInput.describe(
-    "Configuration API configuration of the API Management service.",
-  ).nullish(),
-  "virtualNetworkConfiguration": VirtualNetworkConfigurationInput.describe(
-    "Virtual network configuration of the API Management service.",
-  ).nullish(),
-  "additionalLocations": z.array(AdditionalLocationInput).describe(
-    "Additional datacenter locations of the API Management service.",
-  ).nullish(),
-  "customProperties": z.record(z.string(), z.string().nullable()).describe(
-    "Custom properties of the API Management service.</br>Setting `Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Ciphers.TripleDes168` will disable the cipher TLS_RSA_WITH_3DES_EDE_CBC_SHA for all TLS(1.0, 1.1 and 1.2).</br>Setting `Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Protocols.Tls11` can be used to disable just TLS 1.1.</br>Setting `Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Protocols.Tls10` can be used to disable TLS 1.0 on an API Management service.</br>Setting `Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Backend.Protocols.Tls11` can be used to disable just TLS 1.1 for communications with backends.</br>Setting `Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Backend.Protocols.Tls10` can be used to disable TLS 1.0 for communications with backends.</br>Setting `Microsoft.WindowsAzure.ApiManagement.Gateway.Protocols.Server.Http2` can be used to enable HTTP2 protocol on an API Management service.</br>Not specifying any of these properties on PATCH operation will reset omitted properties' values to their defaults. For all the settings except Http2 the default value is `True` if the service was created on or before April 1, 2018 and `False` otherwise. Http2 setting's default value is `False`.</br></br>You can disable any of the following ciphers by using settings `Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Ciphers.[cipher_name]`: TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA256, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA. For example, `Microsoft.WindowsAzure.ApiManagement.Gateway.Security.Ciphers.TLS_RSA_WITH_AES_128_CBC_SHA256`:`false`. The default value is `true` for them.</br> Note: The following ciphers can't be disabled since they are required by internal platform components: TLS_AES_256_GCM_SHA384,TLS_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256,TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384,TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
-  ).nullish(),
-  "certificates": z.array(CertificateConfigurationInput).describe(
-    "List of Certificates that need to be installed in the API Management service. Max supported certificates that can be installed is 10.",
-  ).nullish(),
-  "enableClientCertificate": z.boolean().describe(
-    "Property only meant to be used for Consumption SKU Service. This enforces a client certificate to be presented on each request to the gateway. This also enables the ability to authenticate the certificate in the policy on the gateway.",
-  ).nullish(),
-  "natGatewayState": z.string().describe(
-    "Property can be used to enable NAT Gateway for this API Management service. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "disableGateway": z.boolean().describe(
-    "Property only valid for an Api Management service deployed in multiple locations. This can be used to disable the gateway in master region.",
-  ).nullish(),
-  "virtualNetworkType": z.string().describe(
-    "The type of VPN in which API Management service needs to be configured in. None (Default Value) means the API Management service is not part of any Virtual Network, External means the API Management deployment is set up inside a Virtual Network having an Internet Facing Endpoint, and Internal means that API Management deployment is setup inside a Virtual Network having an Intranet Facing Endpoint only. Known values: None, External, Internal.",
-  ).nullish(),
-  "apiVersionConstraint": ApiVersionConstraintInput.describe(
-    "Control Plane Apis version constraint for the API Management service.",
-  ).nullish(),
-  "restore": z.boolean().describe(
-    "Undelete Api Management Service if it was previously soft-deleted. If this flag is specified and set to True all other properties will be ignored.",
-  ).nullish(),
-  "privateEndpointConnections": z.array(
-    RemotePrivateEndpointConnectionWrapperInput,
-  ).describe("List of Private Endpoint Connections of this service.").nullish(),
-  "legacyPortalStatus": z.string().describe(
-    "Status of legacy portal in the API Management service. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "developerPortalStatus": z.string().describe(
-    "Status of developer portal in this API Management service. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "releaseChannel": z.string().describe(
-    "Release Channel of this API Management service. Known values: Preview, Default, Stable.",
-  ).nullish(),
-  "zoneRedundant": z.boolean().describe(
-    "Zone Redundant Requirement when creating StandardV2 and PremiumV2. If this flag is set to True, will return a APIM service with Zone redundant or fail the request if any underneath component cannot be zone redundant.",
-  ).nullish(),
-  "publisherEmail": z.string().describe("Publisher email."),
-  "publisherName": z.string().describe("Publisher name."),
-});
-
 const UserIdentityPropertiesInput = z.object({
   "principalId": z.string().describe(
     "The principal id of user assigned identity.",
@@ -2871,7 +2806,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service. Registered at `@swamp/azure/apimanagement/service`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

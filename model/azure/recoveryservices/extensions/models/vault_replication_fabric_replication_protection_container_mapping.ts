@@ -435,19 +435,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ReplicationProviderSpecificContainerMappingInputInput = z.looseObject({
-  "instanceType": z.string().describe("The class type."),
-});
-
-const CreateProtectionContainerMappingInputPropertiesInput = z.object({
-  "targetProtectionContainerId": z.string().describe(
-    "The target unique protection container name.",
-  ).nullish(),
-  "policyId": z.string().describe("Applicable policy.").nullish(),
-  "providerSpecificInput": ReplicationProviderSpecificContainerMappingInputInput
-    .describe("Provider specific input for pairing.").nullish(),
-});
-
 const A2AContainerMappingInputCreate: z.ZodType = z.object({
   "instanceType": z.literal("A2A"),
   "agentAutoUpdateStatus": z.string().nullish(),
@@ -720,7 +707,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/recoveryservices/vault-replication-fabric-replication-protection-container-mapping",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, resourceName, fabricName, protectionContainerName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -353,29 +353,6 @@ const ContainerAppsConfigurationInput = z.object({
   ).nullish(),
 });
 
-const KubeEnvironmentPropertiesInput = z.object({
-  "internalLoadBalancerEnabled": z.boolean().describe(
-    "Only visible within Vnet/Subnet Set at create; cannot change.",
-  ).nullish(),
-  "staticIp": z.string().describe(
-    "Static IP of the KubeEnvironment Set at create; cannot change.",
-  ).nullish(),
-  "environmentType": z.string().describe(
-    "Type of Kubernetes Environment. Only supported for Container App Environments with value as Managed Set at create; cannot change.",
-  ).nullish(),
-  "arcConfiguration": ArcConfigurationInput.describe(
-    "Cluster configuration which determines the ARC cluster\ncomponents types. Eg: Choosing between BuildService kind,\nFrontEnd Service ArtifactsStorageType etc.",
-  ).nullish(),
-  "appLogsConfiguration": AppLogsConfigurationInput.describe(
-    'Cluster configuration which enables the log daemon to export\napp logs to a destination. Currently only "log-analytics" is\nsupported',
-  ).nullish(),
-  "containerAppsConfiguration": ContainerAppsConfigurationInput.describe(
-    "Cluster configuration for Container Apps Environments to configure Dapr Instrumentation Key and VNET Configuration",
-  ).nullish(),
-  "aksResourceID": z.string().describe("Set at create; cannot change.")
-    .nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("Name of extended location.").nullish(),
 });
@@ -644,7 +621,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/kubeEnvironments. Registered at `@swamp/azure/web/kube-environment`. */
 export const model = {
   type: "@swamp/azure/web/kube-environment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

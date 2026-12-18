@@ -203,12 +203,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const GraphQueryPropertiesInput = z.object({
-  "description": z.string().describe("The description of a graph query.")
-    .nullish(),
-  "query": z.string().describe("KQL query that will be graph."),
-});
-
 const GraphQueryPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "query": z.string().nullish(),
@@ -327,7 +321,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ResourceGraph/queries. Registered at `@swamp/azure/resourcegraph/query`. */
 export const model = {
   type: "@swamp/azure/resourcegraph/query",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, properties, tags, location, etag",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

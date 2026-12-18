@@ -197,34 +197,6 @@ const IngressStartAtPropertiesInput = z.object({
   ).nullish(),
 });
 
-const EventHubEventSourceCreationPropertiesInput = z.object({
-  "timestampPropertyName": z.string().describe(
-    "The event property that will be used as the event source's timestamp. If a value isn't specified for timestampPropertyName, or if null or empty-string is specified, the event creation time will be used.",
-  ).nullish(),
-  "localTimestamp": LocalTimestampInput.describe(
-    "An object that represents the local timestamp property. It contains the format of local timestamp that needs to be used and the corresponding timezone offset information. If a value isn't specified for localTimestamp, or if null, then the local timestamp will not be ingressed with the events.",
-  ).nullish(),
-  "ingressStartAt": IngressStartAtPropertiesInput.describe(
-    "An object that contains the details about the starting point in time to ingest events.",
-  ).nullish(),
-  "eventSourceResourceId": z.string().describe(
-    "The resource id of the event source in Azure Resource Manager.",
-  ),
-  "serviceBusNamespace": z.string().describe(
-    "The name of the service bus that contains the event hub.",
-  ),
-  "eventHubName": z.string().describe("The name of the event hub."),
-  "consumerGroupName": z.string().describe(
-    "The name of the event hub's consumer group that holds the partitions from which events will be read.",
-  ),
-  "keyName": z.string().describe(
-    "The name of the SAS key that grants the Time Series Insights service access to the event hub. The shared access policies for this key must grant 'Listen' permissions to the event hub.",
-  ),
-  "sharedAccessKey": z.string().meta({ sensitive: true }).describe(
-    "The value of the shared access key that grants the Time Series Insights service read access to the event hub. This property is not shown in event source responses.",
-  ),
-});
-
 const LocalTimestampCreate: z.ZodType = z.object({
   "format": z.string().nullish(),
   "timeZoneOffset": z.object({
@@ -392,7 +364,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.TimeSeriesInsights/environments/eventSources. Registered at `@swamp/azure/timeseriesinsights/environment-event-source`. */
 export const model = {
   type: "@swamp/azure/timeseriesinsights/environment-event-source",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, environmentName, name, location, tags, kind, localTimestamp, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

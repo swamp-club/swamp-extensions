@@ -273,21 +273,6 @@ const DeliveryRuleActionInput = z.looseObject({
   ),
 });
 
-const RulePropertiesInput = z.object({
-  "order": z.number().int().describe(
-    "The order in which the rules are applied for the endpoint. Possible values {0,1,2,3,………}. A rule with a lesser order will be applied before a rule with a greater order. Rule with order 0 is a special rule. It does not require any condition and actions listed in it will always be applied.",
-  ).nullish(),
-  "conditions": z.array(DeliveryRuleConditionInput).describe(
-    "A list of conditions that must be matched for the actions to be executed",
-  ).nullish(),
-  "actions": z.array(DeliveryRuleActionInput).describe(
-    "A list of actions that are executed when all the conditions of a rule are satisfied.",
-  ).nullish(),
-  "matchProcessingBehavior": z.string().describe(
-    "If this rule is a match should the rules engine continue running the remaining rules or stop. If not present, defaults to Continue. Known values: Continue, Stop.",
-  ).nullish(),
-});
-
 const RemoteAddressMatchConditionParametersCreate: z.ZodType = z.object({
   "typeName": z.literal("DeliveryRuleRemoteAddressConditionParameters")
     .nullish(),
@@ -1320,7 +1305,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/ruleSets/rules. Registered at `@swamp/azure/cdn/profile-rule-set-rule`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-rule-set-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, ruleSetName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

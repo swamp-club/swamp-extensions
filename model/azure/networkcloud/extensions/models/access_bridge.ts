@@ -217,21 +217,6 @@ const AccessBridgeSecurityRuleInput = z.object({
   ),
 });
 
-const AccessBridgePropertiesInput = z.object({
-  "ipv4ConnectedPrefix": z.string().describe(
-    "The IPv4 subnet from which the access bridge allocates an address. This subnet must be part of the internal network specified by networkId. Set at create; cannot change.",
-  ).nullish(),
-  "ipv6ConnectedPrefix": z.string().describe(
-    "The IPv6 subnet from which the access bridge allocates an address. This subnet must be part of the internal network specified by networkId. Set at create; cannot change.",
-  ).nullish(),
-  "networkId": z.string().describe(
-    "The resource ID of the internal network in a layer 3 isolation domain containing the IP subnets to use. Set at create; cannot change.",
-  ),
-  "securityRules": z.array(AccessBridgeSecurityRuleInput).describe(
-    "The list of security rules enforced by the access bridge.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -446,7 +431,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/accessBridges. Registered at `@swamp/azure/networkcloud/access-bridge`. */
 export const model = {
   type: "@swamp/azure/networkcloud/access-bridge",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

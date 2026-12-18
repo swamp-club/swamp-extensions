@@ -140,7 +140,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ErrorInput = z.object({
+const ErrorSchemaInput = z.object({
   "id": z.number().int().describe("The error ID.").nullish(),
   "code": z.string().describe("The error code.").nullish(),
   "summaryMessage": z.string().describe("The summarized error message.")
@@ -173,7 +173,7 @@ const SpringbootserversPropertiesInput = z.object({
   "springBootApps": z.number().int().describe(
     "The total number of spring boot apps been discovered",
   ).nullish(),
-  "errors": z.array(ErrorInput).describe("The list of errors.").nullish(),
+  "errors": z.array(ErrorSchemaInput).describe("The list of errors.").nullish(),
   "provisioningState": z.string().describe(
     "The resource provisioning state. Known values: Unknown, Succeeded, Failed, Canceled, Accepted, Provisioning, Deleting.",
   ).nullish(),
@@ -182,7 +182,7 @@ const SpringbootserversPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ErrorCreate: z.ZodType = z.object({
+const ErrorSchemaCreate: z.ZodType = z.object({
   "id": z.number().int().nullish(),
   "code": z.string().nullish(),
   "summaryMessage": z.string().nullish(),
@@ -201,12 +201,12 @@ const SpringbootserversPropertiesCreate: z.ZodType = z.object({
   "machineArmId": z.string().nullish(),
   "totalApps": z.number().int().nullish(),
   "springBootApps": z.number().int().nullish(),
-  "errors": z.array(ErrorCreate).nullish(),
+  "errors": z.array(ErrorSchemaCreate).nullish(),
   "provisioningState": z.string().nullish(),
   "labels": z.record(z.string(), z.string().nullable()).nullish(),
 });
 
-const ErrorUpdate: z.ZodType = z.object({
+const ErrorSchemaUpdate: z.ZodType = z.object({
   "id": z.number().int().nullish(),
   "code": z.string().nullish(),
   "summaryMessage": z.string().nullish(),
@@ -225,7 +225,7 @@ const SpringbootserversPropertiesUpdate: z.ZodType = z.object({
   "machineArmId": z.string().nullish(),
   "totalApps": z.number().int().nullish(),
   "springBootApps": z.number().int().nullish(),
-  "errors": z.array(ErrorUpdate).nullish(),
+  "errors": z.array(ErrorSchemaUpdate).nullish(),
   "provisioningState": z.string().nullish(),
   "labels": z.record(z.string(), z.string().nullable()).nullish(),
 });
@@ -249,7 +249,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "id": z.number().int().describe("The error ID.").nullish(),
   "code": z.string().describe("The error code.").nullish(),
   "summaryMessage": z.string().describe("The summarized error message.")
@@ -282,7 +282,7 @@ const SpringbootserversProperties = z.looseObject({
   "springBootApps": z.number().int().describe(
     "The total number of spring boot apps been discovered",
   ).nullish(),
-  "errors": z.array(Error).describe("The list of errors.").nullish(),
+  "errors": z.array(ErrorSchema).describe("The list of errors.").nullish(),
   "provisioningState": z.string().describe("The resource provisioning state.")
     .nullish(),
   "labels": z.record(z.string(), z.string().nullable()).describe(
@@ -346,7 +346,20 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzureSpringBoot/springbootsites/springbootservers. Registered at `@swamp/azure/offazurespringboot/springbootsite-springbootserver`. */
 export const model = {
   type: "@swamp/azure/offazurespringboot/springbootsite-springbootserver",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, siteName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -347,37 +347,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const L2IsolationDomainPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "networkFabricId": z.string().describe(
-    "ARM Resource ID of the Network Fabric.",
-  ),
-  "vlanId": z.number().int().describe(
-    "Vlan Identifier of the Network Fabric. Example: 501.",
-  ),
-  "mtu": z.number().int().describe(
-    "Maximum transmission unit. Default value is 1500.",
-  ).nullish(),
-  "extendedVlan": z.string().describe(
-    "Extended VLAN status, default value is Disabled. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "networkToNetworkInterconnectId": z.string().describe(
-    "ARM Resource ID of the networkToNetworkInterconnectId of the L2 ISD resource.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const L2IsolationDomainPropertiesCreate: z.ZodType = z.object({
   "annotation": z.string().nullish(),
@@ -595,7 +565,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/l2IsolationDomains. Registered at `@swamp/azure/managednetworkfabric/l2-isolation-domain`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/l2-isolation-domain",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

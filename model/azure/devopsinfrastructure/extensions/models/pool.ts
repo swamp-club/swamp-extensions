@@ -316,67 +316,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const OrganizationProfileInput = z.looseObject({});
-
-const ResourcePredictionsProfileInput = z.looseObject({
-  "kind": z.string().describe(
-    "Determines how the stand-by scheme should be provided. Known values: Manual, Automatic.",
-  ),
-});
-
-const AgentProfileInput = z.looseObject({
-  "resourcePredictions": z.unknown().describe(
-    "Defines pool buffer/stand-by agents.",
-  ).nullish(),
-  "resourcePredictionsProfile": ResourcePredictionsProfileInput.describe(
-    "Defines how the pool buffer/stand-by agents is provided.",
-  ).nullish(),
-});
-
-const FabricProfileInput = z.looseObject({});
-
-const RuntimeConfigurationInput = z.object({
-  "workFolder": z.string().describe(
-    "The target work folder of the task agent on the machine.",
-  ).nullish(),
-});
-
-const PoolPropertiesInput = z.object({
-  "provisioningState": z.string().describe(
-    "The status of the current operation. Known values: Succeeded, Failed, Canceled, Provisioning, Updating, Deleting, Accepted.",
-  ).nullish(),
-  "maximumConcurrency": z.number().int().describe(
-    "Defines how many resources can there be created at any given time.",
-  ),
-  "organizationProfile": OrganizationProfileInput.describe(
-    "Defines the organization in which the pool will be used.",
-  ),
-  "agentProfile": AgentProfileInput.describe(
-    "Defines how the machine will be handled once it executed a job.",
-  ),
-  "fabricProfile": FabricProfileInput.describe(
-    "Defines the type of fabric the agent will run on.",
-  ),
-  "devCenterProjectResourceId": z.string().describe(
-    "The resource id of the DevCenter Project the pool belongs to.",
-  ).nullish(),
-  "runtimeConfiguration": RuntimeConfigurationInput.describe(
-    "The runtime configuration of the pool.",
-  ).nullish(),
-});
-
-const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const GitHubOrganizationInput = z.object({
   "url": z.string().describe(
     "The GitHub organization URL in which the pool should be created.",
@@ -514,6 +453,24 @@ const NetworkProfileInput = z.object({
   "staticIpAddressCount": z.number().int().describe(
     "The number of static public IP addresses for outgoing connections assigned to the pool.",
   ).nullish(),
+});
+
+const RuntimeConfigurationInput = z.object({
+  "workFolder": z.string().describe(
+    "The target work folder of the task agent on the machine.",
+  ).nullish(),
+});
+
+const UserAssignedIdentityInput = z.object({});
+
+const ManagedServiceIdentityInput = z.object({
+  "type": z.string().describe(
+    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
+  ),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserAssignedIdentityInput.nullable().nullable(),
+  ).describe("The identities assigned to this resource by the user.").nullish(),
 });
 
 const GitHubOrganizationCreate: z.ZodType = z.object({
@@ -1105,7 +1062,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevOpsInfrastructure/pools. Registered at `@swamp/azure/devopsinfrastructure/pool`. */
 export const model = {
   type: "@swamp/azure/devopsinfrastructure/pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

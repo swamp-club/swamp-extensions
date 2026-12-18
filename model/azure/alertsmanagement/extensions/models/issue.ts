@@ -238,15 +238,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const IssuePropertiesInput = z.object({
-  "title": z.string().describe("The issue title"),
-  "status": z.string().describe(
-    "The issue status Known values: New, InProgress, Mitigated, Closed, Canceled.",
-  ),
-  "severity": z.string().describe("The issue severity"),
-  "impactTime": z.string().describe("The issue impact time (in UTC)"),
-});
-
 const IssuePropertiesCreate: z.ZodType = z.object({
   "title": z.string().nullish(),
   "status": z.string().nullish(),
@@ -437,7 +428,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AlertsManagement/issues. Registered at `@swamp/azure/alertsmanagement/issue`. */
 export const model = {
   type: "@swamp/azure/alertsmanagement/issue",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

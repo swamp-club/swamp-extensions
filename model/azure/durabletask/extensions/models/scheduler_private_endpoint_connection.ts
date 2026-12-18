@@ -154,16 +154,6 @@ const PrivateLinkServiceConnectionStateInput = z.object({
   ).nullish(),
 });
 
-const PrivateEndpointConnectionPropertiesInput = z.object({
-  "privateEndpoint": PrivateEndpointInput.describe(
-    "The private endpoint resource.",
-  ).nullish(),
-  "privateLinkServiceConnectionState": PrivateLinkServiceConnectionStateInput
-    .describe(
-      "A collection of information about the state of the connection between service consumer and provider.",
-    ),
-});
-
 const PrivateEndpointCreate: z.ZodType = z.object({});
 
 const PrivateLinkServiceConnectionStateCreate: z.ZodType = z.object({
@@ -306,7 +296,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DurableTask/schedulers/privateEndpointConnections. Registered at `@swamp/azure/durabletask/scheduler-private-endpoint-connection`. */
 export const model = {
   type: "@swamp/azure/durabletask/scheduler-private-endpoint-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, schedulerName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

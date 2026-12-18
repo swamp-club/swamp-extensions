@@ -140,24 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ManagedVirtualNodePoolPropertiesInput = z.object({
-  "aksClusterResourceId": z.string().describe(
-    "The Azure resource ID of the backing AKS managed cluster. Set at create time and immutable thereafter. Set at create; cannot change.",
-  ),
-  "managedIdentityResourceId": z.string().describe(
-    "The Azure resource ID of the user-assigned managed identity used by the node pool. Set at create time and immutable thereafter. Set at create; cannot change.",
-  ),
-  "aiAgentGroupResourceId": z.string().describe(
-    "The Azure resource ID of the AI agents group associated with the node pool. Set at create time and immutable thereafter. Set at create; cannot change.",
-  ),
-  "minNodes": z.number().int().describe(
-    "Minimum number of nodes maintained by the pool.",
-  ).nullish(),
-  "maxNodes": z.number().int().describe(
-    "Maximum number of nodes the pool can scale to.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -382,7 +364,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerInstance/managedVirtualNodePools. Registered at `@swamp/azure/containerinstance/managed-virtual-node-pool`. */
 export const model = {
   type: "@swamp/azure/containerinstance/managed-virtual-node-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

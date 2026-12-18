@@ -479,15 +479,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SubvolumePropertiesInput = z.object({
-  "path": z.string().describe("Path to the subvolume").nullish(),
-  "size": z.number().int().nullable().describe(
-    "Truncate subvolume to the provided size in bytes",
-  ).nullish(),
-  "parentPath": z.string().nullable().describe("parent path to the subvolume")
-    .nullish(),
-});
-
 const SubvolumePropertiesCreate: z.ZodType = z.object({
   "path": z.string().nullish(),
   "size": z.number().int().nullable().nullish(),
@@ -590,7 +581,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/capacityPools/volumes/subvolumes. Registered at `@swamp/azure/netapp/net-app-account-capacity-pool-volume-subvolume`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-capacity-pool-volume-subvolume",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, poolName, volumeName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

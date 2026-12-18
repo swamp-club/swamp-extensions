@@ -232,16 +232,6 @@ const ArchivePackageSourcePropertiesInput = z.object({
   "url": z.string().describe("The external repository url.").nullish(),
 });
 
-const ArchivePropertiesInput = z.object({
-  "packageSource": ArchivePackageSourcePropertiesInput.describe(
-    "The package source of the archive.",
-  ).nullish(),
-  "publishedVersion": z.string().describe(
-    "The published version of the archive.",
-  ).nullish(),
-  "repositoryEndpointPrefix": z.string().nullish(),
-});
-
 const ArchivePackageSourcePropertiesCreate: z.ZodType = z.object({
   "type": z.string().nullish(),
   "url": z.string().nullish(),
@@ -359,7 +349,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/packages/archives. Registered at `@swamp/azure/containerregistry/registry-package-archive`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-package-archive",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, packageType, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

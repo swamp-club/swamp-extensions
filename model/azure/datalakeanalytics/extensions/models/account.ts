@@ -385,6 +385,21 @@ const AddDataLakeStoreWithAccountParametersInput = z.object({
   ).nullish(),
 });
 
+const UpdateDataLakeStorePropertiesInput = z.object({
+  "suffix": z.string().describe(
+    "The optional suffix for the Data Lake Store account.",
+  ).nullish(),
+});
+
+const UpdateDataLakeStoreWithAccountParametersInput = z.object({
+  "name": z.string().describe(
+    "The unique name of the Data Lake Store account to update.",
+  ),
+  "properties": UpdateDataLakeStorePropertiesInput.describe(
+    "The Data Lake Store account properties to use when updating a Data Lake Store account.",
+  ).nullish(),
+});
+
 const AddStorageAccountPropertiesInput = z.object({
   "accessKey": z.string().meta({ sensitive: true }).describe(
     "The access key associated with this Azure Storage account that will be used to connect to it.",
@@ -400,6 +415,23 @@ const AddStorageAccountWithAccountParametersInput = z.object({
   "properties": AddStorageAccountPropertiesInput.describe(
     "The Azure Storage account properties to use when adding a new Azure Storage account.",
   ),
+});
+
+const UpdateStorageAccountPropertiesInput = z.object({
+  "accessKey": z.string().meta({ sensitive: true }).describe(
+    "The updated access key associated with this Azure Storage account that will be used to connect to it.",
+  ).nullish(),
+  "suffix": z.string().describe("The optional suffix for the storage account.")
+    .nullish(),
+});
+
+const UpdateStorageAccountWithAccountParametersInput = z.object({
+  "name": z.string().describe(
+    "The unique name of the Azure Storage account to update.",
+  ),
+  "properties": UpdateStorageAccountPropertiesInput.describe(
+    "The Azure Storage account properties to use when updating an Azure Storage account.",
+  ).nullish(),
 });
 
 const CreateOrUpdateComputePolicyPropertiesInput = z.object({
@@ -426,108 +458,6 @@ const CreateComputePolicyWithAccountParametersInput = z.object({
   ),
 });
 
-const CreateOrUpdateFirewallRulePropertiesInput = z.object({
-  "startIpAddress": z.string().describe(
-    "The start IP address for the firewall rule. This can be either ipv4 or ipv6. Start and End should be in the same protocol.",
-  ),
-  "endIpAddress": z.string().describe(
-    "The end IP address for the firewall rule. This can be either ipv4 or ipv6. Start and End should be in the same protocol.",
-  ),
-});
-
-const CreateFirewallRuleWithAccountParametersInput = z.object({
-  "name": z.string().describe(
-    "The unique name of the firewall rule to create.",
-  ),
-  "properties": CreateOrUpdateFirewallRulePropertiesInput.describe(
-    "The firewall rule properties to use when creating a new firewall rule.",
-  ),
-});
-
-const CreateDataLakeAnalyticsAccountPropertiesInput = z.object({
-  "defaultDataLakeStoreAccount": z.string().describe(
-    "The default Data Lake Store account associated with this account.",
-  ),
-  "dataLakeStoreAccounts": z.array(AddDataLakeStoreWithAccountParametersInput)
-    .describe(
-      "The list of Data Lake Store accounts associated with this account.",
-    ),
-  "storageAccounts": z.array(AddStorageAccountWithAccountParametersInput)
-    .describe(
-      "The list of Azure Blob Storage accounts associated with this account.",
-    ).nullish(),
-  "computePolicies": z.array(CreateComputePolicyWithAccountParametersInput)
-    .describe("The list of compute policies associated with this account.")
-    .nullish(),
-  "firewallRules": z.array(CreateFirewallRuleWithAccountParametersInput)
-    .describe("The list of firewall rules associated with this account.")
-    .nullish(),
-  "firewallState": z.enum(["Enabled", "Disabled"]).describe(
-    "The current state of the IP address firewall for this account.",
-  ).nullish(),
-  "firewallAllowAzureIps": z.enum(["Enabled", "Disabled"]).describe(
-    "The current state of allowing or disallowing IPs originating within Azure through the firewall. If the firewall is disabled, this is not enforced.",
-  ).nullish(),
-  "newTier": z.enum([
-    "Consumption",
-    "Commitment_100AUHours",
-    "Commitment_500AUHours",
-    "Commitment_1000AUHours",
-    "Commitment_5000AUHours",
-    "Commitment_10000AUHours",
-    "Commitment_50000AUHours",
-    "Commitment_100000AUHours",
-    "Commitment_500000AUHours",
-  ]).describe("The commitment tier for the next month.").nullish(),
-  "maxJobCount": z.number().int().describe(
-    "The maximum supported jobs running under the account at the same time.",
-  ).nullish(),
-  "maxDegreeOfParallelism": z.number().int().describe(
-    "The maximum supported degree of parallelism for this account.",
-  ).nullish(),
-  "maxDegreeOfParallelismPerJob": z.number().int().describe(
-    "The maximum supported degree of parallelism per job for this account.",
-  ).nullish(),
-  "minPriorityPerJob": z.number().int().describe(
-    "The minimum supported priority per job for this account.",
-  ).nullish(),
-  "queryStoreRetention": z.number().int().describe(
-    "The number of days that job metadata is retained.",
-  ).nullish(),
-});
-
-const UpdateDataLakeStorePropertiesInput = z.object({
-  "suffix": z.string().describe(
-    "The optional suffix for the Data Lake Store account.",
-  ).nullish(),
-});
-
-const UpdateDataLakeStoreWithAccountParametersInput = z.object({
-  "name": z.string().describe(
-    "The unique name of the Data Lake Store account to update.",
-  ),
-  "properties": UpdateDataLakeStorePropertiesInput.describe(
-    "The Data Lake Store account properties to use when updating a Data Lake Store account.",
-  ).nullish(),
-});
-
-const UpdateStorageAccountPropertiesInput = z.object({
-  "accessKey": z.string().meta({ sensitive: true }).describe(
-    "The updated access key associated with this Azure Storage account that will be used to connect to it.",
-  ).nullish(),
-  "suffix": z.string().describe("The optional suffix for the storage account.")
-    .nullish(),
-});
-
-const UpdateStorageAccountWithAccountParametersInput = z.object({
-  "name": z.string().describe(
-    "The unique name of the Azure Storage account to update.",
-  ),
-  "properties": UpdateStorageAccountPropertiesInput.describe(
-    "The Azure Storage account properties to use when updating an Azure Storage account.",
-  ).nullish(),
-});
-
 const UpdateComputePolicyPropertiesInput = z.object({
   "objectId": z.string().describe(
     "The AAD object identifier for the entity to create a policy for.",
@@ -550,6 +480,24 @@ const UpdateComputePolicyWithAccountParametersInput = z.object({
   "properties": UpdateComputePolicyPropertiesInput.describe(
     "The compute policy properties to use when updating a compute policy.",
   ).nullish(),
+});
+
+const CreateOrUpdateFirewallRulePropertiesInput = z.object({
+  "startIpAddress": z.string().describe(
+    "The start IP address for the firewall rule. This can be either ipv4 or ipv6. Start and End should be in the same protocol.",
+  ),
+  "endIpAddress": z.string().describe(
+    "The end IP address for the firewall rule. This can be either ipv4 or ipv6. Start and End should be in the same protocol.",
+  ),
+});
+
+const CreateFirewallRuleWithAccountParametersInput = z.object({
+  "name": z.string().describe(
+    "The unique name of the firewall rule to create.",
+  ),
+  "properties": CreateOrUpdateFirewallRulePropertiesInput.describe(
+    "The firewall rule properties to use when creating a new firewall rule.",
+  ),
 });
 
 const UpdateFirewallRulePropertiesInput = z.object({
@@ -1010,7 +958,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataLakeAnalytics/accounts. Registered at `@swamp/azure/datalakeanalytics/account`. */
 export const model = {
   type: "@swamp/azure/datalakeanalytics/account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

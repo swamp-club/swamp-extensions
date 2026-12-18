@@ -140,11 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AutomationProjectPropertiesInput = z.object({
-  "description": z.string().describe("A description of the automation project.")
-    .nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -313,7 +308,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Logic/automationProjects. Registered at `@swamp/azure/logic/automation-project`. */
 export const model = {
   type: "@swamp/azure/logic/automation-project",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -167,14 +166,14 @@ const InnerError: z.ZodType = z.looseObject({
   "innererror": z.lazy(() => InnerError).describe("Inner error.").nullish(),
 });
 
-const Error: z.ZodType = z.looseObject({
+const ErrorSchema: z.ZodType = z.looseObject({
   "code": z.string().describe("One of a server-defined set of error codes.")
     .nullish(),
   "message": z.string().describe(
     "A human-readable representation of the error.",
   ).nullish(),
   "target": z.string().describe("The target of the error.").nullish(),
-  "details": z.array(z.lazy(() => Error)).describe(
+  "details": z.array(z.lazy(() => ErrorSchema)).describe(
     "An array of details about specific errors that led to this reported error.",
   ).nullish(),
   "innererror": InnerError.describe(
@@ -189,7 +188,7 @@ const ResourceResultSummary: z.ZodType = z.looseObject({
   "count": z.number().int().describe(
     "The number of resources that the code applies to.",
   ).nullish(),
-  "errorDetails": Error.describe(
+  "errorDetails": ErrorSchema.describe(
     "The error details for the resources. Not populated on success cases.",
   ).nullish(),
 });
@@ -257,7 +256,21 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ComputeSchedule/scheduledActions/occurrences. Registered at `@swamp/azure/computeschedule/scheduled-action-occurrence`. */
 export const model = {
   type: "@swamp/azure/computeschedule/scheduled-action-occurrence",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, scheduledActionName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, scheduledActionName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

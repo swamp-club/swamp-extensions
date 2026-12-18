@@ -269,28 +269,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AdditionalAuthenticationPropertiesInput = z.looseObject({
-  "authenticationType": z.string().describe(
-    "Authentication type discriminator. The authentication type cannot change once configured. Known values: GoogleArtifactRegistry, AwsElasticContainerRegistry, EntraFederatedIdentityCredential.",
-  ),
-});
-
-const CacheRulePropertiesInput = z.object({
-  "credentialSetResourceId": z.string().describe(
-    "The ARM resource ID of the credential store which is associated with the cache rule.",
-  ).nullish(),
-  "additionalAuthenticationProperties": AdditionalAuthenticationPropertiesInput
-    .describe(
-      "Authentication configuration used by the cache rule to access the upstream source repository.",
-    ).nullish(),
-  "sourceRepository": z.string().describe(
-    "Source repository pulled from upstream.",
-  ).nullish(),
-  "targetRepository": z.string().describe(
-    "Target repository specified in docker pull command.\nEg: docker pull myregistry.azurecr.io/{targetRepository}:{tag}",
-  ).nullish(),
-});
-
 const UserIdentityPropertiesInput = z.object({});
 
 const IdentityPropertiesInput = z.object({
@@ -582,7 +560,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/cacheRules. Registered at `@swamp/azure/containerregistry/registry-cache-rule`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-cache-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -244,54 +244,6 @@ const IdentityInput = z.object({
 
 const UserAssignedIdentityInput = z.object({});
 
-const SupercomputerIdentitiesInput = z.object({
-  "clusterIdentity": IdentityInput.describe(
-    "Cluster identity ID. Set at create; cannot change.",
-  ),
-  "kubeletIdentity": IdentityInput.describe(
-    "Kubelet identity ID used by the supercomputer.\n      This identity is used by the supercomputer at node level to access Azure resources.\n      This identity must have ManagedIdentityOperator role on the clusterIdentity. Set at create; cannot change.",
-  ),
-  "workloadIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe(
-    "User assigned identity IDs to be used by workloads as federated credentials running on supercomputer. The key value must be the resource ID of the identity resource.",
-  ).nullish(),
-});
-
-const SupercomputerPropertiesInput = z.object({
-  "subnetId": z.string().describe(
-    "System Subnet ID associated with managed NodePool for system resources.\n    It should have connectivity to the child NodePool subnets. Set at create; cannot change.",
-  ),
-  "managementSubnetId": z.string().describe(
-    "System Subnet ID associated with AKS apiserver. Must be delegated to Microsoft.ContainerService/managedClusters.\n    It should have connectivity to the system subnet and nodepool subnets. Set at create; cannot change.",
-  ).nullish(),
-  "outboundType": z.string().describe(
-    "Network egress type provisioned for the supercomputer workloads.\n    Defaults to LoadBalancer if not specified.\n    If None is specified, the customer is responsible for providing outbound connectivity for Supercomputer functionality. Known values: LoadBalancer, None. Set at create; cannot change.",
-  ).nullish(),
-  "systemSku": z.string().describe(
-    "The SKU to use for the system node pool. Known values: Standard_D4s_v6, Standard_D4s_v5, Standard_D4s_v4. Set at create; cannot change.",
-  ).nullish(),
-  "identities": SupercomputerIdentitiesInput.describe(
-    "Dictionary of identity properties.",
-  ),
-  "customerManagedKeys": z.string().describe(
-    "Whether or not to use a customer managed key when encrypting data at rest Known values: Enabled, Disabled. Set at create; cannot change.",
-  ).nullish(),
-  "diskEncryptionSetId": z.string().describe(
-    "Disk Encryption Set ID to use for Customer Managed Keys encryption. Required if Customer Managed Keys is enabled. Set at create; cannot change.",
-  ).nullish(),
-  "logAnalyticsClusterId": z.string().describe(
-    "The Log Analytics Cluster to use for debug logs. This is required when Customer Managed Keys are enabled. Set at create; cannot change.",
-  ).nullish(),
-});
-
-const SystemAssignedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "Type of managed service identity (either system assigned, or none). Known values: None, SystemAssigned.",
-  ),
-});
-
 const IdentityCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -560,7 +512,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Discovery/supercomputers. Registered at `@swamp/azure/discovery/supercomputer`. */
 export const model = {
   type: "@swamp/azure/discovery/supercomputer",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

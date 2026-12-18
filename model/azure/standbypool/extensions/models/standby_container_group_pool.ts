@@ -226,18 +226,6 @@ const ContainerGroupPropertiesInput = z.object({
   ).nullish(),
 });
 
-const StandbyContainerGroupPoolResourcePropertiesInput = z.object({
-  "elasticityProfile": StandbyContainerGroupPoolElasticityProfileInput.describe(
-    "Specifies elasticity profile of standby container group pools.",
-  ),
-  "containerGroupProperties": ContainerGroupPropertiesInput.describe(
-    "Specifies container group properties of standby container group pools.",
-  ),
-  "zones": z.array(z.string()).describe(
-    "Specifies zones of standby container group pools.",
-  ).nullish(),
-});
-
 const DynamicSizingCreate: z.ZodType = z.object({
   "enabled": z.boolean().nullish(),
 });
@@ -450,7 +438,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StandbyPool/standbyContainerGroupPools. Registered at `@swamp/azure/standbypool/standby-container-group-pool`. */
 export const model = {
   type: "@swamp/azure/standbypool/standby-container-group-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

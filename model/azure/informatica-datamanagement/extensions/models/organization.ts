@@ -222,58 +222,9 @@ const InformaticaPropertiesInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const OfferDetailsInput: z.ZodType = z.object({
-  "publisherId": z.string().describe("Id of the product publisher."),
-  "offerId": z.string().describe("Id of the product offering."),
-  "planId": z.string().describe("Id of the product offer plan."),
-  "planName": z.string().describe("Name of the product offer plan."),
-  "termUnit": z.string().describe("Offer plan term unit.").nullish(),
-  "termId": z.string().describe("Offer plan term id."),
-});
-
-const MarketplaceDetailsInput: z.ZodType = z.object({
-  "marketplaceSubscriptionId": z.string().describe(
-    "Marketplace Subscription Id",
-  ).nullish(),
-  "offerDetails": OfferDetailsInput.describe("Marketplace offer details."),
-});
-
-const UserDetailsInput: z.ZodType = z.object({
-  "firstName": z.string().describe("User first name.").nullish(),
-  "lastName": z.string().describe("User last name.").nullish(),
-  "emailAddress": z.string().describe("User email address.").nullish(),
-  "upn": z.string().describe("UPN of user").nullish(),
-  "phoneNumber": z.string().describe(
-    "Phone number of the user used by for contacting them if needed",
-  ).nullish(),
-});
-
-const CompanyDetailsInput: z.ZodType = z.object({
-  "companyName": z.string().describe("company Name").nullish(),
-  "officeAddress": z.string().describe("Office Address").nullish(),
-  "country": z.string().describe("Country name").nullish(),
-  "domain": z.string().describe("Domain name").nullish(),
-  "business": z.string().describe("Business phone number").nullish(),
-  "numberOfEmployees": z.number().int().describe("Number Of Employees")
-    .nullish(),
-});
-
 const LinkOrganizationInput: z.ZodType = z.object({
   "token": z.string().meta({ sensitive: true }).describe(
     "Link organization token Set at create; cannot change.",
-  ).nullish(),
-});
-
-const OrganizationPropertiesInput: z.ZodType = z.object({
-  "informaticaProperties": InformaticaPropertiesInput.describe(
-    "Informatica Organization properties.",
-  ).nullish(),
-  "marketplaceDetails": MarketplaceDetailsInput.describe("Marketplace details.")
-    .nullish(),
-  "userDetails": UserDetailsInput.describe("User details").nullish(),
-  "companyDetails": CompanyDetailsInput.describe("Company details.").nullish(),
-  "linkOrganization": LinkOrganizationInput.describe(
-    "Link Organization Set at create; cannot change.",
   ).nullish(),
 });
 
@@ -698,7 +649,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Informatica.DataManagement/organizations. Registered at `@swamp/azure/informatica-datamanagement/organization`. */
 export const model = {
   type: "@swamp/azure/informatica-datamanagement/organization",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

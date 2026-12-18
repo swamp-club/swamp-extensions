@@ -177,28 +177,6 @@ const KafkaRoutesInput = z.object({
     .nullish(),
 });
 
-const KafkaTopicMapPropertiesInput = z.object({
-  "batching": KafkaTopicMapBatchingInput.describe(
-    "The batching settings for kafka messages.",
-  ).nullish(),
-  "compression": z.string().describe(
-    "The compression to use for kafka messages. Known values: none, gzip, snappy, lz4.",
-  ).nullish(),
-  "copyMqttProperties": z.string().describe("The flag to copy Mqtt properties.")
-    .nullish(),
-  "kafkaConnectorRef": z.string().describe(
-    "The kafkaConnector CRD it refers to.",
-  ),
-  "partitionKeyProperty": z.string().describe("The partition to use for Kafka.")
-    .nullish(),
-  "partitionStrategy": z.string().describe(
-    "The partition strategy to use for Kafka. Known values: default, static, topic, property.",
-  ).nullish(),
-  "routes": z.array(KafkaRoutesInput).describe(
-    "The route details for Kafka connector.",
-  ),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -495,7 +473,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/kafkaConnector/topicMap. Registered at `@swamp/azure/iotoperationsmq/mq-kafka-connector-topic-map`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-kafka-connector-topic-map",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, kafkaConnectorName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

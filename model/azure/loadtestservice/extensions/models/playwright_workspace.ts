@@ -253,39 +253,6 @@ const WebBotAuthSettingsInput = z.object({
   ).nullish(),
 });
 
-const PlaywrightWorkspacePropertiesInput = z.object({
-  "regionalAffinity": z.string().describe(
-    "Specifies where client workers connect to cloud-hosted browsers. When Enabled, workers connect to browsers in the nearest Azure region to reduce latency. When Disabled, workers connect to browsers in the workspace's Azure region. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "localAuth": z.string().describe(
-    "Specifies whether service access tokens can be used to authenticate workspace operations. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "reporting": z.string().describe(
-    "Specifies whether test reporting is enabled for the workspace. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "storageUri": z.string().describe(
-    "The URI of the Azure Storage account used to store workspace artifacts, test results, reports and browser profiles.",
-  ).nullish(),
-  "subnetId": z.string().describe(
-    "The Azure Resource Manager resource ID of the subnet used for private network connectivity. Before creating the workspace, ensure the subnet meets the virtual network prerequisites at https://aka.ms/pww/docs/vnet. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Network/virtualNetworks/{virtualNetwork}/subnets/{subnet}. This value cannot be changed after workspace creation. Set at create; cannot change.",
-  ).nullish(),
-  "sessionArtifacts": z.string().describe(
-    "Specifies whether session artifact recording is enabled for the workspace. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "storageIdentity": ManagedIdentityInput.describe(
-    "The managed identity used to manage session artifacts in the storage account.",
-  ).nullish(),
-  "browserProxy": z.string().describe(
-    "Specifies whether the browser proxy is enabled for the workspace. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "browserProfile": z.string().describe(
-    "Specifies whether the browser profile is enabled for the workspace. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "webBotAuth": WebBotAuthSettingsInput.describe(
-    "The Web Bot Authentication settings for the workspace.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -575,7 +542,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LoadTestService/playwrightWorkspaces. Registered at `@swamp/azure/loadtestservice/playwright-workspace`. */
 export const model = {
   type: "@swamp/azure/loadtestservice/playwright-workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

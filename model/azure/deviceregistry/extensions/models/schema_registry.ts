@@ -190,22 +190,6 @@ const OutboundIdentityInput = z.object({
   ).nullish(),
 });
 
-const SchemaRegistryPropertiesInput = z.object({
-  "namespace": z.string().describe(
-    "Schema registry namespace. Uniquely identifies a schema registry within a tenant. Set at create; cannot change.",
-  ),
-  "displayName": z.string().describe("Human-readable display name.").nullish(),
-  "description": z.string().describe(
-    "Human-readable description of the schema registry.",
-  ).nullish(),
-  "storageAccountContainerUrl": z.string().describe(
-    "The Storage Account's Container URL where schemas will be stored. Set at create; cannot change.",
-  ),
-  "outboundIdentity": OutboundIdentityInput.describe(
-    "The identity used for outbound calls from the ADR schema registry. If not specified and the schema registry has a system-assigned identity enabled, the system-assigned identity is used by default.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -424,7 +408,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/schemaRegistries. Registered at `@swamp/azure/deviceregistry/schema-registry`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/schema-registry",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

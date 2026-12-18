@@ -219,19 +219,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NetworkInterfaceConfigurationInput = z.object({
-  "vnetId": z.string().describe("Virtual network resource id"),
-  "subnetId": z.string().describe("Virtual network subnet resource id"),
-  "vnetResourceGuid": z.string().describe("Virtual network resource guid")
-    .nullish(),
-});
-
-const ServerlessRuntimeNetworkProfileInput = z.object({
-  "networkInterfaceConfiguration": NetworkInterfaceConfigurationInput.describe(
-    "Network Interface Configuration Profile",
-  ),
-});
-
 const AdvancedCustomPropertiesInput = z.object({
   "key": z.string().describe("advanced custom properties key").nullish(),
   "value": z.string().describe("advanced custom properties value").nullish(),
@@ -269,62 +256,10 @@ const CdiConfigPropsInput = z.object({
   ),
 });
 
-const ServerlessRuntimeConfigPropertiesInput = z.object({
-  "cdiConfigProps": z.array(CdiConfigPropsInput).describe(
-    "The List of Informatica Serverless Runtime CDI Config Properties.",
-  ).nullish(),
-  "cdieConfigProps": z.array(CdiConfigPropsInput).describe(
-    "The List of Informatica Serverless Runtime CDIE Config Properties.",
-  ).nullish(),
-});
-
 const ServerlessRuntimeTagInput = z.object({
   "name": z.string().describe("The name (also known as the key) of the tag.")
     .nullish(),
   "value": z.string().describe("The value of the tag.").nullish(),
-});
-
-const ServerlessRuntimeUserContextPropertiesInput = z.object({
-  "userContextToken": z.string().describe("User context token for OBO flow."),
-});
-
-const InformaticaServerlessRuntimePropertiesInput = z.object({
-  "description": z.string().describe("description of the serverless runtime.")
-    .nullish(),
-  "platform": z.string().describe(
-    "Platform type of the Serverless Runtime. Known values: AZURE.",
-  ).nullish(),
-  "applicationType": z.string().describe(
-    "Application type of the Serverless Runtime environment. Known values: CDI, CDIE.",
-  ).nullish(),
-  "computeUnits": z.string().describe(
-    "Compute units of the serverless runtime.",
-  ).nullish(),
-  "executionTimeout": z.string().describe("Serverless Execution timeout")
-    .nullish(),
-  "serverlessAccountLocation": z.string().describe(
-    "Serverless account creation location",
-  ),
-  "serverlessRuntimeNetworkProfile": ServerlessRuntimeNetworkProfileInput
-    .describe("Informatica Serverless Network profile properties.").nullish(),
-  "advancedCustomProperties": z.array(AdvancedCustomPropertiesInput).describe(
-    "String KV pairs indicating Advanced custom properties.",
-  ).nullish(),
-  "supplementaryFileLocation": z.string().describe(
-    "Supplementary file location.",
-  ).nullish(),
-  "serverlessRuntimeDataDisks": z.array(ServerlessRuntimeDataDiskInput)
-    .describe("Serverless runtime data disks").nullish(),
-  "serverlessRuntimeConfig": ServerlessRuntimeConfigPropertiesInput.describe(
-    "Serverless config properties",
-  ).nullish(),
-  "serverlessRuntimeTags": z.array(ServerlessRuntimeTagInput).describe(
-    "Serverless Runtime Tags",
-  ).nullish(),
-  "serverlessRuntimeUserContextProperties":
-    ServerlessRuntimeUserContextPropertiesInput.describe(
-      "Serverless runtime user context properties",
-    ).nullish(),
 });
 
 const UserAssignedIdentityInput = z.object({});
@@ -778,7 +713,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/informatica-datamanagement/organization-serverless-runtime",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, organizationName, name, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

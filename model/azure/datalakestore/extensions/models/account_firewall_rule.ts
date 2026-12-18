@@ -149,15 +149,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CreateOrUpdateFirewallRulePropertiesInput = z.object({
-  "startIpAddress": z.string().describe(
-    "The start IP address for the firewall rule. This can be either ipv4 or ipv6. Start and End should be in the same protocol.",
-  ),
-  "endIpAddress": z.string().describe(
-    "The end IP address for the firewall rule. This can be either ipv4 or ipv6. Start and End should be in the same protocol.",
-  ),
-});
-
 const CreateOrUpdateFirewallRulePropertiesCreate: z.ZodType = z.object({
   "startIpAddress": z.string().nullish(),
   "endIpAddress": z.string().nullish(),
@@ -232,7 +223,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataLakeStore/accounts/firewallRules. Registered at `@swamp/azure/datalakestore/account-firewall-rule`. */
 export const model = {
   type: "@swamp/azure/datalakestore/account-firewall-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

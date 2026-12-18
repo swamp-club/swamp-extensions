@@ -167,33 +167,6 @@ const AzureMonitorConfigurationInput = z.object({
   ),
 });
 
-const DesiredConfigurationInput = z.object({
-  "changeTrackingAndInventory": ChangeTrackingConfigurationInput.describe(
-    "Configuration for the Change Tracking and Inventory service. Set at create; cannot change.",
-  ),
-  "azureMonitorInsights": AzureMonitorConfigurationInput.describe(
-    "Configuration for the Azure Monitor Insights service. Set at create; cannot change.",
-  ),
-  "userAssignedManagedIdentityId": z.string().describe(
-    "User assigned Managed Identity used to perform operations on machines managed by Ops360. Set at create; cannot change.",
-  ),
-  "defenderForServers": z.string().describe(
-    "Desired enablement state of the Defender For Servers service. Known values: Enable, Disable.",
-  ).nullish(),
-  "defenderCspm": z.string().describe(
-    "Desired enablement state of the Defender Cloud Security Posture Management (CSPM) service. Known values: Enable, Disable.",
-  ).nullish(),
-});
-
-const ManagedOpsPropertiesInput = z.object({
-  "sku": SkuInput.describe(
-    "Product plan details of this resource. Set at create; cannot change.",
-  ).nullish(),
-  "desiredConfiguration": DesiredConfigurationInput.describe(
-    "Desired configuration input by the user.",
-  ),
-});
-
 const SkuCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "tier": z.string().nullish(),
@@ -463,7 +436,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedOps/managedOps. Registered at `@swamp/azure/managedops/managed-op`. */
 export const model = {
   type: "@swamp/azure/managedops/managed-op",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

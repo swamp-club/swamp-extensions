@@ -128,10 +128,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CreateOrUpdateVirtualNetworkRulePropertiesInput = z.object({
-  "subnetId": z.string().describe("The resource identifier for the subnet."),
-});
-
 const CreateOrUpdateVirtualNetworkRulePropertiesCreate: z.ZodType = z.object({
   "subnetId": z.string().nullish(),
 });
@@ -197,7 +193,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataLakeStore/accounts/virtualNetworkRules. Registered at `@swamp/azure/datalakestore/account-virtual-network-rule`. */
 export const model = {
   type: "@swamp/azure/datalakestore/account-virtual-network-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

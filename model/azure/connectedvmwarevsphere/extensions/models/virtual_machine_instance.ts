@@ -631,10 +631,20 @@ const NetworkInterfaceInput = z.object({
     .nullish(),
 });
 
-const NetworkProfileInput = z.object({
-  "networkInterfaces": z.array(NetworkInterfaceInput).describe(
-    "Gets or sets the list of network interfaces associated with the virtual machine.",
+const NetworkInterfaceUpdateInput = z.object({
+  "name": z.string().describe("Gets or sets the name of the network interface.")
+    .nullish(),
+  "networkId": z.string().describe(
+    "Gets or sets the ARM Id of the network resource to connect the virtual machine.",
   ).nullish(),
+  "nicType": z.string().describe(
+    "NIC type Known values: vmxnet3, vmxnet2, vmxnet, e1000, e1000e, pcnet32.",
+  ).nullish(),
+  "powerOnBoot": z.string().describe(
+    "Gets or sets the power on boot. Known values: enabled, disabled.",
+  ).nullish(),
+  "deviceKey": z.number().int().describe("Gets or sets the device key value.")
+    .nullish(),
 });
 
 const VirtualDiskInput = z.object({
@@ -658,9 +668,24 @@ const VirtualDiskInput = z.object({
   ).nullish(),
 });
 
-const StorageProfileInput = z.object({
-  "disks": z.array(VirtualDiskInput).describe(
-    "Gets or sets the list of virtual disks associated with the virtual machine.",
+const VirtualDiskUpdateInput = z.object({
+  "name": z.string().describe("Gets or sets the name of the virtual disk.")
+    .nullish(),
+  "diskSizeGB": z.number().int().describe("Gets or sets the disk total size.")
+    .nullish(),
+  "deviceKey": z.number().int().describe("Gets or sets the device key value.")
+    .nullish(),
+  "diskMode": z.string().describe(
+    "Gets or sets the disk mode. Known values: persistent, independent_persistent, independent_nonpersistent.",
+  ).nullish(),
+  "controllerKey": z.number().int().describe("Gets or sets the controller id.")
+    .nullish(),
+  "unitNumber": z.number().int().describe(
+    "Gets or sets the unit number of the disk on the controller.",
+  ).nullish(),
+  "deviceName": z.string().describe("Gets or sets the device name.").nullish(),
+  "diskType": z.string().describe(
+    "Gets or sets the disk backing type. Known values: flat, pmem, rawphysical, rawvirtual, sparse, sesparse, unknown.",
   ).nullish(),
 });
 
@@ -692,63 +717,9 @@ const InfrastructureProfileInput = z.object({
     .nullish(),
 });
 
-const VirtualMachineInstancePropertiesInput = z.object({
-  "placementProfile": PlacementProfileInput.describe("Placement properties.")
-    .nullish(),
-  "osProfile": OsProfileForVMInstanceInput.describe("OS properties.").nullish(),
-  "hardwareProfile": HardwareProfileInput.describe("Hardware properties.")
-    .nullish(),
-  "networkProfile": NetworkProfileInput.describe("Network properties.")
-    .nullish(),
-  "storageProfile": StorageProfileInput.describe("Storage properties.")
-    .nullish(),
-  "securityProfile": SecurityProfileInput.describe("Gets the security profile.")
-    .nullish(),
-  "infrastructureProfile": InfrastructureProfileInput.describe(
-    "Gets the infrastructure profile.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "type": z.string().describe("The extended location type.").nullish(),
   "name": z.string().describe("The extended location name.").nullish(),
-});
-
-const NetworkInterfaceUpdateInput = z.object({
-  "name": z.string().describe("Gets or sets the name of the network interface.")
-    .nullish(),
-  "networkId": z.string().describe(
-    "Gets or sets the ARM Id of the network resource to connect the virtual machine.",
-  ).nullish(),
-  "nicType": z.string().describe(
-    "NIC type Known values: vmxnet3, vmxnet2, vmxnet, e1000, e1000e, pcnet32.",
-  ).nullish(),
-  "powerOnBoot": z.string().describe(
-    "Gets or sets the power on boot. Known values: enabled, disabled.",
-  ).nullish(),
-  "deviceKey": z.number().int().describe("Gets or sets the device key value.")
-    .nullish(),
-});
-
-const VirtualDiskUpdateInput = z.object({
-  "name": z.string().describe("Gets or sets the name of the virtual disk.")
-    .nullish(),
-  "diskSizeGB": z.number().int().describe("Gets or sets the disk total size.")
-    .nullish(),
-  "deviceKey": z.number().int().describe("Gets or sets the device key value.")
-    .nullish(),
-  "diskMode": z.string().describe(
-    "Gets or sets the disk mode. Known values: persistent, independent_persistent, independent_nonpersistent.",
-  ).nullish(),
-  "controllerKey": z.number().int().describe("Gets or sets the controller id.")
-    .nullish(),
-  "unitNumber": z.number().int().describe(
-    "Gets or sets the unit number of the disk on the controller.",
-  ).nullish(),
-  "deviceName": z.string().describe("Gets or sets the device name.").nullish(),
-  "diskType": z.string().describe(
-    "Gets or sets the disk backing type. Known values: flat, pmem, rawphysical, rawvirtual, sparse, sesparse, unknown.",
-  ).nullish(),
 });
 
 const PlacementProfileCreate: z.ZodType = z.object({
@@ -1283,7 +1254,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ConnectedVMwarevSphere/virtualMachineInstances. Registered at `@swamp/azure/connectedvmwarevsphere/virtual-machine-instance`. */
 export const model = {
   type: "@swamp/azure/connectedvmwarevsphere/virtual-machine-instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

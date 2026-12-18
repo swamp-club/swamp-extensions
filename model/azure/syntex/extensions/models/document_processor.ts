@@ -140,15 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DocumentProcessorPropertiesInput = z.object({
-  "spoTenantUrl": z.string().describe(
-    "The URL of an SharePoint Online (SPO) tenant associated with this document processor resource",
-  ),
-  "spoTenantId": z.string().describe(
-    "The ID (GUID) of an SharePoint Online (SPO) tenant associated with this document processor resource",
-  ),
-});
-
 const DocumentProcessorPropertiesCreate: z.ZodType = z.object({
   "spoTenantUrl": z.string().nullish(),
   "spoTenantId": z.string().nullish(),
@@ -260,7 +251,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Syntex/documentProcessors. Registered at `@swamp/azure/syntex/document-processor`. */
 export const model = {
   type: "@swamp/azure/syntex/document-processor",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

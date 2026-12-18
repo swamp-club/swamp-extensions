@@ -226,17 +226,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DatabaseConnectionPropertiesInput = z.object({
-  "resourceId": z.string().describe("The resource id of the database."),
-  "connectionIdentity": z.string().describe(
-    "If present, the identity is used in conjunction with connection string to connect to the database. Use of the system-assigned managed identity is indicated with the string 'SystemAssigned', while use of a user-assigned managed identity is indicated with the resource id of the managed identity resource.",
-  ).nullish(),
-  "connectionString": z.string().meta({ sensitive: true }).describe(
-    "The connection string to use to connect to the database.",
-  ).nullish(),
-  "region": z.string().describe("The region of the database resource."),
-});
-
 const DatabaseConnectionPropertiesCreate: z.ZodType = z.object({
   "resourceId": z.string().nullish(),
   "connectionIdentity": z.string().nullish(),
@@ -366,7 +355,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/staticSites/builds/databaseConnections. Registered at `@swamp/azure/web/static-site-build-database-connection`. */
 export const model = {
   type: "@swamp/azure/web/static-site-build-database-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, staticSiteName, environmentName, name, properties, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

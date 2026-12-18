@@ -337,18 +337,6 @@ const JsonWebKeySetInput = z.object({
   ).nullish(),
 });
 
-const AttestationServiceCreationSpecificParamsInput = z.object({
-  "publicNetworkAccess": z.string().describe(
-    "Controls whether traffic from the public network is allowed to access the Attestation Provider APIs. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "policySigningCertificates": JsonWebKeySetInput.describe(
-    "JSON Web Key Set defining a set of X.509 Certificates that will represent the parent certificate for the signing certificate used for policy operations",
-  ).nullish(),
-  "tpmAttestationAuthentication": z.string().describe(
-    "The setting that controls whether authentication is enabled or disabled for TPM Attestation REST APIs. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const JsonWebKeyCreate: z.ZodType = z.object({
   "alg": z.string().nullish(),
   "crv": z.string().nullish(),
@@ -543,7 +531,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Attestation/attestationProviders. Registered at `@swamp/azure/attestation/attestation-provider`. */
 export const model = {
   type: "@swamp/azure/attestation/attestation-provider",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

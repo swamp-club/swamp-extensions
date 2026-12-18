@@ -247,12 +247,6 @@ const SecurityPolicyConfigurationsInput = z.object({
   ).nullish(),
 });
 
-const TrafficControllerPropertiesInput = z.object({
-  "securityPolicyConfigurations": SecurityPolicyConfigurationsInput.describe(
-    "Security Policy Configuration",
-  ).nullish(),
-});
-
 const WafSecurityPolicyCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -419,7 +413,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceNetworking/trafficControllers. Registered at `@swamp/azure/servicenetworking/traffic-controller`. */
 export const model = {
   type: "@swamp/azure/servicenetworking/traffic-controller",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -128,21 +128,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ChangeDataCaptureConfigurationPropertiesInput = z.object({
-  "databaseName": z.string().describe(
-    "The exact PostgreSQL database name enrolled in this logical stream. This value is immutable. Set at create; cannot change.",
-  ),
-  "usageProfile": z.string().describe(
-    "The immutable usage profile. API version 2026-10-01-preview accepts Mirroring only. Known values: Mirroring. Set at create; cannot change.",
-  ),
-  "destinationResourceId": z.string().describe(
-    "The immutable resource ID of an enabled change data capture destination under the same cluster. Set at create; cannot change.",
-  ),
-  "desiredState": z.string().describe(
-    "The requested configuration state. Known values: Enabled, Disabled.",
-  ),
-});
-
 const ChangeDataCaptureConfigurationPropertiesCreate: z.ZodType = z.object({
   "databaseName": z.string().nullish(),
   "usageProfile": z.string().nullish(),
@@ -327,7 +312,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters/changeDataCaptureConfigurations. Registered at `@swamp/azure/horizondb/cluster-change-data-capture-configuration`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster-change-data-capture-configuration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

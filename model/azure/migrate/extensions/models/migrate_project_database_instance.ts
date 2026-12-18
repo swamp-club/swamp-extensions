@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -189,7 +188,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Migrate/migrateProjects/databaseInstances. Registered at `@swamp/azure/migrate/migrate-project-database-instance`. */
 export const model = {
   type: "@swamp/azure/migrate/migrate-project-database-instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, migrateProjectName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

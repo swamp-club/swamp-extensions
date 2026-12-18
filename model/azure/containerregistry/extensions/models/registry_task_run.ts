@@ -155,43 +155,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const RunRequestInput = z.looseObject({
-  "type": z.string().describe("The type of the run request."),
-  "isArchiveEnabled": z.boolean().describe(
-    "The value that indicates whether archiving is enabled for the run or not.",
-  ).nullish(),
-  "agentPoolName": z.string().describe("The dedicated agent pool for the run.")
-    .nullish(),
-  "logTemplate": z.string().describe(
-    "The template that describes the repository and tag information for run log artifact.",
-  ).nullish(),
-});
-
-const TaskRunPropertiesInput = z.object({
-  "runRequest": RunRequestInput.describe("The request (parameters) for the run")
-    .nullish(),
-  "forceUpdateTag": z.string().describe(
-    "How the run should be forced to rerun even if the run request configuration has not changed",
-  ).nullish(),
-});
-
-const UserIdentityPropertiesInput = z.object({});
-
-const IdentityPropertiesInput = z.object({
-  "type": z.enum([
-    "SystemAssigned",
-    "UserAssigned",
-    "SystemAssigned, UserAssigned",
-    "None",
-  ]).describe("The identity type.").nullish(),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserIdentityPropertiesInput.nullable(),
-  ).describe(
-    "The list of user identities associated with the resource. The user identity\ndictionary key references will be ARM resource ids in the form:\n'/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/\nproviders/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}'.",
-  ).nullish(),
-});
-
 const ArgumentInput = z.object({
   "name": z.string().describe("The name of the argument."),
   "value": z.string().describe("The value of the argument."),
@@ -285,6 +248,23 @@ const OverrideTaskStepPropertiesInput = z.object({
   ).nullish(),
   "updateTriggerToken": z.string().describe(
     "Base64 encoded update trigger token that will be attached with the base image trigger webhook.",
+  ).nullish(),
+});
+
+const UserIdentityPropertiesInput = z.object({});
+
+const IdentityPropertiesInput = z.object({
+  "type": z.enum([
+    "SystemAssigned",
+    "UserAssigned",
+    "SystemAssigned, UserAssigned",
+    "None",
+  ]).describe("The identity type.").nullish(),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserIdentityPropertiesInput.nullable(),
+  ).describe(
+    "The list of user identities associated with the resource. The user identity\ndictionary key references will be ARM resource ids in the form:\n'/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/\nproviders/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}'.",
   ).nullish(),
 });
 
@@ -901,7 +881,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/taskRuns. Registered at `@swamp/azure/containerregistry/registry-task-run`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-task-run",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, properties, identity, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

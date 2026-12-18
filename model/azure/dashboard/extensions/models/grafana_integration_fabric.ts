@@ -188,18 +188,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const IntegrationFabricPropertiesInput = z.object({
-  "targetResourceId": z.string().describe(
-    "The resource Id of the Azure resource being integrated with Azure Managed Grafana. E.g., an Azure Kubernetes Service cluster.",
-  ).nullish(),
-  "dataSourceResourceId": z.string().describe(
-    "The resource Id of the Azure resource which is used to configure Grafana data source. E.g., an Azure Monitor Workspace, an Azure Data Explorer cluster, etc.",
-  ).nullish(),
-  "scenarios": z.array(z.string()).describe(
-    "A list of integration scenarios covered by this integration fabric",
-  ).nullish(),
-});
-
 const IntegrationFabricPropertiesCreate: z.ZodType = z.object({
   "targetResourceId": z.string().nullish(),
   "dataSourceResourceId": z.string().nullish(),
@@ -321,7 +309,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Dashboard/grafana/integrationFabrics. Registered at `@swamp/azure/dashboard/grafana-integration-fabric`. */
 export const model = {
   type: "@swamp/azure/dashboard/grafana-integration-fabric",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

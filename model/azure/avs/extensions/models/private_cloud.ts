@@ -481,49 +481,9 @@ const EncryptionInput = z.object({
 
 const CircuitInput = z.object({});
 
-const VcfLicenseInput = z.looseObject({
-  "kind": z.string().describe("License kind Known values: vcf5."),
-});
-
-const PrivateCloudPropertiesInput = z.object({
-  "managementCluster": ManagementClusterInput.describe(
-    "The default cluster used for management",
-  ),
-  "internet": z.string().describe(
-    "Connectivity to internet is enabled or disabled Known values: Enabled, Disabled.",
-  ).nullish(),
-  "identitySources": z.array(IdentitySourceInput).describe(
-    "vCenter Single Sign On Identity Sources",
-  ).nullish(),
-  "availability": AvailabilityPropertiesInput.describe(
-    "Properties describing how the cloud is distributed across availability zones Set at create; cannot change.",
-  ).nullish(),
-  "encryption": EncryptionInput.describe(
-    "Customer managed key encryption, can be enabled or disabled",
-  ).nullish(),
-  "extendedNetworkBlocks": z.array(z.string()).describe(
-    "Array of additional networks noncontiguous with networkBlock. Networks must be\nunique and non-overlapping across VNet in your subscription, on-premise, and\nthis privateCloud networkBlock attribute. Make sure the CIDR format conforms to\n(A.B.C.D/X).",
-  ).nullish(),
-  "circuit": CircuitInput.describe("An ExpressRoute Circuit").nullish(),
-  "networkBlock": z.string().describe(
-    "The block of addresses should be unique across VNet in your subscription as\nwell as on-premise. Make sure the CIDR format is conformed to (A.B.C.D/X) where\nA,B,C,D are between 0 and 255, and X is between 0 and 22",
-  ),
-  "vcenterPassword": z.string().meta({ sensitive: true }).describe(
-    "Optionally, set the vCenter admin password when the private cloud is created",
-  ).nullish(),
-  "nsxtPassword": z.string().meta({ sensitive: true }).describe(
-    "Optionally, set the NSX-T Manager password when the private cloud is created",
-  ).nullish(),
-  "secondaryCircuit": CircuitInput.describe(
-    "A secondary expressRoute circuit from a separate AZ. Only present in a\nstretched private cloud",
-  ).nullish(),
-  "virtualNetworkId": z.string().describe(
-    "Azure resource ID of the virtual network Set at create; cannot change.",
-  ).nullish(),
-  "dnsZoneType": z.string().describe(
-    "The type of DNS zone to use. Known values: Public, Private.",
-  ).nullish(),
-  "vcfLicense": VcfLicenseInput.describe("The private cloud license").nullish(),
+const LabelInput = z.object({
+  "key": z.string().describe("The key of the label."),
+  "value": z.string().describe("The value of the label."),
 });
 
 const SkuInput = z.object({
@@ -548,11 +508,6 @@ const SystemAssignedServiceIdentityInput = z.object({
   "type": z.string().describe(
     "The type of managed identity assigned to this resource. Known values: None, SystemAssigned.",
   ),
-});
-
-const LabelInput = z.object({
-  "key": z.string().describe("The key of the label."),
-  "value": z.string().describe("The value of the label."),
 });
 
 const ManagementClusterCreate: z.ZodType = z.object({
@@ -1065,7 +1020,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AVS/privateClouds. Registered at `@swamp/azure/avs/private-cloud`. */
 export const model = {
   type: "@swamp/azure/avs/private-cloud",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

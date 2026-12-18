@@ -180,14 +180,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AddStorageAccountPropertiesInput = z.object({
-  "accessKey": z.string().meta({ sensitive: true }).describe(
-    "The access key associated with this Azure Storage account that will be used to connect to it.",
-  ),
-  "suffix": z.string().describe("The optional suffix for the storage account.")
-    .nullish(),
-});
-
 const AddStorageAccountPropertiesCreate: z.ZodType = z.object({
   "accessKey": z.string().nullish(),
   "suffix": z.string().nullish(),
@@ -259,7 +251,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataLakeAnalytics/accounts/storageAccounts. Registered at `@swamp/azure/datalakeanalytics/account-storage-account`. */
 export const model = {
   type: "@swamp/azure/datalakeanalytics/account-storage-account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

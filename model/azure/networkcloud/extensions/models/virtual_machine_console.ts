@@ -215,22 +215,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SshPublicKeyInput = z.object({
-  "keyData": z.string().describe("The SSH public key data."),
-});
-
-const ConsolePropertiesInput = z.object({
-  "enabled": z.string().describe(
-    "The indicator of whether the console access is enabled. Known values: True, False.",
-  ),
-  "expiration": z.string().describe(
-    "The date and time after which the key will be disallowed access.",
-  ).nullish(),
-  "sshPublicKey": SshPublicKeyInput.describe(
-    "The SSH public key that will be provisioned for user access. The user is expected to have the corresponding SSH private key for logging in.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -409,7 +393,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/virtualMachines/consoles. Registered at `@swamp/azure/networkcloud/virtual-machine-console`. */
 export const model = {
   type: "@swamp/azure/networkcloud/virtual-machine-console",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, virtualMachineName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

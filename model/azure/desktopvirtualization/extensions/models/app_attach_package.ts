@@ -552,33 +552,6 @@ const AppAttachPackageInfoPropertiesInput = z.object({
   ).nullish(),
 });
 
-const AppAttachPackagePropertiesInput = z.object({
-  "image": AppAttachPackageInfoPropertiesInput.describe(
-    "Detailed properties for App Attach Package",
-  ).nullish(),
-  "hostPoolReferences": z.array(z.string()).describe(
-    "List of Hostpool resource Ids.",
-  ).nullish(),
-  "keyVaultURL": z.string().describe(
-    "URL path to certificate name located in keyVault",
-  ).nullish(),
-  "failHealthCheckOnStagingFailure": z.string().describe(
-    "Parameter indicating how the health check should behave if this package fails staging Known values: Unhealthy, NeedsAssistance, DoNotFail.",
-  ).nullish(),
-  "packageOwnerName": z.string().describe(
-    'Specific name of package owner, is "AppAttach" for native app attach packages',
-  ).nullish(),
-  "packageLookbackUrl": z.string().describe(
-    "Lookback url to third party control plane, is null for native app attach packages",
-  ).nullish(),
-  "customData": z.string().describe(
-    "Field that can be populated with custom data and filtered on in list GET calls",
-  ).nullish(),
-  "deploymentScope": z.string().describe(
-    "DeploymentScope type for AppAttachPackage. Known values: Geographical, Regional.",
-  ).nullish(),
-});
-
 const MsixPackageDependenciesCreate: z.ZodType = z.object({
   "dependencyName": z.string().nullish(),
   "publisher": z.string().nullish(),
@@ -881,7 +854,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/appAttachPackages. Registered at `@swamp/azure/desktopvirtualization/app-attach-package`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/app-attach-package",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

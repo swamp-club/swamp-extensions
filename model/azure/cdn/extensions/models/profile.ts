@@ -1233,15 +1233,6 @@ const ProfileLogScrubbingInput = z.object({
   ).nullish(),
 });
 
-const ProfilePropertiesInput = z.object({
-  "originResponseTimeoutSeconds": z.number().int().describe(
-    "Send and receive timeout on forwarding request to the origin. When timeout is reached, the request fails and returns.",
-  ).nullish(),
-  "logScrubbing": ProfileLogScrubbingInput.describe(
-    "Defines rules that scrub sensitive fields in the Azure Front Door profile logs.",
-  ).nullish(),
-});
-
 const SkuInput = z.object({
   "name": z.string().describe(
     "Name of the pricing tier. Known values: Standard_Verizon, Premium_Verizon, Custom_Verizon, Standard_Akamai, Standard_ChinaCdn, Standard_Microsoft, Standard_AzureFrontDoor, Premium_AzureFrontDoor, Classic_AzureFrontDoor, Standard_955BandWidth_ChinaCdn, Standard_AvgBandWidth_ChinaCdn, StandardPlus_ChinaCdn, StandardPlus_955BandWidth_ChinaCdn, StandardPlus_AvgBandWidth_ChinaCdn.",
@@ -1521,7 +1512,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles. Registered at `@swamp/azure/cdn/profile`. */
 export const model = {
   type: "@swamp/azure/cdn/profile",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

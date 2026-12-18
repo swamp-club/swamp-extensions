@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/servicefabric"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ServiceFabric infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: cluster_application_service, cluster_application_type_version, cluster_application_type, cluster_application, cluster, location_cluster_version, location_environment_cluster_version, location_environment_managed_cluster_version, location_managed_cluster_operation, location_managed_cluster_version, location_managed_unsupported_vm_size, location_unsupported_vm_size, managed_cluster_application_service, managed_cluster_application_type_version, managed_cluster_application_type, managed_cluster_application, managed_cluster_node_type, managed_cluster
+  - Updated: cluster_application_service, cluster_application, cluster, location_cluster_version, location_environment_cluster_version, location_environment_managed_cluster_version, location_managed_cluster_operation, location_managed_cluster_version, location_managed_unsupported_vm_size, location_unsupported_vm_size, managed_cluster_application
 models:
   - cluster.ts
   - cluster_application.ts

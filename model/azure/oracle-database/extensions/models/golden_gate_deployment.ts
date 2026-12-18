@@ -314,56 +314,6 @@ const OggDeploymentDetailsInput = z.object({
   ).nullish(),
 });
 
-const DeploymentPropertiesInput = z.object({
-  "backupSchedule": BackupScheduleTypeInput.describe("Backup schedule.")
-    .nullish(),
-  "cpuCoreCount": z.number().int().describe(
-    "The minimum number of OCPUs to be made available for this deployment.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "Display name. Set at create; cannot change.",
-  ),
-  "category": z.string().describe(
-    "The deployment category. Known values: DataReplication, StreamAnalytics, DataTransforms. Set at create; cannot change.",
-  ).nullish(),
-  "deploymentType": z.string().describe(
-    "The type of deployment. Known values: Ogg, DatabaseOracle, BigData, DatabaseMicrosoftSQLServer, DatabaseMySQL, DatabasePostGreSQL, DatabaseDB2ZOS, DATABASE_DB2I, GGSA, DataTransforms. Set at create; cannot change.",
-  ).nullish(),
-  "environmentType": z.string().describe(
-    "Environment type. Known values: Production, DevelopmentOrTesting. Set at create; cannot change.",
-  ).nullish(),
-  "isAutoScalingEnabled": z.boolean().describe(
-    "Indicates if auto scaling is enabled for the deployment's CPU core count. Set at create; cannot change.",
-  ).nullish(),
-  "isPublic": z.boolean().describe(
-    "True if this object is publicly available. Set at create; cannot change.",
-  ).nullish(),
-  "licenseModel": z.string().describe(
-    "The Oracle license model that applies to a Deployment. Known values: LicenseIncluded, BringYourOwnLicense.",
-  ).nullish(),
-  "maintenanceConfiguration": MaintenanceConfigurationTypeInput.describe(
-    "Maintenance configuration.",
-  ).nullish(),
-  "maintenanceWindow": MaintenanceWindowTypeInput.describe(
-    "Maintenance window.",
-  ).nullish(),
-  "networkAnchorId": z.string().describe(
-    "Azure network anchor ID. Set at create; cannot change.",
-  ),
-  "oggData": OggDeploymentDetailsInput.describe(
-    "Deployment data for creating an OGG deployment. Set at create; cannot change.",
-  ).nullish(),
-  "resourceAnchorId": z.string().describe(
-    "Corresponding Azure resource anchor ID. Set at create; cannot change.",
-  ),
-  "timeZone": z.string().describe(
-    "The time zone of the deployment, for example, UTC. Set at create; cannot change.",
-  ).nullish(),
-  "version": z.string().describe(
-    "The current version. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const BackupScheduleTypeCreate: z.ZodType = z.object({
   "bucketName": z.string().nullish(),
   "compartmentId": z.string().nullish(),
@@ -743,7 +693,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/goldenGateDeployments. Registered at `@swamp/azure/oracle-database/golden-gate-deployment`. */
 export const model = {
   type: "@swamp/azure/oracle-database/golden-gate-deployment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

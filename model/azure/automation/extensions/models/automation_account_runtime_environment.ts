@@ -185,14 +185,6 @@ const RuntimePropertiesInput = z.object({
   "version": z.string().describe("Version of Language").nullish(),
 });
 
-const RuntimeEnvironmentPropertiesInput = z.object({
-  "runtime": RuntimePropertiesInput.describe("Runtime properties.").nullish(),
-  "defaultPackages": z.record(z.string(), z.string().nullable()).describe(
-    "List of Default packages for Environment",
-  ).nullish(),
-  "description": z.string().describe("Gets or sets the description.").nullish(),
-});
-
 const SystemDataInput = z.object({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -346,7 +338,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/runtimeEnvironments. Registered at `@swamp/azure/automation/automation-account-runtime-environment`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-runtime-environment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, tags, location, properties, systemData",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

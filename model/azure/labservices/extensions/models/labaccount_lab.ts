@@ -182,24 +182,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const LabPropertiesInput = z.object({
-  "maxUsersInLab": z.number().int().describe(
-    "Maximum number of users allowed in the lab.",
-  ).nullish(),
-  "usageQuota": z.string().describe(
-    "Maximum duration a user can use an environment for in the lab.",
-  ).nullish(),
-  "userAccessMode": z.string().describe(
-    "Lab user access mode (open to all vs. restricted to those listed on the lab). Known values: Restricted, Open.",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "The provisioning status of the resource.",
-  ).nullish(),
-  "uniqueIdentifier": z.string().describe(
-    "The unique immutable identifier of a resource (Guid).",
-  ).nullish(),
-});
-
 const LabPropertiesCreate: z.ZodType = z.object({
   "maxUsersInLab": z.number().int().nullish(),
   "usageQuota": z.string().nullish(),
@@ -338,7 +320,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labaccounts/labs. Registered at `@swamp/azure/labservices/labaccount-lab`. */
 export const model = {
   type: "@swamp/azure/labservices/labaccount-lab",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, labAccountName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

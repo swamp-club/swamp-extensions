@@ -140,12 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CloudPropertiesInput = z.object({
-  "acrResourceId": z.string().describe(
-    "Optional Azure Container Registry resource ID for image builds.",
-  ).nullish(),
-});
-
 const CloudPropertiesCreate: z.ZodType = z.object({
   "acrResourceId": z.string().nullish(),
 });
@@ -251,7 +245,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Anyscale.Platform/clouds. Registered at `@swamp/azure/anyscale-platform/cloud`. */
 export const model = {
   type: "@swamp/azure/anyscale-platform/cloud",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

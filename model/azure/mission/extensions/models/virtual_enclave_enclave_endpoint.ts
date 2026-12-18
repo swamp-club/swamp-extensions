@@ -264,18 +264,6 @@ const EnclaveEndpointDestinationRuleInput = z.object({
   ).nullish(),
 });
 
-const EnclaveEndpointPropertiesInput = z.object({
-  "ruleCollection": z.array(EnclaveEndpointDestinationRuleInput).describe(
-    "Enclave Endpoint Rule Collection.",
-  ),
-  "approvalRequired": z.boolean().describe(
-    "Whether approval is needed for the connection (True or False).",
-  ).nullish(),
-  "updateMode": z.string().describe(
-    "Whether update mode is automatic or manual. Known values: Automatic, Manual.",
-  ).nullish(),
-});
-
 const EnclaveEndpointDestinationRuleCreate: z.ZodType = z.object({
   "protocols": z.array(z.string()).nullish(),
   "endpointRuleName": z.string().nullish(),
@@ -437,7 +425,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/virtualEnclaves/enclaveEndpoints. Registered at `@swamp/azure/mission/virtual-enclave-enclave-endpoint`. */
 export const model = {
   type: "@swamp/azure/mission/virtual-enclave-enclave-endpoint",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, virtualEnclaveName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

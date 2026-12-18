@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/datashare"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DataShare infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: account_share_data_set, account_share_invitation, account_share_provider_share_subscription, account_share_subscription_data_set_mapping, account_share_subscription_trigger, account_share_subscription, account_share_synchronization_setting, account_share, account, location_consumer_invitation
+  - Updated: account_share_data_set, account_share_provider_share_subscription, account_share_subscription_data_set_mapping, location_consumer_invitation
 models:
   - account.ts
   - account_share.ts

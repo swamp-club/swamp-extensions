@@ -472,22 +472,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const StorageServicesForPutRequestInput = z.object({
-  "resourceId": z.string().describe("The storage services resource id")
-    .nullish(),
-  "userAssignedIdentity": z.string().describe(
-    "The user assigned identity to be used to grant permissions",
-  ).nullish(),
-});
-
-const OpenAiServicesForPutRequestInput = z.object({
-  "resourceId": z.string().describe("The openAi services resource id")
-    .nullish(),
-  "userAssignedIdentity": z.string().describe(
-    "The user assigned identity to be used to grant permissions",
-  ).nullish(),
-});
-
 const PrivateEndpointInput = z.object({});
 
 const PrivateLinkServiceConnectionStateInput = z.object({
@@ -516,25 +500,6 @@ const PrivateEndpointConnectionInput = z.object({
   "properties": PrivateEndpointConnectionPropertiesInput.describe(
     "Resource properties.",
   ).nullish(),
-});
-
-const AccountPropertiesForPutRequestInput = z.object({
-  "accountId": z.string().describe(
-    "The account's data-plane ID. This can be set only when connecting an existing classic account",
-  ).nullish(),
-  "storageServices": StorageServicesForPutRequestInput.describe(
-    "The storage services details",
-  ).nullish(),
-  "openAiServices": OpenAiServicesForPutRequestInput.describe(
-    "The openAi services details",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether or not public network access is allowed for the account. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "privateEndpointConnections": z.array(PrivateEndpointConnectionInput)
-    .describe(
-      "List of private endpoint connections associated with the account.",
-    ).nullish(),
 });
 
 const UserAssignedIdentityInput = z.object({});
@@ -879,7 +844,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.VideoIndexer/accounts. Registered at `@swamp/azure/videoindexer/account`. */
 export const model = {
   type: "@swamp/azure/videoindexer/account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

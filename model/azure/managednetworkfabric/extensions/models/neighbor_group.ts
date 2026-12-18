@@ -204,32 +204,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NeighborGroupDestinationInput = z.object({
-  "ipv4Addresses": z.array(z.string()).describe("Array of IPv4 Addresses.")
-    .nullish(),
-  "ipv6Addresses": z.array(z.string()).describe("Array of IPv6 Addresses.")
-    .nullish(),
-});
-
-const NeighborGroupPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "destination": NeighborGroupDestinationInput.describe(
-    "An array of destination IPv4 Addresses or IPv6 Addresses.",
-  ),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const NeighborGroupDestinationCreate: z.ZodType = z.object({
   "ipv4Addresses": z.array(z.string()).nullish(),
@@ -446,7 +421,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/neighborGroups. Registered at `@swamp/azure/managednetworkfabric/neighbor-group`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/neighbor-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

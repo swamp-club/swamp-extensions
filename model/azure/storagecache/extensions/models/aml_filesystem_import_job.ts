@@ -163,21 +163,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ImportJobPropertiesInput = z.object({
-  "adminStatus": z.string().describe(
-    "The administrative status of the import job. Possible values: 'Active', 'Cancel'. Passing in a value of 'Cancel' will cancel the current active import job. By default it is set to 'Active'. Known values: Active, Cancel. Set at create; cannot change.",
-  ).nullish(),
-  "importPrefixes": z.array(z.string()).describe(
-    "An array of blob paths/prefixes that get imported into the cluster namespace. It has '/' as the default value. Set at create; cannot change.",
-  ).nullish(),
-  "conflictResolutionMode": z.string().describe(
-    "How the import job will handle conflicts. For example, if the import job is trying to bring in a directory, but a file is at that path, how it handles it. Fail indicates that the import job should stop immediately and not do anything with the conflict. Skip indicates that it should pass over the conflict. OverwriteIfDirty causes the import job to delete and re-import the file or directory if it is a conflicting type, is dirty, or was not previously imported. OverwriteAlways extends OverwriteIfDirty to include releasing files that had been restored but were not dirty. Please reference https://learn.microsoft.com/en-us/azure/azure-managed-lustre/ for a thorough explanation of these resolution modes. Known values: Fail, Skip, OverwriteIfDirty, OverwriteAlways. Set at create; cannot change.",
-  ).nullish(),
-  "maximumErrors": z.number().int().describe(
-    "Total non-conflict oriented errors the import job will tolerate before exiting with failure. -1 means infinite. 0 means exit immediately and is the default. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const ImportJobPropertiesCreate: z.ZodType = z.object({
   "adminStatus": z.string().nullish(),
   "importPrefixes": z.array(z.string()).nullish(),
@@ -357,7 +342,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageCache/amlFilesystems/importJobs. Registered at `@swamp/azure/storagecache/aml-filesystem-import-job`. */
 export const model = {
   type: "@swamp/azure/storagecache/aml-filesystem-import-job",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, amlFilesystemName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

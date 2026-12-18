@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/azureresiliencemanagement"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.AzureResilienceManagement infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: drill_drill_resource, drill_drill_run_chaos_job_child_job, drill_drill_run_chaos_job_resource, drill_drill_run_chaos_job, drill_drill_run_child_job, drill_drill_run_resource, drill_drill_run, drill, goal_assignment_goal_resource, goal_assignment, goal_template, location_operation_status, recovery_plan_recovery_config_profile, recovery_plan_recovery_job_recovery_child_job, recovery_plan_recovery_job_resource, recovery_plan_recovery_job, recovery_plan_recovery_resource, recovery_plan, unified_resilience_item, usage_plan_enrollment, usage_plan
+  - Updated: drill_drill_resource, drill_drill_run_chaos_job_child_job, drill_drill_run_chaos_job_resource, drill_drill_run_chaos_job, drill_drill_run_child_job, drill_drill_run_resource, drill_drill_run, drill, goal_assignment_goal_resource, location_operation_status, recovery_plan_recovery_job_recovery_child_job, recovery_plan_recovery_job_resource, recovery_plan_recovery_job, recovery_plan_recovery_resource, unified_resilience_item
 models:
   - drill.ts
   - drill_drill_resource.ts

@@ -153,24 +153,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AzureKeyVaultSecretProviderClassPropertiesInput = z.object({
-  "keyvaultName": z.string().describe(
-    "The name of the Azure Key Vault to sync secrets from.",
-  ),
-  "cloudName": z.string().describe(
-    "The Azure cloud containing the key vault.\nIf omitted, the in-cluster Azure Key Vault provider's configured default cloud is used. Known values: AzurePublicCloud, AzureUSGovernmentCloud, AzureChinaCloud, AzureGermanCloud, AzureStackCloud.",
-  ).nullish(),
-  "clientId": z.string().describe(
-    "The user assigned managed identity client ID that should be used to access the Azure Key Vault.",
-  ),
-  "tenantId": z.string().describe(
-    "The Azure Active Directory tenant ID that should be used for authenticating requests to the Azure Key Vault.",
-  ),
-  "objects": z.string().describe(
-    "Objects defines the desired state of synced K8s secret objects",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -335,7 +317,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/secretsynccontroller/azure-key-vault-secret-provider-class",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

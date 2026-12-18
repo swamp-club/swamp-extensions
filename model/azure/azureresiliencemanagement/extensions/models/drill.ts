@@ -806,45 +806,6 @@ const SliMonitoringPropertiesInput: z.ZodType = z.object({
   ),
 });
 
-const DrillPropertiesInput: z.ZodType = z.looseObject({
-  "metricsProperties": MetricsPropertiesOfDrillInput.describe(
-    "Metric properties.",
-  ).nullish(),
-  "healthModelProperties": HealthModelPropertiesOfDrillInput.describe(
-    "HealthModel properties.",
-  ).nullish(),
-  "recoveryPlanProperties": RecoveryPlanPropertiesOfDrillInput.describe(
-    "ROPlan properties.",
-  ).nullish(),
-  "goalAssignmentProperties": GoalAssignmentPropertiesOfDrillInput.describe(
-    "Goal Assignment properties.",
-  ).nullish(),
-  "drillAssetProperties": AssetPropertiesOfDrillInput.describe(
-    "Properties for internal resources that are created for the Drill.",
-  ).nullish(),
-  "chaosResourceProperties": ChaosResourcePropertiesOfDrillInput.describe(
-    "Chaos Resource properties.",
-  ).nullish(),
-  "chaosExperimentProperties": ChaosExperimentPropertiesOfDrillInput.describe(
-    "Chaos Experiment properties.",
-  ).nullish(),
-  "rbacSetupMode": z.string().describe(
-    "RBAC setup mode. Known values: AutomatedCustomRole, AutomatedBuiltinRoles, Manual.",
-  ).nullish(),
-  "drillType": z.string().describe(
-    "The discriminator for the Drill object hierarchy. Known values: Zonal, Regional. Set at create; cannot change.",
-  ),
-  "monitoringProperties": MonitoringPropertiesOfDrillInput.describe(
-    "Monitoring properties of the Drill.",
-  ).nullish(),
-  "healthModelMonitoringProperties": HealthModelMonitoringPropertiesInput
-    .describe("Azure Health Model monitoring properties of the Drill.")
-    .nullish(),
-  "sliMonitoringProperties": SliMonitoringPropertiesInput.describe(
-    "SLI monitoring properties of the Drill.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput: z.ZodType = z.object({});
 
 const ManagedServiceIdentityInput: z.ZodType = z.object({
@@ -1693,7 +1654,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureResilienceManagement/drills. Registered at `@swamp/azure/azureresiliencemanagement/drill`. */
 export const model = {
   type: "@swamp/azure/azureresiliencemanagement/drill",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: serviceGroupName, name, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

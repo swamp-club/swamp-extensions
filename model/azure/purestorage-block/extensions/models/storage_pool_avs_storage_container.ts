@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   listResources,
   type ModelContext,
@@ -218,7 +217,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PureStorage.Block/storagePools/avsStorageContainers. Registered at `@swamp/azure/purestorage-block/storage-pool-avs-storage-container`. */
 export const model = {
   type: "@swamp/azure/purestorage-block/storage-pool-avs-storage-container",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storagePoolName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -616,10 +616,40 @@ const EventTypeInfoInput = z.object({
   ).nullish(),
 });
 
-const InputSchemaMappingInput = z.looseObject({
-  "inputSchemaMappingType": z.string().describe(
-    "Type of the custom mapping Known values: Json.",
-  ),
+const JsonFieldInput = z.object({
+  "sourceField": z.string().describe(
+    "Name of a field in the input event schema that's to be used as the source of a mapping.",
+  ).nullish(),
+});
+
+const JsonFieldWithDefaultInput = z.object({
+  "sourceField": z.string().describe(
+    "Name of a field in the input event schema that's to be used as the source of a mapping.",
+  ).nullish(),
+  "defaultValue": z.string().describe(
+    "The default value to be used for mapping when a SourceField is not provided or if there's no property with the specified name in the published JSON event payload.",
+  ).nullish(),
+});
+
+const JsonInputSchemaMappingPropertiesInput = z.object({
+  "id": JsonFieldInput.describe(
+    "The mapping information for the Id property of the Event Grid Event.",
+  ).nullish(),
+  "topic": JsonFieldInput.describe(
+    "The mapping information for the Topic property of the Event Grid Event.",
+  ).nullish(),
+  "eventTime": JsonFieldInput.describe(
+    "The mapping information for the EventTime property of the Event Grid Event.",
+  ).nullish(),
+  "eventType": JsonFieldWithDefaultInput.describe(
+    "The mapping information for the EventType property of the Event Grid Event.",
+  ).nullish(),
+  "subject": JsonFieldWithDefaultInput.describe(
+    "The mapping information for the Subject property of the Event Grid Event.",
+  ).nullish(),
+  "dataVersion": JsonFieldWithDefaultInput.describe(
+    "The mapping information for the DataVersion property of the Event Grid Event.",
+  ).nullish(),
 });
 
 const InboundIpRuleInput = z.object({
@@ -667,39 +697,6 @@ const PlatformCapabilitiesInput = z.object({
   ).nullish(),
 });
 
-const TopicPropertiesInput = z.object({
-  "eventTypeInfo": EventTypeInfoInput.describe(
-    "Event Type Information for the user topic. This information is provided by the publisher and can be used by the\nsubscriber to view different types of events that are published.",
-  ).nullish(),
-  "minimumTlsVersionAllowed": z.string().describe(
-    "Minimum TLS version of the publisher allowed to publish to this topic Known values: 1.0, 1.1, 1.2, 1.3.",
-  ).nullish(),
-  "inputSchema": z.string().describe(
-    "This determines the format that Event Grid should expect for incoming events published to the topic. Known values: EventGridSchema, CustomEventSchema, CloudEventSchemaV1_0.",
-  ).nullish(),
-  "inputSchemaMapping": InputSchemaMappingInput.describe(
-    "This enables publishing using custom event schemas. An InputSchemaMapping can be specified to map various properties of a source schema to various required properties of the EventGridEvent schema.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    'This determines if traffic is allowed over public network. By default it is enabled.\nYou can further restrict to specific IPs by configuring <seealso cref="P:Microsoft.Azure.Events.ResourceProvider.Common.Contracts.TopicProperties.InboundIpRules" /> Known values: Enabled, Disabled, SecuredByPerimeter.',
-  ).nullish(),
-  "inboundIpRules": z.array(InboundIpRuleInput).describe(
-    "This can be used to restrict traffic from specific IPs instead of all IPs. Note: These are considered only if PublicNetworkAccess is enabled.",
-  ).nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "This boolean is used to enable or disable local auth. Default value is false. When the property is set to true, only Microsoft Entra ID token will be used to authenticate if user is allowed to publish to the topic.",
-  ).nullish(),
-  "dataResidencyBoundary": z.string().describe(
-    "Data Residency Boundary of the resource. Known values: WithinGeopair, WithinRegion.",
-  ).nullish(),
-  "encryption": KeyEncryptionInput.describe(
-    "Key encryption configuration properties of the topic resource. This is an optional property. When not specified, no key encryption is used.",
-  ).nullish(),
-  "platformCapabilities": PlatformCapabilitiesInput.describe(
-    "Represents the platform capabilities of the resource, including Azure Confidential Compute related properties.",
-  ).nullish(),
-});
-
 const ResourceSkuInput = z.object({
   "name": z.string().describe(
     "The Sku name of the resource. The possible values are: Basic or Premium. Known values: Basic, Premium.",
@@ -733,42 +730,6 @@ const ExtendedLocationInput = z.object({
   "name": z.string().describe("Fully qualified name of the extended location.")
     .nullish(),
   "type": z.string().describe("Type of the extended location.").nullish(),
-});
-
-const JsonFieldInput = z.object({
-  "sourceField": z.string().describe(
-    "Name of a field in the input event schema that's to be used as the source of a mapping.",
-  ).nullish(),
-});
-
-const JsonFieldWithDefaultInput = z.object({
-  "sourceField": z.string().describe(
-    "Name of a field in the input event schema that's to be used as the source of a mapping.",
-  ).nullish(),
-  "defaultValue": z.string().describe(
-    "The default value to be used for mapping when a SourceField is not provided or if there's no property with the specified name in the published JSON event payload.",
-  ).nullish(),
-});
-
-const JsonInputSchemaMappingPropertiesInput = z.object({
-  "id": JsonFieldInput.describe(
-    "The mapping information for the Id property of the Event Grid Event.",
-  ).nullish(),
-  "topic": JsonFieldInput.describe(
-    "The mapping information for the Topic property of the Event Grid Event.",
-  ).nullish(),
-  "eventTime": JsonFieldInput.describe(
-    "The mapping information for the EventTime property of the Event Grid Event.",
-  ).nullish(),
-  "eventType": JsonFieldWithDefaultInput.describe(
-    "The mapping information for the EventType property of the Event Grid Event.",
-  ).nullish(),
-  "subject": JsonFieldWithDefaultInput.describe(
-    "The mapping information for the Subject property of the Event Grid Event.",
-  ).nullish(),
-  "dataVersion": JsonFieldWithDefaultInput.describe(
-    "The mapping information for the DataVersion property of the Event Grid Event.",
-  ).nullish(),
 });
 
 const InlineEventPropertiesCreate: z.ZodType = z.object({
@@ -1270,7 +1231,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/topics. Registered at `@swamp/azure/eventgrid/topic`. */
 export const model = {
   type: "@swamp/azure/eventgrid/topic",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity, kind, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

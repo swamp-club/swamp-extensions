@@ -147,13 +147,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SolutionConfigurationPropertiesInput = z.object({
-  "solutionType": z.string().describe("The type of the solution"),
-  "solutionSettings": z.record(z.string(), z.string().nullable()).describe(
-    "Solution settings",
-  ).nullish(),
-});
-
 const SolutionConfigurationPropertiesCreate: z.ZodType = z.object({
   "solutionType": z.string().nullish(),
   "solutionSettings": z.record(z.string(), z.string().nullable()).nullish(),
@@ -256,7 +249,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridConnectivity/solutionConfigurations. Registered at `@swamp/azure/hybridconnectivity/solution-configuration`. */
 export const model = {
   type: "@swamp/azure/hybridconnectivity/solution-configuration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -443,39 +443,6 @@ const ProximityPlacementGroupInput = z.object({
   ),
 });
 
-const CloudExadataInfrastructurePropertiesInput = z.object({
-  "resourceAnchorId": z.string().describe(
-    "Azure Resource Anchor ID Set at create; cannot change.",
-  ).nullish(),
-  "computeCount": z.number().int().describe(
-    "The number of compute servers for the cloud Exadata infrastructure.",
-  ).nullish(),
-  "storageCount": z.number().int().describe(
-    "The number of storage servers for the cloud Exadata infrastructure.",
-  ).nullish(),
-  "maintenanceWindow": MaintenanceWindowInput.describe(
-    "maintenanceWindow property",
-  ).nullish(),
-  "customerContacts": z.array(CustomerContactInput).describe(
-    "The list of customer email addresses that receive information from Oracle about the specified OCI Database service resource. Oracle uses these email addresses to send notifications about planned and unplanned software maintenance updates, information about system hardware, and other information needed by administrators. Up to 10 email addresses can be added to the customer contacts for a cloud Exadata infrastructure instance. ",
-  ).nullish(),
-  "shape": z.string().describe(
-    "The model name of the cloud Exadata infrastructure resource. Set at create; cannot change.",
-  ),
-  "proximityPlacementGroup": ProximityPlacementGroupInput.describe(
-    "Proximity placement group settings Set at create; cannot change.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "The name for the Exadata infrastructure.",
-  ),
-  "databaseServerType": z.string().describe(
-    "The database server model type of the cloud Exadata infrastructure resource. Set at create; cannot change.",
-  ).nullish(),
-  "storageServerType": z.string().describe(
-    "The storage server model type of the cloud Exadata infrastructure resource. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const MonthCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
 });
@@ -876,7 +843,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/cloudExadataInfrastructures. Registered at `@swamp/azure/oracle-database/cloud-exadata-infrastructure`. */
 export const model = {
   type: "@swamp/azure/oracle-database/cloud-exadata-infrastructure",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

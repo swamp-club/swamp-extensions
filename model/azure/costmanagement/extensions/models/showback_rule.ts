@@ -227,7 +227,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.CostManagement/showbackRules. Registered at `@swamp/azure/costmanagement/showback-rule`. */
 export const model = {
   type: "@swamp/azure/costmanagement/showback-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

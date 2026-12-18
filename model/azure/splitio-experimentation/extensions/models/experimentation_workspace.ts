@@ -153,72 +153,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AccessPolicyInput = z.object({
-  "applicationId": z.string().describe(
-    "Application id used for access to the experimentation workspace.",
-  ),
-  "defaultRole": z.string().describe(
-    "A default role given to a user calling the Split.IO data plane when the user has no assigned role. Known values: None, ExperimentationDataReader, ExperimentationDataOwner.",
-  ).nullish(),
-});
-
-const LogAnalyticsInput = z.object({
-  "resourceId": z.string().describe(
-    "Resource id of the Log Analytics workspace.",
-  ),
-  "storageAccountResourceId": z.string().describe(
-    "Resource id of the storage account associated with the Log Analytics workspace.",
-  ),
-  "enabled": z.boolean().describe(
-    "Controls whether data flow from the configured Log Analytics workspace into the experimentation workspace is enabled.",
-  ),
-});
-
-const DataSourceInput = z.object({
-  "logAnalytics": LogAnalyticsInput.describe("Log Analytics data source.")
-    .nullish(),
-});
-
-const ExperimentationWorkspacePropertiesInput = z.object({
-  "accessPolicy": AccessPolicyInput.describe(
-    "Access policy for an experimentation workspace.",
-  ),
-  "dataSource": DataSourceInput.describe(
-    "Data source that telemetry data required for experimentation will be retrieved from.",
-  ).nullish(),
-});
-
-const SkuInput = z.object({
-  "name": z.string().describe(
-    "The name of the SKU. E.g. P3. It is typically a letter+number code",
-  ),
-  "tier": z.enum(["Free", "Basic", "Standard", "Premium"]).describe(
-    "This field is required to be implemented by the Resource Provider if the service has more than one tier, but is not required on a PUT.",
-  ).nullish(),
-  "size": z.string().describe(
-    "The SKU size. When the name field is the combination of tier and some other value, this would be the standalone code. ",
-  ).nullish(),
-  "family": z.string().describe(
-    "If the service has different generations of hardware, for the same SKU, then that can be captured here.",
-  ).nullish(),
-  "capacity": z.number().int().describe(
-    "If the SKU supports scale out/in then the capacity integer should be included. If scale out/in is not possible for the resource this may be omitted.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "Type of managed service identity (where both SystemAssigned and UserAssigned types are allowed). Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe(
-    "The set of user assigned identities associated with the resource. The userAssignedIdentities dictionary keys will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}. The dictionary values can be empty objects ({}) in requests.",
-  ).nullish(),
-});
 
 const AccessPolicyCreate: z.ZodType = z.object({
   "applicationId": z.string().nullish(),
@@ -529,7 +464,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for SplitIO.Experimentation/experimentationWorkspaces. Registered at `@swamp/azure/splitio-experimentation/experimentation-workspace`. */
 export const model = {
   type: "@swamp/azure/splitio-experimentation/experimentation-workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

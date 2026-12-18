@@ -224,15 +224,6 @@ const MetricRulesInput = z.object({
   ).nullish(),
 });
 
-const MonitoringTagRulesPropertiesInput = z.object({
-  "logRules": LogRulesInput.describe(
-    "Set of rules for sending logs for the Monitor resource.",
-  ).nullish(),
-  "metricRules": MetricRulesInput.describe(
-    "Set of rules for sending metrics for the Monitor resource.",
-  ).nullish(),
-});
-
 const FilteringTagCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "value": z.string().nullish(),
@@ -410,7 +401,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for NewRelic.Observability/monitors/tagRules. Registered at `@swamp/azure/newrelic-observability/monitor-tag-rule`. */
 export const model = {
   type: "@swamp/azure/newrelic-observability/monitor-tag-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, monitorName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

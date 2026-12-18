@@ -402,50 +402,6 @@ const ElasticVolumeBackupPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ElasticVolumeDataProtectionPropertiesInput = z.object({
-  "snapshot": ElasticVolumeSnapshotPropertiesInput.describe(
-    "Used to apply a snapshot policy to a volume.",
-  ).nullish(),
-  "backup": ElasticVolumeBackupPropertiesInput.describe(
-    "Used to configure backups on an elastic volume.",
-  ).nullish(),
-});
-
-const ElasticSmbPropertiesInput = z.object({
-  "smbEncryption": z.string().describe(
-    "Used to enable or disable encryption for in-flight SMB data volume. This flag can be modified during Elastic volume update operation as well. Only applicable for SMB protocol Elastic volumes. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
-const ElasticVolumePropertiesInput = z.object({
-  "filePath": z.string().describe(
-    "A unique file path for the volume. Used when creating mount targets. This needs to be unique within the elastic capacity pool. Set at create; cannot change.",
-  ),
-  "size": z.number().int().describe(
-    "Maximum size allowed for a volume in bytes. Valid values are in the range 1GiB to 16TiB. Values expressed in bytes as multiples of 1 GiB.",
-  ),
-  "exportPolicy": ElasticExportPolicyInput.describe(
-    "Set of export policy rules",
-  ).nullish(),
-  "protocolTypes": z.array(z.string()).describe(
-    "Set of support protocol types for the elastic volume",
-  ),
-  "snapshotResourceId": z.string().describe(
-    "Resource identifier used to identify the Elastic Snapshot. Set at create; cannot change.",
-  ).nullish(),
-  "dataProtection": ElasticVolumeDataProtectionPropertiesInput.describe(
-    "Data protection configuration option for the volume, including snapshot policies and backup.",
-  ).nullish(),
-  "snapshotDirectoryVisibility": z.string().describe(
-    "Controls the visibility of the volume's read-only snapshot directory, which provides access to each of the volume's snapshots. Known values: Hidden, Visible.",
-  ).nullish(),
-  "smbProperties": ElasticSmbPropertiesInput.describe("SMB Properties")
-    .nullish(),
-  "backupResourceId": z.string().describe(
-    "Resource identifier used to identify the Elastic Backup. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const ElasticExportPolicyRuleCreate: z.ZodType = z.object({
   "ruleIndex": z.number().int().nullish(),
   "unixAccessRule": z.string().nullish(),
@@ -774,7 +730,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/netapp/elastic-account-elastic-capacity-pool-elastic-volume",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, poolName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

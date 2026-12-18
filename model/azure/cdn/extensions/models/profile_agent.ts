@@ -132,15 +132,6 @@ const ResourceReferenceInput = z.object({
   "id": z.string().describe("Resource ID.").nullish(),
 });
 
-const ProfileAgentPropertiesInput = z.object({
-  "webAgent": ResourceReferenceInput.describe(
-    "Reference to the web agent resource.",
-  ),
-  "customDomains": z.array(ResourceReferenceInput).describe(
-    "List of custom domains associated with this agent link.",
-  ),
-});
-
 const ResourceReferenceCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -253,7 +244,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/agents. Registered at `@swamp/azure/cdn/profile-agent`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-agent",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

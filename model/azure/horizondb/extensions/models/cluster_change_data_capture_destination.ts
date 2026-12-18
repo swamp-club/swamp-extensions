@@ -157,24 +157,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ChangeDataCaptureDestinationDetailsInput = z.looseObject({
-  "destinationType": z.string().describe(
-    "The destination family. Known values: Fabric. Set at create; cannot change.",
-  ),
-  "protocol": z.string().describe(
-    "The protocol used to communicate with the destination. Known values: Native. Set at create; cannot change.",
-  ),
-});
-
-const ChangeDataCaptureDestinationPropertiesInput = z.object({
-  "destination": ChangeDataCaptureDestinationDetailsInput.describe(
-    "The immutable Microsoft Fabric destination settings. Resubmitting the same values is accepted; changing them requires deleting and recreating the destination. Set at create; cannot change.",
-  ),
-  "desiredState": z.string().describe(
-    "The requested destination state. Known values: Enabled, Disabled.",
-  ),
-});
-
 const FabricDestinationDetailsCreate: z.ZodType = z.object({
   "destinationType": z.literal("Fabric"),
   "protocol": z.literal("Native").nullish(),
@@ -337,7 +319,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters/changeDataCaptureDestinations. Registered at `@swamp/azure/horizondb/cluster-change-data-capture-destination`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster-change-data-capture-destination",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

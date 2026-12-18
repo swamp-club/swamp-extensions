@@ -1165,56 +1165,6 @@ const MachineExtensionInstanceViewInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const MachinePropertiesInput: z.ZodType = z.object({
-  "locationData": LocationDataInput.describe(
-    "Metadata pertaining to the geographic location of the resource.",
-  ).nullish(),
-  "serviceStatuses": ServiceStatusesInput.describe(
-    "Statuses of dependent services that are reported back to ARM.",
-  ).nullish(),
-  "cloudMetadata": CloudMetadataInput.describe(
-    "The metadata of the cloud environment (Azure/GCP/AWS/OCI...).",
-  ).nullish(),
-  "agentUpgrade": AgentUpgradeInput.describe(
-    "The info of the machine w.r.t Agent Upgrade",
-  ).nullish(),
-  "osProfile": OSProfileInput.describe(
-    "Specifies the operating system settings for the hybrid machine.",
-  ).nullish(),
-  "licenseProfile": LicenseProfileMachineInstanceViewInput.describe(
-    "Specifies the License related properties for a machine.",
-  ).nullish(),
-  "vmId": z.string().describe(
-    "Specifies the hybrid machine unique ID. Set at create; cannot change.",
-  ).nullish(),
-  "clientPublicKey": z.string().describe(
-    "Public Key that the client provides to be used during initial resource onboarding",
-  ).nullish(),
-  "identityKeyStore": z.string().describe(
-    "Specifies the identity key store a machine is using. Known values: TPM, Default, TpmTransition.",
-  ).nullish(),
-  "tpmEkCertificate": z.string().describe(
-    "Endorsement Key Certificate of the Trusted Platform Module (TPM) that the client provides to be used during initial resource onboarding.",
-  ).nullish(),
-  "osType": z.string().describe("The type of Operating System (windows/linux).")
-    .nullish(),
-  "extensions": z.array(MachineExtensionInstanceViewInput).describe(
-    "Machine Extensions information (deprecated field)",
-  ).nullish(),
-  "privateLinkScopeResourceId": z.string().describe(
-    "The resource id of the private link scope this machine is assigned to, if any.",
-  ).nullish(),
-  "parentClusterResourceId": z.string().describe(
-    "The resource id of the parent cluster (Azure HCI) this machine is assigned to, if any.",
-  ).nullish(),
-  "hardwareResourceId": z.string().describe(
-    "Specifies the resource ID of the associated hardware device. Only settable by HCI RP.",
-  ).nullish(),
-  "mssqlDiscovered": z.string().describe(
-    "Specifies whether any MS SQL instance is discovered on the machine.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput: z.ZodType = z.object({});
 
 const ManagedServiceIdentityInput: z.ZodType = z.object({
@@ -2221,7 +2171,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute/machines. Registered at `@swamp/azure/hybridcompute/machine`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/machine",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

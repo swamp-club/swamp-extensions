@@ -323,23 +323,6 @@ const ResponseBasedOriginErrorDetectionParametersInput = z.object({
   ).nullish(),
 });
 
-const OriginGroupPropertiesInput = z.object({
-  "healthProbeSettings": HealthProbeParametersInput.describe(
-    "Health probe settings to the origin that is used to determine the health of the origin.",
-  ).nullish(),
-  "origins": z.array(ResourceReferenceInput).describe(
-    "The source of the content being delivered via CDN within given origin group.",
-  ).nullish(),
-  "trafficRestorationTimeToHealedOrNewEndpointsInMinutes": z.number().int()
-    .describe(
-      "Time in minutes to shift the traffic to the endpoint gradually when an unhealthy endpoint comes healthy or a new endpoint is added. Default is 10 mins. This property is currently not supported.",
-    ).nullish(),
-  "responseBasedOriginErrorDetectionSettings":
-    ResponseBasedOriginErrorDetectionParametersInput.describe(
-      "The JSON object that contains the properties to determine origin health using real requests/responses. This property is currently not supported.",
-    ).nullish(),
-});
-
 const HealthProbeParametersCreate: z.ZodType = z.object({
   "probePath": z.string().nullish(),
   "probeRequestType": z.string().nullish(),
@@ -557,7 +540,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/endpoints/originGroups. Registered at `@swamp/azure/cdn/profile-endpoint-origin-group`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-endpoint-origin-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, endpointName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

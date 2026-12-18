@@ -607,7 +607,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.RecoveryServices/vaults/backupstorageconfig. Registered at `@swamp/azure/recoveryservices/vault-backupstorageconfig`. */
 export const model = {
   type: "@swamp/azure/recoveryservices/vault-backupstorageconfig",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

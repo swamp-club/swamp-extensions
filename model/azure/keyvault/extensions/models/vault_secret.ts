@@ -235,16 +235,6 @@ const SecretAttributesInput = z.object({
   ).nullish(),
 });
 
-const SecretPropertiesInput = z.object({
-  "value": z.string().describe(
-    "The value of the secret. NOTE: 'value' will never be returned from the service, as APIs using this model are is intended for internal use in ARM deployments. Users should use the data-plane REST service for interaction with vault secrets.",
-  ).nullish(),
-  "contentType": z.string().describe("The content type of the secret.")
-    .nullish(),
-  "attributes": SecretAttributesInput.describe("The attributes of the secret.")
-    .nullish(),
-});
-
 const SecretAttributesCreate: z.ZodType = z.object({
   "enabled": z.boolean().nullish(),
   "nbf": z.string().nullish(),
@@ -392,7 +382,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.KeyVault/vaults/secrets. Registered at `@swamp/azure/keyvault/vault-secret`. */
 export const model = {
   type: "@swamp/azure/keyvault/vault-secret",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, vaultName, name, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

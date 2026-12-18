@@ -226,22 +226,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const LoggerContractPropertiesInput = z.object({
-  "loggerType": z.string().describe(
-    "Logger type. Known values: azureEventHub, applicationInsights, azureMonitor.",
-  ),
-  "description": z.string().describe("Logger description.").nullish(),
-  "credentials": z.record(z.string(), z.string().nullable()).describe(
-    "The name and SendRule connection string of the event hub for azureEventHub logger.\nInstrumentation key for applicationInsights logger.",
-  ).nullish(),
-  "isBuffered": z.boolean().describe(
-    "Whether records are buffered in the logger before publishing. Default is assumed to be true.",
-  ).nullish(),
-  "resourceId": z.string().describe(
-    "Azure Resource Id of a log target (either Azure Event Hub resource or Azure Application Insights resource).",
-  ).nullish(),
-});
-
 const LoggerContractPropertiesCreate: z.ZodType = z.object({
   "loggerType": z.string().nullish(),
   "description": z.string().nullish(),
@@ -361,7 +345,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/loggers. Registered at `@swamp/azure/apimanagement/service-workspace-logger`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-logger",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

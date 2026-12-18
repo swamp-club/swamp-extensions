@@ -278,128 +278,6 @@ const RESOURCE: ResourceDescriptor = {
 
 const GuestAgentProfileInput: z.ZodType = z.object({});
 
-const VirtualMachinePropertiesInput: z.ZodType = z.object({
-  "hardwareProfile": z.object({
-    "vmSize": z.string().describe(
-      "Known values: Default, Standard_A2_v2, Standard_A4_v2, Standard_D2s_v3, Standard_D4s_v3, Standard_D8s_v3, Standard_D16s_v3, Standard_D32s_v3, Standard_DS2_v2, Standard_DS3_v2, Standard_DS4_v2, Standard_DS5_v2, Standard_DS13_v2, Standard_K8S_v1, Standard_K8S2_v1, Standard_K8S3_v1, Standard_K8S4_v1, Standard_NK6, Standard_NK12, Standard_NV6, Standard_NV12, Standard_K8S5_v1, Custom.",
-    ).nullish(),
-    "processors": z.number().int().describe(
-      "number of processors for the virtual machine",
-    ).nullish(),
-    "memoryMB": z.number().int().describe("RAM in MB for the virtual machine")
-      .nullish(),
-    "dynamicMemoryConfig": z.object({
-      "maximumMemoryMB": z.number().int().nullish(),
-      "minimumMemoryMB": z.number().int().nullish(),
-      "targetMemoryBuffer": z.number().int().describe(
-        "Defines the amount of extra memory that should be reserved for a virtual machine at runtime, as a percentage of the total memory that the virtual machine is thought to need. This only applies to virtual systems with dynamic memory enabled. This property can be in the range of 5 to 2000.",
-      ).nullish(),
-    }).nullish(),
-  }).describe(
-    "HardwareProfile - Specifies the hardware settings for the virtual machine.",
-  ).nullish(),
-  "networkProfile": z.object({
-    "networkInterfaces": z.array(z.object({
-      "id": z.string().describe("ID - Resource Id of the network interface")
-        .nullish(),
-    })).describe(
-      "NetworkInterfaces - list of network interfaces to be attached to the virtual machine",
-    ).nullish(),
-  }).describe(
-    "NetworkProfile - describes the network configuration the virtual machine",
-  ).nullish(),
-  "osProfile": z.object({
-    "adminPassword": z.string().meta({ sensitive: true }).describe(
-      "AdminPassword - admin password Set at create; cannot change.",
-    ).nullish(),
-    "adminUsername": z.string().describe("AdminUsername - admin username")
-      .nullish(),
-    "computerName": z.string().describe("ComputerName - name of the compute")
-      .nullish(),
-    "linuxConfiguration": z.object({
-      "disablePasswordAuthentication": z.boolean().describe(
-        "DisablePasswordAuthentication - whether password authentication should be disabled",
-      ).nullish(),
-      "ssh": z.object({
-        "publicKeys": z.array(z.object({
-          "keyData": z.string().describe(
-            "KeyData - SSH public key certificate used to authenticate with the VM through ssh. The key needs to be at least 2048-bit and in ssh-rsa format. <br><br> For creating ssh keys, see [Create SSH keys on Linux and Mac for Li      nux VMs in Azure](https://docs.microsoft.com/azure/virtual-machines/virtual-machines-linux-mac-create-ssh-keys?toc=%2fazure%2fvirtual-machines%2flinux%2ftoc.json).",
-          ).nullish(),
-          "path": z.string().describe(
-            "Path - Specifies the full path on the created VM where ssh public key is stored. If the file already exists, the specified key is appended to the file. Example: /home/user/.ssh/authorized_keys",
-          ).nullish(),
-        })).describe(
-          "PublicKeys - The list of SSH public keys used to authenticate with linux based VMs.",
-        ).nullish(),
-      }).describe("SSH - contains settings related to ssh configuration")
-        .nullish(),
-      "provisionVMAgent": z.boolean().describe(
-        "Used to indicate whether Arc for Servers agent onboarding should be triggered during the virtual machine creation process.",
-      ).nullish(),
-    }).describe(
-      "LinuxConfiguration - linux specific configuration values for the virtual machine",
-    ).nullish(),
-    "osType": z.string().describe(
-      "OsType - string specifying whether the OS is Linux or Windows Known values: Linux, Windows.",
-    ).nullish(),
-    "windowsConfiguration": z.object({
-      "enableAutomaticUpdates": z.boolean().describe(
-        "Whether to EnableAutomaticUpdates on the machine",
-      ).nullish(),
-      "ssh": z.object({
-        "publicKeys": z.array(z.object({
-          "keyData": z.string().describe(
-            "KeyData - SSH public key certificate used to authenticate with the VM through ssh. The key needs to be at least 2048-bit and in ssh-rsa format. <br><br> For creating ssh keys, see [Create SSH keys on Linux and Mac for Li      nux VMs in Azure](https://docs.microsoft.com/azure/virtual-machines/virtual-machines-linux-mac-create-ssh-keys?toc=%2fazure%2fvirtual-machines%2flinux%2ftoc.json).",
-          ).nullish(),
-          "path": z.string().describe(
-            "Path - Specifies the full path on the created VM where ssh public key is stored. If the file already exists, the specified key is appended to the file. Example: /home/user/.ssh/authorized_keys",
-          ).nullish(),
-        })).describe(
-          "PublicKeys - The list of SSH public keys used to authenticate with linux based VMs.",
-        ).nullish(),
-      }).describe("SSH Configuration").nullish(),
-      "timeZone": z.string().describe("TimeZone for the virtual machine")
-        .nullish(),
-      "provisionVMAgent": z.boolean().describe(
-        "Used to indicate whether Arc for Servers agent onboarding should be triggered during the virtual machine creation process.",
-      ).nullish(),
-    }).describe("Windows Configuration for the virtual machine ").nullish(),
-  }).describe(
-    "OsProfile - describes the configuration of the operating system and sets login data",
-  ).nullish(),
-  "securityProfile": z.object({
-    "enableTPM": z.boolean().nullish(),
-    "uefiSettings": z.object({
-      "secureBootEnabled": z.boolean().describe(
-        "Specifies whether secure boot should be enabled on the virtual machine.",
-      ).nullish(),
-    }).nullish(),
-  }).describe(
-    "SecurityProfile - Specifies the security settings for the virtual machine.",
-  ).nullish(),
-  "storageProfile": z.object({
-    "dataDisks": z.array(z.object({
-      "id": z.string().describe("Resource ID of the data disk").nullish(),
-    })).describe("adds data disks to the virtual machine").nullish(),
-    "imageReference": z.object({
-      "id": z.string().describe(
-        "Resource ID of the image Set at create; cannot change.",
-      ).nullish(),
-    }).describe("Which Image to use for the virtual machine").nullish(),
-    "osDisk": z.object({
-      "id": z.string().describe("Resource ID of the OS disk").nullish(),
-    }).describe("VHD to attach as OS disk").nullish(),
-    "vmConfigStoragePathId": z.string().describe(
-      "Id of the storage container that hosts the VM configuration file",
-    ).nullish(),
-  }).describe(
-    "StorageProfile - contains information about the disks and storage information for the virtual machine",
-  ).nullish(),
-  "guestAgentProfile": GuestAgentProfileInput.describe(
-    "Guest agent status properties.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput: z.ZodType = z.object({
   "name": z.string().describe("The name of the extended location.").nullish(),
   "type": z.string().describe(
@@ -919,7 +797,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureStackHCI/virtualMachines. Registered at `@swamp/azure/azurestackhci/virtual-machine`. */
 export const model = {
   type: "@swamp/azure/azurestackhci/virtual-machine",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

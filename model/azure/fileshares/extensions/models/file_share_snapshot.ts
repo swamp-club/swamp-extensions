@@ -146,15 +146,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const FileShareSnapshotPropertiesInput = z.object({
-  "initiatorId": z.string().describe(
-    "The initiator of the FileShareSnapshot. This is a user-defined value. Set at create; cannot change.",
-  ).nullish(),
-  "metadata": z.record(z.string(), z.string().nullable()).describe(
-    "The metadata",
-  ).nullish(),
-});
-
 const FileShareSnapshotPropertiesCreate: z.ZodType = z.object({
   "initiatorId": z.string().nullish(),
   "metadata": z.record(z.string(), z.string().nullable()).nullish(),
@@ -257,7 +248,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.FileShares/fileShares/fileShareSnapshots. Registered at `@swamp/azure/fileshares/file-share-snapshot`. */
 export const model = {
   type: "@swamp/azure/fileshares/file-share-snapshot",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, resourceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -203,20 +203,6 @@ const BenefitPlansInput = z.object({
   ).nullish(),
 });
 
-const DisconnectedOperationPropertiesInput = z.object({
-  "connectionIntent": z.string().describe(
-    "The connection intent Known values: Connected, Disconnected.",
-  ),
-  "registrationStatus": z.string().describe(
-    "The registration intent Known values: Registered, Unregistered.",
-  ).nullish(),
-  "deviceVersion": z.string().describe("The device version").nullish(),
-  "billingConfiguration": BillingConfigurationInput.describe(
-    "The billing configuration",
-  ).nullish(),
-  "benefitPlans": BenefitPlansInput.describe("The benefit plans").nullish(),
-});
-
 const BillingPeriodCreate: z.ZodType = z.object({
   "cores": z.number().int().nullish(),
   "pricingModel": z.string().nullish(),
@@ -402,7 +388,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Edge/disconnectedOperations. Registered at `@swamp/azure/edge/disconnected-operation`. */
 export const model = {
   type: "@swamp/azure/edge/disconnected-operation",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

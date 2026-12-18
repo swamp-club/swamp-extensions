@@ -140,15 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AutoScaleVCorePropertiesInput = z.object({
-  "capacityLimit": z.number().int().describe(
-    "The maximum capacity of an auto scale v-core resource.",
-  ).nullish(),
-  "capacityObjectId": z.string().describe(
-    "The object ID of the capacity resource associated with the auto scale v-core resource.",
-  ).nullish(),
-});
-
 const AutoScaleVCoreSkuInput = z.object({
   "name": z.string().describe("Name of the SKU level."),
   "tier": z.string().describe(
@@ -303,7 +294,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.PowerBIDedicated/autoScaleVCores. Registered at `@swamp/azure/powerbidedicated/auto-scale-v-core`. */
 export const model = {
   type: "@swamp/azure/powerbidedicated/auto-scale-v-core",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

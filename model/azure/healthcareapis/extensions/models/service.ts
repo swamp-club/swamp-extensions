@@ -599,37 +599,6 @@ const ServiceImportConfigurationInfoInput = z.object({
     .nullish(),
 });
 
-const ServicesPropertiesInput = z.object({
-  "accessPolicies": z.array(ServiceAccessPolicyEntryInput).describe(
-    "The access policies of the service instance.",
-  ).nullish(),
-  "cosmosDbConfiguration": ServiceCosmosDbConfigurationInfoInput.describe(
-    "The settings for the Cosmos DB database backing the service.",
-  ).nullish(),
-  "authenticationConfiguration": ServiceAuthenticationConfigurationInfoInput
-    .describe("The authentication configuration for the service instance.")
-    .nullish(),
-  "corsConfiguration": ServiceCorsConfigurationInfoInput.describe(
-    "The settings for the CORS configuration of the service instance.",
-  ).nullish(),
-  "exportConfiguration": ServiceExportConfigurationInfoInput.describe(
-    "The settings for the export operation of the service instance.",
-  ).nullish(),
-  "privateEndpointConnections": z.array(PrivateEndpointConnectionInput)
-    .describe(
-      "The list of private endpoint connections that are set up for this resource.",
-    ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Control permission for data plane traffic coming from public networks while private endpoint is enabled. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "acrConfiguration": ServiceAcrConfigurationInfoInput.describe(
-    "The azure container registry settings used for convert data operation of the service instance.",
-  ).nullish(),
-  "importConfiguration": ServiceImportConfigurationInfoInput.describe(
-    "The settings for the import operation of the service instance.",
-  ).nullish(),
-});
-
 const ServicesResourceIdentityInput = z.object({
   "type": z.string().describe(
     "Type of identity being specified, currently SystemAssigned and None are allowed. Known values: SystemAssigned, None.",
@@ -1017,7 +986,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HealthcareApis/services. Registered at `@swamp/azure/healthcareapis/service`. */
 export const model = {
   type: "@swamp/azure/healthcareapis/service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, kind, etag, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

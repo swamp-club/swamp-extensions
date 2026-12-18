@@ -325,30 +325,6 @@ const TransportAuthenticationInput = z.object({
   ),
 });
 
-const AssetEndpointProfilePropertiesInput = z.object({
-  "targetAddress": z.string().describe(
-    "The local valid URI specifying the network address/DNS name of a southbound device. The scheme part of the targetAddress URI specifies the type of the device. The additionalConfiguration field holds further connector type specific configuration.",
-  ),
-  "endpointProfileType": z.string().describe(
-    "Defines the configuration for the connector type that is being used with the endpoint profile.",
-  ),
-  "userAuthentication": AuthenticationInput.describe(
-    "Defines the client authentication mechanism to the server.",
-  ).nullish(),
-  "authentication": AuthenticationInput.describe(
-    "Defines the client authentication mechanism to the server.",
-  ).nullish(),
-  "transportAuthentication": TransportAuthenticationInput.describe(
-    "Defines the authentication mechanism for the southbound connector connecting to the shop floor/OT device.",
-  ).nullish(),
-  "additionalConfiguration": z.string().describe(
-    "Stringified JSON that contains connectivity type specific further configuration (e.g. OPC UA, Modbus, ONVIF).",
-  ).nullish(),
-  "discoveredAssetEndpointProfileRef": z.string().describe(
-    "Reference to a discovered asset endpoint profile. Populated only if the asset endpoint profile has been created from discovery flow. Discovered asset endpoint profile name must be provided. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "type": z.string().describe("The extended location type."),
   "name": z.string().describe("The extended location name."),
@@ -654,7 +630,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/assetEndpointProfiles. Registered at `@swamp/azure/deviceregistry/asset-endpoint-profile`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/asset-endpoint-profile",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

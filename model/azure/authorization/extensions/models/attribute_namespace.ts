@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   type ModelContext,
   type OpDescriptor,
@@ -153,7 +152,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization/attributeNamespaces. Registered at `@swamp/azure/authorization/attribute-namespace`. */
 export const model = {
   type: "@swamp/azure/authorization/attribute-namespace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

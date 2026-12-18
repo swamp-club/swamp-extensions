@@ -614,63 +614,6 @@ const MetadataCategoriesInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const MetadataPropertiesInput: z.ZodType = z.object({
-  "contentId": z.string().describe(
-    "Static ID for the content.  Used to identify dependencies and content from solutions or community.  Hard-coded/static for out of the box content and solutions. Can be optionally set for user created content to define dependencies.  If an active content item is made from a template, both will have the same contentId.",
-  ).nullish(),
-  "parentId": z.string().describe(
-    "Full parent resource ID of the content item the metadata is for.  This is the full resource ID including the scope (subscription and resource group)",
-  ),
-  "version": z.string().describe(
-    "Version of the content.  Default and recommended format is numeric (e.g. 1, 1.0, 1.0.0, 1.0.0.0), following ARM template best practices.  Can also be any string, but then we cannot guarantee any version checks",
-  ).nullish(),
-  "kind": z.string().describe("The kind of content the metadata is for."),
-  "source": MetadataSourceInput.describe(
-    "Source of the content.  This is where/how it was created.",
-  ).nullish(),
-  "author": MetadataAuthorInput.describe("The creator of the content item.")
-    .nullish(),
-  "support": MetadataSupportInput.describe(
-    "Support information for the metadata - type, name, contact information",
-  ).nullish(),
-  "dependencies": MetadataDependenciesInput.describe(
-    "Dependencies for the content item, what other content items it requires to work.  Can describe more complex dependencies using a recursive/nested structure. For a single dependency an id/kind/version can be supplied or operator/criteria for complex formats.",
-  ).nullish(),
-  "categories": MetadataCategoriesInput.describe(
-    "Categories for the solution content item",
-  ).nullish(),
-  "providers": z.array(z.string()).describe(
-    "Providers for the solution content item",
-  ).nullish(),
-  "firstPublishDate": z.string().describe(
-    "first publish date of solution content item",
-  ).nullish(),
-  "lastPublishDate": z.string().describe(
-    "last publish date of solution content item",
-  ).nullish(),
-  "customVersion": z.string().describe(
-    "The custom version of the content. A optional free text",
-  ).nullish(),
-  "contentSchemaVersion": z.string().describe(
-    "Schema version of the content. Can be used to distinguish between different flow based on the schema version",
-  ).nullish(),
-  "icon": z.string().describe(
-    "the icon identifier. this id can later be fetched from the solution template",
-  ).nullish(),
-  "threatAnalysisTactics": z.array(z.string()).describe(
-    "the tactics the resource covers",
-  ).nullish(),
-  "threatAnalysisTechniques": z.array(z.string()).describe(
-    "the techniques the resource covers, these have to be aligned with the tactics being used",
-  ).nullish(),
-  "previewImages": z.array(z.string()).describe(
-    "preview image file names. These will be taken from the solution artifacts",
-  ).nullish(),
-  "previewImagesDark": z.array(z.string()).describe(
-    "preview image file names. These will be taken from the solution artifacts. used for dark theme support",
-  ).nullish(),
-});
-
 const MetadataSourceCreate: z.ZodType = z.object({
   "kind": z.string().nullish(),
   "name": z.string().nullish(),
@@ -1024,7 +967,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SecurityInsights/metadata. Registered at `@swamp/azure/securityinsights/metadata`. */
 export const model = {
   type: "@swamp/azure/securityinsights/metadata",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name, properties, etag",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

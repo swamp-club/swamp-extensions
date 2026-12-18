@@ -472,23 +472,6 @@ const DevBoxProvisioningSettingsInput = z.object({
   ).nullish(),
 });
 
-const DevCenterPropertiesInput = z.object({
-  "encryption": EncryptionInput.describe(
-    "Encryption settings to be used for server-side encryption for proprietary content (such as catalogs, logs, customizations).",
-  ).nullish(),
-  "displayName": z.string().describe("The display name of the devcenter.")
-    .nullish(),
-  "projectCatalogSettings": DevCenterProjectCatalogSettingsInput.describe(
-    "Dev Center settings to be used when associating a project with a catalog.",
-  ).nullish(),
-  "networkSettings": DevCenterNetworkSettingsInput.describe(
-    "Network settings that will be enforced on network resources associated with the Dev Center.",
-  ).nullish(),
-  "devBoxProvisioningSettings": DevBoxProvisioningSettingsInput.describe(
-    "Settings to be used in the provisioning of all Dev Boxes that belong to this dev center.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -790,7 +773,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/devcenters. Registered at `@swamp/azure/devcenter/devcenter`. */
 export const model = {
   type: "@swamp/azure/devcenter/devcenter",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

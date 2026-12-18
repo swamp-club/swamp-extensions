@@ -163,14 +163,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const PlanMemberPropertiesInput: z.ZodType = z.object({
-  "tier": z.string().describe("The tier of the member.").nullish(),
-  "memberId": z.string().describe("The unique id of the member.").nullish(),
-  "memberType": z.string().describe(
-    "The type of the member (user, group) Known values: User, Group.",
-  ).nullish(),
-});
-
 const PlanMemberPropertiesCreate: z.ZodType = z.object({
   "tier": z.string().nullish(),
   "memberId": z.string().nullish(),
@@ -304,7 +296,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/plans/members. Registered at `@swamp/azure/devcenter/plan-member`. */
 export const model = {
   type: "@swamp/azure/devcenter/plan-member",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, planName, name, properties, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

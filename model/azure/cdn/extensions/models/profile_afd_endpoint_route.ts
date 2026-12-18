@@ -325,45 +325,6 @@ const AfdRouteCacheConfigurationInput = z.object({
   ).nullish(),
 });
 
-const RoutePropertiesInput = z.object({
-  "customDomains": z.array(ActivatedResourceReferenceInput).describe(
-    "Domains referenced by this endpoint.",
-  ).nullish(),
-  "originGroup": ResourceReferenceInput.describe(
-    "A reference to the origin group.",
-  ).nullish(),
-  "originPath": z.string().describe(
-    "A directory path on the origin that AzureFrontDoor can use to retrieve content from, e.g. contoso.cloudapp.net/originpath.",
-  ).nullish(),
-  "ruleSets": z.array(ResourceReferenceInput).describe(
-    "rule sets referenced by this endpoint.",
-  ).nullish(),
-  "supportedProtocols": z.array(z.string()).describe(
-    "List of supported protocols for this route.",
-  ).nullish(),
-  "patternsToMatch": z.array(z.string()).describe(
-    "The route patterns of the rule.",
-  ).nullish(),
-  "cacheConfiguration": AfdRouteCacheConfigurationInput.describe(
-    "The caching configuration for this route. To disable caching, do not provide a cacheConfiguration object.",
-  ).nullish(),
-  "forwardingProtocol": z.string().describe(
-    "Protocol this rule will use when forwarding traffic to backends. Known values: HttpOnly, HttpsOnly, MatchRequest.",
-  ).nullish(),
-  "linkToDefaultDomain": z.string().describe(
-    "whether this route will be linked to the default endpoint domain. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "httpsRedirect": z.string().describe(
-    "Whether to automatically redirect HTTP traffic to HTTPS traffic. Note that this is a easy way to set up this rule and it will be the first rule that gets executed. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "enabledState": z.string().describe(
-    "Whether to enable use of this rule. Permitted values are 'Enabled' or 'Disabled' Known values: Enabled, Disabled.",
-  ).nullish(),
-  "grpcState": z.string().describe(
-    "Whether or not gRPC is enabled on this route. Permitted values are 'Enabled' or 'Disabled' Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const ActivatedResourceReferenceCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -619,7 +580,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/afdEndpoints/routes. Registered at `@swamp/azure/cdn/profile-afd-endpoint-route`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-afd-endpoint-route",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, endpointName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

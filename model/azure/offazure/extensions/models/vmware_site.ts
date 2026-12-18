@@ -684,27 +684,6 @@ const SiteAppliancePropertiesInput = z.object({
     .nullish(),
 });
 
-const SitesPropertiesInput = z.object({
-  "servicePrincipalIdentityDetails": SiteSpnPropertiesInput.describe(
-    "Gets or sets the service principal identity details used by agent for\ncommunication\nto the service.",
-  ).nullish(),
-  "agentDetails": SiteAgentPropertiesInput.describe(
-    "Gets or sets the on-premises agent details.",
-  ).nullish(),
-  "applianceName": z.string().describe("Gets or sets the Appliance Name.")
-    .nullish(),
-  "discoverySolutionId": z.string().describe(
-    "Gets or sets the ARM ID of migration hub solution for SDS.",
-  ).nullish(),
-  "siteAppliancePropertiesCollection": z.array(SiteAppliancePropertiesInput)
-    .describe(
-      "Gets or sets the appliance details used by service to communicate to the appliance.",
-    ).nullish(),
-  "discoveryScenario": z.string().describe(
-    "Gets or sets the discovery scenario. Known values: Migrate, DR.",
-  ).nullish(),
-});
-
 const SiteSpnPropertiesCreate: z.ZodType = z.object({
   "tenantId": z.string().nullish(),
   "applicationId": z.string().nullish(),
@@ -997,7 +976,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzure/vmwareSites. Registered at `@swamp/azure/offazure/vmware-site`. */
 export const model = {
   type: "@swamp/azure/offazure/vmware-site",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

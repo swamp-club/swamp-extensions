@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/azuresphere"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.AzureSphere infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: catalog_certificate, catalog_image, catalog_product_device_group_deployment, catalog_product_device_group_device, catalog_product_device_group, catalog_product, catalog
+  - Updated: catalog_certificate, catalog_product_device_group_device, catalog_product_device_group, catalog_product
 models:
   - catalog.ts
   - catalog_certificate.ts

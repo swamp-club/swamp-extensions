@@ -154,50 +154,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const MigrationSpecificPropertiesBaseInput = z.looseObject({
-  "instanceType": z.string().describe(
-    "Discriminator for migration specific properties. Known values: ServerMigration.",
-  ),
-});
-
-const MigrationEntityPropertiesInput = z.object({
-  "partnerResourceArmId": z.string().describe(
-    "ARM Resource Identifier for the partner resource.",
-  ).nullish(),
-  "targetAzureResourceArmId": z.string().describe(
-    "target Azure Resource ARM Id.",
-  ).nullish(),
-  "associatedInventoryResourceId": z.string().describe(
-    "inventory resource id ",
-  ),
-  "inventoryDisplayName": z.string().describe("Display Name of the Workload."),
-  "associatedAssessmentId": z.string().describe("Associated Assessment Id")
-    .nullish(),
-  "associatedWaveId": z.string().describe("associated Wave Id").nullish(),
-  "associatedMigrationEntityGroupIds": z.array(z.string()).describe(
-    "associated Migration Entity Group Id",
-  ).nullish(),
-  "target": z.string().describe("Target of the Migration Entity.").nullish(),
-  "executionStage": z.string().describe("Execution Stage of Migration Entity.")
-    .nullish(),
-  "executionStatus": z.string().describe(
-    "Execution Status of Migration Entity.",
-  ).nullish(),
-  "migrationSpecificProperties": MigrationSpecificPropertiesBaseInput.describe(
-    "Migration specific properties for the entity.",
-  ).nullish(),
-  "migrationTool": z.string().describe(
-    "Migration Tool of the Migration Entity.",
-  ).nullish(),
-  "migrationPath": z.string().describe("Migration path").nullish(),
-  "assessedEntityArmId": z.string().describe(
-    "Assessed Entity Azure resource Id",
-  ).nullish(),
-  "toolReportedMigrationStatus": z.string().describe(
-    "Migration status reported by the migration tool.",
-  ).nullish(),
-});
-
 const ServerMigrationSpecificPropertiesCreate: z.ZodType = z.object({
   "instanceType": z.literal("ServerMigration"),
   "drApplianceInventoryId": z.string().nullish(),
@@ -409,7 +365,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Migrate/migrateProjects/migrationEntities. Registered at `@swamp/azure/migrate/migrate-project-migration-entity`. */
 export const model = {
   type: "@swamp/azure/migrate/migrate-project-migration-entity",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, projectName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

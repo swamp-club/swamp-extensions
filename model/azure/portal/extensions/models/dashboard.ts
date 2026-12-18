@@ -265,12 +265,6 @@ const DashboardLensInput = z.object({
   "metadata": z.unknown().describe("The dashboard len's metadata.").nullish(),
 });
 
-const DashboardPropertiesWithProvisioningStateInput = z.object({
-  "lenses": z.array(DashboardLensInput).describe("The dashboard lenses.")
-    .nullish(),
-  "metadata": z.unknown().describe("The dashboard metadata.").nullish(),
-});
-
 const DashboardPartsPositionCreate: z.ZodType = z.object({
   "x": z.number().int().nullish(),
   "y": z.number().int().nullish(),
@@ -511,7 +505,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Portal/dashboards. Registered at `@swamp/azure/portal/dashboard`. */
 export const model = {
   type: "@swamp/azure/portal/dashboard",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

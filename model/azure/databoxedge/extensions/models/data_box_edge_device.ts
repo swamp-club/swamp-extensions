@@ -632,9 +632,15 @@ const DataResidencyInput = z.object({
   ).nullish(),
 });
 
-const DataBoxEdgeDevicePropertiesInput = z.object({
-  "dataResidency": DataResidencyInput.describe(
-    "The details of data-residency related properties for this resource",
+const EdgeProfileSubscriptionPatchInput = z.object({
+  "id": z.string().describe(
+    "The path ID that uniquely identifies the subscription of the edge profile.",
+  ).nullish(),
+});
+
+const EdgeProfilePatchInput = z.object({
+  "subscription": EdgeProfileSubscriptionPatchInput.describe(
+    "The Data Box Edge/Gateway Edge Profile Subscription patch",
   ).nullish(),
 });
 
@@ -650,18 +656,6 @@ const SkuInput = z.object({
 const ResourceIdentityInput = z.object({
   "type": z.string().describe(
     "Identity type Known values: None, SystemAssigned, UserAssigned.",
-  ).nullish(),
-});
-
-const EdgeProfileSubscriptionPatchInput = z.object({
-  "id": z.string().describe(
-    "The path ID that uniquely identifies the subscription of the edge profile.",
-  ).nullish(),
-});
-
-const EdgeProfilePatchInput = z.object({
-  "subscription": EdgeProfileSubscriptionPatchInput.describe(
-    "The Data Box Edge/Gateway Edge Profile Subscription patch",
   ).nullish(),
 });
 
@@ -969,7 +963,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBoxEdge/dataBoxEdgeDevices. Registered at `@swamp/azure/databoxedge/data-box-edge-device`. */
 export const model = {
   type: "@swamp/azure/databoxedge/data-box-edge-device",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, etag, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

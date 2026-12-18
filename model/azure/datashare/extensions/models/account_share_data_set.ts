@@ -154,14 +154,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ADLSGen1FilePropertiesInput = z.object({
-  "accountName": z.string().describe("The ADLS account name."),
-  "fileName": z.string().describe("The file name in the ADLS account."),
-  "folderPath": z.string().describe("The folder path within the ADLS account."),
-  "resourceGroup": z.string().describe("Resource group of ADLS account."),
-  "subscriptionId": z.string().describe("Subscription id of ADLS account."),
-});
-
 const TableLevelSharingPropertiesInput = z.object({
   "externalTablesToExclude": z.array(z.string()).describe(
     "External tables to be excluded in the data set",
@@ -450,7 +442,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataShare/accounts/shares/dataSets. Registered at `@swamp/azure/datashare/account-share-data-set`. */
 export const model = {
   type: "@swamp/azure/datashare/account-share-data-set",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, shareName, name, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

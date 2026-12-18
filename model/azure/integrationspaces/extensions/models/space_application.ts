@@ -260,13 +260,6 @@ const TrackingDataStoreInput = z.object({
     .nullish(),
 });
 
-const ApplicationPropertiesInput = z.object({
-  "description": z.string().describe("The description of the resource.")
-    .nullish(),
-  "trackingDataStores": z.record(z.string(), TrackingDataStoreInput.nullable())
-    .describe("The tracking data stores.").nullish(),
-});
-
 const TrackingDataStoreCreate: z.ZodType = z.object({
   "databaseName": z.string().nullish(),
   "dataStoreResourceId": z.string().nullish(),
@@ -503,7 +496,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IntegrationSpaces/spaces/applications. Registered at `@swamp/azure/integrationspaces/space-application`. */
 export const model = {
   type: "@swamp/azure/integrationspaces/space-application",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, spaceName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

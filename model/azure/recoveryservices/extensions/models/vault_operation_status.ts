@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -163,12 +162,12 @@ const ErrorAdditionalInfo: z.ZodType = z.looseObject({
   "info": z.unknown().describe("The additional info.").nullish(),
 });
 
-const Error: z.ZodType = z.looseObject({
+const ErrorSchema: z.ZodType = z.looseObject({
   "additionalInfo": z.array(ErrorAdditionalInfo).describe(
     "The error additional info.",
   ).nullish(),
   "code": z.string().describe("The error code.").nullish(),
-  "details": z.array(z.lazy(() => Error)).describe("The error details.")
+  "details": z.array(z.lazy(() => ErrorSchema)).describe("The error details.")
     .nullish(),
   "message": z.string().describe("The error message.").nullish(),
   "target": z.string().describe("The error target.").nullish(),
@@ -176,7 +175,7 @@ const Error: z.ZodType = z.looseObject({
 
 const OperationResource: z.ZodType = z.looseObject({
   "endTime": z.string().describe("End time of the operation").nullish(),
-  "error": Error.describe(
+  "error": ErrorSchema.describe(
     "Required if status == failed or status == canceled. This is the OData v4 error format, used by the RPC and will go into the v2.2 Azure REST API guidelines.",
   ).nullish(),
   "id": z.string().describe(
@@ -212,7 +211,19 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.RecoveryServices/vaults/operationStatus. Registered at `@swamp/azure/recoveryservices/vault-operation-status`. */
 export const model = {
   type: "@swamp/azure/recoveryservices/vault-operation-status",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, resourceGroupName, vaultName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "Added: subscriptionId, resourceGroupName, vaultName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

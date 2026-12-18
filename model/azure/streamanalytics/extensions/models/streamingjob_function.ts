@@ -597,7 +597,7 @@ const FunctionProperties = z.looseObject({
   "properties": FunctionConfiguration.nullish(),
 });
 
-const Function = z.looseObject({
+const FunctionSchema = z.looseObject({
   "id": z.string().describe("Resource Id").nullish(),
   "name": z.string().describe("Resource name").nullish(),
   "type": z.string().describe("Resource type").nullish(),
@@ -648,13 +648,26 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StreamAnalytics/streamingjobs/functions. Registered at `@swamp/azure/streamanalytics/streamingjob-function`. */
 export const model = {
   type: "@swamp/azure/streamanalytics/streamingjob-function",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, jobName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {
       description:
         "Microsoft.StreamAnalytics/streamingjobs/functions as last read from Azure",
-      schema: Function,
+      schema: FunctionSchema,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -667,7 +680,7 @@ export const model = {
     item: {
       description:
         "A streamingjob-function found by list, named from its ARM ID",
-      schema: Function,
+      schema: FunctionSchema,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },

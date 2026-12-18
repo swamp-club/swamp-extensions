@@ -445,38 +445,6 @@ const ShortcutsExtensionInput = z.object({
   ).nullish(),
 });
 
-const ApplicationPropertiesInput = z.object({
-  "description": z.string().describe("Description of Application.").nullish(),
-  "friendlyName": z.string().describe("Friendly name of Application.")
-    .nullish(),
-  "filePath": z.string().describe(
-    "Specifies a path for the executable file for the application.",
-  ).nullish(),
-  "msixPackageFamilyName": z.string().describe(
-    "Specifies the package family name for MSIX applications Set at create; cannot change.",
-  ).nullish(),
-  "msixPackageApplicationId": z.string().describe(
-    "Specifies the package application Id for MSIX applications Set at create; cannot change.",
-  ).nullish(),
-  "applicationType": z.string().describe(
-    "Resource Type of Application. Known values: InBuilt, MsixApplication. Set at create; cannot change.",
-  ).nullish(),
-  "shortcutsExtension": ShortcutsExtensionInput.describe(
-    "Additional shortcut settings for the remote application.",
-  ).nullish(),
-  "commandLineSetting": z.string().describe(
-    "Specifies whether this published application can be launched with command line arguments provided by the client, command line arguments specified at publish time, or no command line arguments at all. Known values: DoNotAllow, Allow, Require.",
-  ),
-  "commandLineArguments": z.string().describe(
-    "Command Line Arguments for Application.",
-  ).nullish(),
-  "showInPortal": z.boolean().describe(
-    "Specifies whether to show the RemoteApp program in the RD Web Access server.",
-  ).nullish(),
-  "iconPath": z.string().describe("Path to icon.").nullish(),
-  "iconIndex": z.number().int().describe("Index of the icon.").nullish(),
-});
-
 const ShortcutsExtensionCreate: z.ZodType = z.object({
   "putShortcutOnDesktop": z.boolean().nullish(),
 });
@@ -665,7 +633,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/applicationGroups/applications. Registered at `@swamp/azure/desktopvirtualization/application-group-application`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/application-group-application",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, applicationGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

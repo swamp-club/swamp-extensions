@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/storagemover"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.StorageMover infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: storage_mover_agent, storage_mover_connection, storage_mover_endpoint, storage_mover_project_job_definition_job_run, storage_mover_project_job_definition, storage_mover_project, storage_mover
+  - Updated: storage_mover_agent, storage_mover_endpoint, storage_mover_project_job_definition_job_run, storage_mover_project_job_definition, storage_mover_project, storage_mover
 models:
   - storage_mover.ts
   - storage_mover_agent.ts

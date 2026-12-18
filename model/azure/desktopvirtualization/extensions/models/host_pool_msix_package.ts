@@ -485,40 +485,6 @@ const MsixPackageApplicationsInput = z.object({
     .nullish(),
 });
 
-const MSIXPackagePropertiesInput = z.object({
-  "imagePath": z.string().describe("VHD/CIM image path on Network Share.")
-    .nullish(),
-  "packageName": z.string().describe("Package Name from appxmanifest.xml.")
-    .nullish(),
-  "packageFamilyName": z.string().describe(
-    "Package Family Name from appxmanifest.xml. Contains Package Name and Publisher name.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "User friendly Name to be displayed in the portal.",
-  ).nullish(),
-  "packageRelativePath": z.string().describe(
-    "Relative Path to the package inside the image.",
-  ).nullish(),
-  "isRegularRegistration": z.boolean().describe(
-    "Specifies how to register Package in feed.",
-  ).nullish(),
-  "isActive": z.boolean().describe(
-    "Make this version of the package the active one across the hostpool.",
-  ).nullish(),
-  "packageDependencies": z.array(MsixPackageDependenciesInput).describe(
-    "List of package dependencies.",
-  ).nullish(),
-  "version": z.string().describe(
-    "Package version found in the appxmanifest.xml.",
-  ).nullish(),
-  "lastUpdated": z.string().describe(
-    "Date Package was last updated, found in the appxmanifest.xml.",
-  ).nullish(),
-  "packageApplications": z.array(MsixPackageApplicationsInput).describe(
-    "List of package applications.",
-  ).nullish(),
-});
-
 const MsixPackageDependenciesCreate: z.ZodType = z.object({
   "dependencyName": z.string().nullish(),
   "publisher": z.string().nullish(),
@@ -721,7 +687,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/hostPools/msixPackages. Registered at `@swamp/azure/desktopvirtualization/host-pool-msix-package`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/host-pool-msix-package",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, hostPoolName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

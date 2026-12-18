@@ -369,21 +369,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AddVCenterRequestPropertiesInput = z.object({
-  "friendlyName": z.string().describe("The friendly name of the vCenter.")
-    .nullish(),
-  "ipAddress": z.string().describe(
-    "The IP address of the vCenter to be discovered.",
-  ).nullish(),
-  "processServerId": z.string().describe(
-    "The process server Id from where the discovery is orchestrated.",
-  ).nullish(),
-  "port": z.string().describe("The port number for discovery.").nullish(),
-  "runAsAccountId": z.string().describe(
-    "The account Id which has privileges to discover the vCenter.",
-  ).nullish(),
-});
-
 const AddVCenterRequestPropertiesCreate: z.ZodType = z.object({
   "friendlyName": z.string().nullish(),
   "ipAddress": z.string().nullish(),
@@ -564,7 +549,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/recoveryservices/vault-replication-fabric-replicationv-center",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, resourceName, fabricName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

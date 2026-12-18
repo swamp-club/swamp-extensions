@@ -308,7 +308,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/gateways/hostnameBindings. Registered at `@swamp/azure/apimanagement/gateway-hostname-binding`. */
 export const model = {
   type: "@swamp/azure/apimanagement/gateway-hostname-binding",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

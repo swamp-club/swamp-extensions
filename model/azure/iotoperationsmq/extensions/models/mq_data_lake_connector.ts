@@ -242,33 +242,6 @@ const DataLakeTargetStorageInput = z.object({
   ).nullish(),
 });
 
-const DataLakeConnectorPropertiesInput = z.object({
-  "databaseFormat": z.string().describe(
-    "DataLake database format to use. Known values: delta, parquet.",
-  ),
-  "image": ContainerImageInput.describe(
-    "The details of DataLakeConnector Docker Image.",
-  ),
-  "instances": z.number().int().describe(
-    "The number of DataLakeConnector pods to spin up.",
-  ).nullish(),
-  "localBrokerConnection": LocalBrokerConnectionSpecInput.describe(
-    "The details for connecting with Local Broker.",
-  ).nullish(),
-  "logLevel": z.string().describe(
-    "The log level of the DataLake Connector instances.",
-  ).nullish(),
-  "nodeTolerations": NodeTolerationsInput.describe(
-    "The Node Tolerations for the DataLake Connector pods.",
-  ).nullish(),
-  "protocol": z.string().describe(
-    "The protocol to use for connecting with Brokers. Known values: v3, v5.",
-  ),
-  "target": DataLakeTargetStorageInput.describe(
-    "The protocol to use for connecting with Brokers. NOTE - Enum only storage is supported at at time.",
-  ),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -741,7 +714,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/dataLakeConnector. Registered at `@swamp/azure/iotoperationsmq/mq-data-lake-connector`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-data-lake-connector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

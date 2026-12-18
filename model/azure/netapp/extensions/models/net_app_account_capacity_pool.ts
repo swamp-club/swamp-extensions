@@ -596,30 +596,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const PoolPropertiesInput = z.object({
-  "sizeOld": z.number().int().describe(
-    "Provisioned size of the pool (in bytes). Allowed values are in 1TiB chunks (value must be multiple of 1099511627776).",
-  ),
-  "size": z.number().int().describe(
-    "Provisioned size of the pool (in bytes). Allowed values are 512GiB (549755813888 bytes) or in 1TiB chunks (value must be multiple of 1099511627776).",
-  ),
-  "serviceLevel": z.string().describe(
-    "The service level of the file system Known values: Standard, Premium, Ultra, StandardZRS, Flexible.",
-  ),
-  "customThroughputMibps": z.number().int().nullable().describe(
-    "Maximum throughput in MiB/s that can be achieved by this pool and this will be accepted as input only for manual qosType pool with Flexible service level",
-  ).nullish(),
-  "qosType": z.string().describe(
-    "The qos type of the pool Known values: Auto, Manual.",
-  ).nullish(),
-  "coolAccess": z.boolean().describe(
-    "If enabled (true) the pool can contain cool Access enabled volumes.",
-  ).nullish(),
-  "encryptionType": z.string().nullable().describe(
-    "Encryption type of the capacity pool, set encryption type for data at rest for this pool and all volumes in it. This value can only be set when creating new pool. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const PoolPropertiesCreate: z.ZodType = z.object({
   "sizeOld": z.number().int().nullish(),
   "size": z.number().int().nullish(),
@@ -777,7 +753,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/capacityPools. Registered at `@swamp/azure/netapp/net-app-account-capacity-pool`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-capacity-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

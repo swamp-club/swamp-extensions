@@ -290,34 +290,6 @@ const AdditionalWorkspacesPropertiesInput = z.object({
   ).nullish(),
 });
 
-const IoTSecuritySolutionPropertiesInput = z.object({
-  "workspace": z.string().describe("Workspace resource ID").nullish(),
-  "displayName": z.string().describe("Resource display name."),
-  "status": z.string().describe(
-    "Status of the IoT Security solution. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "export": z.array(z.string()).describe(
-    "List of additional options for exporting to workspace data.",
-  ).nullish(),
-  "disabledDataSources": z.array(z.string()).describe(
-    "Disabled data sources. Disabling these data sources compromises the system.",
-  ).nullish(),
-  "iotHubs": z.array(z.string()).describe("IoT Hub resource IDs"),
-  "userDefinedResources": UserDefinedResourcesPropertiesInput.describe(
-    "Properties of the IoT Security solution's user defined resources.",
-  ).nullish(),
-  "recommendationsConfiguration": z.array(
-    RecommendationConfigurationPropertiesInput,
-  ).describe("List of the configuration status for each recommendation type.")
-    .nullish(),
-  "unmaskedIpLoggingStatus": z.string().describe(
-    "Unmasked IP address logging status Known values: Disabled, Enabled.",
-  ).nullish(),
-  "additionalWorkspaces": z.array(AdditionalWorkspacesPropertiesInput).describe(
-    "List of additional workspaces",
-  ).nullish(),
-});
-
 const UserDefinedResourcesPropertiesCreate: z.ZodType = z.object({
   "query": z.string().nullable().nullish(),
   "querySubscriptions": z.array(z.string()).nullable().nullish(),
@@ -532,7 +504,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Security/iotSecuritySolutions. Registered at `@swamp/azure/security/iot-security-solution`. */
 export const model = {
   type: "@swamp/azure/security/iot-security-solution",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, properties, tags, location",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

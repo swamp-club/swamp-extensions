@@ -160,13 +160,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const StorageAssetPropertiesInput = z.object({
-  "description": z.string().describe("The description"),
-  "path": z.string().describe(
-    "The path to the data within its parent container. This should be relative to the root of the parent container. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const StorageAssetPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "path": z.string().nullish(),
@@ -277,7 +270,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Discovery/storageContainers/storageAssets. Registered at `@swamp/azure/discovery/storage-container-storage-asset`. */
 export const model = {
   type: "@swamp/azure/discovery/storage-container-storage-asset",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storageContainerName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -156,21 +156,6 @@ const AuthPolicyAssociationInput = z.object({
   ).nullish(),
 });
 
-const AuthPolicyPropertiesInput = z.object({
-  "authConfigs": z.array(AuthPolicyConfigInput).describe(
-    "Authorization configurations for the policy.",
-  ),
-  "associations": AuthPolicyAssociationInput.describe(
-    "Resource associations for the authorization policy.",
-  ),
-  "action": z.string().describe(
-    "Action to apply when authorization fails. Known values: Block, Log.",
-  ).nullish(),
-  "forwardTokenToOrigin": z.boolean().describe(
-    "Whether to forward the authentication token to the origin. Defaults to true.",
-  ).nullish(),
-});
-
 const AuthPolicyEntraIDConfigCreate: z.ZodType = z.looseObject({
   "identityProvider": z.literal("EntraID"),
   "issuer": z.string().nullish(),
@@ -378,7 +363,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/authPolicies. Registered at `@swamp/azure/cdn/profile-auth-policy`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-auth-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

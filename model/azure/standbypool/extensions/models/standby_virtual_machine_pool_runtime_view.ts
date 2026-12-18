@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -214,7 +213,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StandbyPool/standbyVirtualMachinePools/runtimeViews. Registered at `@swamp/azure/standbypool/standby-virtual-machine-pool-runtime-view`. */
 export const model = {
   type: "@swamp/azure/standbypool/standby-virtual-machine-pool-runtime-view",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, standbyVirtualMachinePoolName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

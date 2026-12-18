@@ -321,30 +321,6 @@ const ScheduledActionsExecutionParametersInput = z.object({
   ).nullish(),
 });
 
-const ScheduledActionsScheduleInput = z.object({
-  "scheduledTime": z.string().describe(
-    "The local time of day when the recurring bulk action runs.",
-  ),
-  "timeZone": z.string().describe(
-    "The time zone used to interpret the scheduled time.",
-  ),
-  "requestedWeekDays": z.array(z.string()).describe(
-    "The days of the week when the action runs. An empty array means every day of the week.",
-  ).nullish(),
-  "requestedMonths": z.array(z.string()).describe(
-    "The months when the action runs. An empty array means every month.",
-  ).nullish(),
-  "requestedDaysOfTheMonth": z.array(z.number().int()).describe(
-    "The calendar days when the action runs. An empty array means every day of the month.",
-  ).nullish(),
-  "executionParameters": ScheduledActionsExecutionParametersInput.describe(
-    "Settings that control operation execution and retries.",
-  ).nullish(),
-  "deadlineType": z.string().describe(
-    "How the scheduled time is interpreted. The default is `InitiateAt`. Known values: Unknown, InitiateAt, CompleteBy.",
-  ).nullish(),
-});
-
 const NotificationPropertiesInput = z.object({
   "destination": z.string().describe(
     "The notification destination. For email notifications, specify a valid email address.",
@@ -357,28 +333,6 @@ const NotificationPropertiesInput = z.object({
   ),
   "disabled": z.boolean().describe(
     "If true, notifications to this destination are disabled.",
-  ).nullish(),
-});
-
-const ScheduledActionPropertiesInput = z.object({
-  "resourceType": z.string().describe(
-    "The type of compute resource targeted by the action. Known values: VirtualMachine, VirtualMachineScaleSet.",
-  ),
-  "actionType": z.string().describe(
-    "The operation performed on the targeted resources. Known values: Start, Deallocate, Hibernate.",
-  ),
-  "startTime": z.string().describe(
-    "The date and time, including UTC offset, when the schedule becomes active.",
-  ),
-  "endTime": z.string().describe(
-    "The date and time, including UTC offset, after which no new occurrences are scheduled.",
-  ).nullish(),
-  "schedule": ScheduledActionsScheduleInput.describe("The recurring schedule."),
-  "notificationSettings": z.array(NotificationPropertiesInput).describe(
-    "Notification settings that apply to the recurring bulk action.",
-  ),
-  "disabled": z.boolean().describe(
-    "Indicates whether new occurrences are disabled.",
   ).nullish(),
 });
 
@@ -682,7 +636,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/scheduledActions. Registered at `@swamp/azure/compute/scheduled-action`. */
 export const model = {
   type: "@swamp/azure/compute/scheduled-action",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

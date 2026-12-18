@@ -166,20 +166,6 @@ const SiteAddressPropertiesInput = z.object({
     .nullish(),
 });
 
-const SitePropertiesInput = z.object({
-  "displayName": z.string().describe("displayName of Site resource").nullish(),
-  "description": z.string().describe("Description of Site resource").nullish(),
-  "addressResourceId": z.string().describe(
-    "AddressResource ArmId of Site resource",
-  ).nullish(),
-  "siteAddress": SiteAddressPropertiesInput.describe(
-    "Physical address of the site",
-  ).nullish(),
-  "labels": z.record(z.string(), z.string().nullable()).describe(
-    "Key-value pairs for labeling the site resource.",
-  ).nullish(),
-});
-
 const SiteAddressPropertiesCreate: z.ZodType = z.object({
   "streetAddress1": z.string().nullish(),
   "streetAddress2": z.string().nullish(),
@@ -327,7 +313,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Edge/sites. Registered at `@swamp/azure/edge/site-at-subscription`. */
 export const model = {
   type: "@swamp/azure/edge/site-at-subscription",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

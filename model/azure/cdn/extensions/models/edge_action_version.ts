@@ -290,15 +290,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const EdgeActionVersionPropertiesInput = z.object({
-  "deploymentType": z.string().describe(
-    "The deployment type for the Edge Action version. Set this value when creating the version. When updating an existing version, any supplied value must match the existing value. Known values: zip, file, others.",
-  ),
-  "isDefaultVersion": z.string().describe(
-    "Indicates whether this is the default version. When creating a version, if the Edge Action has no default version, the service makes the new version the default even when false is supplied. If another default version exists, supplying true is rejected. When updating an existing version, any supplied value must match the existing value. Use swapDefault to change the default version. Known values: True, False.",
-  ),
-});
-
 const EdgeActionVersionPropertiesCreate: z.ZodType = z.object({
   "deploymentType": z.string().nullish(),
   "isDefaultVersion": z.string().nullish(),
@@ -420,7 +411,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/edgeActions/versions. Registered at `@swamp/azure/cdn/edge-action-version`. */
 export const model = {
   type: "@swamp/azure/cdn/edge-action-version",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, edgeActionName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   listResources,
   type ModelContext,
@@ -510,7 +509,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/sql/location-long-term-retention-server-database-backup-at-subscription",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, locationName, longTermRetentionServerName, longTermRetentionDatabaseName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -150,15 +150,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ImagePropertiesInput = z.object({
-  "enabledState": z.enum(["Enabled", "Disabled"]).describe(
-    "Is the image enabled",
-  ),
-  "availableRegions": z.array(z.string()).describe(
-    "The available regions of the image in the shared gallery.",
-  ).nullish(),
-});
-
 const ImagePropertiesCreate: z.ZodType = z.object({
   "enabledState": z.string().nullish(),
   "availableRegions": z.array(z.string()).nullish(),
@@ -277,7 +268,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labPlans/images. Registered at `@swamp/azure/labservices/lab-plan-image`. */
 export const model = {
   type: "@swamp/azure/labservices/lab-plan-image",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, labPlanName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

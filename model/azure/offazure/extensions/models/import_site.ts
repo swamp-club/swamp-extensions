@@ -252,15 +252,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ImportSitePropertiesInput = z.object({
-  "discoverySolutionId": z.string().describe(
-    "Gets or sets the ARM ID of migration hub solution for SDS.",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "The status of the last operation. Known values: Created, Updated, Running, Completed, Failed, Succeeded, Canceled.",
-  ).nullish(),
-});
-
 const ImportSitePropertiesCreate: z.ZodType = z.object({
   "discoverySolutionId": z.string().nullish(),
   "provisioningState": z.string().nullish(),
@@ -377,7 +368,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzure/importSites. Registered at `@swamp/azure/offazure/import-site`. */
 export const model = {
   type: "@swamp/azure/offazure/import-site",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

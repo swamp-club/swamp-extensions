@@ -443,27 +443,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DataConnectorDataTypeCommonInput = z.object({
-  "state": z.string().describe(
-    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
-  ),
-});
-
-const AlertsDataTypeOfDataConnectorInput = z.object({
-  "alerts": DataConnectorDataTypeCommonInput.describe(
-    "Alerts data type connection.",
-  ),
-});
-
-const AADDataConnectorPropertiesInput = z.object({
-  "tenantId": z.string().describe(
-    "The tenant id to connect to, and get the data from.",
-  ),
-  "dataTypes": AlertsDataTypeOfDataConnectorInput.describe(
-    "The available data types for the connector.",
-  ).nullish(),
-});
-
 const MstiDataConnectorDataTypesMicrosoftEmergingThreatFeedInput = z.object({
   "state": z.string().describe(
     "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
@@ -485,64 +464,54 @@ const MTPDataConnectorDataTypesIncidentsInput = z.object({
   ),
 });
 
-const MtpFilteredProvidersInput = z.object({
-  "alerts": z.array(z.string()).describe(
-    "Alerts filtered providers. When filters are not applied, all alerts will stream through the MTP pipeline, still in private preview for all products EXCEPT MDA and MDI, which are in GA state.",
-  ),
-});
-
-const AwsCloudTrailDataConnectorDataTypesLogsInput = z.object({
+const DataConnectorDataTypeCommonInput = z.object({
   "state": z.string().describe(
     "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
   ),
 });
 
-const RestApiPollerRequestConfigInput = z.object({
-  "apiEndpoint": z.string().describe("The API endpoint."),
-  "rateLimitQPS": z.number().int().nullable().describe(
-    "The Rate limit queries per second for the request..",
-  ).nullish(),
-  "queryWindowInMin": z.number().int().nullable().describe(
-    "The query window in minutes for the request.",
-  ).nullish(),
-  "httpMethod": z.string().describe(
-    "The HTTP method, default value GET. Known values: GET, POST, PUT, DELETE.",
-  ).nullish(),
-  "queryTimeFormat": z.string().describe(
-    "The query time format. A remote server can have a query to pull data from range 'start' to 'end'. This property indicate what is the expected time format the remote server know to parse.",
-  ).nullish(),
-  "retryCount": z.number().int().nullable().describe("The retry count.")
-    .nullish(),
-  "timeoutInSeconds": z.number().int().nullable().describe(
-    "The timeout in seconds.",
-  ).nullish(),
-  "isPostPayloadJson": z.boolean().nullable().describe(
-    "Flag to indicate if HTTP POST payload is in JSON format (vs form-urlencoded).",
-  ).nullish(),
-  "headers": z.record(z.string(), z.string().nullable()).describe(
-    "The header for the request for the remote server.",
-  ).nullish(),
-  "queryParameters": z.record(z.string(), z.unknown().nullable()).describe(
-    "The HTTP query parameters to RESTful API.",
-  ).nullish(),
-  "queryParametersTemplate": z.string().describe(
-    "the query parameters template. Defines the query parameters template to use when passing query parameters in advanced scenarios.",
-  ).nullish(),
-  "startTimeAttributeName": z.string().describe(
-    "The query parameter name which the remote server expect to start query. This property goes hand to hand with `endTimeAttributeName`.",
-  ).nullish(),
-  "endTimeAttributeName": z.string().describe(
-    "The query parameter name which the remote server expect to end query. This property goes hand to hand with `startTimeAttributeName`",
-  ).nullish(),
-  "queryTimeIntervalAttributeName": z.string().describe(
-    "The query parameter name which we need to send the server for query logs in time interval. Should be defined with `queryTimeIntervalPrepend` and `queryTimeIntervalDelimiter`",
-  ).nullish(),
-  "queryTimeIntervalPrepend": z.string().describe(
-    "The string prepend to the value of the query parameter in `queryTimeIntervalAttributeName`.",
-  ).nullish(),
-  "queryTimeIntervalDelimiter": z.string().describe(
-    "The delimiter string between 2 QueryTimeFormat in the query parameter `queryTimeIntervalAttributeName`.",
-  ).nullish(),
+const Dynamics365DataConnectorDataTypesDynamics365CdsActivitiesInput = z.object(
+  {
+    "state": z.string().describe(
+      "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
+    ),
+  },
+);
+
+const OfficeDataConnectorDataTypesExchangeInput = z.object({
+  "state": z.string().describe(
+    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
+  ),
+});
+
+const OfficeDataConnectorDataTypesSharePointInput = z.object({
+  "state": z.string().describe(
+    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
+  ),
+});
+
+const OfficeDataConnectorDataTypesTeamsInput = z.object({
+  "state": z.string().describe(
+    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
+  ),
+});
+
+const TIDataConnectorDataTypesIndicatorsInput = z.object({
+  "state": z.string().describe(
+    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
+  ),
+});
+
+const TiTaxiiDataConnectorDataTypesTaxiiClientInput = z.object({
+  "state": z.string().describe(
+    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
+  ),
+});
+
+const MtpFilteredProvidersInput = z.object({
+  "alerts": z.array(z.string()).describe(
+    "Alerts filtered providers. When filters are not applied, all alerts will stream through the MTP pipeline, still in private preview for all products EXCEPT MDA and MDI, which are in GA state.",
+  ),
 });
 
 const DCRConfigurationInput = z.object({
@@ -597,44 +566,6 @@ const RestApiPollerRequestPagingConfigInput = z.object({
   "pageSize": z.number().int().describe("Page size").nullish(),
   "pageSizeParameterName": z.string().describe("Page size parameter name")
     .nullish(),
-});
-
-const Dynamics365DataConnectorDataTypesDynamics365CdsActivitiesInput = z.object(
-  {
-    "state": z.string().describe(
-      "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
-    ),
-  },
-);
-
-const OfficeDataConnectorDataTypesExchangeInput = z.object({
-  "state": z.string().describe(
-    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
-  ),
-});
-
-const OfficeDataConnectorDataTypesSharePointInput = z.object({
-  "state": z.string().describe(
-    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
-  ),
-});
-
-const OfficeDataConnectorDataTypesTeamsInput = z.object({
-  "state": z.string().describe(
-    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
-  ),
-});
-
-const TIDataConnectorDataTypesIndicatorsInput = z.object({
-  "state": z.string().describe(
-    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
-  ),
-});
-
-const TiTaxiiDataConnectorDataTypesTaxiiClientInput = z.object({
-  "state": z.string().describe(
-    "Describe whether this data type connection is enabled or not. Known values: Enabled, Disabled.",
-  ),
 });
 
 const CodelessUiConnectorConfigPropertiesGraphQueriesItemInput = z.object({
@@ -2045,7 +1976,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SecurityInsights/dataConnectors. Registered at `@swamp/azure/securityinsights/data-connector`. */
 export const model = {
   type: "@swamp/azure/securityinsights/data-connector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name, kind, etag, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

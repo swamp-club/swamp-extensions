@@ -128,39 +128,12 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ExecutionIdentityInput = z.looseObject({
-  "provisioningMode": z.string().describe(
-    "Indicates whether the identity is managed by the service or supplied by the customer. Known values: Referenced, ServiceManaged. Set at create; cannot change.",
-  ),
-  "scope": z.string().describe(
-    "The execution boundary across which the identity is shared. Known values: SandboxGroup.",
-  ),
-});
-
-const RuntimeIdentityProfileInput = z.object({
-  "executionIdentity": ExecutionIdentityInput.describe(
-    "The identity made available to the execution runtime.",
-  ),
-});
-
 const RuntimeNetworkProfileInput = z.object({
   "subnetResourceId": z.string().describe(
     "The customer-provided subnet used by the runtime.",
   ).nullish(),
   "egressMode": z.string().describe(
     "Indicates who manages runtime egress. Known values: ServiceManaged, CustomerManaged.",
-  ).nullish(),
-});
-
-const RuntimeBindingPropertiesInput = z.looseObject({
-  "provisioningMode": z.string().describe(
-    "Indicates whether Workload Manager owns or references the runtime. Known values: Managed, Referenced. Set at create; cannot change.",
-  ),
-  "identityProfile": RuntimeIdentityProfileInput.describe(
-    "The runtime identity configuration for a managed runtime.",
-  ).nullish(),
-  "networkProfile": RuntimeNetworkProfileInput.describe(
-    "The runtime network configuration for a managed runtime.",
   ).nullish(),
 });
 
@@ -418,7 +391,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/workloadSpaces/runtimeBindings. Registered at `@swamp/azure/compute/workload-space-runtime-binding`. */
 export const model = {
   type: "@swamp/azure/compute/workload-space-runtime-binding",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, spaceName, name, properties, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

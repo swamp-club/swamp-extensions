@@ -650,84 +650,6 @@ const ApiCreateOrUpdatePropertiesWsdlSelectorInput = z.object({
   ).nullish(),
 });
 
-const ApiCreateOrUpdatePropertiesInput = z.object({
-  "description": z.string().describe(
-    "Description of the API. May include HTML formatting tags.",
-  ).nullish(),
-  "authenticationSettings": AuthenticationSettingsContractInput.describe(
-    "Collection of authentication settings included into this API.",
-  ).nullish(),
-  "subscriptionKeyParameterNames": SubscriptionKeyParameterNamesContractInput
-    .describe("Protocols over which API is made available.").nullish(),
-  "type": z.string().describe(
-    "Type of API. Known values: http, soap, websocket, graphql, odata, grpc, mcp.",
-  ).nullish(),
-  "apiRevision": z.string().describe(
-    "Describes the revision of the API. If no value is provided, default revision 1 is created",
-  ).nullish(),
-  "apiVersion": z.string().describe(
-    "Indicates the version identifier of the API if the API is versioned",
-  ).nullish(),
-  "isCurrent": z.boolean().describe(
-    "Indicates if API revision is current api revision.",
-  ).nullish(),
-  "apiRevisionDescription": z.string().describe(
-    "Description of the API Revision.",
-  ).nullish(),
-  "apiVersionDescription": z.string().describe(
-    "Description of the API Version.",
-  ).nullish(),
-  "apiVersionSetId": z.string().describe(
-    "A resource identifier for the related ApiVersionSet.",
-  ).nullish(),
-  "subscriptionRequired": z.boolean().describe(
-    "Specifies whether an API or Product subscription is required for accessing the API.",
-  ).nullish(),
-  "termsOfServiceUrl": z.string().describe(
-    "A URL to the Terms of Service for the API. MUST be in the format of a URL.",
-  ).nullish(),
-  "contact": ApiContactInformationInput.describe(
-    "Contact information for the API.",
-  ).nullish(),
-  "license": ApiLicenseInformationInput.describe(
-    "License information for the API.",
-  ).nullish(),
-  "mcpProperties": McpPropertiesInput.describe(
-    "Properties specific to MCP API type.",
-  ).nullish(),
-  "sourceApiId": z.string().describe("API identifier of the source API.")
-    .nullish(),
-  "displayName": z.string().describe(
-    "API name. Must be 1 to 300 characters long.",
-  ).nullish(),
-  "serviceUrl": z.string().describe(
-    "Absolute URL of the backend service implementing this API. Cannot be more than 2000 characters long.",
-  ).nullish(),
-  "path": z.string().describe(
-    "Relative URL uniquely identifying this API and all of its resource paths within the API Management service instance. It is appended to the API endpoint base URL specified during the service instance creation to form a public URL for this API.",
-  ),
-  "protocols": z.array(z.string()).describe(
-    "Describes on which protocols the operations in this API can be invoked.",
-  ).nullish(),
-  "apiVersionSet": ApiVersionSetContractDetailsInput.describe(
-    "Version set details",
-  ).nullish(),
-  "value": z.string().describe("Content value when Importing an API.")
-    .nullish(),
-  "format": z.string().describe(
-    "Format of the Content in which the API is getting imported. New formats can be added in the future Known values: wadl-xml, wadl-link-json, swagger-json, swagger-link-json, wsdl, wsdl-link, openapi, openapi+json, openapi-link, openapi+json-link, graphql-link, odata, odata-link, grpc, grpc-link.",
-  ).nullish(),
-  "wsdlSelector": ApiCreateOrUpdatePropertiesWsdlSelectorInput.describe(
-    "Criteria to limit import of WSDL to a subset of the document.",
-  ).nullish(),
-  "apiType": z.string().describe(
-    "Type of API to create.\n* `http` creates a REST API\n* `soap` creates a SOAP pass-through API\n* `websocket` creates websocket API\n* `graphql` creates GraphQL API.\nNew types can be added in the future. Known values: http, soap, websocket, graphql, odata, grpc, mcp.",
-  ).nullish(),
-  "translateRequiredQueryParameters": z.string().describe(
-    "Strategy of translating required query parameters to template ones. By default has value 'template'. Possible values: 'template', 'query' Known values: template, query.",
-  ).nullish(),
-});
-
 const OAuth2AuthenticationSettingsContractCreate: z.ZodType = z.object({
   "authorizationServerId": z.string().nullish(),
   "scope": z.string().nullish(),
@@ -1198,7 +1120,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/apis. Registered at `@swamp/azure/apimanagement/service-workspace-api`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-api",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

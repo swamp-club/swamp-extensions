@@ -243,21 +243,6 @@ const FlowProfileRulesetsInput = z.object({
   ).nullish(),
 });
 
-const FlowProfilePropertiesInput = z.object({
-  "replicationScenario": z.string().describe(
-    "The data replication scenario handled by this FlowProfile. Please not, that this value cannot be updated after creation. Known values: Messaging, API, Stream, Files, SoftwareArtifacts, Complex.",
-  ),
-  "status": z.string().describe(
-    "The operational status of the FlowProfile. Known values: Obsolete, Enabled, Disabled.",
-  ),
-  "description": z.string().describe(
-    "A user-defined description of the FlowProfile.",
-  ),
-  "rulesets": FlowProfileRulesetsInput.describe(
-    "A set of configurable rulesets applied to this FlowProfile.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -653,7 +638,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureDataTransfer/pipelines/flowProfiles. Registered at `@swamp/azure/azuredatatransfer/pipeline-flow-profile`. */
 export const model = {
   type: "@swamp/azure/azuredatatransfer/pipeline-flow-profile",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, pipelineName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

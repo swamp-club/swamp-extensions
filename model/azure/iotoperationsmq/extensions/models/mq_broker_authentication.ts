@@ -247,15 +247,6 @@ const BrokerAuthenticatorMethodsInput = z.object({
   "x509": BrokerAuthenticatorMethodX509Input.describe("X509 Method.").nullish(),
 });
 
-const BrokerAuthenticationPropertiesInput = z.object({
-  "authenticationMethods": z.array(BrokerAuthenticatorMethodsInput).describe(
-    "The list of authentication methods supported by the Authentication Resource. For each array element, NOTE - Enum only authenticator type supported.",
-  ),
-  "listenerRef": z.array(z.string()).describe(
-    "The array of listener Resources it supports.",
-  ),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -669,7 +660,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/broker/authentication. Registered at `@swamp/azure/iotoperationsmq/mq-broker-authentication`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-broker-authentication",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, brokerName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

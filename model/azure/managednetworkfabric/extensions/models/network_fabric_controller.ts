@@ -315,49 +315,7 @@ const VmProfileInput = z.object({
   ),
 });
 
-const NetworkFabricControllerPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "infrastructureExpressRouteConnections": z.array(
-    ExpressRouteConnectionInformationInput,
-  ).describe(
-    "As part of an update, the Infrastructure ExpressRoute CircuitID should be provided to create and Provision a NFC. This Express route is dedicated for Infrastructure services. (This is a Mandatory attribute)",
-  ).nullish(),
-  "workloadExpressRouteConnections": z.array(
-    ExpressRouteConnectionInformationInput,
-  ).describe(
-    "As part of an update, the workload ExpressRoute CircuitID should be provided to create and Provision a NFC. This Express route is dedicated for Workload services. (This is a Mandatory attribute).",
-  ).nullish(),
-  "managedResourceGroupConfiguration": ManagedResourceGroupConfigurationInput
-    .describe("Managed Resource Group configuration properties.").nullish(),
-  "isWorkloadManagementNetworkEnabled": z.string().describe(
-    "A workload management network is required for all the tenant (workload) traffic. This traffic is only dedicated for Tenant workloads which are required to access internet or any other MSFT/Public endpoints. Known values: True, False.",
-  ).nullish(),
-  "ipv4AddressSpace": z.string().describe(
-    "IPv4 Network Fabric Controller Address Space.",
-  ).nullish(),
-  "ipv6AddressSpace": z.string().describe(
-    "IPv6 Network Fabric Controller Address Space.",
-  ).nullish(),
-  "nfcSku": z.string().describe(
-    "Network Fabric Controller SKU. Known values: Basic, Standard, HighPerformance.",
-  ).nullish(),
-  "vmProfile": VmProfileInput.describe(
-    "The VM profile configuration for the NFC's associated compute (VM) resources.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const ExpressRouteConnectionInformationCreate: z.ZodType = z.object({
   "expressRouteCircuitId": z.string().nullish(),
@@ -668,7 +626,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkFabricControllers. Registered at `@swamp/azure/managednetworkfabric/network-fabric-controller`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-fabric-controller",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

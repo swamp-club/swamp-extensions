@@ -191,44 +191,6 @@ const DiscoveredEventInput = z.object({
   ).nullish(),
 });
 
-const DiscoveredAssetPropertiesInput = z.object({
-  "assetEndpointProfileRef": z.string().describe(
-    "A reference to the asset endpoint profile (connection information) used by brokers to connect to an endpoint that provides data points for this asset. Must provide asset endpoint profile name. Set at create; cannot change.",
-  ),
-  "discoveryId": z.string().describe(
-    "Identifier used to detect changes in the asset.",
-  ),
-  "version": z.number().int().describe(
-    "An integer that is incremented each time the resource is modified.",
-  ),
-  "manufacturer": z.string().describe("Asset manufacturer name.").nullish(),
-  "manufacturerUri": z.string().describe("Asset manufacturer URI.").nullish(),
-  "model": z.string().describe("Asset model name.").nullish(),
-  "productCode": z.string().describe("Asset product code.").nullish(),
-  "hardwareRevision": z.string().describe("Revision number of the hardware.")
-    .nullish(),
-  "softwareRevision": z.string().describe("Revision number of the software.")
-    .nullish(),
-  "documentationUri": z.string().describe("Reference to the documentation.")
-    .nullish(),
-  "serialNumber": z.string().describe("Asset serial number.").nullish(),
-  "defaultDatasetsConfiguration": z.string().describe(
-    "Stringified JSON that contains connector-specific default configuration for all datasets. Each dataset can have its own configuration that overrides the default settings here.",
-  ).nullish(),
-  "defaultEventsConfiguration": z.string().describe(
-    "Stringified JSON that contains connector-specific default configuration for all events. Each event can have its own configuration that overrides the default settings here.",
-  ).nullish(),
-  "defaultTopic": TopicInput.describe(
-    "Object that describes the default topic information for the asset.",
-  ).nullish(),
-  "datasets": z.array(DiscoveredDatasetInput).describe(
-    "Array of datasets that are part of the asset. Each dataset spec describes the data points that make up the set.",
-  ).nullish(),
-  "events": z.array(DiscoveredEventInput).describe(
-    "Array of events that are part of the asset. Each event can have per-event configuration.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "type": z.string().describe("The extended location type."),
   "name": z.string().describe("The extended location name."),
@@ -556,7 +518,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/discoveredAssets. Registered at `@swamp/azure/deviceregistry/discovered-asset`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/discovered-asset",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

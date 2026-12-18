@@ -225,15 +225,6 @@ const SensorIntegrationInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const DataManagerForAgriculturePropertiesInput: z.ZodType = z.object({
-  "sensorIntegration": SensorIntegrationInput.describe(
-    "Sensor integration request model.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Property to allow or block public traffic for an Azure Data Manager For Agriculture resource. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const IdentityCreate: z.ZodType = z.object({
   "type": z.string().nullish(),
 });
@@ -477,7 +468,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AgFoodPlatform/farmBeats. Registered at `@swamp/azure/agfoodplatform/farm-beat`. */
 export const model = {
   type: "@swamp/azure/agfoodplatform/farm-beat",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, identity, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

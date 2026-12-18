@@ -243,7 +243,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DigitalAssets/zkpRollups/partitions. Registered at `@swamp/azure/digitalassets/zkp-rollup-partition`. */
 export const model = {
   type: "@swamp/azure/digitalassets/zkp-rollup-partition",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -164,17 +164,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const VariableCreateOrUpdatePropertiesInput = z.object({
-  "value": z.string().describe("Gets or sets the value of the variable.")
-    .nullish(),
-  "description": z.string().describe(
-    "Gets or sets the description of the variable.",
-  ).nullish(),
-  "isEncrypted": z.boolean().describe(
-    "Gets or sets the encrypted flag of the variable.",
-  ).nullish(),
-});
-
 const VariableCreateOrUpdatePropertiesCreate: z.ZodType = z.object({
   "value": z.string().nullish(),
   "description": z.string().nullish(),
@@ -286,7 +275,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/variables. Registered at `@swamp/azure/automation/automation-account-variable`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-variable",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

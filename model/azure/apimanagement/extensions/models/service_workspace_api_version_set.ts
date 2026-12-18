@@ -244,21 +244,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ApiVersionSetContractPropertiesInput = z.object({
-  "description": z.string().describe("Description of API Version Set.")
-    .nullish(),
-  "versionQueryName": z.string().describe(
-    "Name of query parameter that indicates the API Version if versioningScheme is set to `query`.",
-  ).nullish(),
-  "versionHeaderName": z.string().describe(
-    "Name of HTTP header parameter that indicates the API Version if versioningScheme is set to `header`.",
-  ).nullish(),
-  "displayName": z.string().describe("Name of API Version Set"),
-  "versioningScheme": z.string().describe(
-    "An value that determines where the API Version identifier will be located in a HTTP request. Known values: Segment, Query, Header.",
-  ),
-});
-
 const ApiVersionSetContractPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "versionQueryName": z.string().nullish(),
@@ -379,7 +364,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/apiVersionSets. Registered at `@swamp/azure/apimanagement/service-workspace-api-version-set`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-api-version-set",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -608,30 +608,6 @@ const LabNetworkProfileInput = z.object({
     .nullish(),
 });
 
-const LabPropertiesInput = z.object({
-  "autoShutdownProfile": AutoShutdownProfileInput.describe(
-    "The resource auto shutdown configuration for the lab. This controls whether actions are taken on resources that are sitting idle.",
-  ),
-  "connectionProfile": ConnectionProfileInput.describe(
-    "The connection profile for the lab. This controls settings such as web access to lab resources or whether RDP or SSH ports are open.",
-  ),
-  "virtualMachineProfile": VirtualMachineProfileInput.describe(
-    "The profile used for creating lab virtual machines.",
-  ),
-  "securityProfile": SecurityProfileInput.describe("The lab security profile."),
-  "rosterProfile": RosterProfileInput.describe(
-    "The lab user list management profile.",
-  ).nullish(),
-  "labPlanId": z.string().describe(
-    "The ID of the lab plan. Used during resource creation to provide defaults and acts as a permission container when creating a lab via labs.azure.com. Setting a labPlanId on an existing lab provides organization..",
-  ).nullish(),
-  "title": z.string().describe("The title of the lab.").nullish(),
-  "description": z.string().describe("The description of the lab.").nullish(),
-  "networkProfile": LabNetworkProfileInput.describe(
-    "The network profile for the lab, typically applied via a lab plan. This profile cannot be modified once a lab has been created. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const AutoShutdownProfileCreate: z.ZodType = z.object({
   "shutdownOnDisconnect": z.string().nullish(),
   "shutdownWhenNotConnected": z.string().nullish(),
@@ -1054,7 +1030,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labs. Registered at `@swamp/azure/labservices/lab`. */
 export const model = {
   type: "@swamp/azure/labservices/lab",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

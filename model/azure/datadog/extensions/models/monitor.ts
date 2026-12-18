@@ -973,7 +973,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Datadog/monitors. Registered at `@swamp/azure/datadog/monitor`. */
 export const model = {
   type: "@swamp/azure/datadog/monitor",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

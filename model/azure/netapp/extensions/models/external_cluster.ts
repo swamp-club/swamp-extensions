@@ -154,28 +154,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const KeyVaultClusterPeerPassphrasePropertiesInput = z.object({
-  "keyVaultUri": z.string().describe(
-    "The Azure Key Vault URI where the passphrase for cluster peering handshake is stored",
-  ),
-  "secretName": z.string().describe(
-    "The name of the secret in Azure Key Vault. Passphrase for cluster peering handshake is stored in this secret.",
-  ),
-  "userAssignedIdentityResourceId": z.string().describe(
-    "The ARM resource identifier of the user assigned identity used to authenticate with key vault. If not provided, system-assigned identity will be used.",
-  ).nullish(),
-});
-
-const ExternalClusterPropertiesInput = z.object({
-  "interclusterLifsIpAddresses": z.array(z.string()).describe(
-    "Intercluster LIFs, external cluster IPs for cluster peer connection",
-  ),
-  "clusterPeerPassphraseKeyVault": KeyVaultClusterPeerPassphrasePropertiesInput
-    .describe(
-      "Key Vault authentication configuration for cluster peering passphrase",
-    ),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -396,7 +374,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/externalClusters. Registered at `@swamp/azure/netapp/external-cluster`. */
 export const model = {
   type: "@swamp/azure/netapp/external-cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

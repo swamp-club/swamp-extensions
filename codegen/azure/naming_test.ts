@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import {
+  extensionSlug,
   modelFileName,
   namespaceSlug,
   resourceSlug,
@@ -115,5 +116,61 @@ Deno.test("namespaceSlug joins further dots with hyphens (Azure Stack Hub admin 
   assertEquals(
     namespaceSlug("Microsoft.Subscriptions.Admin"),
     "subscriptions-admin",
+  );
+});
+
+Deno.test("long model file names are cut and hashed, under the archive limit", () => {
+  const slug =
+    "provider-registration-resourcetype-registration-resourcetype-registration-resourcetype-registration-resourcetype-registration-endpoint";
+  const name = modelFileName(slug);
+  assertEquals(name.length <= 80, true);
+  assertEquals(name, modelFileName(slug), "stable");
+  assertEquals(name.endsWith(".ts"), true);
+  const other = modelFileName(slug.replace("endpoint", "sku"));
+  assertEquals(name === other, false, "unique");
+  assertEquals(modelFileName("virtual-machine"), "virtual_machine.ts");
+});
+
+Deno.test("namespaces too big for one extension are split", () => {
+  const n = "Microsoft.Network";
+  assertEquals(extensionSlug(n, ["virtualNetworks"], "network"), "network");
+  assertEquals(extensionSlug(n, ["dnsZones"], "dns"), "network-dns");
+  assertEquals(
+    extensionSlug(n, ["privateDnsZones"], "privatedns"),
+    "network-dns",
+  );
+  assertEquals(
+    extensionSlug(n, ["dnsResolvers"], "dnsresolver"),
+    "network-dns-resolver",
+  );
+  assertEquals(
+    extensionSlug(n, ["frontDoors"], "frontdoor"),
+    "network-front-door",
+  );
+  assertEquals(
+    extensionSlug(n, ["trafficmanagerprofiles"], "trafficmanager"),
+    "network-traffic-manager",
+  );
+  assertEquals(
+    extensionSlug("Microsoft.Web", ["sites", "config"], "web"),
+    "web-site",
+  );
+  assertEquals(extensionSlug("Microsoft.Web", ["serverfarms"], "web"), "web");
+  assertEquals(
+    extensionSlug(
+      n,
+      ["networkManagers", "connectivityConfigurations"],
+      "network",
+    ),
+    "network-manager",
+  );
+  assertEquals(
+    extensionSlug("Microsoft.Sql", ["managedInstances", "databases"], "sql"),
+    "sql-managed-instance",
+  );
+  assertEquals(extensionSlug("Microsoft.Sql", ["servers"], "sql"), "sql");
+  assertEquals(
+    extensionSlug("Microsoft.Compute", ["virtualMachines"], "compute"),
+    "compute",
   );
 });

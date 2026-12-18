@@ -168,15 +168,6 @@ const AuthorizationConfigInput = z.object({
   ).nullish(),
 });
 
-const BrokerAuthorizationPropertiesInput = z.object({
-  "authorizationPolicies": AuthorizationConfigInput.describe(
-    "The list of authorization policies supported by the Authorization Resource.",
-  ),
-  "listenerRef": z.array(z.string()).describe(
-    "The array of listener Resources it supports.",
-  ),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -402,7 +393,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/broker/authorization. Registered at `@swamp/azure/iotoperationsmq/mq-broker-authorization`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-broker-authorization",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, brokerName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

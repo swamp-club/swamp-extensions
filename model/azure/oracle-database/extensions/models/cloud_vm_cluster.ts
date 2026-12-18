@@ -517,120 +517,6 @@ const DataCollectionOptionsInput = z.object({
   ).nullish(),
 });
 
-const CloudVmClusterPropertiesInput = z.object({
-  "resourceAnchorId": z.string().describe(
-    "Azure Resource Anchor ID Set at create; cannot change.",
-  ).nullish(),
-  "networkAnchorId": z.string().describe(
-    "Azure Network Anchor ID Set at create; cannot change.",
-  ).nullish(),
-  "storageSizeInGbs": z.number().int().describe(
-    "The data disk group size to be allocated in GBs per VM.",
-  ).nullish(),
-  "fileSystemConfigurationDetails": z.array(FileSystemConfigurationDetailsInput)
-    .describe("Array of mount path and size.").nullish(),
-  "dataStorageSizeInTbs": z.number().describe(
-    "The data disk group size to be allocated in TBs.",
-  ).nullish(),
-  "dbNodeStorageSizeInGbs": z.number().int().describe(
-    "The local node storage to be allocated in GBs.",
-  ).nullish(),
-  "memorySizeInGbs": z.number().int().describe(
-    "The memory to be allocated in GBs.",
-  ).nullish(),
-  "timeZone": z.string().describe(
-    "The time zone of the cloud VM cluster. For details, see [Exadata Infrastructure Time Zones](/Content/Database/References/timezones.htm). Set at create; cannot change.",
-  ).nullish(),
-  "zoneId": z.string().describe(
-    "The OCID of the zone the cloud VM cluster is associated with. Set at create; cannot change.",
-  ).nullish(),
-  "hostname": z.string().describe(
-    "The hostname for the cloud VM cluster. Hostname and domain combined length cannot exceed 112 characters. Set at create; cannot change.",
-  ),
-  "hostnameV2": z.string().describe(
-    "The hostname for the cloud VM cluster. Set at create; cannot change.",
-  ),
-  "domain": z.string().describe(
-    "The domain name for the cloud VM cluster. Set at create; cannot change.",
-  ).nullish(),
-  "cpuCoreCount": z.number().int().describe(
-    "The number of CPU cores enabled on the cloud VM cluster.",
-  ),
-  "ocpuCount": z.number().describe(
-    "The number of OCPU cores to enable on the cloud VM cluster. Only 1 decimal place is allowed for the fractional part.",
-  ).nullish(),
-  "clusterName": z.string().describe(
-    "The cluster name for cloud VM cluster. The cluster name must begin with an alphabetic character, and may contain hyphens (-). Underscores (_) are not permitted. The cluster name can be no longer than 11 characters and is not case sensitive.  Set at create; cannot change.",
-  ).nullish(),
-  "dataStoragePercentage": z.number().int().describe(
-    "The percentage assigned to DATA storage (user data and database files). The remaining percentage is assigned to RECO storage (database redo logs, archive logs, and recovery manager backups). Accepted values are 35, 40, 60 and 80. The default is 80 percent assigned to DATA storage. See [Storage Configuration](/Content/Database/Concepts/exaoverview.htm#Exadata) in the Exadata documentation for details on the impact of the configuration settings on storage.  Set at create; cannot change.",
-  ).nullish(),
-  "recoStoragePercentage": z.number().int().describe(
-    "The percentage assigned to RECO storage (database redo logs, archive logs, and recovery manager backups). See [Storage Configuration](/Content/Database/Concepts/exaoverview.htm#Exadata) in the Exadata documentation for details on the impact of the configuration settings on storage. Set at create; cannot change.",
-  ).nullish(),
-  "sparseStoragePercentage": z.number().int().describe(
-    "The percentage assigned to SPARSE storage (Exadata snapshots). See [Storage Configuration](/Content/Database/Concepts/exaoverview.htm#Exadata) in the Exadata documentation for details on the impact of the configuration settings on storage. Set at create; cannot change.",
-  ).nullish(),
-  "isLocalBackupEnabled": z.boolean().describe(
-    "If true, database backup on local Exadata storage is configured for the cloud VM cluster. If false, database backup on local Exadata storage is not available in the cloud VM cluster.  Set at create; cannot change.",
-  ).nullish(),
-  "cloudExadataInfrastructureId": z.string().describe(
-    "Cloud Exadata Infrastructure ID Set at create; cannot change.",
-  ),
-  "proximityPlacementGroup": ProximityPlacementGroupInput.describe(
-    "Proximity placement group settings Set at create; cannot change.",
-  ).nullish(),
-  "isSparseDiskgroupEnabled": z.boolean().describe(
-    "If true, sparse disk group is configured for the cloud VM cluster. If false, sparse disk group is not created.  Set at create; cannot change.",
-  ).nullish(),
-  "systemVersion": z.string().describe(
-    "Operating system version of the image. Set at create; cannot change.",
-  ).nullish(),
-  "sshPublicKeys": z.array(z.string()).describe(
-    "The public key portion of one or more key pairs used for SSH access to the cloud VM cluster.",
-  ),
-  "licenseModel": z.string().describe(
-    "The Oracle license model that applies to the cloud VM cluster. The default is LICENSE_INCLUDED.  Known values: LicenseIncluded, BringYourOwnLicense.",
-  ).nullish(),
-  "scanListenerPortTcp": z.number().int().describe(
-    "The TCP Single Client Access Name (SCAN) port. The default port is 1521. Set at create; cannot change.",
-  ).nullish(),
-  "scanListenerPortTcpSsl": z.number().int().describe(
-    "The TCPS Single Client Access Name (SCAN) port. The default port is 2484. Set at create; cannot change.",
-  ).nullish(),
-  "vnetId": z.string().describe(
-    "VNET for network connectivity Set at create; cannot change.",
-  ),
-  "giVersion": z.string().describe(
-    "Oracle Grid Infrastructure (GI) software version Set at create; cannot change.",
-  ),
-  "subnetId": z.string().describe(
-    "Client subnet Set at create; cannot change.",
-  ),
-  "backupSubnetCidr": z.string().describe(
-    "Client OCI backup subnet CIDR, default is 192.168.252.0/22 Set at create; cannot change.",
-  ).nullish(),
-  "nsgCidrs": z.array(NsgCidrInput).describe(
-    "CIDR blocks for additional NSG ingress rules. The VNET CIDRs used to provision the VM Cluster will be added by default. Set at create; cannot change.",
-  ).nullish(),
-  "dataCollectionOptions": DataCollectionOptionsInput.describe(
-    "Indicates user preferences for the various diagnostic collection options for the VM cluster/Cloud VM cluster/VMBM DBCS.",
-  ).nullish(),
-  "displayName": z.string().describe("Display Name"),
-  "computeNodes": z.array(z.string()).describe(
-    "The list of compute servers to be added to the cloud VM cluster.",
-  ).nullish(),
-  "dbServers": z.array(z.string()).describe(
-    "The list of DB servers. Set at create; cannot change.",
-  ).nullish(),
-  "exascaleDbStorageVaultId": z.string().describe(
-    "Exadata Database Storage Vault ID Set at create; cannot change.",
-  ).nullish(),
-  "isAcceleratedNetworkEnabled": z.boolean().describe(
-    "Indicates if the Accelerated Networking feature is enabled or disabled for provisioning an Exadata VM cluster. The default value is: false.",
-  ).nullish(),
-});
-
 const FileSystemConfigurationDetailsCreate: z.ZodType = z.object({
   "mountPoint": z.string().nullish(),
   "fileSystemSizeGb": z.number().int().nullish(),
@@ -1160,7 +1046,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/cloudVmClusters. Registered at `@swamp/azure/oracle-database/cloud-vm-cluster`. */
 export const model = {
   type: "@swamp/azure/oracle-database/cloud-vm-cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

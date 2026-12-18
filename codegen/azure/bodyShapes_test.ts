@@ -564,3 +564,74 @@ Deno.test("a polymorphic action body offers and sends its subtype's fields", asy
     recoveryPointId: "rp1",
   });
 });
+
+/** Renders a model and runs `deno lint` on it, as `swamp extension push` does. */
+async function lintRendered(
+  types: Record<string, IrType>,
+  operations: IrOperation[],
+): Promise<string> {
+  const built = buildAzureModel({
+    resource: {
+      provider: "Microsoft.Widget",
+      types: ["widgets"],
+      kind: "Tracked",
+      singleton: false,
+      instancePath: PATH,
+      model: "model:State",
+      versions: V,
+      operations,
+    },
+    types: {
+      ...BASE,
+      "model:State": model("State", [prop("id", "scalar:string", ["Read"])]),
+      ...types,
+    },
+    namespaceVersions: V,
+    history: null,
+  });
+  if ("skipped" in built) throw new Error(built.skipped);
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.mkdir(join(dir, "_lib"));
+    await Deno.writeTextFile(
+      join(dir, "_lib", "azure.ts"),
+      generateAzureLibFile(),
+    );
+    await Deno.writeTextFile(
+      join(dir, "widget.ts"),
+      built.render("2026.01.01.1"),
+    );
+    const out = await new Deno.Command(Deno.execPath(), {
+      args: ["lint", "--no-config", join(dir, "widget.ts")],
+    }).output();
+    return out.success ? "" : new TextDecoder().decode(out.stdout) +
+      new TextDecoder().decode(out.stderr);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+Deno.test("a model with no create or update lints clean (no unused BodySpec import)", async () => {
+  assertEquals(await lintRendered({}, [op("read", "GET")]), "");
+});
+
+Deno.test("a global merged from PUT and PATCH models leaves no orphaned schema", async () => {
+  const types: Record<string, IrType> = {
+    "model:PutProps": model("PutProps", [prop("sku", "scalar:string")]),
+    "model:PatchProps": model("PatchProps", [
+      prop("maintenanceWindow", "scalar:string", ["Update"]),
+    ]),
+    "model:Widget": model("Widget", [prop("properties", "model:PutProps")]),
+    "model:WidgetPatch": model("WidgetPatch", [
+      prop("properties", "model:PatchProps"),
+    ]),
+  };
+  assertEquals(
+    await lintRendered(types, [
+      op("read", "GET"),
+      op("createOrUpdate", "PUT", "model:Widget"),
+      op("update", "PATCH", "model:WidgetPatch"),
+    ]),
+    "",
+  );
+});

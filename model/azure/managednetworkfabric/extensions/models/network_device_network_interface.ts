@@ -249,25 +249,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NetworkInterfacePropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "additionalDescription": z.string().describe(
-    "Additional description of the interface.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const NetworkInterfacePropertiesCreate: z.ZodType = z.object({
   "annotation": z.string().nullish(),
@@ -466,7 +448,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkDevices/networkInterfaces. Registered at `@swamp/azure/managednetworkfabric/network-device-network-interface`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-device-network-interface",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, networkDeviceName, name, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

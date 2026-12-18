@@ -538,49 +538,6 @@ const ActiveHoursConfigurationInput = z.object({
   ).nullish(),
 });
 
-const PoolPropertiesInput = z.object({
-  "devBoxDefinitionType": z.string().describe(
-    "Indicates if the pool is created from an existing Dev Box Definition or if one is provided directly. Known values: Reference, Value.",
-  ).nullish(),
-  "devBoxDefinitionName": z.string().describe(
-    "Name of a Dev Box definition in parent Project of this Pool. Will be ignored if devBoxDefinitionType is Value.",
-  ).nullish(),
-  "devBoxDefinition": PoolDevBoxDefinitionInput.describe(
-    "A definition of the machines that are created from this Pool. Will be ignored if devBoxDefinitionType is Reference or not provided.",
-  ).nullish(),
-  "networkConnectionName": z.string().describe(
-    "Name of a Network Connection in parent Project of this Pool.",
-  ).nullish(),
-  "licenseType": z.string().describe(
-    "Specifies the license type indicating the caller has already acquired licenses for the Dev Boxes that will be created. Known values: Windows_Client.",
-  ).nullish(),
-  "localAdministrator": z.string().describe(
-    "Indicates whether owners of Dev Boxes in this pool are added as local administrators on the Dev Box. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "stopOnDisconnect": StopOnDisconnectConfigurationInput.describe(
-    "Stop on disconnect configuration settings for Dev Boxes created in this pool.",
-  ).nullish(),
-  "stopOnNoConnect": StopOnNoConnectConfigurationInput.describe(
-    "Stop on no connect configuration settings for Dev Boxes created in this pool.",
-  ).nullish(),
-  "singleSignOnStatus": z.string().describe(
-    "Indicates whether Dev Boxes in this pool are created with single sign on enabled. The also requires that single sign on be enabled on the tenant. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "displayName": z.string().describe("The display name of the pool.").nullish(),
-  "virtualNetworkType": z.string().describe(
-    "Indicates whether the pool uses a Virtual Network managed by Microsoft or a customer provided network. Known values: Managed, Unmanaged.",
-  ).nullish(),
-  "managedVirtualNetworkRegions": z.array(z.string()).describe(
-    "The regions of the managed virtual network (required when managedNetworkType is Managed).",
-  ).nullish(),
-  "activeHoursConfiguration": ActiveHoursConfigurationInput.describe(
-    "Active hours configuration settings for Dev Boxes created in this pool.",
-  ).nullish(),
-  "devBoxTunnelEnableStatus": z.string().describe(
-    "Indicates whether Dev Box Tunnel is enabled for a the pool. Known values: Disabled, Enabled.",
-  ).nullish(),
-});
-
 const ImageReferenceCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -954,7 +911,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/projects/pools. Registered at `@swamp/azure/devcenter/project-pool`. */
 export const model = {
   type: "@swamp/azure/devcenter/project-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, projectName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

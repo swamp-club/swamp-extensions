@@ -179,23 +179,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const InternetGatewayPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "internetGatewayRuleId": z.string().describe(
-    "ARM Resource ID of the Internet Gateway Rule.",
-  ).nullish(),
-  "type": z.string().describe(
-    "Gateway Type of the resource. Known values: Infrastructure, Workload.",
-  ).nullish(),
-  "internetGatewayType": z.string().describe(
-    "Gateway Type of the resource. Known values: Infrastructure, Workload.",
-  ).nullish(),
-  "networkFabricControllerId": z.string().describe(
-    "ARM Resource ID of the Network Fabric Controller.",
-  ),
-});
-
 const InternetGatewayPropertiesCreate: z.ZodType = z.object({
   "annotation": z.string().nullish(),
   "internetGatewayRuleId": z.string().nullish(),
@@ -336,7 +319,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/internetGateways. Registered at `@swamp/azure/managednetworkfabric/internet-gateway`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/internet-gateway",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

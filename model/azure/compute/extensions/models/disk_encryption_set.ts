@@ -318,21 +318,6 @@ const KeyForDiskEncryptionSetInput = z.object({
   ),
 });
 
-const EncryptionSetPropertiesInput = z.object({
-  "encryptionType": z.string().describe(
-    "The type of key used to encrypt the data of the disk. Known values: EncryptionAtRestWithCustomerKey, EncryptionAtRestWithPlatformAndCustomerKeys, ConfidentialVmEncryptedWithCustomerKey.",
-  ).nullish(),
-  "activeKey": KeyForDiskEncryptionSetInput.describe(
-    "The key vault key which is currently used by this disk encryption set.",
-  ).nullish(),
-  "rotationToLatestKeyVersionEnabled": z.boolean().describe(
-    "Set this flag to true to enable auto-updating of this disk encryption set to the latest key version.",
-  ).nullish(),
-  "federatedClientId": z.string().describe(
-    "Multi-tenant application client id to access key vault in a different tenant. Setting the value to 'None' will clear the property.",
-  ).nullish(),
-});
-
 const UserAssignedIdentitiesValueInput = z.object({});
 
 const EncryptionSetIdentityInput = z.object({
@@ -593,7 +578,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/diskEncryptionSets. Registered at `@swamp/azure/compute/disk-encryption-set`. */
 export const model = {
   type: "@swamp/azure/compute/disk-encryption-set",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

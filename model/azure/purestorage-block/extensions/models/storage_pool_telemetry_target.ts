@@ -134,21 +134,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const TelemetryTargetPropertiesInput = z.object({
-  "telemetryTargetResourceId": z.string().describe(
-    "The Azure resource ID of the destination. For ApplicationInsights, this must identify a Microsoft.Insights/components resource.",
-  ),
-  "targetType": z.string().describe(
-    "The destination technology used to receive telemetry from the storage pool. Known values: ApplicationInsights.",
-  ),
-  "logIngestionUrl": z.string().describe(
-    "The client-provided HTTPS endpoint to which the storage pool exports logs.",
-  ),
-  "metricIngestionUrl": z.string().describe(
-    "The client-provided HTTPS endpoint to which the storage pool exports metrics.",
-  ),
-});
-
 const TelemetryTargetPropertiesCreate: z.ZodType = z.object({
   "telemetryTargetResourceId": z.string().nullish(),
   "targetType": z.string().nullish(),
@@ -276,7 +261,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PureStorage.Block/storagePools/telemetryTargets. Registered at `@swamp/azure/purestorage-block/storage-pool-telemetry-target`. */
 export const model = {
   type: "@swamp/azure/purestorage-block/storage-pool-telemetry-target",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storagePoolName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

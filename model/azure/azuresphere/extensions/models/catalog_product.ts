@@ -155,10 +155,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ProductPropertiesInput = z.object({
-  "description": z.string().describe("Description of the product").nullish(),
-});
-
 const ProductPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
 });
@@ -248,7 +244,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureSphere/catalogs/products. Registered at `@swamp/azure/azuresphere/catalog-product`. */
 export const model = {
   type: "@swamp/azure/azuresphere/catalog-product",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, catalogName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

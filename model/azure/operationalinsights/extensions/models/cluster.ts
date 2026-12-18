@@ -354,30 +354,6 @@ const ClusterReplicationPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ClusterPropertiesInput = z.object({
-  "isDoubleEncryptionEnabled": z.boolean().describe(
-    "Configures whether cluster will use double encryption. This Property can not be modified after cluster creation. Default value is 'true' Set at create; cannot change.",
-  ).nullish(),
-  "isAvailabilityZonesEnabled": z.boolean().describe(
-    "Sets whether the cluster will support availability zones. This can be set as true only in regions where Azure Data Explorer support Availability Zones. This Property can not be modified after cluster creation. Default value is 'true' if region supports Availability Zones.",
-  ).nullish(),
-  "billingType": z.string().describe(
-    "The cluster's billing type. Known values: Cluster, Workspaces.",
-  ).nullish(),
-  "keyVaultProperties": KeyVaultPropertiesInput.describe(
-    "The associated key properties.",
-  ).nullish(),
-  "associatedWorkspaces": z.array(AssociatedWorkspaceInput).describe(
-    "The list of Log Analytics workspaces associated with the cluster",
-  ).nullish(),
-  "capacityReservationProperties": CapacityReservationPropertiesInput.describe(
-    "Additional properties for capacity reservation",
-  ).nullish(),
-  "replication": ClusterReplicationPropertiesInput.describe(
-    "Cluster's replication properties.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -701,7 +677,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OperationalInsights/clusters. Registered at `@swamp/azure/operationalinsights/cluster`. */
 export const model = {
   type: "@swamp/azure/operationalinsights/cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

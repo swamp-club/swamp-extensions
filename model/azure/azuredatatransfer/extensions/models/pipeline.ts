@@ -564,37 +564,6 @@ const SubscriberInput = z.object({
   ).nullish(),
 });
 
-const PipelinePropertiesInput = z.object({
-  "remoteCloud": z.string().describe(
-    "Remote cloud of the data to be transferred or received",
-  ),
-  "displayName": z.string().describe("Display name of this pipeline").nullish(),
-  "subscribers": z.array(SubscriberInput).describe(
-    "Subscribers of this resource",
-  ).nullish(),
-  "policies": z.array(z.string()).describe(
-    "The policies for this pipeline. The policies property has reached end of life support starting version 2025-05-30-preview. Please create and use a FlowProfile resource instead.",
-  ).nullish(),
-  "flowTypes": z.array(z.string()).describe(
-    "The flow type for this flow. The flowTypes property has reached end of life support starting version 2025-05-30-preview. Please create and use a FlowProfile resource instead.",
-  ).nullish(),
-  "disabledFlowTypes": z.array(z.string()).describe(
-    "The flow types that are disabled for this pipeline",
-  ).nullish(),
-  "disabledDataClass": z.array(z.string()).describe(
-    "The DataClasses that are disabled for this pipeline",
-  ).nullish(),
-  "quarantineDownloadStorageAccount": z.string().describe(
-    "Quarantine Download Storage Account",
-  ).nullish(),
-  "quarantineDownloadStorageContainer": z.string().describe(
-    "Quarantine Download Storage Container",
-  ).nullish(),
-  "status": z.string().describe(
-    "Status of the current pipeline Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -888,7 +857,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureDataTransfer/pipelines. Registered at `@swamp/azure/azuredatatransfer/pipeline`. */
 export const model = {
   type: "@swamp/azure/azuredatatransfer/pipeline",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

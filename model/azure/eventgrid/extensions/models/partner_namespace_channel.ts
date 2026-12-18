@@ -372,24 +372,6 @@ const EventTypeInfoInput = z.object({
   ).nullish(),
 });
 
-const PartnerTopicInfoInput = z.object({
-  "azureSubscriptionId": z.string().describe(
-    "Azure subscription ID of the subscriber. The partner topic associated with the channel will be\ncreated under this Azure subscription.",
-  ).nullish(),
-  "resourceGroupName": z.string().describe(
-    "Azure Resource Group of the subscriber. The partner topic associated with the channel will be\ncreated under this resource group.",
-  ).nullish(),
-  "name": z.string().describe(
-    "Name of the partner topic associated with the channel.",
-  ).nullish(),
-  "eventTypeInfo": EventTypeInfoInput.describe(
-    "Event Type Information for the partner topic. This information is provided by the publisher and can be used by the\nsubscriber to view different types of events that are published.",
-  ).nullish(),
-  "source": z.string().describe(
-    "The source information is provided by the publisher to determine the scope or context from which the events\nare originating. This information can be used by the subscriber during the approval process of the\ncreated partner topic.",
-  ).nullish(),
-});
-
 const ResourceMoveChangeHistoryInput = z.object({
   "azureSubscriptionId": z.string().describe(
     "Azure subscription ID of the resource.",
@@ -399,51 +381,6 @@ const ResourceMoveChangeHistoryInput = z.object({
   ).nullish(),
   "changedTimeUtc": z.string().describe(
     "UTC timestamp of when the resource was changed.",
-  ).nullish(),
-});
-
-const PartnerDestinationInfoInput = z.looseObject({
-  "azureSubscriptionId": z.string().describe(
-    "Azure subscription ID of the subscriber. The partner destination associated with the channel will be\ncreated under this Azure subscription.",
-  ).nullish(),
-  "resourceGroupName": z.string().describe(
-    "Azure Resource Group of the subscriber. The partner destination associated with the channel will be\ncreated under this resource group.",
-  ).nullish(),
-  "name": z.string().describe(
-    "Name of the partner destination associated with the channel.",
-  ).nullish(),
-  "endpointType": z.string().describe(
-    "Type of the endpoint for the partner destination Known values: WebHook.",
-  ),
-  "endpointServiceContext": z.string().describe(
-    "Additional context of the partner destination endpoint.",
-  ).nullish(),
-  "resourceMoveChangeHistory": z.array(ResourceMoveChangeHistoryInput).describe(
-    "Change history of the resource move.",
-  ).nullish(),
-});
-
-const ChannelPropertiesInput = z.object({
-  "channelType": z.string().describe(
-    "The type of the event channel which represents the direction flow of events. Known values: PartnerTopic, PartnerDestination.",
-  ).nullish(),
-  "partnerTopicInfo": PartnerTopicInfoInput.describe(
-    "This property should be populated when channelType is PartnerTopic and represents information about the partner topic resource corresponding to the channel.",
-  ).nullish(),
-  "partnerDestinationInfo": PartnerDestinationInfoInput.describe(
-    "This property should be populated when channelType is PartnerDestination and represents information about the partner destination resource corresponding to the channel.",
-  ).nullish(),
-  "messageForActivation": z.string().describe(
-    "Context or helpful message that can be used during the approval process by the subscriber.",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "Provisioning state of the channel. Known values: Creating, Updating, Deleting, Succeeded, Canceled, Failed, IdleDueToMirroredPartnerTopicDeletion, IdleDueToMirroredPartnerDestinationDeletion.",
-  ).nullish(),
-  "readinessState": z.string().describe(
-    "The readiness state of the corresponding partner topic. Known values: NeverActivated, Activated.",
-  ).nullish(),
-  "expirationTimeIfNotActivatedUtc": z.string().describe(
-    "Expiration time of the channel. If this timer expires while the corresponding partner topic is never activated,\nthe channel and corresponding partner topic are deleted.",
   ).nullish(),
 });
 
@@ -839,7 +776,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/partnerNamespaces/channels. Registered at `@swamp/azure/eventgrid/partner-namespace-channel`. */
 export const model = {
   type: "@swamp/azure/eventgrid/partner-namespace-channel",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, partnerNamespaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

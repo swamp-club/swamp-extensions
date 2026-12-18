@@ -345,40 +345,6 @@ const DomainPurchaseConsentInput = z.object({
   ).nullish(),
 });
 
-const DomainPropertiesInput = z.object({
-  "contactAdmin": ContactInput.describe(
-    "Administrative contact. Set at create; cannot change.",
-  ),
-  "contactBilling": ContactInput.describe(
-    "Billing contact. Set at create; cannot change.",
-  ),
-  "contactRegistrant": ContactInput.describe(
-    "Registrant contact. Set at create; cannot change.",
-  ),
-  "contactTech": ContactInput.describe(
-    "Technical contact. Set at create; cannot change.",
-  ),
-  "privacy": z.boolean().describe(
-    "<code>true</code> if domain privacy is enabled for this domain; otherwise, <code>false</code>.",
-  ).nullish(),
-  "autoRenew": z.boolean().describe(
-    "<code>true</code> if the domain should be automatically renewed; otherwise, <code>false</code>.",
-  ).nullish(),
-  "consent": DomainPurchaseConsentInput.describe(
-    "Legal agreement consent. Set at create; cannot change.",
-  ),
-  "dnsType": z.enum(["AzureDns", "DefaultDomainRegistrarDns"]).describe(
-    "Current DNS type",
-  ).nullish(),
-  "dnsZoneId": z.string().describe("Azure DNS Zone to use").nullish(),
-  "targetDnsType": z.enum(["AzureDns", "DefaultDomainRegistrarDns"]).describe(
-    "Target DNS type (would be used for migration)",
-  ).nullish(),
-  "authCode": z.string().describe(
-    "Authorization code for the domain. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const AddressCreate: z.ZodType = z.object({
   "address1": z.string().nullish(),
   "address2": z.string().nullish(),
@@ -638,7 +604,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DomainRegistration/domains. Registered at `@swamp/azure/domainregistration/domain`. */
 export const model = {
   type: "@swamp/azure/domainregistration/domain",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

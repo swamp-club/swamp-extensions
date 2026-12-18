@@ -371,25 +371,6 @@ const OriginAuthenticationPropertiesInput = z.object({
   ).nullish(),
 });
 
-const AFDOriginGroupPropertiesInput = z.object({
-  "loadBalancingSettings": LoadBalancingSettingsParametersInput.describe(
-    "Load balancing settings for a backend pool",
-  ).nullish(),
-  "healthProbeSettings": HealthProbeParametersInput.describe(
-    "Health probe settings to the origin that is used to determine the health of the origin.",
-  ).nullish(),
-  "trafficRestorationTimeToHealedOrNewEndpointsInMinutes": z.number().int()
-    .describe(
-      "Time in minutes to shift the traffic to the endpoint gradually when an unhealthy endpoint comes healthy or a new endpoint is added. Default is 10 mins. This property is currently not supported.",
-    ).nullish(),
-  "sessionAffinityState": z.string().describe(
-    "Whether to allow session affinity on this host. Valid options are 'Enabled' or 'Disabled' Known values: Enabled, Disabled.",
-  ).nullish(),
-  "authentication": OriginAuthenticationPropertiesInput.describe(
-    "Authentication settings for origin in origin group.",
-  ).nullish(),
-});
-
 const LoadBalancingSettingsParametersCreate: z.ZodType = z.object({
   "sampleSize": z.number().int().nullish(),
   "successfulSamplesRequired": z.number().int().nullish(),
@@ -618,7 +599,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/originGroups. Registered at `@swamp/azure/cdn/profile-origin-group`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-origin-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

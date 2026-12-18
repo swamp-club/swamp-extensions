@@ -195,15 +195,6 @@ const PartnerPropertiesInput = z.object({
   ),
 });
 
-const OrganizationPropertiesInput = z.object({
-  "marketplace": MarketplaceDetailsInput.describe(
-    "Marketplace details of the resource. Set at create; cannot change.",
-  ),
-  "user": UserDetailsInput.describe("Details of the user."),
-  "partnerProperties": PartnerPropertiesInput.describe("MongoDB properties")
-    .nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -471,7 +462,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for MongoDB.Atlas/organizations. Registered at `@swamp/azure/mongodb-atlas/organization`. */
 export const model = {
   type: "@swamp/azure/mongodb-atlas/organization",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

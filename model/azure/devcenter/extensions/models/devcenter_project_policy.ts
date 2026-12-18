@@ -591,18 +591,6 @@ const ConfigurationPoliciesInput = z.object({
   ).nullish(),
 });
 
-const ProjectPolicyPropertiesInput = z.object({
-  "resourcePolicies": z.array(ResourcePolicyInput).describe(
-    "Resource policies that are a part of this project policy.",
-  ).nullish(),
-  "scopes": z.array(z.string()).describe(
-    "Resources that have access to the shared resources that are a part of this project policy.",
-  ).nullish(),
-  "configurationPolicies": ConfigurationPoliciesInput.describe(
-    "Configuration Policies part of this project policy.",
-  ).nullish(),
-});
-
 const ResourcePolicyCreate: z.ZodType = z.object({
   "resources": z.string().nullish(),
   "filter": z.string().nullish(),
@@ -843,7 +831,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/devcenters/projectPolicies. Registered at `@swamp/azure/devcenter/devcenter-project-policy`. */
 export const model = {
   type: "@swamp/azure/devcenter/devcenter-project-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, devCenterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

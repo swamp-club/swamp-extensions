@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -149,7 +148,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforMySQL/servers/advisors/recommendedActions. Registered at `@swamp/azure/dbformysql/server-advisor-recommended-action`. */
 export const model = {
   type: "@swamp/azure/dbformysql/server-advisor-recommended-action",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serverName, advisorName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

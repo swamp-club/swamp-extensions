@@ -219,21 +219,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const MasterSitePropertiesInput = z.object({
-  "publicNetworkAccess": z.string().describe(
-    "Gets or sets the state of public network access. Known values: NotSpecified, Enabled, Disabled.",
-  ).nullish(),
-  "allowMultipleSites": z.boolean().describe(
-    "Gets or sets a value indicating whether multiple sites per site type are\nallowed.",
-  ).nullish(),
-  "sites": z.array(z.string()).describe(
-    "Gets or sets the sites that are a part of Master Site.\nThe key\nshould contain the Site ARM name.",
-  ).nullish(),
-  "customerStorageAccountArmId": z.string().describe(
-    "Gets or sets a value for customer storage account ARM id.",
-  ).nullish(),
-});
-
 const MasterSitePropertiesCreate: z.ZodType = z.object({
   "publicNetworkAccess": z.string().nullish(),
   "allowMultipleSites": z.boolean().nullish(),
@@ -406,7 +391,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzure/masterSites. Registered at `@swamp/azure/offazure/master-site`. */
 export const model = {
   type: "@swamp/azure/offazure/master-site",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

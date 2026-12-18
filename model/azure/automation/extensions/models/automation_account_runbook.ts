@@ -489,30 +489,6 @@ const RunbookDraftInput = z.object({
   ).nullish(),
 });
 
-const RunbookCreateOrUpdatePropertiesInput = z.object({
-  "logVerbose": z.boolean().describe("Gets or sets verbose log option.")
-    .nullish(),
-  "logProgress": z.boolean().describe("Gets or sets progress log option.")
-    .nullish(),
-  "runtimeEnvironment": z.string().describe("Environment of the runbook.")
-    .nullish(),
-  "runbookType": z.string().describe(
-    "Gets or sets the type of the runbook. Known values: Script, Graph, PowerShellWorkflow, PowerShell, GraphPowerShellWorkflow, GraphPowerShell, Python2, Python3, Python, PowerShell72.",
-  ),
-  "draft": RunbookDraftInput.describe(
-    "Gets or sets the draft runbook properties.",
-  ).nullish(),
-  "publishContentLink": ContentLinkInput.describe(
-    "Gets or sets the published runbook content link.",
-  ).nullish(),
-  "description": z.string().describe(
-    "Gets or sets the description of the runbook.",
-  ).nullish(),
-  "logActivityTrace": z.number().int().describe(
-    "Gets or sets the activity-level tracing options of the runbook.",
-  ).nullish(),
-});
-
 const ContentHashCreate: z.ZodType = z.object({
   "algorithm": z.string().nullish(),
   "value": z.string().nullish(),
@@ -766,7 +742,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/runbooks. Registered at `@swamp/azure/automation/automation-account-runbook`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-runbook",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

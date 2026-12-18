@@ -151,27 +151,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const VmApplicationPropertiesInput = z.object({
-  "order": z.number().int().describe(
-    "The order in which the application is installed.",
-  ).nullish(),
-  "packageReferenceId": z.string().describe(
-    "The resource ID of the gallery application version. The version name can be `latest` or a specific version. This property is mutually exclusive with sharedGalleryApplicationId and communityGalleryApplicationId.",
-  ).nullish(),
-  "sharedGalleryApplicationId": z.string().describe(
-    "The identifier of a direct shared gallery application version. Use `/sharedGalleries/{sharedGalleryUniqueName}/applications/{applicationName}/versions/{versionName}`, where the version name can be `latest` or a specific version. This property is mutually exclusive with packageReferenceId and communityGalleryApplicationId.",
-  ).nullish(),
-  "communityGalleryApplicationId": z.string().describe(
-    "The identifier of a community gallery application version. Use `/communityGalleries/{communityGalleryPublicName}/applications/{applicationName}/versions/{versionName}`, where the version name can be `latest` or a specific version. This property is mutually exclusive with packageReferenceId and sharedGalleryApplicationId.",
-  ).nullish(),
-  "configurationReference": z.string().describe(
-    "The URI of configuration data that replaces the package's default configuration.",
-  ).nullish(),
-  "treatFailureAsDeploymentFailure": z.boolean().describe(
-    "Indicates whether an application operation failure causes the deployment to fail.",
-  ).nullish(),
-});
-
 const VmApplicationPropertiesCreate: z.ZodType = z.object({
   "order": z.number().int().nullish(),
   "packageReferenceId": z.string().nullish(),
@@ -338,7 +317,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute/machines/applications. Registered at `@swamp/azure/hybridcompute/machine-application`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/machine-application",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, machineName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

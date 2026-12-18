@@ -222,24 +222,6 @@ const AssignmentInput = z.object({
   ),
 });
 
-const PoolPropertiesInput = z.object({
-  "zones": z.array(z.string()).describe(
-    "List of availability zones that resources can be created in. Set at create; cannot change.",
-  ).nullish(),
-  "resources": ResourcesInput.describe(
-    "Resources represent the resources the pool should have.",
-  ).nullish(),
-  "poolType": PoolTypeInput.describe(
-    "Type of the Pool: ephemeralDisk, azureDisk, or elasticsan.",
-  ),
-  "reclaimPolicy": z.string().describe(
-    "ReclaimPolicy defines what happens to the backend storage when StoragePool is deleted Known values: Delete, Retain. Set at create; cannot change.",
-  ).nullish(),
-  "assignments": z.array(AssignmentInput).describe(
-    "List of resources that should have access to the pool. Typically ARM references to AKS clusters or ACI Container Groups. For local and standard this must be a single reference. For ElasticSAN there can be many.",
-  ).nullish(),
-});
-
 const RequestsCreate: z.ZodType = z.object({
   "storage": z.number().int().nullish(),
 });
@@ -573,7 +555,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerStorage/pools. Registered at `@swamp/azure/containerstorage/pool`. */
 export const model = {
   type: "@swamp/azure/containerstorage/pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

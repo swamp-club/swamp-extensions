@@ -547,41 +547,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const IdentitySelectorInput = z.object({
-  "identityType": z.string().describe(
-    "The type of managed identity that is being selected. Known values: SystemAssignedIdentity, UserAssignedIdentity.",
-  ),
-  "userAssignedIdentityResourceId": z.string().describe(
-    "The user assigned managed identity resource ID to use. Mutually exclusive with a system assigned identity type.",
-  ).nullish(),
-});
-
-const NetworkDevicePropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "hostName": z.string().describe("The host name of the device.").nullish(),
-  "serialNumber": z.string().describe(
-    "Serial number of the device. Format of serial Number - Make;Model;HardwareRevisionId;SerialNumber.",
-  ),
-  "identitySelector": IdentitySelectorInput.describe(
-    "The selection of the managed identity to use with this storage account. The identity type must be either system assigned or user assigned.",
-  ).nullish(),
-  "networkDeviceSku": z.string().describe(
-    "Network Device SKU name. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const IdentitySelectorCreate: z.ZodType = z.object({
   "identityType": z.string().nullish(),
@@ -900,7 +866,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkDevices. Registered at `@swamp/azure/managednetworkfabric/network-device`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-device",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -134,33 +134,6 @@ const RuntimeLinkIntegrationProfileInput = z.object({
   ).nullish(),
 });
 
-const CapacityProfileInput = z.object({
-  "minimumNodes": z.number().int().describe(
-    "The minimum number of execution nodes.",
-  ),
-  "maximumNodes": z.number().int().describe(
-    "The maximum number of execution nodes.",
-  ),
-});
-
-const RuntimeLinkPropertiesInput = z.object({
-  "orchestratorBindingResourceId": z.string().describe(
-    "The sibling runtime binding that provides orchestration. Set at create; cannot change.",
-  ),
-  "executionBindingResourceId": z.string().describe(
-    "The optional sibling runtime binding that provides execution. Set at create; cannot change.",
-  ).nullish(),
-  "subnetResourceId": z.string().describe(
-    "The dedicated managed virtual node pool subnet in the bindings' shared virtual network. Required for customer networks; otherwise uses the space-owned subnet. Immutable after creation. Set at create; cannot change.",
-  ).nullish(),
-  "integrationProfile": RuntimeLinkIntegrationProfileInput.describe(
-    "The provider integration identity configuration. Set at create; cannot change.",
-  ).nullish(),
-  "capacityProfile": CapacityProfileInput.describe(
-    "Accepted capacity intent only.",
-  ).nullish(),
-});
-
 const RuntimeLinkIntegrationProfileCreate: z.ZodType = z.object({
   "managedIdentityResourceId": z.string().nullish(),
 });
@@ -329,7 +302,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/workloadSpaces/runtimeLinks. Registered at `@swamp/azure/compute/workload-space-runtime-link`. */
 export const model = {
   type: "@swamp/azure/compute/workload-space-runtime-link",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, spaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

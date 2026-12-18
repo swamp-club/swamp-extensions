@@ -242,38 +242,6 @@ const ResourceSelectorInput = z.object({
   ).nullish(),
 });
 
-const PolicyExemptionPropertiesInput = z.object({
-  "policyAssignmentId": z.string().describe(
-    "The ID of the policy assignment that is being exempted.",
-  ),
-  "policyDefinitionReferenceIds": z.array(z.string()).describe(
-    "The policy definition reference ID list when the associated policy assignment is an assignment of a policy set definition.",
-  ).nullish(),
-  "exemptionCategory": z.string().describe(
-    "The policy exemption category. Possible values are Waiver and Mitigated. Known values: Waiver, Mitigated.",
-  ),
-  "expiresOn": z.string().describe(
-    "The expiration date and time (in UTC ISO 8601 format yyyy-MM-ddTHH:mm:ssZ) of the policy exemption.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "The display name of the policy exemption.",
-  ).nullish(),
-  "description": z.string().describe("The description of the policy exemption.")
-    .nullish(),
-  "metadata": z.unknown().describe(
-    "The policy exemption metadata. Metadata is an open ended object and is typically a collection of key value pairs.",
-  ).nullish(),
-  "resourceSelectors": z.array(ResourceSelectorInput).describe(
-    "The resource selector list to filter policies by resource properties.",
-  ).nullish(),
-  "assignmentScopeValidation": z.string().describe(
-    "The option whether validate the exemption is at or under the assignment scope. Known values: Default, DoNotValidate.",
-  ).nullish(),
-  "exemptionManagementMode": z.string().describe(
-    "The mode indicating how the policy exemption is managed. Known values: Admin, UserSelfServe.",
-  ).nullish(),
-});
-
 const SelectorCreate: z.ZodType = z.object({
   "kind": z.string().nullish(),
   "in": z.array(z.string()).nullish(),
@@ -469,7 +437,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization/policyExemptions. Registered at `@swamp/azure/authorization/policy-exemption`. */
 export const model = {
   type: "@swamp/azure/authorization/policy-exemption",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: scope, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

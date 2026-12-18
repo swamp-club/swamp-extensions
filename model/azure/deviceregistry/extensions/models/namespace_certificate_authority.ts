@@ -325,7 +325,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/namespaces/certificateAuthorities. Registered at `@swamp/azure/deviceregistry/namespace-certificate-authority`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/namespace-certificate-authority",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

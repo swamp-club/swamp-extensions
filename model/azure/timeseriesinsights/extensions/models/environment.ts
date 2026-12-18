@@ -203,27 +203,6 @@ const TimeSeriesIdPropertyInput = z.object({
     .nullish(),
 });
 
-const Gen1EnvironmentCreationPropertiesInput = z.object({
-  "dataRetentionTime": z.string().describe(
-    "ISO8601 timespan specifying the minimum number of days the environment's events will be available for query.",
-  ),
-  "storageLimitExceededBehavior": z.string().describe(
-    'The behavior the Time Series Insights service should take when the environment\'s capacity has been exceeded. If "PauseIngress" is specified, new events will not be read from the event source. If "PurgeOldData" is specified, new events will continue to be read and old events will be deleted from the environment. The default behavior is PurgeOldData. Known values: PurgeOldData, PauseIngress.',
-  ).nullish(),
-  "partitionKeyProperties": z.array(TimeSeriesIdPropertyInput).describe(
-    "The list of event properties which will be used to partition data in the environment. Currently, only a single partition key property is supported.",
-  ).nullish(),
-});
-
-const Gen2StorageConfigurationInputInput = z.object({
-  "accountName": z.string().describe(
-    "The name of the storage account that will hold the environment's Gen2 data.",
-  ),
-  "managementKey": z.string().describe(
-    "The value of the management key that grants the Time Series Insights service write access to the storage account. This property is not shown in environment responses.",
-  ),
-});
-
 const WarmStoreConfigurationPropertiesInput = z.object({
   "dataRetention": z.string().describe(
     "ISO8601 timespan specifying the number of days the environment's events will be available for query from the warm store.",
@@ -413,7 +392,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.TimeSeriesInsights/environments. Registered at `@swamp/azure/timeseriesinsights/environment`. */
 export const model = {
   type: "@swamp/azure/timeseriesinsights/environment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, kind, sku, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

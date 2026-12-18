@@ -240,18 +240,6 @@ const StorageTaskActionInput = z.object({
   ).nullish(),
 });
 
-const StorageTaskPropertiesInput = z.object({
-  "enabled": z.boolean().describe(
-    "Storage Task is enabled when set to true and disabled when set to false",
-  ),
-  "description": z.string().describe(
-    "Text that describes the purpose of the storage task",
-  ),
-  "action": StorageTaskActionInput.describe(
-    "The storage task action that is executed",
-  ),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -521,7 +509,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageActions/storageTasks. Registered at `@swamp/azure/storageactions/storage-task`. */
 export const model = {
   type: "@swamp/azure/storageactions/storage-task",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

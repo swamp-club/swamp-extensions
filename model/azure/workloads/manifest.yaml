@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/workloads"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Workloads infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: connector_acss_backup, connector, monitor_alert_template, monitor_alert, monitor_provider_instance, monitor_sap_landscape_monitor, monitor, php_workload_wordpress_instance, php_workload, sap_discovery_site_sap_instance_server_instance, sap_discovery_site_sap_instance, sap_discovery_site, sap_virtual_instance_application_instance, sap_virtual_instance_central_instance, sap_virtual_instance_database_instance, sap_virtual_instance
+  - Updated: monitor_alert_template, sap_virtual_instance
 models:
   - connector.ts
   - connector_acss_backup.ts

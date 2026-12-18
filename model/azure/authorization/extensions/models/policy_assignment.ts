@@ -450,48 +450,6 @@ const SelfServeExemptionSettingsInput = z.object({
   ).nullish(),
 });
 
-const PolicyAssignmentPropertiesInput = z.object({
-  "displayName": z.string().describe(
-    "The display name of the policy assignment.",
-  ).nullish(),
-  "policyDefinitionId": z.string().describe(
-    "The ID of the policy definition or policy set definition being assigned.",
-  ).nullish(),
-  "definitionVersion": z.string().describe(
-    "The version of the policy definition to use.",
-  ).nullish(),
-  "notScopes": z.array(z.string()).describe("The policy's excluded scopes.")
-    .nullish(),
-  "parameters": z.record(z.string(), ParameterValuesValueInput.nullable())
-    .describe(
-      "The parameter values for the assigned policy rule. The keys are the parameter names.",
-    ).nullish(),
-  "description": z.string().describe(
-    "This message will be part of response in case of policy violation.",
-  ).nullish(),
-  "metadata": z.unknown().describe(
-    "The policy assignment metadata. Metadata is an open ended object and is typically a collection of key value pairs.",
-  ).nullish(),
-  "enforcementMode": z.string().describe(
-    "The policy assignment enforcement mode. Possible values are Default, DoNotEnforce, and Enroll Known values: Default, DoNotEnforce, Enroll.",
-  ).nullish(),
-  "nonComplianceMessages": z.array(NonComplianceMessageInput).describe(
-    "The messages that describe why a resource is non-compliant with the policy.",
-  ).nullish(),
-  "resourceSelectors": z.array(ResourceSelectorInput).describe(
-    "The resource selector list to filter policies by resource properties.",
-  ).nullish(),
-  "overrides": z.array(OverrideInput).describe(
-    "The policy property value override.",
-  ).nullish(),
-  "assignmentType": z.string().describe(
-    "The type of policy assignment. Possible values are NotSpecified, System, SystemHidden, and Custom. Immutable. Known values: NotSpecified, System, SystemHidden, Custom.",
-  ).nullish(),
-  "selfServeExemptionSettings": SelfServeExemptionSettingsInput.describe(
-    "The self-serve exemption settings for the policy assignment.",
-  ).nullish(),
-});
-
 const UserAssignedIdentitiesValueInput = z.object({});
 
 const IdentityInput = z.object({
@@ -857,7 +815,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization/policyAssignments. Registered at `@swamp/azure/authorization/policy-assignment`. */
 export const model = {
   type: "@swamp/azure/authorization/policy-assignment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: scope, name, properties, location, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

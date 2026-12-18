@@ -166,21 +166,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CreateOrUpdateComputePolicyPropertiesInput = z.object({
-  "objectId": z.string().describe(
-    "The AAD object identifier for the entity to create a policy for.",
-  ),
-  "objectType": z.string().describe(
-    "The type of AAD object the object identifier refers to. Known values: User, Group, ServicePrincipal.",
-  ),
-  "maxDegreeOfParallelismPerJob": z.number().int().describe(
-    "The maximum degree of parallelism per job this user can use to submit jobs. This property, the min priority per job property, or both must be passed.",
-  ).nullish(),
-  "minPriorityPerJob": z.number().int().describe(
-    "The minimum priority per job this user can use to submit jobs. This property, the max degree of parallelism per job property, or both must be passed.",
-  ).nullish(),
-});
-
 const CreateOrUpdateComputePolicyPropertiesCreate: z.ZodType = z.object({
   "objectId": z.string().nullish(),
   "objectType": z.string().nullish(),
@@ -272,7 +257,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataLakeAnalytics/accounts/computePolicies. Registered at `@swamp/azure/datalakeanalytics/account-compute-policy`. */
 export const model = {
   type: "@swamp/azure/datalakeanalytics/account-compute-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

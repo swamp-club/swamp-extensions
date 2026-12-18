@@ -188,12 +188,6 @@ const EncryptionPropertiesInput = z.object({
   ).nullish(),
 });
 
-const LoadTestPropertiesInput = z.object({
-  "description": z.string().describe("Description of the resource.").nullish(),
-  "encryption": EncryptionPropertiesInput.describe("CMK Encryption property.")
-    .nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -404,7 +398,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LoadTestService/loadTests. Registered at `@swamp/azure/loadtestservice/load-test`. */
 export const model = {
   type: "@swamp/azure/loadtestservice/load-test",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -270,16 +270,6 @@ const ManagedByResourcesInput = z.object({
   ).nullish(),
 });
 
-const VolumePropertiesInput = z.object({
-  "creationData": SourceCreationDataInput.describe(
-    "State of the operation on the resource.",
-  ).nullish(),
-  "sizeGiB": z.number().int().describe("Volume size."),
-  "managedBy": z.array(ManagedByResourcesInput).describe(
-    "Information about Azure services owning the ElasticSan volume resource.",
-  ).nullish(),
-});
-
 const SourceCreationDataCreate: z.ZodType = z.object({
   "createSource": z.string().nullish(),
   "sourceId": z.string().nullish(),
@@ -443,7 +433,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ElasticSan/elasticSans/volumegroups/volumes. Registered at `@swamp/azure/elasticsan/elastic-san-volumegroup-volume`. */
 export const model = {
   type: "@swamp/azure/elasticsan/elastic-san-volumegroup-volume",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, elasticSanName, volumeGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

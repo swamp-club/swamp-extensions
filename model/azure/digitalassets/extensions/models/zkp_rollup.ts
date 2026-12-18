@@ -140,56 +140,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ZkpRollupPropertiesInput = z.object({
-  "tokenOwnerAccounts": z.array(z.string()).describe(
-    "Rollup-level owner accounts used for contract discovery. Updates affect future discovery after configuration is applied; existing checkpoints and discovered contracts are preserved.",
-  ),
-  "keyVaultId": z.string().describe(
-    "The fully qualified resource ID of the customer Key Vault used to resolve Besu node private keys. Required on PUT and immutable after creation. Set at create; cannot change.",
-  ),
-  "keyVaultUserAssignedIdentityResourceId": z.string().describe(
-    "User-assigned managed identity resource ID used for customer Key Vault reads. Immutable after creation; this identity must remain attached to the rollup. Set at create; cannot change.",
-  ),
-  "blocksPerProof": z.number().int().describe(
-    "Number of L2 blocks batched into a single proof. Must be a power of 2 (runtime-enforced). Immutable after create; changing it requires deleting and recreating the rollup. Default is 2 when omitted on create. Set at create; cannot change.",
-  ).nullish(),
-  "customerVpnPublicIp": z.string().describe(
-    "Public IPv4 address of the customer's VPN device. Set on create and immutable afterward. Set at create; cannot change.",
-  ).nullish(),
-  "customerOnPremAddressPrefixes": z.array(z.string()).describe(
-    "Customer on-premises address prefixes reachable across the VPN tunnel (the Local Network Gateway address space). Must not overlap the RP-reserved 10.128.0.0/10 block. Set on create and immutable afterward. Set at create; cannot change.",
-  ).nullish(),
-  "bootNodeId": z.string().describe(
-    "Enode id (public key) of the customer's L2 Besu boot node. Required on PUT. Updates reconcile the existing partition and must remain on the same ledger.",
-  ),
-  "bootNodeIp": z.string().describe(
-    "Private IPv4 address of the customer's L2 Besu boot node. Required on PUT. Updates reconcile the existing partition.",
-  ),
-  "bootNodeP2pPort": z.number().int().describe(
-    "P2P (devp2p) port of the customer's L2 Besu boot node. Required on PUT. Updates reconcile the existing partition.",
-  ),
-  "bootNodeRpcPort": z.number().int().describe(
-    "JSON-RPC (HTTP) port of the customer's L2 Besu boot node. Required on PUT. Updates reconcile the existing partition.",
-  ),
-  "serviceBusEndpoint": z.string().describe(
-    "URL of the customer-provided Service Bus namespace to which proofs are published. Required on PUT. Set only on initial creation; cannot be changed by PUT or PATCH. Set at create; cannot change.",
-  ),
-  "serviceBusQueueName": z.string().describe(
-    "Name of the customer-provided Service Bus queue to which proofs are published. Required on PUT. Set only on initial creation; cannot be changed by PUT or PATCH. Set at create; cannot change.",
-  ),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const ZkpRollupPropertiesCreate: z.ZodType = z.object({
   "tokenOwnerAccounts": z.array(z.string()).nullish(),
@@ -461,7 +412,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DigitalAssets/zkpRollups. Registered at `@swamp/azure/digitalassets/zkp-rollup`. */
 export const model = {
   type: "@swamp/azure/digitalassets/zkp-rollup",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

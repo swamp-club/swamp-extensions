@@ -536,39 +536,6 @@ const ElasticPoolPerDatabaseSettingsInput = z.object({
   ).nullish(),
 });
 
-const ElasticPoolPropertiesInput = z.object({
-  "maxSizeBytes": z.number().int().describe(
-    "The storage limit for the database elastic pool in bytes.",
-  ).nullish(),
-  "minCapacity": z.number().describe(
-    "Minimal capacity that serverless pool will not shrink below, if not paused",
-  ).nullish(),
-  "perDatabaseSettings": ElasticPoolPerDatabaseSettingsInput.describe(
-    "The per database settings for the elastic pool.",
-  ).nullish(),
-  "zoneRedundant": z.boolean().describe(
-    "Whether or not this elastic pool is zone redundant, which means the replicas of this elastic pool will be spread across multiple availability zones.",
-  ).nullish(),
-  "licenseType": z.string().describe(
-    "The license type to apply for this elastic pool. Known values: LicenseIncluded, BasePrice.",
-  ).nullish(),
-  "maintenanceConfigurationId": z.string().describe(
-    "Maintenance configuration id assigned to the elastic pool. This configuration defines the period when the maintenance updates will will occur.",
-  ).nullish(),
-  "highAvailabilityReplicaCount": z.number().int().describe(
-    "The number of secondary replicas associated with the Business Critical, Premium, or Hyperscale edition elastic pool that are used to provide high availability. Applicable only to Hyperscale elastic pools.",
-  ).nullish(),
-  "autoPauseDelay": z.number().int().describe(
-    "Time in minutes after which elastic pool is automatically paused. A value of -1 means that automatic pause is disabled",
-  ).nullish(),
-  "preferredEnclaveType": z.string().describe(
-    "Type of enclave requested on the elastic pool. Known values: Default, VBS.",
-  ).nullish(),
-  "availabilityZone": z.string().describe(
-    "Specifies the availability zone the pool's primary replica is pinned to. Known values: NoPreference, 1, 2, 3.",
-  ).nullish(),
-});
-
 const SkuInput = z.object({
   "name": z.string().describe(
     "The name of the SKU, typically, a letter + Number code, e.g. P3.",
@@ -829,7 +796,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Sql/servers/elasticPools. Registered at `@swamp/azure/sql/server-elastic-pool`. */
 export const model = {
   type: "@swamp/azure/sql/server-elastic-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serverName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

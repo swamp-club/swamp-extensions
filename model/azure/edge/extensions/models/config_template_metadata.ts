@@ -157,16 +157,6 @@ const HierarchyMetadataInput = z.object({
   "level": z.string().describe("Hierarchy Level").nullish(),
 });
 
-const ConfigTemplateMetadataPropertiesInput = z.object({
-  "contextId": z.string().describe("ArmId of Context").nullish(),
-  "linkedHierarchies": z.array(HierarchyMetadataInput).describe(
-    "Hierarchy ARM Ids",
-  ).nullish(),
-  "unLinkedHierarchies": z.array(HierarchyMetadataInput).describe(
-    "Hierarchy ARM Ids",
-  ).nullish(),
-});
-
 const HierarchyMetadataCreate: z.ZodType = z.object({
   "hierarchyIds": z.array(z.string()).nullish(),
   "level": z.string().nullish(),
@@ -301,7 +291,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Edge/configTemplates/configTemplateMetadatas. Registered at `@swamp/azure/edge/config-template-metadata`. */
 export const model = {
   type: "@swamp/azure/edge/config-template-metadata",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, configTemplateName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

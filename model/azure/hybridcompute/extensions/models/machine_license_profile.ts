@@ -301,43 +301,10 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const LicenseProfilePropertiesSoftwareAssuranceInput: z.ZodType = z.object({
-  "softwareAssuranceCustomer": z.boolean().describe(
-    "Specifies if this machine is licensed as part of a Software Assurance agreement.",
-  ).nullish(),
-});
-
-const LicenseProfileArmEsuPropertiesInput: z.ZodType = z.object({
-  "assignedLicense": z.string().describe("The resource id of the license.")
-    .nullish(),
-});
-
 const ProductFeatureInput: z.ZodType = z.object({
   "name": z.string().describe("Product feature name.").nullish(),
   "subscriptionStatus": z.string().describe(
     "Indicates the current status of the product features. Known values: Unknown, Enabling, Enabled, Disabled, Disabling, Failed.",
-  ).nullish(),
-});
-
-const LicenseProfileArmProductProfilePropertiesInput: z.ZodType = z.object({
-  "subscriptionStatus": z.string().describe(
-    "Indicates the subscription status of the product. Known values: Unknown, Enabling, Enabled, Disabled, Disabling, Failed.",
-  ).nullish(),
-  "productType": z.string().describe(
-    "Indicates the product type of the license. Known values: WindowsServer, WindowsIoTEnterprise.",
-  ).nullish(),
-  "productFeatures": z.array(ProductFeatureInput).describe(
-    "The list of product features.",
-  ).nullish(),
-});
-
-const LicenseProfilePropertiesInput: z.ZodType = z.object({
-  "softwareAssurance": LicenseProfilePropertiesSoftwareAssuranceInput.nullish(),
-  "esuProfile": LicenseProfileArmEsuPropertiesInput.describe(
-    "Hybrid Compute ESU Profile properties",
-  ).nullish(),
-  "productProfile": LicenseProfileArmProductProfilePropertiesInput.describe(
-    "Hybrid Compute Product Profile properties",
   ).nullish(),
 });
 
@@ -615,7 +582,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute/machines/licenseProfiles. Registered at `@swamp/azure/hybridcompute/machine-license-profile`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/machine-license-profile",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, machineName, licenseProfileName, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

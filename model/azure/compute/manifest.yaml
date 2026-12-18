@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/compute"
-version: "2026.12.17.1"
+version: "2026.12.18.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Compute infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: availability_set, capacity_reservation_group_capacity_reservation, capacity_reservation_group, cloud_service_role_instance_network_interface_ipconfiguration_publicipaddress, cloud_service_role_instance_network_interface, cloud_service_role_instance, cloud_service_role, cloud_service_update_domain, cloud_service, disk_access_private_endpoint_connection, disk_access, disk_encryption_set, disk, gallery_application_version, gallery_application, gallery_image_version, gallery_image, gallery_in_vm_access_control_profile_version, gallery_in_vm_access_control_profile, gallery_script_version, gallery_script, gallery, host_group_host, host_group, image, interconnect_block, location_bulk_create_custom, location_bulk_create, location_cloud_service_os_family, location_cloud_service_os_version, location_community_gallery_image_version, location_community_gallery_image, location_community_gallery, location_diagnostic_operation, location_edge_zone_publisher_artifacttype_offer_sku_version, location_launch_bulk_instances_operation, location_placement_score_regular, location_placement_score_spot, location_publisher_artifacttype_offer_sku_version, location_publisher_artifacttype_type_version, location_run_command, location_scheduled_actions_operation_status, location_shared_gallery_image_version, location_shared_gallery_image, location_shared_gallery, location_sku_mix_placement_score, proximity_placement_group, restore_point_collection_restore_point_disk_restore_point, restore_point_collection_restore_point, restore_point_collection, scheduled_action_occurrence, scheduled_action, snapshot, ssh_public_key, virtual_machine_diagnostic_run_command, virtual_machine_extension, virtual_machine_run_command, virtual_machine_scale_set_extension, virtual_machine_scale_set_lifecycle_hook_event, virtual_machine_scale_set_rolling_upgrade, virtual_machine_scale_set_virtual_machine_diagnostic_run_command, virtual_machine_scale_set_virtual_machine_extension, virtual_machine_scale_set_virtual_machine_network_interface_ip_configuration, virtual_machine_scale_set_virtual_machine_network_interface_ipconfiguration_publicipaddress, virtual_machine_scale_set_virtual_machine_network_interface, virtual_machine_scale_set_virtual_machine_run_command, virtual_machine_scale_set_virtual_machine, virtual_machine_scale_set, virtual_machine, workload_space_capability, workload_space_runtime_binding, workload_space_runtime_link, workload_space
+  - Added: virtual_machine_scale_set_virtual_machine_network_interface_ipconfig_e2457e54
+  - Updated: scheduled_action_occurrence
 models:
   - availability_set.ts
   - capacity_reservation_group.ts
@@ -81,7 +82,7 @@ models:
   - virtual_machine_scale_set_virtual_machine_extension.ts
   - virtual_machine_scale_set_virtual_machine_network_interface.ts
   - virtual_machine_scale_set_virtual_machine_network_interface_ip_configuration.ts
-  - virtual_machine_scale_set_virtual_machine_network_interface_ipconfiguration_publicipaddress.ts
+  - virtual_machine_scale_set_virtual_machine_network_interface_ipconfig_e2457e54.ts
   - virtual_machine_scale_set_virtual_machine_run_command.ts
   - workload_space.ts
   - workload_space_capability.ts

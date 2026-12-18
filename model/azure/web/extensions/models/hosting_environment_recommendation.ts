@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -263,7 +262,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/hostingEnvironments/recommendations. Registered at `@swamp/azure/web/hosting-environment-recommendation`. */
 export const model = {
   type: "@swamp/azure/web/hosting-environment-recommendation",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, hostingEnvironmentName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -357,24 +357,6 @@ const KeyVaultContractCreatePropertiesInput = z.object({
   ).nullish(),
 });
 
-const NamedValueCreateContractPropertiesInput = z.object({
-  "tags": z.array(z.string()).describe(
-    "Optional tags that when provided can be used to filter the NamedValue list.",
-  ).nullish(),
-  "secret": z.boolean().describe(
-    "Determines whether the value is a secret and should be encrypted or not. Default value is false.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "Unique name of NamedValue. It may contain only letters, digits, period, dash, and underscore characters.",
-  ),
-  "value": z.string().describe(
-    "Value of the NamedValue. Can contain policy expressions. It may not be empty or consist only of whitespace. This property will not be filled on 'GET' operations! Use '/listSecrets' POST request to get the value.",
-  ).nullish(),
-  "keyVault": KeyVaultContractCreatePropertiesInput.describe(
-    "KeyVault location details of the namedValue.",
-  ).nullish(),
-});
-
 const KeyVaultContractCreatePropertiesCreate: z.ZodType = z.object({
   "secretIdentifier": z.string().nullish(),
   "identityClientId": z.string().nullish(),
@@ -532,7 +514,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/namedValues. Registered at `@swamp/azure/apimanagement/service-named-value`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-named-value",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

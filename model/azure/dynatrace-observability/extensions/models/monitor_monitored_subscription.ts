@@ -399,7 +399,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Dynatrace.Observability/monitors/monitoredSubscriptions. Registered at `@swamp/azure/dynatrace-observability/monitor-monitored-subscription`. */
 export const model = {
   type: "@swamp/azure/dynatrace-observability/monitor-monitored-subscription",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -589,56 +589,15 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const Layer2ConfigurationInput = z.object({
-  "mtu": z.number().int().describe("MTU of the packets between PE & CE.")
-    .nullish(),
-  "interfaces": z.array(z.string()).describe(
-    "List of network device interfaces resource IDs.",
-  ).nullish(),
-});
-
-const NniBmpPropertiesInput = z.object({
-  "configurationState": z.string().describe(
-    "BGP Monitoring Protocol (BMP) Configuration State. Known values: Enabled, Disabled.",
-  ),
-});
-
 const OptionBLayer3PrefixLimitPropertiesInput = z.object({
   "maximumRoutes": z.number().int().describe(
     "Maximum number of routes allowed.",
   ).nullish(),
 });
 
-const OptionBLayer3ConfigurationInput = z.object({
-  "primaryIpv4Prefix": z.string().describe("IPv4 Address Prefix.").nullish(),
-  "primaryIpv6Prefix": z.string().describe("IPv6 Address Prefix.").nullish(),
-  "secondaryIpv4Prefix": z.string().describe("Secondary IPv4 Address Prefix.")
-    .nullish(),
-  "secondaryIpv6Prefix": z.string().describe("Secondary IPv6 Address Prefix.")
-    .nullish(),
-  "peerASN": z.number().int().describe(
-    "ASN of PE devices for CE/PE connectivity.Example : 28",
-  ),
-  "vlanId": z.number().int().describe(
-    "VLAN for CE/PE Layer 3 connectivity.Example : 501",
-  ),
-  "peLoopbackIpAddress": z.array(z.string()).describe(
-    "Provider Edge (PE) Loopback IP Address.",
-  ).nullish(),
-  "bmpConfiguration": NniBmpPropertiesInput.describe(
-    "BGP Monitoring Protocol (BMP) Configuration.",
-  ).nullish(),
-  "prefixLimits": z.array(OptionBLayer3PrefixLimitPropertiesInput).describe(
-    "OptionB Layer3 prefix limit configuration.",
-  ).nullish(),
-});
-
-const BfdConfigurationInput = z.object({
-  "intervalInMilliSeconds": z.number().int().describe(
-    "Interval in milliseconds. Example: 300.",
-  ).nullish(),
-  "multiplier": z.number().int().describe(
-    "Multiplier for the Bfd Configuration. Example: 5.",
+const OptionBLayer3PrefixLimitPatchPropertiesInput = z.object({
+  "maximumRoutes": z.number().int().describe(
+    "Maximum number of routes allowed.",
   ).nullish(),
 });
 
@@ -647,42 +606,9 @@ const StaticRoutePropertiesInput = z.object({
   "nextHop": z.array(z.string()).describe("List of next hop addresses."),
 });
 
-const NpbStaticRouteConfigurationInput = z.object({
-  "bfdConfiguration": BfdConfigurationInput.describe(
-    "BFD Configuration properties.",
-  ).nullish(),
-  "ipv4Routes": z.array(StaticRoutePropertiesInput).describe(
-    "List of IPv4 Routes.",
-  ).nullish(),
-  "ipv6Routes": z.array(StaticRoutePropertiesInput).describe(
-    "List of IPv6 Routes.",
-  ).nullish(),
-});
-
-const NniStaticRouteConfigurationInput = z.object({
-  "bfdConfiguration": BfdConfigurationInput.describe(
-    "BFD configuration properties",
-  ).nullish(),
-  "ipv4Routes": z.array(StaticRoutePropertiesInput).describe(
-    "List of IPv4 Routes.",
-  ).nullish(),
-  "ipv6Routes": z.array(StaticRoutePropertiesInput).describe(
-    "List of IPv6 Routes.",
-  ).nullish(),
-});
-
-const ImportRoutePolicyInformationInput = z.object({
-  "importIpv4RoutePolicyId": z.string().describe("Import IPv4 Route Policy Id.")
-    .nullish(),
-  "importIpv6RoutePolicyId": z.string().describe("Import IPv6 Route Policy Id.")
-    .nullish(),
-});
-
-const ExportRoutePolicyInformationInput = z.object({
-  "exportIpv4RoutePolicyId": z.string().describe("Export IPv4 Route Policy Id.")
-    .nullish(),
-  "exportIpv6RoutePolicyId": z.string().describe("Export IPv6 Route Policy Id.")
-    .nullish(),
+const StaticRoutePatchPropertiesInput = z.object({
+  "prefix": z.string().describe("Prefix of the route."),
+  "nextHop": z.array(z.string()).describe("List of next hop addresses."),
 });
 
 const ConditionalDefaultRoutePropertiesInput = z.object({
@@ -692,58 +618,6 @@ const ConditionalDefaultRoutePropertiesInput = z.object({
   "ipv6Routes": z.array(StaticRoutePropertiesInput).describe(
     "List of IPv6 Routes.",
   ).nullish(),
-});
-
-const NetworkToNetworkInterconnectPropertiesInput = z.object({
-  "nniType": z.string().describe(
-    "Type of NNI used. Example: CE | NPB Known values: CE, NPB.",
-  ).nullish(),
-  "isManagementType": z.string().describe(
-    "Configuration to use NNI for Infrastructure Management. Example: True/False. Known values: True, False.",
-  ).nullish(),
-  "useOptionB": z.string().describe(
-    "Based on this option layer3 parameters are mandatory. Example: True/False Known values: True, False.",
-  ),
-  "layer2Configuration": Layer2ConfigurationInput.describe(
-    "Common properties for Layer2 Configuration.",
-  ).nullish(),
-  "optionBLayer3Configuration": OptionBLayer3ConfigurationInput.describe(
-    "Common properties for Layer3Configuration.",
-  ).nullish(),
-  "npbStaticRouteConfiguration": NpbStaticRouteConfigurationInput.describe(
-    "NPB Static Route Configuration properties.",
-  ).nullish(),
-  "staticRouteConfiguration": NniStaticRouteConfigurationInput.describe(
-    "Static Route Configuration.",
-  ).nullish(),
-  "importRoutePolicy": ImportRoutePolicyInformationInput.describe(
-    "Import Route Policy information.",
-  ).nullish(),
-  "exportRoutePolicy": ExportRoutePolicyInformationInput.describe(
-    "Export Route Policy information",
-  ).nullish(),
-  "egressAclId": z.string().describe(
-    "Egress Acl. ARM resource ID of Access Control Lists.",
-  ).nullish(),
-  "ingressAclId": z.string().describe(
-    "Ingress Acl. ARM resource ID of Access Control Lists.",
-  ).nullish(),
-  "microBfdState": z.string().describe(
-    "Micro Bidirectional Forwarding Detection (BFD) enabled/disabled state. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "conditionalDefaultRouteConfiguration": ConditionalDefaultRoutePropertiesInput
-    .describe("Conditional Default Route Configuration properties.").nullish(),
-});
-
-const OptionBLayer3PrefixLimitPatchPropertiesInput = z.object({
-  "maximumRoutes": z.number().int().describe(
-    "Maximum number of routes allowed.",
-  ).nullish(),
-});
-
-const StaticRoutePatchPropertiesInput = z.object({
-  "prefix": z.string().describe("Prefix of the route."),
-  "nextHop": z.array(z.string()).describe("List of next hop addresses."),
 });
 
 const Layer2ConfigurationCreate: z.ZodType = z.object({
@@ -1247,7 +1121,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/managednetworkfabric/network-fabric-network-to-network-interconnect",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, networkFabricName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

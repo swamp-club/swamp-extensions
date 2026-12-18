@@ -225,30 +225,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CosmosDbDataConnectionPropertiesInput = z.object({
-  "tableName": z.string().describe(
-    "The case-sensitive name of the existing target table in your cluster. Retrieved data is ingested into this table.",
-  ),
-  "mappingRuleName": z.string().describe(
-    "The name of an existing mapping rule to use when ingesting the retrieved data.",
-  ).nullish(),
-  "managedIdentityResourceId": z.string().describe(
-    "The resource ID of a managed system or user-assigned identity. The identity is used to authenticate with Cosmos DB.",
-  ),
-  "cosmosDbAccountResourceId": z.string().describe(
-    "The resource ID of the Cosmos DB account used to create the data connection.",
-  ),
-  "cosmosDbDatabase": z.string().describe(
-    "The name of an existing database in the Cosmos DB account.",
-  ),
-  "cosmosDbContainer": z.string().describe(
-    "The name of an existing container in the Cosmos DB database.",
-  ),
-  "retrievalStartDate": z.string().describe(
-    "Optional. If defined, the data connection retrieves Cosmos DB documents created or updated after the specified retrieval start date.",
-  ).nullish(),
-});
-
 const CosmosDbDataConnectionPropertiesCreate: z.ZodType = z.object({
   "tableName": z.string().nullish(),
   "mappingRuleName": z.string().nullish(),
@@ -617,7 +593,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Kusto/clusters/databases/dataConnections. Registered at `@swamp/azure/kusto/cluster-database-data-connection`. */
 export const model = {
   type: "@swamp/azure/kusto/cluster-database-data-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, databaseName, name, location, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

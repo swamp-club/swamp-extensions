@@ -455,22 +455,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const TargetPropertiesInput: z.ZodType = z.object({
-  "description": z.string().describe("Description of target"),
-  "displayName": z.string().describe("Display name of target"),
-  "contextId": z.string().describe("ArmId of Context"),
-  "targetSpecification": z.record(z.string(), z.unknown().nullable()).describe(
-    "target spec",
-  ).nullish(),
-  "capabilities": z.array(z.string()).describe("List of capabilities"),
-  "hierarchyLevel": z.string().describe("Hierarchy Level"),
-  "solutionScope": z.string().describe("Scope of the target resource")
-    .nullish(),
-  "state": z.string().describe(
-    "State of resource Known values: active, inactive.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput: z.ZodType = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -682,7 +666,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Edge/targets. Registered at `@swamp/azure/edge/target`. */
 export const model = {
   type: "@swamp/azure/edge/target",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

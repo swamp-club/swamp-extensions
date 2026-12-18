@@ -237,7 +237,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Support/supportTickets/communications. Registered at `@swamp/azure/support/support-ticket-communication-at-tenant`. */
 export const model = {
   type: "@swamp/azure/support/support-ticket-communication-at-tenant",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

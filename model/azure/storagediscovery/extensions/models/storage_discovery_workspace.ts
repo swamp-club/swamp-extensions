@@ -181,12 +181,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CapacityDetailsInput = z.object({
-  "status": z.string().describe(
-    "The enablement status of the capacity details capability. Known values: Enabled, Disabled.",
-  ),
-});
-
 const PrefixConfigurationInput = z.object({
   "storageAccountName": z.string().describe("The name of the storage account."),
   "containerName": z.string().describe(
@@ -197,19 +191,15 @@ const PrefixConfigurationInput = z.object({
   ).nullish(),
 });
 
-const AzureBlobStorageCapabilityInput = z.object({
-  "capacityDetails": CapacityDetailsInput.describe(
-    "The capacity details configuration for Azure Blob Storage.",
-  ),
-  "prefixConfigurations": z.array(PrefixConfigurationInput).describe(
-    "The prefix configurations that scope the capacity details to specific storage accounts, containers, and prefixes.",
+const PrefixConfigurationUpdateInput = z.object({
+  "storageAccountName": z.string().describe("The name of the storage account.")
+    .nullish(),
+  "containerName": z.string().describe(
+    "The name of the blob container within the storage account.",
   ).nullish(),
-});
-
-const StorageDiscoveryCapabilitiesInput = z.object({
-  "azureBlobStorage": AzureBlobStorageCapabilityInput.describe(
-    "The Azure Blob Storage capability configuration for the storage discovery workspace.",
-  ),
+  "prefix": z.string().describe(
+    "The blob prefix within the container to scope capacity details to. An empty value scopes to the entire container. Must not start with a '/'.",
+  ).nullish(),
 });
 
 const StorageDiscoveryScopeInput = z.object({
@@ -222,35 +212,6 @@ const StorageDiscoveryScopeInput = z.object({
   ).nullish(),
   "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
     .nullish(),
-});
-
-const StorageDiscoveryWorkspacePropertiesInput = z.object({
-  "sku": z.string().describe(
-    "The storage discovery sku Known values: Standard, Free.",
-  ).nullish(),
-  "description": z.string().describe(
-    "The description of the storage discovery workspace",
-  ).nullish(),
-  "capabilities": StorageDiscoveryCapabilitiesInput.describe(
-    "The capabilities configured for the storage discovery workspace.",
-  ).nullish(),
-  "workspaceRoots": z.array(z.string()).describe(
-    "The view level storage discovery data estate",
-  ),
-  "scopes": z.array(StorageDiscoveryScopeInput).describe(
-    "The scopes of the storage discovery workspace.",
-  ),
-});
-
-const PrefixConfigurationUpdateInput = z.object({
-  "storageAccountName": z.string().describe("The name of the storage account.")
-    .nullish(),
-  "containerName": z.string().describe(
-    "The name of the blob container within the storage account.",
-  ).nullish(),
-  "prefix": z.string().describe(
-    "The blob prefix within the container to scope capacity details to. An empty value scopes to the entire container. Must not start with a '/'.",
-  ).nullish(),
 });
 
 const CapacityDetailsCreate: z.ZodType = z.object({
@@ -503,7 +464,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageDiscovery/storageDiscoveryWorkspaces. Registered at `@swamp/azure/storagediscovery/storage-discovery-workspace`. */
 export const model = {
   type: "@swamp/azure/storagediscovery/storage-discovery-workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -559,40 +559,6 @@ const AdministrativeCredentialsInput = z.object({
   ),
 });
 
-const BareMetalMachinePropertiesInput = z.object({
-  "bmcConnectionString": z.string().meta({ sensitive: true }).describe(
-    "The connection string for the baseboard management controller including IP address and protocol.",
-  ),
-  "bmcCredentials": AdministrativeCredentialsInput.describe(
-    "The credentials of the baseboard management controller on this bare metal machine.",
-  ),
-  "bmcMacAddress": z.string().describe("The MAC address of the BMC device."),
-  "bootMacAddress": z.string().describe(
-    "The MAC address of a NIC connected to the PXE network.",
-  ),
-  "machineDetails": z.string().describe(
-    "The custom details provided by the customer.",
-  ),
-  "machineName": z.string().describe(
-    "The OS-level hostname assigned to this machine.",
-  ),
-  "machineSkuId": z.string().describe(
-    "The unique internal identifier of the bare metal machine SKU.",
-  ),
-  "rackId": z.string().describe(
-    "The resource ID of the rack where this bare metal machine resides.",
-  ),
-  "rackSlot": z.number().int().describe(
-    "The rack slot in which this bare metal machine is located, ordered from the bottom up i.e. the lowest slot is 1.",
-  ),
-  "serialNumber": z.string().describe(
-    "The serial number of the bare metal machine.",
-  ),
-  "machineClusterVersion": z.string().describe(
-    "The cluster version that has been applied to this machine during deployment or a version update.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -1069,7 +1035,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/bareMetalMachines. Registered at `@swamp/azure/networkcloud/bare-metal-machine`. */
 export const model = {
   type: "@swamp/azure/networkcloud/bare-metal-machine",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

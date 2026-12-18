@@ -204,27 +204,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ConnectionBasePropertiesInput = z.looseObject({
-  "connectionType": z.string().describe(
-    "The connection type to be created. Known values: GOLDENGATE, KAFKA, KAFKA_SCHEMA_REGISTRY, MYSQL, JAVA_MESSAGE_SERVICE, MICROSOFT_SQLSERVER, OCI_OBJECT_STORAGE, ORACLE, AZURE_DATA_LAKE_STORAGE, POSTGRESQL, AZURE_SYNAPSE_ANALYTICS, SNOWFLAKE, AMAZON_S3, HDFS, ORACLE_NOSQL, MONGODB, AMAZON_KINESIS, AMAZON_REDSHIFT, DB2, REDIS, ELASTICSEARCH, GENERIC, GOOGLE_CLOUD_STORAGE, GOOGLE_BIGQUERY, DATABRICKS, GOOGLE_PUBSUB, MICROSOFT_FABRIC, ICEBERG.",
-  ),
-  "displayName": z.string().describe("The connection display name."),
-  "resourceAnchorId": z.string().describe(
-    "The corresponding resource anchor Azure ID. Set at create; cannot change.",
-  ),
-  "networkAnchorId": z.string().describe(
-    "The corresponding network anchor Azure ID. Set at create; cannot change.",
-  ),
-  "routingMethod": z.string().describe(
-    "Controls the network traffic direction to the target. Known values: SHARED_SERVICE_ENDPOINT, SHARED_DEPLOYMENT_ENDPOINT, DEDICATED_ENDPOINT.",
-  ).nullish(),
-  "vaultId": z.string().describe("The customer's vault OCID.").nullish(),
-  "keyId": z.string().describe("The customer's master key OCID.").nullish(),
-  "doesUseSecretIds": z.boolean().describe(
-    "Indicates whether secret OCIDs are used for credential fields.",
-  ).nullish(),
-});
-
 const KafkaBootstrapServerInput = z.object({
   "host": z.string().describe("The name or address of a host."),
   "port": z.number().int().describe(
@@ -549,7 +528,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/goldenGateConnections. Registered at `@swamp/azure/oracle-database/golden-gate-connection`. */
 export const model = {
   type: "@swamp/azure/oracle-database/golden-gate-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

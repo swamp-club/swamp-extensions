@@ -345,84 +345,6 @@ const ExadbVmClusterStorageDetailsInput = z.object({
   "totalSizeInGbs": z.number().int().describe("Total Capacity"),
 });
 
-const ExadbVmClusterPropertiesInput = z.object({
-  "clusterName": z.string().describe(
-    "The cluster name for Exadata VM cluster on Exascale Infrastructure. The cluster name must begin with an alphabetic character, and may contain hyphens (-). Underscores (_) are not permitted. The cluster name can be no longer than 11 characters and is not case sensitive. Set at create; cannot change.",
-  ).nullish(),
-  "backupSubnetCidr": z.string().describe(
-    "Client OCI backup subnet CIDR, default is 192.168.252.0/22 Set at create; cannot change.",
-  ).nullish(),
-  "vnetId": z.string().describe(
-    "VNET for network connectivity Set at create; cannot change.",
-  ),
-  "subnetId": z.string().describe(
-    "Client subnet Set at create; cannot change.",
-  ),
-  "dataCollectionOptions": DataCollectionOptionsInput.describe(
-    "Indicates user preferences for the various diagnostic collection options for the VM cluster/Cloud VM cluster/VMBM DBCS. Set at create; cannot change.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "Display Name Set at create; cannot change.",
-  ),
-  "domain": z.string().describe(
-    "A domain name used for the Exadata VM cluster on Exascale Infrastructure Set at create; cannot change.",
-  ).nullish(),
-  "enabledEcpuCount": z.number().int().describe(
-    "The number of ECPUs to enable for an Exadata VM cluster on Exascale Infrastructure. Set at create; cannot change.",
-  ),
-  "exascaleDbStorageVaultId": z.string().describe(
-    "The Azure Resource ID of the Exadata Database Storage Vault. Set at create; cannot change.",
-  ),
-  "gridImageOcid": z.string().describe(
-    "Grid Setup will be done using this Grid Image OCID. Can be obtained using giMinorVersions API Set at create; cannot change.",
-  ).nullish(),
-  "hostname": z.string().describe(
-    "The hostname for the  Exadata VM cluster on Exascale Infrastructure. Set at create; cannot change.",
-  ),
-  "hostnameV2": z.string().describe(
-    "The hostname for the  Exadata VM cluster on Exascale Infrastructure. Set at create; cannot change.",
-  ),
-  "licenseModel": z.string().describe(
-    "The Oracle license model that applies to the Exadata VM cluster on Exascale Infrastructure. The default is LICENSE_INCLUDED.  Known values: LicenseIncluded, BringYourOwnLicense. Set at create; cannot change.",
-  ).nullish(),
-  "nodeCount": z.number().int().describe(
-    "The number of nodes in the Exadata VM cluster on Exascale Infrastructure.",
-  ),
-  "nsgCidrs": z.array(NsgCidrInput).describe(
-    "CIDR blocks for additional NSG ingress rules. The VNET CIDRs used to provision the VM Cluster will be added by default. Set at create; cannot change.",
-  ).nullish(),
-  "privateZoneOcid": z.string().describe(
-    "The OCID of the zone the Exadata VM cluster on Exascale Infrastructure is associated with. Set at create; cannot change.",
-  ).nullish(),
-  "scanListenerPortTcp": z.number().int().describe(
-    "The TCP Single Client Access Name (SCAN) port. The default port is 1521. Set at create; cannot change.",
-  ).nullish(),
-  "scanListenerPortTcpSsl": z.number().int().describe(
-    "The TCPS Single Client Access Name (SCAN) port. The default port is 2484. Set at create; cannot change.",
-  ).nullish(),
-  "shape": z.string().describe(
-    "The shape of the Exadata VM cluster on Exascale Infrastructure resource Set at create; cannot change.",
-  ),
-  "sshPublicKeys": z.array(z.string()).describe(
-    "The public key portion of one or more key pairs used for SSH access to the Exadata VM cluster on Exascale Infrastructure. Set at create; cannot change.",
-  ),
-  "systemVersion": z.string().describe(
-    "Operating system version of the image. Set at create; cannot change.",
-  ).nullish(),
-  "timeZone": z.string().describe(
-    "The time zone of the Exadata VM cluster on Exascale Infrastructure. For details, see [Exadata Infrastructure Time Zones](/Content/Database/References/timezones.htm). Set at create; cannot change.",
-  ).nullish(),
-  "totalEcpuCount": z.number().int().describe(
-    "The number of Total ECPUs for an Exadata VM cluster on Exascale Infrastructure. Set at create; cannot change.",
-  ),
-  "vmFileSystemStorage": ExadbVmClusterStorageDetailsInput.describe(
-    "Filesystem storage details. Set at create; cannot change.",
-  ),
-  "shapeAttribute": z.string().describe(
-    "The type of Exascale storage used for Exadata VM cluster. Known values: SMART_STORAGE, BLOCK_STORAGE. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const DataCollectionOptionsCreate: z.ZodType = z.object({
   "isDiagnosticsEventsEnabled": z.boolean().nullish(),
   "isHealthMonitoringEnabled": z.boolean().nullish(),
@@ -833,7 +755,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/exadbVmClusters. Registered at `@swamp/azure/oracle-database/exadb-vm-cluster`. */
 export const model = {
   type: "@swamp/azure/oracle-database/exadb-vm-cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

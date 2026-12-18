@@ -215,21 +215,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const PropertyContractPropertiesInput = z.object({
-  "tags": z.array(z.string()).describe(
-    "Optional tags that when provided can be used to filter the property list.",
-  ).nullish(),
-  "secret": z.boolean().describe(
-    "Determines whether the value is a secret and should be encrypted or not. Default value is false.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "Unique name of Property. It may contain only letters, digits, period, dash, and underscore characters.",
-  ),
-  "value": z.string().describe(
-    "Value of the property. Can contain policy expressions. It may not be empty or consist only of whitespace.",
-  ),
-});
-
 const PropertyContractPropertiesCreate: z.ZodType = z.object({
   "tags": z.array(z.string()).nullish(),
   "secret": z.boolean().nullish(),
@@ -320,7 +305,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/properties. Registered at `@swamp/azure/apimanagement/service-property`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-property",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

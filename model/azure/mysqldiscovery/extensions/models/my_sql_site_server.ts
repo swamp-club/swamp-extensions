@@ -128,7 +128,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ErrorInput = z.object({
+const ErrorSchemaInput = z.object({
   "id": z.string().describe("The error ID.").nullish(),
   "code": z.string().describe("The error code.").nullish(),
   "summaryMessage": z.string().describe("The summarized error message.")
@@ -163,7 +163,7 @@ const MySQLServerPropertiesInput = z.object({
   ).nullish(),
   "supportEndIn": z.string().describe("Time when mysql version support end.")
     .nullish(),
-  "errors": z.array(ErrorInput).describe("The list of errors.").nullish(),
+  "errors": z.array(ErrorSchemaInput).describe("The list of errors.").nullish(),
   "provisioningState": z.string().describe(
     "Gets or sets the provisioning state. Known values: Unknown, Succeeded, Failed, Canceled, Creating, Deleting, Updating.",
   ).nullish(),
@@ -172,7 +172,7 @@ const MySQLServerPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ErrorCreate: z.ZodType = z.object({
+const ErrorSchemaCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
   "code": z.string().nullish(),
   "summaryMessage": z.string().nullish(),
@@ -194,12 +194,12 @@ const MySQLServerPropertiesCreate: z.ZodType = z.object({
   "supportStatus": z.string().nullish(),
   "edition": z.string().nullish(),
   "supportEndIn": z.string().nullish(),
-  "errors": z.array(ErrorCreate).nullish(),
+  "errors": z.array(ErrorSchemaCreate).nullish(),
   "provisioningState": z.string().nullish(),
   "labels": z.record(z.string(), z.string().nullable()).nullish(),
 });
 
-const ErrorUpdate: z.ZodType = z.object({
+const ErrorSchemaUpdate: z.ZodType = z.object({
   "id": z.string().nullish(),
   "code": z.string().nullish(),
   "summaryMessage": z.string().nullish(),
@@ -221,7 +221,7 @@ const MySQLServerPropertiesUpdate: z.ZodType = z.object({
   "supportStatus": z.string().nullish(),
   "edition": z.string().nullish(),
   "supportEndIn": z.string().nullish(),
-  "errors": z.array(ErrorUpdate).nullish(),
+  "errors": z.array(ErrorSchemaUpdate).nullish(),
   "provisioningState": z.string().nullish(),
   "labels": z.record(z.string(), z.string().nullable()).nullish(),
 });
@@ -245,7 +245,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "id": z.string().describe("The error ID.").nullish(),
   "code": z.string().describe("The error code.").nullish(),
   "summaryMessage": z.string().describe("The summarized error message.")
@@ -277,7 +277,7 @@ const MySQLServerProperties = z.looseObject({
   "edition": z.string().describe("mysql server edition.").nullish(),
   "supportEndIn": z.string().describe("Time when mysql version support end.")
     .nullish(),
-  "errors": z.array(Error).describe("The list of errors.").nullish(),
+  "errors": z.array(ErrorSchema).describe("The list of errors.").nullish(),
   "provisioningState": z.string().describe(
     "Gets or sets the provisioning state.",
   ).nullish(),
@@ -346,7 +346,20 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MySQLDiscovery/MySQLSites/MySQLServers. Registered at `@swamp/azure/mysqldiscovery/my-sql-site-server`. */
 export const model = {
   type: "@swamp/azure/mysqldiscovery/my-sql-site-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, siteName, name, properties, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

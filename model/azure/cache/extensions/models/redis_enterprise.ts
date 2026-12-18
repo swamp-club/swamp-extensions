@@ -593,27 +593,6 @@ const FirewallRuleInput = z.object({
   ),
 });
 
-const ClusterCreatePropertiesInput = z.object({
-  "highAvailability": z.string().describe(
-    "Enabled by default. If highAvailability is disabled, the data set is not replicated. This affects the availability SLA, and increases the risk of data loss. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "minimumTlsVersion": z.string().describe(
-    "The minimum TLS version for the cluster to support, e.g. '1.2'. Newer versions can be added in the future. Note that TLS 1.0 and TLS 1.1 are now completely obsolete -- you cannot use them. They are mentioned only for the sake of consistency with old API versions. Known values: 1.0, 1.1, 1.2.",
-  ).nullish(),
-  "encryption": ClusterPropertiesEncryptionInput.describe(
-    "Encryption-at-rest configuration for the cluster.",
-  ).nullish(),
-  "maintenanceConfiguration": MaintenanceConfigurationInput.describe(
-    "Cluster-level maintenance configuration.",
-  ).nullish(),
-  "firewallRules": z.array(FirewallRuleInput).describe(
-    "The complete set of firewall rules for an Azure Managed Redis (AMR) cluster. At most 250 rules are supported, and non-empty rules require publicNetworkAccess to be Enabled.\n\nOn PUT, the supplied array replaces all existing rules. Omitting this property or supplying an empty array clears all rules.\n\nOn PATCH, omitting this property preserves existing rules. A supplied array replaces all existing rules; rules absent from it are deleted. Supplying an empty array clears all rules.\n\nDisabling publicNetworkAccess also clears existing rules. With publicNetworkAccess Enabled, an empty rule set allows all public traffic; it does not deny all traffic.\n\nFirewall rule changes cannot be combined with scaling or encryption changes in the same update request.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().nullable().describe(
-    "Whether or not public network traffic can access the Redis cluster. Only 'Enabled' or 'Disabled' can be set. null is returned only for clusters created using an old API version which do not have this property and cannot be set.",
-  ),
-});
-
 const SkuInput = z.object({
   "name": z.string().describe(
     "The level of Redis Enterprise cluster to deploy. Possible values: ('Balanced_B5', 'MemoryOptimized_M10', 'ComputeOptimized_X5', etc.). For more information on SKUs see the latest pricing documentation. Note that additional SKUs may become supported in the future. Known values: Enterprise_E1, Enterprise_E5, Enterprise_E10, Enterprise_E20, Enterprise_E50, Enterprise_E100, Enterprise_E200, Enterprise_E400, EnterpriseFlash_F300, EnterpriseFlash_F700, EnterpriseFlash_F1500, Balanced_B0, Balanced_B1, Balanced_B3, Balanced_B5, Balanced_B10, Balanced_B20, Balanced_B50, Balanced_B100, Balanced_B150, Balanced_B250, Balanced_B350, Balanced_B500, Balanced_B700, Balanced_B1000, MemoryOptimized_M10, MemoryOptimized_M20, MemoryOptimized_M50, MemoryOptimized_M100, MemoryOptimized_M150, MemoryOptimized_M250, MemoryOptimized_M350, MemoryOptimized_M500, MemoryOptimized_M700, MemoryOptimized_M1000, MemoryOptimized_M1500, MemoryOptimized_M2000, ComputeOptimized_X3, ComputeOptimized_X5, ComputeOptimized_X10, ComputeOptimized_X20, ComputeOptimized_X50, ComputeOptimized_X100, ComputeOptimized_X150, ComputeOptimized_X250, ComputeOptimized_X350, ComputeOptimized_X500, ComputeOptimized_X700, FlashOptimized_A250, FlashOptimized_A500, FlashOptimized_A700, FlashOptimized_A1000, FlashOptimized_A1500, FlashOptimized_A2000, FlashOptimized_A4500.",
@@ -1068,7 +1047,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cache/redisEnterprise. Registered at `@swamp/azure/cache/redis-enterprise`. */
 export const model = {
   type: "@swamp/azure/cache/redis-enterprise",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, zones, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

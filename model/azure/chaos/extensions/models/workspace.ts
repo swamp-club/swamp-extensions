@@ -278,15 +278,6 @@ const WorkspaceEncryptionInput: z.ZodType = z.object({
     ).nullish(),
 });
 
-const WorkspacePropertiesInput: z.ZodType = z.object({
-  "scopes": z.array(z.string()).describe(
-    "The intended workspace-level resource scope to be used by child scenarios.",
-  ),
-  "encryption": WorkspaceEncryptionInput.describe(
-    "The requested customer key and service observations. Accepted creation fixes\nwhether customerManagedKeyEncryption is present. On PUT, omission of\nencryption or its CMK object, or an empty encryption object, is valid for\nMicrosoft-managed Workspaces but rejected for CMK-created Workspaces.\nNull is not a valid PUT value. A CMK-created Workspace can replace its key.",
-  ).nullish(),
-});
-
 const WorkspaceCustomerManagedKeyEncryptionPatchMergePatchUpdateOrCreateInput:
   z.ZodType = z.object({
     "keyEncryptionKeyUrl": z.string().nullable().describe(
@@ -572,7 +563,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Chaos/workspaces. Registered at `@swamp/azure/chaos/workspace`. */
 export const model = {
   type: "@swamp/azure/chaos/workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, identity, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

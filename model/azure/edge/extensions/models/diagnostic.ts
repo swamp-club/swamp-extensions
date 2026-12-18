@@ -175,8 +175,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DiagnosticPropertiesInput = z.object({});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -304,7 +302,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Edge/diagnostics. Registered at `@swamp/azure/edge/diagnostic`. */
 export const model = {
   type: "@swamp/azure/edge/diagnostic",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

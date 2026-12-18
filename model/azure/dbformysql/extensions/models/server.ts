@@ -334,19 +334,6 @@ const StorageProfileInput = z.object({
   ).nullish(),
 });
 
-const ServerPropertiesForCreateInput = z.looseObject({
-  "version": z.string().describe("Server version. Known values: 5.6, 5.7.")
-    .nullish(),
-  "sslEnforcement": z.enum(["Enabled", "Disabled"]).describe(
-    "Enable ssl enforcement or not when connect to server.",
-  ).nullish(),
-  "storageProfile": StorageProfileInput.describe("Storage profile of a server.")
-    .nullish(),
-  "createMode": z.string().describe(
-    "The mode to create a new server. Known values: Default, PointInTimeRestore, GeoRestore, Replica.",
-  ),
-});
-
 const SkuCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "tier": z.string().nullish(),
@@ -655,7 +642,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforMySQL/servers. Registered at `@swamp/azure/dbformysql/server`. */
 export const model = {
   type: "@swamp/azure/dbformysql/server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, sku, properties, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

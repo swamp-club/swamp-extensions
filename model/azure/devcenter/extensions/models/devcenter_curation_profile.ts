@@ -148,15 +148,6 @@ const ResourcePolicyInput = z.object({
   ).nullish(),
 });
 
-const CurationProfilePropertiesInput = z.object({
-  "resourcePolicies": z.array(ResourcePolicyInput).describe(
-    "Resource policies that are a part of this curation profile.",
-  ).nullish(),
-  "scopes": z.array(z.string()).describe(
-    "Resources that have access to the shared resources that are a part of this curation profile.",
-  ).nullish(),
-});
-
 const ResourcePolicyCreate: z.ZodType = z.object({
   "resources": z.string().nullish(),
   "filter": z.string().nullish(),
@@ -279,7 +270,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/devcenters/curationProfiles. Registered at `@swamp/azure/devcenter/devcenter-curation-profile`. */
 export const model = {
   type: "@swamp/azure/devcenter/devcenter-curation-profile",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, devCenterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

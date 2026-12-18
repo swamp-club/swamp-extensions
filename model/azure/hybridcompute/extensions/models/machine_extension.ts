@@ -387,36 +387,6 @@ const MachineExtensionInstanceViewInput = z.object({
   ).nullish(),
 });
 
-const MachineExtensionPropertiesInput = z.object({
-  "forceUpdateTag": z.string().describe(
-    "How the extension handler should be forced to update even if the extension configuration has not changed.",
-  ).nullish(),
-  "publisher": z.string().describe(
-    "The name of the extension handler publisher.",
-  ).nullish(),
-  "type": z.string().describe(
-    'Specifies the type of the extension; an example is "CustomScriptExtension".',
-  ).nullish(),
-  "typeHandlerVersion": z.string().describe(
-    "Specifies the version of the script handler.",
-  ).nullish(),
-  "enableAutomaticUpgrade": z.boolean().describe(
-    "Indicates whether the extension should be automatically upgraded by the platform if there is a newer version available.",
-  ).nullish(),
-  "autoUpgradeMinorVersion": z.boolean().describe(
-    "Indicates whether the extension should use a newer minor version if one is available at deployment time. Once deployed, however, the extension will not upgrade minor versions unless redeployed, even with this property set to true.",
-  ).nullish(),
-  "settings": z.record(z.string(), z.unknown().nullable()).describe(
-    "Json formatted public settings for the extension.",
-  ).nullish(),
-  "protectedSettings": z.record(z.string(), z.unknown().nullable()).describe(
-    "The extension can contain either protectedSettings or protectedSettingsFromKeyVault or no protected settings at all.",
-  ).nullish(),
-  "instanceView": MachineExtensionInstanceViewInput.describe(
-    "The machine extension instance view.",
-  ).nullish(),
-});
-
 const MachineExtensionInstanceViewStatusCreate: z.ZodType = z.object({
   "code": z.string().nullish(),
   "level": z.string().nullish(),
@@ -625,7 +595,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute/machines/extensions. Registered at `@swamp/azure/hybridcompute/machine-extension`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/machine-extension",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, machineName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -243,30 +243,6 @@ const KeySetUserInput = z.object({
   ).nullish(),
 });
 
-const BareMetalMachineKeySetPropertiesInput = z.object({
-  "azureGroupId": z.string().describe(
-    "The object ID of Azure Active Directory group that all users in the list must be in for access to be granted. Users that are not in the group will not have access. Set at create; cannot change.",
-  ),
-  "expiration": z.string().describe(
-    "The date and time after which the users in this key set will be removed from the bare metal machines.",
-  ),
-  "jumpHostsAllowed": z.array(z.string()).describe(
-    "The list of IP addresses of jump hosts with management network access from which a login will be allowed for the users.",
-  ),
-  "osGroupName": z.string().describe(
-    "The name of the group that users will be assigned to on the operating system of the machines. Set at create; cannot change.",
-  ).nullish(),
-  "privilegeLevel": z.string().describe(
-    "The access level allowed for the users in this key set. Known values: Standard, Superuser, Other. Set at create; cannot change.",
-  ),
-  "privilegeLevelName": z.string().describe(
-    "The name of the access level to apply when the privilege level is set to Other. Set at create; cannot change.",
-  ).nullish(),
-  "userList": z.array(KeySetUserInput).describe(
-    "The unique list of permitted users.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -509,7 +485,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/clusters/bareMetalMachineKeySets. Registered at `@swamp/azure/networkcloud/cluster-bare-metal-machine-key-set`. */
 export const model = {
   type: "@swamp/azure/networkcloud/cluster-bare-metal-machine-key-set",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -256,31 +256,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SaasResourcePropertiesInput = z.object({
-  "description": z.string().describe(
-    "Optional description. Used as subscription display name by Teams, Admin Center, and other consumers.",
-  ).nullish(),
-  "quantity": z.number().int().describe("The seat count.").nullish(),
-  "riskPropertyBagHeader": z.string().meta({ sensitive: true }).describe(
-    "The risk property bag header (JSON format). Write-only — not returned in GET responses.",
-  ).nullish(),
-  "autoRenew": z.boolean().describe(
-    "Whether the SaaS subscription will auto-renew upon term end.",
-  ).nullish(),
-  "storefront": z.string().describe("The storefront.").nullish(),
-  "quoteId": z.string().describe(
-    "The quote identifier associated with the purchase.",
-  ).nullish(),
-  "privateOfferId": z.string().describe("The private offer identifier.")
-    .nullish(),
-  "productCode": z.string().describe(
-    "The product code. Primary purchase identifier for GA — used to resolve term details server-side.",
-  ).nullish(),
-  "intent": z.string().describe(
-    "Optional update intent specifying how term dates are handled during plan or term updates. Known values: Retain, Reset, ScheduleChange.",
-  ).nullish(),
-});
-
 const SaasResourcePropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "quantity": z.number().int().nullish(),
@@ -510,7 +485,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SaaS/resources. Registered at `@swamp/azure/saas/resource`. */
 export const model = {
   type: "@swamp/azure/saas/resource",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

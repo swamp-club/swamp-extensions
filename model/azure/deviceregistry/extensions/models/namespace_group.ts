@@ -177,21 +177,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const GroupPropertiesInput = z.object({
-  "description": z.string().describe(
-    "Human-readable description of the resource.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "Human-readable display name for the resource.",
-  ).nullish(),
-  "groupType": z.string().describe(
-    "The type of group that determines what kind of resources can be members. Known values: RegistryDevice. Set at create; cannot change.",
-  ),
-  "queryFilter": z.string().describe(
-    'The filter string used to determine group membership. To define a group that contains all devices in the namespace, use \\"*\\". Set at create; cannot change.',
-  ),
-});
-
 const GroupPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "displayName": z.string().nullish(),
@@ -331,7 +316,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/namespaces/groups. Registered at `@swamp/azure/deviceregistry/namespace-group`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/namespace-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

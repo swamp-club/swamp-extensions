@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -105,7 +104,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "id": z.string().describe("The error ID.").nullish(),
   "code": z.string().describe("The error code.").nullish(),
   "summaryMessage": z.string().describe("The summarized error message.")
@@ -128,7 +127,7 @@ const ErrorSummariesProperties = z.looseObject({
   "affectedObjectsCount": z.number().int().describe(
     "The number of affected objects.",
   ).nullish(),
-  "errors": z.array(Error).describe("The list of errors.").nullish(),
+  "errors": z.array(ErrorSchema).describe("The list of errors.").nullish(),
   "provisioningState": z.string().describe(
     "Gets or sets the provisioning state.",
   ).nullish(),
@@ -172,7 +171,19 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MySQLDiscovery/MySQLSites/errorSummaries. Registered at `@swamp/azure/mysqldiscovery/my-sql-site-error-summary`. */
 export const model = {
   type: "@swamp/azure/mysqldiscovery/my-sql-site-error-summary",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, resourceGroupName, siteName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "Added: subscriptionId, resourceGroupName, siteName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

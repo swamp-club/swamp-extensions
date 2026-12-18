@@ -560,12 +560,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ReadOnlyFollowingDatabasePropertiesInput = z.object({
-  "hotCachePeriod": z.string().describe(
-    "The time the data should be kept in cache for fast queries in TimeSpan.",
-  ).nullish(),
-});
-
 const KeyVaultPropertiesInput = z.object({
   "keyName": z.string().describe("The name of the key vault key.").nullish(),
   "keyVersion": z.string().describe("The version of the key vault key.")
@@ -793,7 +787,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Kusto/clusters/databases. Registered at `@swamp/azure/kusto/cluster-database`. */
 export const model = {
   type: "@swamp/azure/kusto/cluster-database",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, location, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

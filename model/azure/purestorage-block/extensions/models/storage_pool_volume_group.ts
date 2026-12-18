@@ -330,27 +330,6 @@ const ProtectionParametersInput = z.object({
   ).nullish(),
 });
 
-const VolumeGroupPropertiesInput = z.object({
-  "sourceVolumeGroupResourceId": z.string().describe(
-    "Azure resource ID of the source volume group for cloning Set at create; cannot change.",
-  ).nullish(),
-  "sourceType": z.string().describe(
-    "Indicates the source type for volume group creation Known values: none, volumeGroup, snapshot, recoverableVolumeGroup. Set at create; cannot change.",
-  ).nullish(),
-  "sourceSnapshotResourceId": z.string().describe(
-    "Azure resource ID of the volume group snapshot to restore from Set at create; cannot change.",
-  ).nullish(),
-  "sourceRecoverableVolumeGroupResourceId": z.string().describe(
-    "Azure resource ID of the soft-deleted volume group to recover Set at create; cannot change.",
-  ).nullish(),
-  "performanceParameters": PerformanceParametersInput.describe(
-    "Performance parameters for the volume group",
-  ).nullish(),
-  "protectionParameters": ProtectionParametersInput.describe(
-    "Protection parameters for the volume group",
-  ).nullish(),
-});
-
 const PerformanceParametersCreate: z.ZodType = z.object({
   "bandwidthLimitMbPerSec": z.number().int().nullish(),
   "iopsLimit": z.number().int().nullish(),
@@ -539,7 +518,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PureStorage.Block/storagePools/volumeGroups. Registered at `@swamp/azure/purestorage-block/storage-pool-volume-group`. */
 export const model = {
   type: "@swamp/azure/purestorage-block/storage-pool-volume-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storagePoolName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

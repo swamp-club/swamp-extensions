@@ -135,15 +135,6 @@ const CapabilitySettingInput = z.object({
   ),
 });
 
-const CapabilityPropertiesInput = z.object({
-  "versionPolicy": z.string().describe(
-    "The version selection policy for the capability. Known values: ServiceManaged.",
-  ).nullish(),
-  "settings": z.array(CapabilitySettingInput).describe(
-    "Capability-specific configuration entries. AKS core capabilities require this collection to be empty or omitted.",
-  ).nullish(),
-});
-
 const CapabilitySettingCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "value": z.string().nullish(),
@@ -281,7 +272,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/workloadSpaces/capabilities. Registered at `@swamp/azure/compute/workload-space-capability`. */
 export const model = {
   type: "@swamp/azure/compute/workload-space-capability",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, spaceName, name, properties, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

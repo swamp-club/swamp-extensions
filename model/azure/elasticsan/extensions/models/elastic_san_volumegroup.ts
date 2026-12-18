@@ -414,39 +414,6 @@ const DeleteRetentionPolicyInput = z.object({
   ).nullish(),
 });
 
-const VolumeGroupPropertiesInput = z.object({
-  "protocolType": z.string().describe(
-    "Type of storage target Known values: Iscsi, DirectAttach, None.",
-  ).nullish(),
-  "encryption": z.string().describe(
-    "Type of encryption Known values: EncryptionAtRestWithPlatformKey, EncryptionAtRestWithCustomerManagedKey.",
-  ).nullish(),
-  "encryptionProperties": EncryptionPropertiesInput.describe(
-    "Encryption Properties describing Key Vault and Identity information",
-  ).nullish(),
-  "networkAcls": NetworkRuleSetInput.describe(
-    "A collection of rules governing the accessibility from specific network locations. Set at create; cannot change.",
-  ).nullish(),
-  "enforceDataIntegrityCheckForIscsi": z.boolean().describe(
-    "A boolean indicating whether or not Data Integrity Check is enabled",
-  ).nullish(),
-  "encryptionInTransit": z.boolean().describe(
-    "A boolean indicating whether or not Encryption in Transit is enabled, supported only for ISCSI protocol.",
-  ).nullish(),
-  "reservedIops": z.number().int().describe(
-    "Reserved IOPS allocated for this volume group, applicable for QualityOfService PerformanceCritical only. Set at create; cannot change.",
-  ).nullish(),
-  "reservedMBps": z.number().int().describe(
-    "Reserved MBps allocated for this volume group, applicable for QualityOfService PerformanceCritical only. Set at create; cannot change.",
-  ).nullish(),
-  "qualityOfService": z.string().describe(
-    "Quality of Service tier for the volume group, applicable for ElasticSanVersion V2 only. Known values: GeneralPurpose, PerformanceCritical. Set at create; cannot change.",
-  ).nullish(),
-  "deleteRetentionPolicy": DeleteRetentionPolicyInput.describe(
-    "The retention policy for the soft deleted volume group and its associated resources.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityCreate: z.ZodType = z.object({});
 
 const IdentityCreate: z.ZodType = z.object({
@@ -809,7 +776,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ElasticSan/elasticSans/volumegroups. Registered at `@swamp/azure/elasticsan/elastic-san-volumegroup`. */
 export const model = {
   type: "@swamp/azure/elasticsan/elastic-san-volumegroup",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, elasticSanName, name, identity, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

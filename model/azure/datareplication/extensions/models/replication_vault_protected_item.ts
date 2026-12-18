@@ -204,18 +204,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ProtectedItemModelCustomPropertiesInput = z.looseObject({});
-
-const ProtectedItemModelPropertiesInput = z.object({
-  "policyName": z.string().describe("Gets or sets the policy name."),
-  "replicationExtensionName": z.string().describe(
-    "Gets or sets the replication extension name.",
-  ),
-  "customProperties": ProtectedItemModelCustomPropertiesInput.describe(
-    "Protected item model custom properties.",
-  ),
-});
-
 const DiskControllerInputsInput = z.object({
   "controllerName": z.string().describe(
     "Gets or sets the controller name (IDE,SCSI).",
@@ -843,7 +831,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataReplication/replicationVaults/protectedItems. Registered at `@swamp/azure/datareplication/replication-vault-protected-item`. */
 export const model = {
   type: "@swamp/azure/datareplication/replication-vault-protected-item",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, vaultName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

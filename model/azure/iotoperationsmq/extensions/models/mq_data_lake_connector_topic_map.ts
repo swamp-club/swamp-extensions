@@ -158,13 +158,6 @@ const DataLakeConnectorMapInput = z.object({
   "table": DeltaTableInput.describe("Delta table properties to use."),
 });
 
-const DataLakeConnectorTopicMapPropertiesInput = z.object({
-  "dataLakeConnectorRef": z.string().describe("DataLake Connector CRD to use."),
-  "mapping": DataLakeConnectorMapInput.describe(
-    "TopicMap for DataLake connector.",
-  ),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -383,7 +376,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/dataLakeConnector/topicMap. Registered at `@swamp/azure/iotoperationsmq/mq-data-lake-connector-topic-map`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-data-lake-connector-topic-map",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, dataLakeConnectorName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

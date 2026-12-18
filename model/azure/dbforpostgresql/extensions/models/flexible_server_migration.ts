@@ -363,89 +363,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AdminCredentialsInput = z.object({
-  "sourceServerPassword": z.string().meta({ sensitive: true }).describe(
-    "Password for the user of the source server.",
-  ),
-  "targetServerPassword": z.string().meta({ sensitive: true }).describe(
-    "Password for the user of the target server.",
-  ),
-});
-
-const MigrationSecretParametersInput = z.object({
-  "adminCredentials": AdminCredentialsInput.meta({ sensitive: true }).describe(
-    "Credentials of administrator users for source and target servers.",
-  ),
-  "sourceServerUsername": z.string().describe(
-    "Gets or sets the name of the user for the source server. This user doesn't need to be an administrator.",
-  ).nullish(),
-  "targetServerUsername": z.string().describe(
-    "Gets or sets the name of the user for the target server. This user doesn't need to be an administrator.",
-  ).nullish(),
-});
-
-const MigrationPropertiesInput = z.object({
-  "migrationInstanceResourceId": z.string().describe(
-    "Identifier of the private endpoint migration instance.",
-  ).nullish(),
-  "migrationMode": z.string().describe(
-    "Mode used to perform the migration: Online or Offline. Known values: Offline, Online.",
-  ).nullish(),
-  "migrationOption": z.string().describe(
-    "Supported option for a migration. Known values: Validate, Migrate, ValidateAndMigrate.",
-  ).nullish(),
-  "sourceType": z.string().describe(
-    "Source server type used for the migration: ApsaraDB_RDS, AWS, AWS_AURORA, AWS_EC2, AWS_RDS, AzureVM, Crunchy_PostgreSQL, Digital_Ocean_Droplets, Digital_Ocean_PostgreSQL, EDB, EDB_Oracle_Server, EDB_PostgreSQL, GCP, GCP_AlloyDB, GCP_CloudSQL, GCP_Compute, Heroku_PostgreSQL, Huawei_Compute, Huawei_RDS, OnPremises, PostgreSQLCosmosDB, PostgreSQLFlexibleServer, PostgreSQLSingleServer, or Supabase_PostgreSQL Known values: OnPremises, AWS, GCP, AzureVM, PostgreSQLSingleServer, AWS_RDS, AWS_AURORA, AWS_EC2, GCP_CloudSQL, GCP_AlloyDB, GCP_Compute, EDB, EDB_Oracle_Server, EDB_PostgreSQL, PostgreSQLFlexibleServer, PostgreSQLCosmosDB, Huawei_RDS, Huawei_Compute, Heroku_PostgreSQL, Crunchy_PostgreSQL, ApsaraDB_RDS, Digital_Ocean_Droplets, Digital_Ocean_PostgreSQL, Supabase_PostgreSQL.",
-  ).nullish(),
-  "sslMode": z.string().describe(
-    "SSL mode used by a migration. Default SSL mode for 'PostgreSQLSingleServer' is 'VerifyFull'. Default SSL mode for other source types is 'Prefer'. Known values: Prefer, Require, VerifyCA, VerifyFull.",
-  ).nullish(),
-  "sourceDbServerResourceId": z.string().describe(
-    "Identifier of the source database server resource, when 'sourceType' is 'PostgreSQLSingleServer'. For other source types this must be set to ipaddress:port@username or hostname:port@username.",
-  ).nullish(),
-  "sourceDbServerFullyQualifiedDomainName": z.string().describe(
-    "Fully qualified domain name (FQDN) or IP address of the source server. This property is optional. When provided, the migration service will always use it to connect to the source server.",
-  ).nullish(),
-  "targetDbServerFullyQualifiedDomainName": z.string().describe(
-    "Fully qualified domain name (FQDN) or IP address of the target server. This property is optional. When provided, the migration service will always use it to connect to the target server.",
-  ).nullish(),
-  "secretParameters": MigrationSecretParametersInput.describe(
-    "Migration secret parameters.",
-  ).nullish(),
-  "dbsToMigrate": z.array(z.string()).describe("Names of databases to migrate.")
-    .nullish(),
-  "setupLogicalReplicationOnSourceDbIfNeeded": z.string().describe(
-    "Indicates whether to setup logical replication on source server, if needed. Known values: True, False.",
-  ).nullish(),
-  "overwriteDbsInTarget": z.string().describe(
-    "Indicates if databases on the target server can be overwritten when already present. If set to 'False', when the migration workflow detects that the database already exists on the target server, it will wait for a confirmation. Known values: True, False.",
-  ).nullish(),
-  "migrationWindowStartTimeInUtc": z.string().describe(
-    "Start time (UTC) for migration window.",
-  ).nullish(),
-  "migrationWindowEndTimeInUtc": z.string().describe(
-    "End time (UTC) for migration window.",
-  ).nullish(),
-  "migrateRoles": z.string().describe(
-    "Indicates if roles and permissions must be migrated. Known values: True, False.",
-  ).nullish(),
-  "startDataMigration": z.string().describe(
-    "Indicates if data migration must start right away. Known values: True, False.",
-  ).nullish(),
-  "triggerCutover": z.string().describe(
-    "Indicates if cutover must be triggered for the entire migration. Known values: True, False.",
-  ).nullish(),
-  "dbsToTriggerCutoverOn": z.array(z.string()).describe(
-    "When you want to trigger cutover for specific databases set 'triggerCutover' to 'True' and the names of the specific databases in this array.",
-  ).nullish(),
-  "cancel": z.string().describe(
-    "Indicates if cancel must be triggered for the entire migration. Known values: True, False.",
-  ).nullish(),
-  "dbsToCancelMigrationOn": z.array(z.string()).describe(
-    "When you want to trigger cancel for specific databases set 'triggerCutover' to 'True' and the names of the specific databases in this array.",
-  ).nullish(),
-});
-
 const AdminCredentialsCreate: z.ZodType = z.object({
   "sourceServerPassword": z.string().nullish(),
   "targetServerPassword": z.string().nullish(),
@@ -883,7 +800,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforPostgreSQL/flexibleServers/migrations. Registered at `@swamp/azure/dbforpostgresql/flexible-server-migration`. */
 export const model = {
   type: "@swamp/azure/dbforpostgresql/flexible-server-migration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serverName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

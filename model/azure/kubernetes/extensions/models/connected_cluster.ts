@@ -546,52 +546,6 @@ const ArcAgentryConfigurationsInput = z.object({
     ).nullish(),
 });
 
-const ConnectedClusterPropertiesInput = z.object({
-  "agentPublicKeyCertificate": z.string().describe(
-    "Base64 encoded public certificate used by the agent to do the initial handshake to the backend services in Azure.",
-  ),
-  "provisioningState": z.string().describe(
-    "Provisioning state of the connected cluster resource. Known values: Succeeded, Failed, Canceled, Provisioning, Updating, Deleting, Accepted.",
-  ).nullish(),
-  "distribution": z.string().describe(
-    "The Kubernetes distribution running on this connected cluster.",
-  ).nullish(),
-  "distributionVersion": z.string().describe(
-    "The Kubernetes distribution version on this connected cluster.",
-  ).nullish(),
-  "infrastructure": z.string().describe(
-    "The infrastructure on which the Kubernetes cluster represented by this connected cluster is running on.",
-  ).nullish(),
-  "privateLinkState": z.string().describe(
-    "Property which describes the state of private link on a connected cluster resource. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "privateLinkScopeResourceId": z.string().describe(
-    "This is populated only if privateLinkState is enabled. The resource id of the private link scope this connected cluster is assigned to, if any.",
-  ).nullish(),
-  "azureHybridBenefit": z.string().describe(
-    "Indicates whether Azure Hybrid Benefit is opted in Known values: True, False, NotApplicable.",
-  ).nullish(),
-  "aadProfile": AadProfileInput.describe(
-    "AAD profile for the connected cluster.",
-  ).nullish(),
-  "arcAgentProfile": ArcAgentProfileInput.describe(
-    "Arc agentry configuration for the provisioned cluster.",
-  ).nullish(),
-  "securityProfile": SecurityProfileInput.describe(
-    "Security profile for the connected cluster.",
-  ).nullish(),
-  "oidcIssuerProfile": OidcIssuerProfileInput.describe(
-    "Open ID Connect (OIDC) Issuer Profile for the connected cluster.",
-  ).nullish(),
-  "gateway": GatewayInput.nullable().describe(
-    "Details of the gateway used by the Arc router for connectivity.",
-  ).nullish(),
-  "arcAgentryConfigurations": z.array(ArcAgentryConfigurationsInput).nullable()
-    .describe(
-      "Configuration settings for customizing the behavior of the connected cluster.",
-    ).nullish(),
-});
-
 const ConnectedClusterIdentityInput = z.object({
   "type": z.enum(["None", "SystemAssigned"]).describe(
     "The type of identity used for the connected cluster. The type 'SystemAssigned, includes a system created identity. The type 'None' means no identity is assigned to the connected cluster.",
@@ -1003,7 +957,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Kubernetes/connectedClusters. Registered at `@swamp/azure/kubernetes/connected-cluster`. */
 export const model = {
   type: "@swamp/azure/kubernetes/connected-cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

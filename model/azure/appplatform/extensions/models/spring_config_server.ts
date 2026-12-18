@@ -209,7 +209,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ErrorInput = z.object({
+const ErrorSchemaInput = z.object({
   "code": z.string().describe("The code of error.").nullish(),
   "message": z.string().describe("The message of error.").nullish(),
 });
@@ -272,7 +272,7 @@ const ConfigServerSettingsInput = z.object({
 });
 
 const ConfigServerPropertiesInput = z.object({
-  "error": ErrorInput.describe("Error when apply config server settings.")
+  "error": ErrorSchemaInput.describe("Error when apply config server settings.")
     .nullish(),
   "enabledState": z.string().describe(
     "Enabled state of the config server. This is only used in Consumption tier. Known values: Enabled, Disabled.",
@@ -282,7 +282,7 @@ const ConfigServerPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ErrorCreate: z.ZodType = z.object({
+const ErrorSchemaCreate: z.ZodType = z.object({
   "code": z.string().nullish(),
   "message": z.string().nullish(),
 });
@@ -319,12 +319,12 @@ const ConfigServerSettingsCreate: z.ZodType = z.object({
 });
 
 const ConfigServerPropertiesCreate: z.ZodType = z.object({
-  "error": ErrorCreate.nullish(),
+  "error": ErrorSchemaCreate.nullish(),
   "enabledState": z.string().nullish(),
   "configServer": ConfigServerSettingsCreate.nullish(),
 });
 
-const ErrorUpdate: z.ZodType = z.object({
+const ErrorSchemaUpdate: z.ZodType = z.object({
   "code": z.string().nullish(),
   "message": z.string().nullish(),
 });
@@ -361,7 +361,7 @@ const ConfigServerSettingsUpdate: z.ZodType = z.object({
 });
 
 const ConfigServerPropertiesUpdate: z.ZodType = z.object({
-  "error": ErrorUpdate.nullish(),
+  "error": ErrorSchemaUpdate.nullish(),
   "enabledState": z.string().nullish(),
   "configServer": ConfigServerSettingsUpdate.nullish(),
 });
@@ -402,7 +402,7 @@ const ConfigServerInstance = z.looseObject({
     .nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "code": z.string().describe("The code of error.").nullish(),
   "message": z.string().describe("The message of error.").nullish(),
 });
@@ -472,7 +472,8 @@ const ConfigServerProperties = z.looseObject({
   "instances": z.array(ConfigServerInstance).describe(
     "Collection of instances belong to Config Server, only available in Enterprise Plan.",
   ).nullish(),
-  "error": Error.describe("Error when apply config server settings.").nullish(),
+  "error": ErrorSchema.describe("Error when apply config server settings.")
+    .nullish(),
   "enabledState": z.string().describe(
     "Enabled state of the config server. This is only used in Consumption tier.",
   ).nullish(),
@@ -530,7 +531,20 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppPlatform/Spring/configServers. Registered at `@swamp/azure/appplatform/spring-config-server`. */
 export const model = {
   type: "@swamp/azure/appplatform/spring-config-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

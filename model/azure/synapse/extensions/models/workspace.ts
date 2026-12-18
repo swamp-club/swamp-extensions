@@ -621,51 +621,6 @@ const CspWorkspaceAdminPropertiesInput = z.object({
   ).nullish(),
 });
 
-const WorkspacePropertiesInput = z.object({
-  "defaultDataLakeStorage": DataLakeStorageAccountDetailsInput.describe(
-    "Workspace default data lake storage account details",
-  ).nullish(),
-  "sqlAdministratorLoginPassword": z.string().meta({ sensitive: true })
-    .describe("SQL administrator login password").nullish(),
-  "managedResourceGroupName": z.string().describe(
-    "Workspace managed resource group. The resource group name uniquely identifies the resource group within the user subscriptionId. The resource group name must be no longer than 90 characters long, and must be alphanumeric characters (Char.IsLetterOrDigit()) and '-', '_', '(', ')' and'.'. Note that the name cannot end with '.' Set at create; cannot change.",
-  ).nullish(),
-  "sqlAdministratorLogin": z.string().describe(
-    "Login for workspace SQL active directory administrator",
-  ).nullish(),
-  "virtualNetworkProfile": VirtualNetworkProfileInput.describe(
-    "Virtual Network profile",
-  ).nullish(),
-  "managedVirtualNetwork": z.string().describe(
-    "Setting this to 'default' will ensure that all compute for this workspace is in a virtual network managed on behalf of the user.",
-  ).nullish(),
-  "privateEndpointConnections": z.array(PrivateEndpointConnectionInput)
-    .describe("Private endpoint connections to the workspace").nullish(),
-  "encryption": EncryptionDetailsInput.describe(
-    "The encryption details of the workspace",
-  ).nullish(),
-  "managedVirtualNetworkSettings": ManagedVirtualNetworkSettingsInput.describe(
-    "Managed Virtual Network Settings",
-  ).nullish(),
-  "workspaceRepositoryConfiguration": WorkspaceRepositoryConfigurationInput
-    .describe("Git integration settings").nullish(),
-  "purviewConfiguration": PurviewConfigurationInput.describe(
-    "Purview Configuration",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Enable or Disable public network access to workspace Known values: Enabled, Disabled.",
-  ).nullish(),
-  "cspWorkspaceAdminProperties": CspWorkspaceAdminPropertiesInput.describe(
-    "Initial workspace AAD admin properties for a CSP subscription",
-  ).nullish(),
-  "azureADOnlyAuthentication": z.boolean().describe(
-    "Enable or Disable AzureADOnlyAuthentication on All Workspace subresource",
-  ).nullish(),
-  "trustedServiceBypassEnabled": z.boolean().describe(
-    "Is trustedServiceBypassEnabled for the workspace",
-  ).nullish(),
-});
-
 const UserAssignedManagedIdentityInput = z.object({});
 
 const ManagedIdentityInput = z.object({
@@ -1164,7 +1119,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Synapse/workspaces. Registered at `@swamp/azure/synapse/workspace`. */
 export const model = {
   type: "@swamp/azure/synapse/workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

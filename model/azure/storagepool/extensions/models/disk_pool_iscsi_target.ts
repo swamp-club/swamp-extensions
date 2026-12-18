@@ -214,21 +214,6 @@ const IscsiLunInput = z.object({
   ),
 });
 
-const IscsiTargetCreatePropertiesInput = z.object({
-  "aclMode": z.string().describe(
-    "Mode for Target connectivity. Known values: Dynamic, Static.",
-  ),
-  "targetIqn": z.string().describe(
-    'iSCSI Target IQN (iSCSI Qualified Name); example: "iqn.2005-03.org.iscsi:server".',
-  ).nullish(),
-  "staticAcls": z.array(AclInput).describe(
-    "Access Control List (ACL) for an iSCSI Target; defines LUN masking policy",
-  ).nullish(),
-  "luns": z.array(IscsiLunInput).describe(
-    "List of LUNs to be exposed through iSCSI Target.",
-  ).nullish(),
-});
-
 const AclCreate: z.ZodType = z.object({
   "initiatorIqn": z.string().nullish(),
   "mappedLuns": z.array(z.string()).nullish(),
@@ -411,7 +396,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StoragePool/diskPools/iscsiTargets. Registered at `@swamp/azure/storagepool/disk-pool-iscsi-target`. */
 export const model = {
   type: "@swamp/azure/storagepool/disk-pool-iscsi-target",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, diskPoolName, name, properties, managedBy, managedByExtended",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

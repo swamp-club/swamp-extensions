@@ -1259,20 +1259,6 @@ const JobTemplateInput = z.object({
   ).nullish(),
 });
 
-const JobPropertiesInput = z.object({
-  "environmentId": z.string().describe(
-    "Resource ID of environment. Set at create; cannot change.",
-  ).nullish(),
-  "workloadProfileName": z.string().describe(
-    "Workload profile name to pin for container apps job execution.",
-  ).nullish(),
-  "configuration": JobConfigurationInput.describe(
-    "Container Apps Job configuration properties.",
-  ).nullish(),
-  "template": JobTemplateInput.describe("Container Apps job definition.")
-    .nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location.").nullish(),
   "type": z.string().describe(
@@ -2131,7 +2117,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.App/jobs. Registered at `@swamp/azure/app/job`. */
 export const model = {
   type: "@swamp/azure/app/job",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -471,102 +471,9 @@ const AggregateRouteInput = z.object({
   "prefix": z.string().describe("IPv4 Prefix of the aggregate Ipv4Route."),
 });
 
-const AggregateRouteConfigurationInput = z.object({
-  "ipv4Routes": z.array(AggregateRouteInput).describe(
-    "List of IPv4 Route prefixes.",
-  ).nullish(),
-  "ipv6Routes": z.array(AggregateRouteInput).describe(
-    "List of Ipv6Routes prefixes.",
-  ).nullish(),
-});
-
-const L3ExportRoutePolicyInput = z.object({
-  "exportIpv4RoutePolicyId": z.string().describe(
-    "ARM Resource ID of the RoutePolicy.",
-  ).nullish(),
-  "exportIpv6RoutePolicyId": z.string().describe(
-    "ARM Resource ID of the RoutePolicy.",
-  ).nullish(),
-});
-
-const ConnectedSubnetRoutePolicyInput = z.object({
-  "exportRoutePolicyId": z.string().describe(
-    "ARM Resource ID of the Route Policy. This is used for the backward compatibility.",
-  ).nullish(),
-  "exportRoutePolicy": L3ExportRoutePolicyInput.describe(
-    "Array of ARM Resource ID of the RoutePolicies.",
-  ).nullish(),
-});
-
-const StaticRouteRoutePolicyInput = z.object({
-  "exportRoutePolicy": L3ExportRoutePolicyInput.describe(
-    "Array of ARM Resource ID of the RoutePolicies.",
-  ).nullish(),
-});
-
 const L3UniqueRouteDistinguisherPropertiesInput = z.object({});
 
-const RoutePrefixLimitPropertiesInput = z.object({
-  "hardLimit": z.number().int().describe("Hard limit for the routes.")
-    .nullish(),
-  "threshold": z.number().int().describe("Threshold for the routes.").nullish(),
-});
-
-const BmpExportPolicyPropertiesInput = z.object({
-  "exportPolicies": z.array(z.string()).describe(
-    "Export Policy for the BGP Monitoring Protocol (BMP) Configuration.",
-  ).nullish(),
-});
-
-const L3IsolationDomainPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "redistributeConnectedSubnets": z.string().describe(
-    'Advertise Connected Subnets. Ex: "True" | "False". Known values: True, False.',
-  ).nullish(),
-  "redistributeStaticRoutes": z.string().describe(
-    'Advertise Static Routes. Ex: "True" | "False". Known values: True, False.',
-  ).nullish(),
-  "aggregateRouteConfiguration": AggregateRouteConfigurationInput.describe(
-    "Aggregate route configurations.",
-  ).nullish(),
-  "connectedSubnetRoutePolicy": ConnectedSubnetRoutePolicyInput.describe(
-    "Connected Subnet RoutePolicy",
-  ).nullish(),
-  "networkFabricId": z.string().describe(
-    "ARM Resource ID of the Network Fabric. Set at create; cannot change.",
-  ),
-  "staticRouteRoutePolicy": StaticRouteRoutePolicyInput.describe(
-    "Static Route - route policy.",
-  ).nullish(),
-  "uniqueRdConfiguration": L3UniqueRouteDistinguisherPropertiesInput.describe(
-    "Unique Route Distinguisher configuration",
-  ).nullish(),
-  "routePrefixLimit": RoutePrefixLimitPropertiesInput.describe(
-    "VRF Limit configuration.",
-  ).nullish(),
-  "v4routePrefixLimit": RoutePrefixLimitPropertiesInput.describe(
-    "IPv4 VRF Limit configuration.",
-  ).nullish(),
-  "v6routePrefixLimit": RoutePrefixLimitPropertiesInput.describe(
-    "IPv6 VRF Limit configuration.",
-  ).nullish(),
-  "exportPolicyConfiguration": BmpExportPolicyPropertiesInput.describe(
-    "BMP Export Policy configuration.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const AggregateRouteCreate: z.ZodType = z.object({
   "prefix": z.string().nullish(),
@@ -986,7 +893,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/l3IsolationDomains. Registered at `@swamp/azure/managednetworkfabric/l3-isolation-domain`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/l3-isolation-domain",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

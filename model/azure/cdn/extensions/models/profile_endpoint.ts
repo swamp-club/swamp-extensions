@@ -1066,65 +1066,6 @@ const DeepCreatedOriginGroupInput = z.object({
   ).nullish(),
 });
 
-const EndpointPropertiesInput = z.object({
-  "originPath": z.string().describe(
-    "A directory path on the origin that CDN can use to retrieve content from, e.g. contoso.cloudapp.net/originpath.",
-  ).nullish(),
-  "contentTypesToCompress": z.array(z.string()).describe(
-    "List of content types on which compression applies. The value should be a valid MIME type.",
-  ).nullish(),
-  "originHostHeader": z.string().describe(
-    "The host header value sent to the origin with each request. This property at Endpoint is only allowed when endpoint uses single origin and can be overridden by the same property specified at origin.If you leave this blank, the request hostname determines this value. Azure CDN origins, such as Web Apps, Blob Storage, and Cloud Services require this host header value to match the origin hostname by default.",
-  ).nullish(),
-  "isCompressionEnabled": z.boolean().describe(
-    "Indicates whether content compression is enabled on CDN. Default value is false. If compression is enabled, content will be served as compressed if user requests for a compressed version. Content won't be compressed on CDN when requested content is smaller than 1 byte or larger than 1 MB.",
-  ).nullish(),
-  "isHttpAllowed": z.boolean().describe(
-    "Indicates whether HTTP traffic is allowed on the endpoint. Default value is true. At least one protocol (HTTP or HTTPS) must be allowed.",
-  ).nullish(),
-  "isHttpsAllowed": z.boolean().describe(
-    "Indicates whether HTTPS traffic is allowed on the endpoint. Default value is true. At least one protocol (HTTP or HTTPS) must be allowed.",
-  ).nullish(),
-  "queryStringCachingBehavior": z.enum([
-    "IgnoreQueryString",
-    "BypassCaching",
-    "UseQueryString",
-    "NotSet",
-  ]).describe(
-    "Defines how CDN caches requests that include query strings. You can ignore any query strings when caching, bypass caching to prevent requests that contain query strings from being cached, or cache every request with a unique URL.",
-  ).nullish(),
-  "optimizationType": z.string().describe(
-    "Specifies what scenario the customer wants this CDN endpoint to optimize for, e.g. Download, Media services. With this information, CDN can apply scenario driven optimization. Known values: GeneralWebDelivery, GeneralMediaStreaming, VideoOnDemandMediaStreaming, LargeFileDownload, DynamicSiteAcceleration.",
-  ).nullish(),
-  "probePath": z.string().describe(
-    "Path to a file hosted on the origin which helps accelerate delivery of the dynamic content and calculate the most optimal routes for the CDN. This is relative to the origin path. This property is only relevant when using a single origin.",
-  ).nullish(),
-  "geoFilters": z.array(GeoFilterInput).describe(
-    "List of rules defining the user's geo access within a CDN endpoint. Each geo filter defines an access rule to a specified path or content, e.g. block APAC for path /pictures/",
-  ).nullish(),
-  "defaultOriginGroup": ResourceReferenceInput.describe(
-    "A reference to the origin group.",
-  ).nullish(),
-  "urlSigningKeys": z.array(UrlSigningKeyInput).describe(
-    "List of keys used to validate the signed URL hashes.",
-  ).nullish(),
-  "deliveryPolicy": EndpointPropertiesUpdateParametersDeliveryPolicyInput
-    .describe(
-      "A policy that specifies the delivery rules to be used for an endpoint.",
-    ).nullish(),
-  "webApplicationFirewallPolicyLink":
-    EndpointPropertiesUpdateParametersWebApplicationFirewallPolicyLinkInput
-      .describe(
-        "Defines the Web Application Firewall policy for the endpoint (if applicable)",
-      ).nullish(),
-  "origins": z.array(DeepCreatedOriginInput).describe(
-    "The source of the content being delivered via CDN.",
-  ),
-  "originGroups": z.array(DeepCreatedOriginGroupInput).describe(
-    "The origin groups comprising of origins that are used for load balancing the traffic based on availability.",
-  ).nullish(),
-});
-
 const GeoFilterCreate: z.ZodType = z.object({
   "relativePath": z.string().nullish(),
   "action": z.string().nullish(),
@@ -2603,7 +2544,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/endpoints. Registered at `@swamp/azure/cdn/profile-endpoint`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-endpoint",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

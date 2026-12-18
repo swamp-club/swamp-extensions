@@ -371,17 +371,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const FabricSpecificCreateNetworkMappingInputInput = z.looseObject({
-  "instanceType": z.string().describe("The instance type."),
-});
-
-const CreateNetworkMappingInputPropertiesInput = z.object({
-  "recoveryFabricName": z.string().describe("Recovery fabric Name.").nullish(),
-  "recoveryNetworkId": z.string().describe("Recovery network Id."),
-  "fabricSpecificDetails": FabricSpecificCreateNetworkMappingInputInput
-    .describe("Fabric specific input properties.").nullish(),
-});
-
 const AzureToAzureCreateNetworkMappingInputCreate: z.ZodType = z.object({
   "instanceType": z.literal("AzureToAzure"),
   "primaryNetworkId": z.string().nullish(),
@@ -564,7 +553,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/recoveryservices/vault-replication-fabric-replication-network-mapping",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, resourceName, fabricName, networkName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

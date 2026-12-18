@@ -168,30 +168,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const StorageConnectorSourceInput = z.looseObject({
-  "type": z.string().describe(
-    'Type of the Storage Connector. Not mutable once the Storage Connector is created." Known values: DataShare.',
-  ),
-});
-
-const StorageConnectorPropertiesInput = z.object({
-  "state": z.string().describe(
-    "State - Active or Inactive. Whether or not the Storage Connector should start as active (default: Active)\n(While set to false on the Storage Connector, all data plane requests using this Storage Connector fail, and this Storage Connector is not billed if it would be otherwise. Known values: Active, Inactive.",
-  ).nullish(),
-  "description": z.string().describe(
-    "Arbitrary description of this Storage Connector. Max 250 characters.",
-  ).nullish(),
-  "testConnection": z.boolean().describe(
-    "Test connection to backing data source before creating the storage connector.",
-  ).nullish(),
-  "dataSourceType": z.string().describe(
-    "The type of backing data source for this Storage Connector. Known values: Azure_DataShare. Set at create; cannot change.",
-  ),
-  "source": StorageConnectorSourceInput.describe(
-    "Information about how to communicate with and authenticate to the backing data store.",
-  ),
-});
-
 const DataShareConnectionCreate: z.ZodType = z.object({
   "type": z.literal("DataShare"),
   "dataShareUri": z.string().nullish(),
@@ -425,7 +401,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Storage/storageAccounts/connectors. Registered at `@swamp/azure/storage/storage-account-connector`. */
 export const model = {
   type: "@swamp/azure/storage/storage-account-connector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

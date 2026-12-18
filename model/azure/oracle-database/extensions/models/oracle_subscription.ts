@@ -402,34 +402,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const OracleSubscriptionPropertiesInput = z.object({
-  "termUnit": z.string().describe(
-    "Term Unit. P1Y, P3Y, etc, see Durations https://en.wikipedia.org/wiki/ISO_8601 Set at create; cannot change.",
-  ).nullish(),
-  "productCode": z.string().describe("Product code for the term unit")
-    .nullish(),
-  "intent": z.string().describe(
-    "Intent for the update operation Known values: Retain, Reset.",
-  ).nullish(),
-});
-
-const PlanInput = z.object({
-  "name": z.string().describe(
-    "A user defined name of the 3rd Party Artifact that is being procured.",
-  ),
-  "publisher": z.string().describe(
-    "The publisher of the 3rd Party Artifact that is being bought. E.g. NewRelic",
-  ),
-  "product": z.string().describe(
-    "The 3rd Party artifact that is being procured. E.g. NewRelic. Product maps to the OfferID specified for the artifact at the time of Data Market onboarding.",
-  ),
-  "promotionCode": z.string().describe(
-    "A publisher provided promotion code as provisioned in Data Market for the said product/artifact.",
-  ).nullish(),
-  "version": z.string().describe("The version of the desired product/artifact.")
-    .nullish(),
-});
-
 const OracleSubscriptionPropertiesCreate: z.ZodType = z.object({
   "termUnit": z.string().nullish(),
   "productCode": z.string().nullish(),
@@ -597,7 +569,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/oracleSubscriptions. Registered at `@swamp/azure/oracle-database/oracle-subscription`. */
 export const model = {
   type: "@swamp/azure/oracle-database/oracle-subscription",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, properties, plan",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

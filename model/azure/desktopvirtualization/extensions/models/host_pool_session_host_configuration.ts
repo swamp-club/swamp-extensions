@@ -434,13 +434,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NetworkInfoPropertiesInput = z.object({
-  "subnetId": z.string().describe("The resource ID of the subnet."),
-  "securityGroupId": z.string().describe(
-    "The resource ID of the security group. Any allowable/open ports should be specified in the Network Security Group(NSG).",
-  ).nullish(),
-});
-
 const ManagedDiskPropertiesInput = z.object({
   "type": z.string().describe(
     "Managed Disk information. Known values: Standard_LRS, Premium_LRS, StandardSSD_LRS.",
@@ -468,128 +461,10 @@ const DiskInfoPropertiesInput = z.object({
   ).nullish(),
 });
 
-const MarketplaceInfoPropertiesInput = z.object({
-  "offer": z.string().describe("The offer of the image."),
-  "publisher": z.string().describe("The publisher of the image."),
-  "sku": z.string().describe("The SKU of the image."),
-  "exactVersion": z.string().describe("The version of the image."),
-});
-
-const CustomInfoPropertiesInput = z.object({
-  "resourceId": z.string().describe("The resource ID of the image."),
-});
-
-const ImageInfoPropertiesInput = z.object({
-  "type": z.string().describe(
-    "The type of image session hosts use in the hostpool. Known values: Marketplace, Custom.",
-  ),
-  "marketplaceInfo": MarketplaceInfoPropertiesInput.describe(
-    "The values to uniquely identify a marketplace image. Only one should be populated based on the image type.",
-  ).nullish(),
-  "customInfo": CustomInfoPropertiesInput.describe(
-    "The values to uniquely identify a custom image. Only one should be populated based on the image type.",
-  ).nullish(),
-});
-
-const KeyVaultCredentialsPropertiesInput = z.object({
-  "usernameKeyVaultSecretUri": z.string().describe(
-    "The uri to access the secret that the username is stored in.",
-  ),
-  "passwordKeyVaultSecretUri": z.string().describe(
-    "The uri to access the secret that the password is stored in.",
-  ),
-});
-
-const ActiveDirectoryInfoPropertiesInput = z.object({
-  "domainCredentials": KeyVaultCredentialsPropertiesInput.describe(
-    "Credentials needed to create the virtual machine.",
-  ),
-  "ouPath": z.string().describe("The organizational unit(OU) path."),
-  "domainName": z.string().describe(
-    "The domain a virtual machine connected to a hostpool will join.",
-  ).nullish(),
-});
-
 const AzureActiveDirectoryInfoPropertiesInput = z.object({
   "mdmProviderGuid": z.string().describe(
     "The Mobile Device Management(MDM) guid.",
   ),
-});
-
-const DomainInfoPropertiesInput = z.object({
-  "joinType": z.string().describe(
-    "The type of domain join done by the virtual machine. Known values: ActiveDirectory, AzureActiveDirectory.",
-  ),
-  "activeDirectoryInfo": ActiveDirectoryInfoPropertiesInput.describe(
-    "Active directory info. Only one should be populated based on the join type.",
-  ).nullish(),
-  "azureActiveDirectoryInfo": AzureActiveDirectoryInfoPropertiesInput.describe(
-    "Azure active directory info. Only one should be populated based on the join type.",
-  ).nullish(),
-});
-
-const SecurityInfoPropertiesInput = z.object({
-  "type": z.string().describe(
-    "The security type used by virtual machine in hostpool session host. Default is Standard. Known values: Standard, TrustedLaunch, ConfidentialVM.",
-  ).nullish(),
-  "secureBootEnabled": z.boolean().describe(
-    "Whether to use secureBoot on the virtual machine.",
-  ).nullish(),
-  "vTpmEnabled": z.boolean().describe(
-    "Whether to use vTpm on the virtual machine.",
-  ).nullish(),
-});
-
-const BootDiagnosticsInfoPropertiesInput = z.object({
-  "enabled": z.boolean().describe(
-    "Whether boot diagnostics should be enabled on the Virtual Machine.",
-  ).nullish(),
-  "storageUri": z.string().describe(
-    "Uri of the storage account to use for placing the console output and screenshot. <br><br>If storageUri is not specified while enabling boot diagnostics, managed storage will be used.",
-  ).nullish(),
-});
-
-const SessionHostConfigurationPropertiesInput = z.object({
-  "friendlyName": z.string().describe(
-    "Friendly name to describe this version of the SessionHostConfiguration.",
-  ).nullish(),
-  "vmTags": z.record(z.string(), z.string().nullable()).describe(
-    "Hashtable that lists key/value pair tags to apply to the VMs",
-  ).nullish(),
-  "vmLocation": z.string().describe(
-    "The Location for the session host to be created in. It will default to the location of the hostpool if not provided",
-  ).nullish(),
-  "vmResourceGroup": z.string().describe(
-    "The ResourceGroup for the session hosts to be created in. It will default to the ResourceGroup of the hostpool if not provided.",
-  ).nullish(),
-  "vmNamePrefix": z.string().describe(
-    "The prefix that should be associated with session host names",
-  ),
-  "availabilityZones": z.array(z.number().int()).describe(
-    "Value for availability zones to be used by the session host. Should be from [1,2,3].",
-  ).nullish(),
-  "networkInfo": NetworkInfoPropertiesInput.describe("Network information."),
-  "vmSizeId": z.string().describe(
-    "The id of the size of a virtual machine connected to a hostpool. Example: Standard_D2as_v6",
-  ),
-  "diskInfo": DiskInfoPropertiesInput.describe("Disk Information"),
-  "customConfigurationScriptUrl": z.string().describe(
-    "The uri to the storage blob containing the arm template to be run on the virtual machine after provisioning.",
-  ).nullish(),
-  "imageInfo": ImageInfoPropertiesInput.describe(
-    "Image configurations of HostPool.",
-  ),
-  "domainInfo": DomainInfoPropertiesInput.describe(
-    "Domain configurations of session hosts.",
-  ),
-  "securityInfo": SecurityInfoPropertiesInput.describe("Security Information")
-    .nullish(),
-  "vmAdminCredentials": KeyVaultCredentialsPropertiesInput.describe(
-    'Local Admin credentials for session hosts."',
-  ),
-  "bootDiagnosticsInfo": BootDiagnosticsInfoPropertiesInput.describe(
-    "Boot Diagnostics Information",
-  ).nullish(),
 });
 
 const NetworkInfoPropertiesCreate: z.ZodType = z.object({
@@ -1099,7 +974,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/desktopvirtualization/host-pool-session-host-configuration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, hostPoolName, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

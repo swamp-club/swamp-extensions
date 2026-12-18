@@ -306,19 +306,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CacheContractPropertiesInput = z.object({
-  "description": z.string().describe("Cache description").nullish(),
-  "connectionString": z.string().meta({ sensitive: true }).describe(
-    "Runtime connection string to cache",
-  ),
-  "useFromLocation": z.string().describe(
-    "Location identifier to use cache from (should be either 'default' or valid Azure region identifier)",
-  ),
-  "resourceId": z.string().describe(
-    "Original uri of entity in external system cache points to",
-  ).nullish(),
-});
-
 const CacheContractPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "connectionString": z.string().nullish(),
@@ -431,7 +418,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/caches. Registered at `@swamp/azure/apimanagement/service-cache`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-cache",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

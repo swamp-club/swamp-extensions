@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   listResources,
   type ModelContext,
@@ -149,7 +148,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OperationalInsights/workspaces/dataCollectorLogs. Registered at `@swamp/azure/operationalinsights/workspace-data-collector-log`. */
 export const model = {
   type: "@swamp/azure/operationalinsights/workspace-data-collector-log",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/search"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Search infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: location_usage, search_service_network_security_perimeter_configuration, search_service_private_endpoint_connection, search_service_shared_private_link_resource, search_service
+  - Updated: location_usage, search_service_network_security_perimeter_configuration
 models:
   - location_usage.ts
   - search_service.ts

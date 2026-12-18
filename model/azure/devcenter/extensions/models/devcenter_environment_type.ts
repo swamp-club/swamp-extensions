@@ -262,12 +262,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const EnvironmentTypePropertiesInput = z.object({
-  "displayName": z.string().describe(
-    "The display name of the environment type.",
-  ).nullish(),
-});
-
 const EnvironmentTypePropertiesCreate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
 });
@@ -369,7 +363,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/devcenters/environmentTypes. Registered at `@swamp/azure/devcenter/devcenter-environment-type`. */
 export const model = {
   type: "@swamp/azure/devcenter/devcenter-environment-type",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, devCenterName, name, properties, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

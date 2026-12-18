@@ -227,20 +227,6 @@ const RecurrencePatternInput = z.object({
   ),
 });
 
-const SchedulePropertiesInput = z.object({
-  "startAt": z.string().describe(
-    "When lab user virtual machines will be started. Timestamp offsets will be ignored and timeZoneId is used instead.",
-  ).nullish(),
-  "stopAt": z.string().describe(
-    "When lab user virtual machines will be stopped. Timestamp offsets will be ignored and timeZoneId is used instead.",
-  ),
-  "recurrencePattern": RecurrencePatternInput.describe(
-    "The recurrence pattern of the scheduled actions.",
-  ).nullish(),
-  "timeZoneId": z.string().describe("The IANA timezone id for the schedule."),
-  "notes": z.string().describe("Notes for this schedule.").nullish(),
-});
-
 const RecurrencePatternCreate: z.ZodType = z.object({
   "frequency": z.string().nullish(),
   "weekDays": z.array(z.string()).nullish(),
@@ -401,7 +387,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labs/schedules. Registered at `@swamp/azure/labservices/lab-schedule`. */
 export const model = {
   type: "@swamp/azure/labservices/lab-schedule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, labName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -474,18 +474,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CloudEndpointCreateParametersPropertiesInput = z.object({
-  "storageAccountResourceId": z.string().describe("Storage Account Resource Id")
-    .nullish(),
-  "azureFileShareName": z.string().describe("Azure file share name").nullish(),
-  "storageAccountTenantId": z.string().describe("Storage Account Tenant Id")
-    .nullish(),
-  "friendlyName": z.string().describe("Friendly Name").nullish(),
-  "changeEnumerationIntervalDays": z.number().int().describe(
-    "The interval for enumerating changes on the cloud endpoint.",
-  ).nullish(),
-});
-
 const CloudEndpointCreateParametersPropertiesCreate: z.ZodType = z.object({
   "storageAccountResourceId": z.string().nullish(),
   "azureFileShareName": z.string().nullish(),
@@ -684,7 +672,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/storagesync/storage-sync-service-sync-group-cloud-endpoint",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storageSyncServiceName, syncGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

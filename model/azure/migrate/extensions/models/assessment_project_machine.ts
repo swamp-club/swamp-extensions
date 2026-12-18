@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -147,7 +146,7 @@ const WorkloadSummary = z.looseObject({
     .nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "id": z.number().int().describe("Gets the error ID.").nullish(),
   "code": z.string().describe("Gets the error code.").nullish(),
   "runAsAccountId": z.string().describe("Gets the Run as account ID.")
@@ -243,7 +242,7 @@ const NetworkAdapter = z.looseObject({
 const MachineProperties = z.looseObject({
   "workloadSummary": WorkloadSummary.describe("Gets or sets workload summary.")
     .nullish(),
-  "errors": z.array(Error).describe("List of errors for this machine.")
+  "errors": z.array(ErrorSchema).describe("List of errors for this machine.")
     .nullish(),
   "hostProcessor": ProcessorInfo.describe("Gets Processor details of the host.")
     .nullish(),
@@ -337,7 +336,21 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Migrate/assessmentProjects/machines. Registered at `@swamp/azure/migrate/assessment-project-machine`. */
 export const model = {
   type: "@swamp/azure/migrate/assessment-project-machine",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, projectName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, projectName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

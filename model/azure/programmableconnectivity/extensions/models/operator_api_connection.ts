@@ -274,27 +274,6 @@ const DataProcessingInput = z.object({
   ),
 });
 
-const OperatorApiConnectionPropertiesInput = z.object({
-  "operatorApiPlanId": z.string().describe(
-    "Reference to the Operator API Plan Resource ID.",
-  ),
-  "gatewayId": z.string().describe(
-    "Reference to the APC Gateway resource ID. Set at create; cannot change.",
-  ),
-  "planTermsAndConditionsAccepted": z.boolean().describe(
-    "Whether the caller has accepted the Terms and Conditions of the associated Operator API Plan.\nAfter creation, the planTermsAndConditionsLink property is set to the Terms and Conditions that\nhave been accepted.\n\nMust be set to True, as the Terms and Conditions must be accepted.",
-  ),
-  "purposes": z.array(z.string()).describe(
-    "The purpose for which the Application will use the API. Max Items 1 currently as Operators do not support multiple.",
-  ),
-  "purposeReason": z.string().describe(
-    "Explanation of the reason that justifies the purpose: specifically why is the API used for the application's use case.",
-  ),
-  "dataProcessingList": z.array(DataProcessingInput).describe(
-    "List of ways the data returned on this API is processed.",
-  ),
-});
-
 const DataRegionsCreate: z.ZodType = z.object({
   "countryCode": z.string().nullish(),
   "commercialOrganization": z.string().nullish(),
@@ -524,7 +503,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ProgrammableConnectivity/operatorApiConnections. Registered at `@swamp/azure/programmableconnectivity/operator-api-connection`. */
 export const model = {
   type: "@swamp/azure/programmableconnectivity/operator-api-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

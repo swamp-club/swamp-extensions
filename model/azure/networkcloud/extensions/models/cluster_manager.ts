@@ -307,28 +307,6 @@ const ManagedResourceGroupConfigurationInput = z.object({
   ).nullish(),
 });
 
-const ClusterManagerPropertiesInput = z.object({
-  "analyticsWorkspaceId": z.string().describe(
-    "The resource ID of the Log Analytics workspace that is used for the logs collection. Set at create; cannot change.",
-  ).nullish(),
-  "availabilityZones": z.array(z.string()).describe(
-    "The Azure availability zones within the region that will be used to support the cluster manager resource. Set at create; cannot change.",
-  ).nullish(),
-  "fabricControllerId": z.string().describe(
-    "The resource ID of the fabric controller that has one to one mapping with the cluster manager. Set at create; cannot change.",
-  ),
-  "managedResourceGroupConfiguration": ManagedResourceGroupConfigurationInput
-    .describe(
-      "The configuration of the managed resource group associated with the resource.",
-    ).nullish(),
-  "rolloutRing": z.number().int().describe(
-    "The relative ordering group used to apply software updates to associated clusters. The minimum accepted value is 1; the service enforces the upper bound currently in effect, which may change over time.",
-  ).nullish(),
-  "vmSize": z.string().describe(
-    "The size of the Azure virtual machines to use for hosting the cluster manager resource. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -593,7 +571,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/clusterManagers. Registered at `@swamp/azure/networkcloud/cluster-manager`. */
 export const model = {
   type: "@swamp/azure/networkcloud/cluster-manager",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

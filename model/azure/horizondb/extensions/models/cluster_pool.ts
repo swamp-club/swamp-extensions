@@ -250,60 +250,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const PoolComputeModelInput = z.object({
-  "type": z.string().describe(
-    "The type of compute model. Known values: Provisioned.",
-  ),
-  "computeProcessor": z.string().describe(
-    "The processor type for the compute model. Known values: Intel, AMD.",
-  ),
-  "computeGeneration": z.number().int().describe(
-    "The compute generation for the compute model.",
-  ),
-  "vCores": z.number().int().describe(
-    "The number of vCores. Allowed values are 1 through 192.",
-  ),
-});
-
-const PoolHighAvailabilityInput = z.object({
-  "mode": z.string().describe(
-    "The high-availability mode. Disabled is required when nodeCount is 1. AnyZone or ZoneRedundant is required when nodeCount is 2 through 16. Known values: Disabled, AnyZone, ZoneRedundant.",
-  ),
-});
-
-const PoolParameterGroupReferenceInput = z.object({
-  "parameterGroupResourceId": z.string().describe(
-    "The Azure resource ID of the associated parameter group. When the parameter group is supplied during initial pool creation in this API version, the ID must identify the corresponding Microsoft.HorizonDb/locations/parameterGroups resource. For an existing pool, PUT can specify either the corresponding default group or a customer-created Microsoft.HorizonDb/parameterGroups resource.",
-  ),
-  "applyMethod": z.string().describe(
-    "Determines when dynamic parameter changes from the associated parameter group become effective. Static parameter changes always require a customer-initiated pool Restart, regardless of this value. Stop followed by Start and scheduled maintenance do not apply pending parameter changes. Known values: Immediate, PendingReboot.",
-  ),
-});
-
-const ScheduledMaintenancePropertiesInput = z.looseObject({
-  "maintenanceManagementType": z.string().describe(
-    "Specifies whether scheduled maintenance is managed by the system or by the user. Known values: System.",
-  ),
-});
-
-const PoolPropertiesInput = z.object({
-  "computeModel": PoolComputeModelInput.describe(
-    "The required compute model for the HorizonDB pool.",
-  ),
-  "nodeCount": z.number().int().describe(
-    "The required number of nodes to allocate and assign to the pool. Allowed values are 1 through 16. To deallocate runtime compute without changing the configured node count, stop the pool.",
-  ),
-  "highAvailability": PoolHighAvailabilityInput.describe(
-    "The required high-availability configuration for the pool. mode must be Disabled when nodeCount is 1, and must be AnyZone or ZoneRedundant when nodeCount is 2 through 16.",
-  ),
-  "parameterGroup": PoolParameterGroupReferenceInput.describe(
-    "The parameter group associated with the pool. When omitted during creation, the service applies the default parameter group compatible with the parent cluster's PostgreSQL version. When supplied during creation in this API version, it must reference the corresponding default parameter group; customer-created parameter groups are not accepted during creation. For an existing pool, PUT or PATCH can associate either the corresponding default parameter group or a customer-created parameter group. The create-visible shape intentionally supports both resource ID forms so a future API version can allow customer-created parameter groups during creation without a breaking schema change.",
-  ).nullish(),
-  "scheduledMaintenance": ScheduledMaintenancePropertiesInput.describe(
-    "The scheduled maintenance configuration for the pool. The properties available depend on the selected maintenance management type.",
-  ).nullish(),
-});
-
 const PoolComputeModelCreate: z.ZodType = z.object({
   "type": z.string().nullish(),
   "computeProcessor": z.string().nullish(),
@@ -546,7 +492,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters/pools. Registered at `@swamp/azure/horizondb/cluster-pool`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

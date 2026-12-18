@@ -168,61 +168,12 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AwsCloudProfileInput = z.object({
-  "accountId": z.string().describe(
-    "Account id for the AWS account. Set at create; cannot change.",
-  ),
-  "excludedAccounts": z.array(z.string()).describe(
-    "List of AWS accounts which need to be excluded.",
-  ).nullish(),
-  "isOrganizationalAccount": z.boolean().describe(
-    "Boolean value that indicates whether the account is organizational or not. True represents organization account, whereas false represents a single account. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const GcpProjectPropertiesInput = z.object({
   "projectNumber": z.string().describe(
     "The project number of the GCP project. Set at create; cannot change.",
   ),
   "projectId": z.string().describe(
     "The project id of the GCP project. Set at create; cannot change.",
-  ),
-});
-
-const GcpOrganizationPropertiesInput = z.object({
-  "organizationId": z.string().describe(
-    "The organization id of the GCP organization. Set at create; cannot change.",
-  ),
-  "managementProjectNumber": z.string().describe(
-    "The project number of the management project under the GCP organization. Set at create; cannot change.",
-  ),
-  "managementProjectId": z.string().describe(
-    "The project Id of the management project under the GCP organization. Set at create; cannot change.",
-  ),
-  "excludedProjectNumbers": z.array(z.string()).describe(
-    "List of GCP projects which need to be excluded. Set at create; cannot change.",
-  ).nullish(),
-  "excludedFolderIds": z.array(z.string()).describe(
-    "List of GCP folders which need to be excluded. Set at create; cannot change.",
-  ).nullish(),
-});
-
-const GcpCloudProfileInput = z.object({
-  "projectProperties": GcpProjectPropertiesInput.describe(
-    "The project properties of the GCP project. Set at create; cannot change.",
-  ).nullish(),
-  "organizationProperties": GcpOrganizationPropertiesInput.describe(
-    "The organization properties of the GCP organization. Set at create; cannot change.",
-  ).nullish(),
-});
-
-const PublicCloudConnectorPropertiesInput = z.object({
-  "awsCloudProfile": AwsCloudProfileInput.describe("Cloud profile for AWS.")
-    .nullish(),
-  "gcpCloudProfile": GcpCloudProfileInput.describe("Cloud profile for GCP.")
-    .nullish(),
-  "hostType": z.string().describe(
-    "Host cloud the public cloud connector. Known values: AWS, GCP. Set at create; cannot change.",
   ),
 });
 
@@ -458,7 +409,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridConnectivity/publicCloudConnectors. Registered at `@swamp/azure/hybridconnectivity/public-cloud-connector`. */
 export const model = {
   type: "@swamp/azure/hybridconnectivity/public-cloud-connector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

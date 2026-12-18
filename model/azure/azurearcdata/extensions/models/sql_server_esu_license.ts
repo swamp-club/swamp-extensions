@@ -214,24 +214,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SqlServerEsuLicensePropertiesInput = z.object({
-  "billingPlan": z.string().describe(
-    "SQL Server ESU license type. Known values: PAYG, Paid.",
-  ),
-  "version": z.string().describe(
-    "The SQL Server version the license covers. Known values: SQL Server 2012, SQL Server 2014, SQL Server 2016.",
-  ),
-  "physicalCores": z.number().int().describe(
-    "The number of total cores of the license covers.",
-  ),
-  "activationState": z.string().describe(
-    "The activation state of the license. Known values: Inactive, Active, Terminated, Enabled, Disabled, Deleted, Completed, Faulted, Suspended.",
-  ),
-  "scopeType": z.string().describe(
-    "The Azure scope to which the license will apply. Known values: Tenant, Subscription, ResourceGroup.",
-  ),
-});
-
 const SqlServerEsuLicensePropertiesCreate: z.ZodType = z.object({
   "billingPlan": z.string().nullish(),
   "version": z.string().nullish(),
@@ -374,7 +356,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureArcData/sqlServerEsuLicenses. Registered at `@swamp/azure/azurearcdata/sql-server-esu-license`. */
 export const model = {
   type: "@swamp/azure/azurearcdata/sql-server-esu-license",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1968,7 +1968,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers. Registered at `@swamp/azure/documentdb/database-account-sql-database-container`. */
 export const model = {
   type: "@swamp/azure/documentdb/database-account-sql-database-container",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

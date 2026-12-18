@@ -253,15 +253,6 @@ const ContainerRegistryInput = z.object({
   ),
 });
 
-const BuilderPropertiesInput = z.object({
-  "environmentId": z.string().describe(
-    "Resource ID of the container apps environment that the builder is associated with.",
-  ),
-  "containerRegistries": z.array(ContainerRegistryInput).describe(
-    "List of mappings of container registries and the managed identity used to connect to it.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -452,7 +443,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.App/builders. Registered at `@swamp/azure/app/builder`. */
 export const model = {
   type: "@swamp/azure/app/builder",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

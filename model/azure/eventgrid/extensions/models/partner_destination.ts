@@ -381,7 +381,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/partnerDestinations. Registered at `@swamp/azure/eventgrid/partner-destination`. */
 export const model = {
   type: "@swamp/azure/eventgrid/partner-destination",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

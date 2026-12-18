@@ -424,63 +424,6 @@ const ScheduleInfoInput = z.object({
   ).nullish(),
 });
 
-const JobDefinitionPropertiesInput = z.object({
-  "description": z.string().describe(
-    "A description for the Job Definition. OnPremToCloud is for migrating data from on-premises to cloud. CloudToCloud is for migrating data between cloud to cloud.",
-  ).nullish(),
-  "jobType": z.string().describe(
-    "The type of the Job. Known values: OnPremToCloud, CloudToCloud, OnPremToCloudAgentLess.",
-  ).nullish(),
-  "copyMode": z.string().describe(
-    "Strategy to use for copy. Known values: Additive, Mirror.",
-  ),
-  "sourceName": z.string().describe(
-    "The name of the source Endpoint. Set at create; cannot change.",
-  ),
-  "sourceSubpath": z.string().describe(
-    "The subpath to use when reading from the source Endpoint. Set at create; cannot change.",
-  ).nullish(),
-  "targetName": z.string().describe(
-    "The name of the target Endpoint. Set at create; cannot change.",
-  ),
-  "targetSubpath": z.string().describe(
-    "The subpath to use when writing to the target Endpoint. Set at create; cannot change.",
-  ).nullish(),
-  "agentName": z.string().describe(
-    "Name of the Agent to assign for new Job Runs of this Job Definition.",
-  ).nullish(),
-  "sourceTargetMap": z.object({}).describe(
-    "The list of cloud endpoints to migrate.",
-  ).nullish(),
-  "connections": z.array(z.string()).describe(
-    "List of connections associated to this job",
-  ).nullish(),
-  "schedule": ScheduleInfoInput.describe(
-    "Schedule information for the Job Definition.",
-  ).nullish(),
-  "dataIntegrityValidation": z.string().describe(
-    "The checksum validation mode for the job definition. Known values: SaveVerifyFileMD5, SaveFileMD5, None.",
-  ).nullish(),
-  "preservePermissions": z.boolean().describe(
-    "Boolean to preserve permissions or not.",
-  ).nullish(),
-  "isCrossTenantJob": z.boolean().describe(
-    "Indicates that this Job Definition is a cross-tenant job where the\ncounterpart endpoint resides in a different Azure AD tenant. When true,\n`crossTenantEndpointTenantId` and `crossTenantEndpointResourceId` must be\nprovided. Defaults to false. Cannot be modified after the Job Definition is\ncreated. Set at create; cannot change.",
-  ).nullish(),
-  "crossTenantEndpointTenantId": z.string().describe(
-    "The Azure AD tenant ID of the cross-tenant source endpoint. Required when\n`isCrossTenantJob` is true. Cannot be modified after the Job Definition is\ncreated. Set at create; cannot change.",
-  ).nullish(),
-  "crossTenantEndpointResourceId": z.string().describe(
-    "Full ARM resource ID of the cross-tenant (foreign) endpoint. On the\nsource-tenant copy this is the TARGET endpoint; on the\ntarget-tenant copy this is the SOURCE endpoint. Set at create; cannot change.",
-  ).nullish(),
-  "syncMode": z.string().describe(
-    "The synchronization mode for the Job Definition.",
-  ).nullish(),
-  "moverSyncedUntil": z.string().describe(
-    "The last time the mover was synchronized.",
-  ).nullish(),
-});
-
 const SchedulerTimeCreate: z.ZodType = z.object({
   "hour": z.number().int().nullish(),
   "minute": z.union([z.number().int(), z.literal(0), z.literal(30)]).nullish(),
@@ -828,7 +771,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageMover/storageMovers/projects/jobDefinitions. Registered at `@swamp/azure/storagemover/storage-mover-project-job-definition`. */
 export const model = {
   type: "@swamp/azure/storagemover/storage-mover-project-job-definition",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storageMoverName, projectName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

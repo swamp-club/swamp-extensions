@@ -162,12 +162,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DedicatedHubPropertiesInput = z.object({
-  "designation": z.string().describe(
-    "Designation of hub resource allocation (Pooled or Reserved) Known values: Pooled, Reserved.",
-  ).nullish(),
-});
-
 const DedicatedHubPropertiesCreate: z.ZodType = z.object({
   "designation": z.string().nullish(),
 });
@@ -286,7 +280,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/communities/dedicatedHubs. Registered at `@swamp/azure/mission/community-dedicated-hub`. */
 export const model = {
   type: "@swamp/azure/mission/community-dedicated-hub",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, communityName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

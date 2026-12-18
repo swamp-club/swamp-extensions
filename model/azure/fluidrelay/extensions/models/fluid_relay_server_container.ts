@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   listResources,
   type ModelContext,
@@ -200,7 +199,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.FluidRelay/fluidRelayServers/fluidRelayContainers. Registered at `@swamp/azure/fluidrelay/fluid-relay-server-container`. */
 export const model = {
   type: "@swamp/azure/fluidrelay/fluid-relay-server-container",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroup, fluidRelayServerName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -178,23 +178,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DeviceGroupPropertiesInput = z.object({
-  "description": z.string().describe("Description of the device group.")
-    .nullish(),
-  "osFeedType": z.string().describe(
-    "Operating system feed type of the device group. Known values: Retail, RetailEval.",
-  ).nullish(),
-  "updatePolicy": z.string().describe(
-    "Update policy of the device group. Known values: UpdateAll, No3rdPartyAppUpdates.",
-  ).nullish(),
-  "allowCrashDumpsCollection": z.string().describe(
-    "Flag to define if the user allows for crash dump collection. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "regionalDataBoundary": z.string().describe(
-    "Regional data boundary for the device group. Known values: None, EU.",
-  ).nullish(),
-});
-
 const DeviceGroupPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "osFeedType": z.string().nullish(),
@@ -321,7 +304,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureSphere/catalogs/products/deviceGroups. Registered at `@swamp/azure/azuresphere/catalog-product-device-group`. */
 export const model = {
   type: "@swamp/azure/azuresphere/catalog-product-device-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, catalogName, productName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

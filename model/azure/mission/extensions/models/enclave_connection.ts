@@ -245,22 +245,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const EnclaveConnectionPropertiesInput = z.object({
-  "communityResourceId": z.string().describe(
-    "Community Resource Id. Set at create; cannot change.",
-  ),
-  "sourceResourceId": z.string().describe(
-    "Source Resource Id. Set at create; cannot change.",
-  ),
-  "sourceCidr": z.string().describe("Source CIDR.").nullish(),
-  "ipGroup": z.string().describe(
-    "Source IP group Resource Id. Set at create; cannot change.",
-  ).nullish(),
-  "destinationEndpointId": z.string().describe(
-    "Destination Endpoint Resource Id. Set at create; cannot change.",
-  ),
-});
-
 const EnclaveConnectionPropertiesCreate: z.ZodType = z.object({
   "communityResourceId": z.string().nullish(),
   "sourceResourceId": z.string().nullish(),
@@ -399,7 +383,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/enclaveConnections. Registered at `@swamp/azure/mission/enclave-connection`. */
 export const model = {
   type: "@swamp/azure/mission/enclave-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

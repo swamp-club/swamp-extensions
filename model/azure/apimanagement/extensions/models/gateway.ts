@@ -294,30 +294,6 @@ const BackendConfigurationInput = z.object({
 
 const GatewayConfigurationApiInput = z.object({});
 
-const ApiManagementGatewayPropertiesInput = z.object({
-  "frontend": FrontendConfigurationInput.describe(
-    "Information regarding how the gateway should be exposed.",
-  ).nullish(),
-  "backend": BackendConfigurationInput.describe(
-    "Information regarding how the gateway should integrate with backend systems.",
-  ).nullish(),
-  "configurationApi": GatewayConfigurationApiInput.describe(
-    "Information regarding the Configuration API of the API Management gateway. This is only applicable for API gateway with Standard SKU.",
-  ).nullish(),
-  "virtualNetworkType": z.string().describe(
-    "The type of VPN in which API Management gateway needs to be configured in. Known values: None, External, Internal.",
-  ).nullish(),
-});
-
-const ApiManagementGatewaySkuPropertiesInput = z.object({
-  "name": z.string().describe(
-    "Name of the Sku. Known values: Standard, WorkspaceGatewayStandard, WorkspaceGatewayPremium.",
-  ),
-  "capacity": z.number().int().describe(
-    "Capacity of the SKU (number of deployed units of the SKU)",
-  ).nullish(),
-});
-
 const FrontendConfigurationCreate: z.ZodType = z.object({});
 
 const BackendSubnetConfigurationCreate: z.ZodType = z.object({
@@ -533,7 +509,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/gateways. Registered at `@swamp/azure/apimanagement/gateway`. */
 export const model = {
   type: "@swamp/azure/apimanagement/gateway",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

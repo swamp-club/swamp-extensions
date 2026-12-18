@@ -190,18 +190,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AiGatewayApiKeyPropertiesInput = z.object({
-  "displayName": z.string().describe("Display name of the key.").nullish(),
-  "state": z.string().describe("Subscription state.").nullish(),
-  "expirationDate": z.string().describe("Optional expiration time.").nullish(),
-  "primaryKey": z.string().meta({ sensitive: true }).describe(
-    "Primary key value. Omitted from ordinary read responses.",
-  ).nullish(),
-  "secondaryKey": z.string().meta({ sensitive: true }).describe(
-    "Secondary key value. Omitted from ordinary read responses.",
-  ).nullish(),
-});
-
 const AiGatewayApiKeyPropertiesCreate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
   "state": z.string().nullish(),
@@ -320,7 +308,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/aigateways/apiKeys. Registered at `@swamp/azure/apimanagement/aigateway-api-key`. */
 export const model = {
   type: "@swamp/azure/apimanagement/aigateway-api-key",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, aiGatewayName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

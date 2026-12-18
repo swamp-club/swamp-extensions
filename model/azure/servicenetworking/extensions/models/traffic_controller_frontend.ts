@@ -248,18 +248,6 @@ const SecurityPolicyConfigurationsInput = z.object({
   ).nullish(),
 });
 
-const FrontendPropertiesInput = z.object({
-  "publicNetworkAccess": z.string().describe(
-    "Whether public network access is allowed for the frontend. Enabled indicates a public frontend; Disabled indicates a private frontend. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "association": FrontendAssociationInput.describe(
-    "Reference to an Association resource that contains the subnet where the private frontend should be deployed.",
-  ).nullish(),
-  "securityPolicyConfigurations": SecurityPolicyConfigurationsInput.describe(
-    "Frontend Security Policy Configuration",
-  ).nullish(),
-});
-
 const FrontendAssociationCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -444,7 +432,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceNetworking/trafficControllers/frontends. Registered at `@swamp/azure/servicenetworking/traffic-controller-frontend`. */
 export const model = {
   type: "@swamp/azure/servicenetworking/traffic-controller-frontend",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, trafficControllerName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

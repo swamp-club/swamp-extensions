@@ -292,19 +292,6 @@ const UploadLimitScheduleInput = z.object({
   ).nullish(),
 });
 
-const AgentPropertiesInput = z.object({
-  "description": z.string().describe("A description for the Agent.").nullish(),
-  "arcResourceId": z.string().describe(
-    "The fully qualified resource ID of the Hybrid Compute resource for the Agent. Set at create; cannot change.",
-  ),
-  "arcVmUuid": z.string().describe(
-    "The VM UUID of the Hybrid Compute resource for the Agent. Set at create; cannot change.",
-  ),
-  "uploadLimitSchedule": UploadLimitScheduleInput.describe(
-    "The WAN-link upload limit schedule that applies to any Job Run the agent executes. Data plane operations (migrating files) are affected. Control plane operations ensure seamless migration functionality and are not limited by this schedule. The schedule is interpreted with the agent's local time.",
-  ).nullish(),
-});
-
 const TimeCreate: z.ZodType = z.object({
   "hour": z.number().int().nullish(),
   "minute": z.union([z.number().int(), z.literal(0), z.literal(30)]).nullish(),
@@ -506,7 +493,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageMover/storageMovers/agents. Registered at `@swamp/azure/storagemover/storage-mover-agent`. */
 export const model = {
   type: "@swamp/azure/storagemover/storage-mover-agent",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storageMoverName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

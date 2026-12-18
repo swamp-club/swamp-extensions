@@ -540,7 +540,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PaloAltoNetworks.Cloudngfw/globalRulestacks/preRules. Registered at `@swamp/azure/paloaltonetworks-cloudngfw/global-rulestack-pre-rule`. */
 export const model = {
   type: "@swamp/azure/paloaltonetworks-cloudngfw/global-rulestack-pre-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

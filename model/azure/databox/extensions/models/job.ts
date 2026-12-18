@@ -1037,54 +1037,28 @@ const KeyEncryptionKeyInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const JobDetailsInput: z.ZodType = z.looseObject({
-  "contactDetails": ContactDetailsInput.describe(
-    "Contact details for notification and shipping.",
+const ImportDiskDetailsInput: z.ZodType = z.object({
+  "manifestFile": z.string().describe(
+    "The relative path of the manifest file on the disk.",
   ),
-  "shippingAddress": ShippingAddressInput.describe(
-    "Shipping address of the customer.",
+  "manifestHash": z.string().describe(
+    "The Base16-encoded MD5 hash of the manifest file on the disk.",
+  ),
+  "bitLockerKey": z.string().meta({ sensitive: true }).describe(
+    "BitLocker key used to encrypt the disk.",
+  ),
+});
+
+const PackageCarrierDetailsInput: z.ZodType = z.object({
+  "carrierAccountNumber": z.string().meta({ sensitive: true }).describe(
+    "Carrier Account Number of customer for customer disk.",
   ).nullish(),
-  "dataImportDetails": z.array(DataImportDetailsInput).describe(
-    "Details of the data to be imported into azure.",
-  ).nullish(),
-  "dataExportDetails": z.array(DataExportDetailsInput).describe(
-    "Details of the data to be exported from azure.",
-  ).nullish(),
-  "jobDetailsType": z.enum([
-    "DataBox",
-    "DataBoxDisk",
-    "DataBoxHeavy",
-    "DataBoxCustomerDisk",
-  ]).describe("Indicates the type of job details."),
-  "preferences": PreferencesInput.describe("Preferences for the order.")
-    .nullish(),
-  "reverseShippingDetails": ReverseShippingDetailsInput.describe(
-    "Optional Reverse Shipping details for order.",
-  ).nullish(),
-  "keyEncryptionKey": KeyEncryptionKeyInput.describe(
-    "Details about which key encryption type is being used.",
-  ).nullish(),
-  "expectedDataSizeInTeraBytes": z.number().int().describe(
-    "The expected size of the data, which needs to be transferred in this job, in terabytes.",
-  ).nullish(),
+  "carrierName": z.string().describe("Name of the carrier.").nullish(),
+  "trackingId": z.string().describe("Tracking Id of shipment.").nullish(),
 });
 
 const JobDeliveryInfoInput: z.ZodType = z.object({
   "scheduledDateTime": z.string().describe("Scheduled date time.").nullish(),
-});
-
-const JobPropertiesInput: z.ZodType = z.object({
-  "transferType": z.enum(["ImportToAzure", "ExportFromAzure"]).describe(
-    "Type of the data transfer.",
-  ),
-  "details": JobDetailsInput.describe(
-    "Details of a job run. This field will only be sent for expand details filter.",
-  ).nullish(),
-  "deliveryType": z.enum(["NonScheduled", "Scheduled"]).describe(
-    "Delivery type of Job.",
-  ).nullish(),
-  "deliveryInfo": JobDeliveryInfoInput.describe("Delivery Info of Job.")
-    .nullish(),
 });
 
 const SkuInput: z.ZodType = z.object({
@@ -1116,26 +1090,6 @@ const ResourceIdentityInput: z.ZodType = z.object({
     z.string(),
     UserAssignedIdentityInput.nullable(),
   ).describe("User Assigned Identities").nullish(),
-});
-
-const ImportDiskDetailsInput: z.ZodType = z.object({
-  "manifestFile": z.string().describe(
-    "The relative path of the manifest file on the disk.",
-  ),
-  "manifestHash": z.string().describe(
-    "The Base16-encoded MD5 hash of the manifest file on the disk.",
-  ),
-  "bitLockerKey": z.string().meta({ sensitive: true }).describe(
-    "BitLocker key used to encrypt the disk.",
-  ),
-});
-
-const PackageCarrierDetailsInput: z.ZodType = z.object({
-  "carrierAccountNumber": z.string().meta({ sensitive: true }).describe(
-    "Carrier Account Number of customer for customer disk.",
-  ).nullish(),
-  "carrierName": z.string().describe("Name of the carrier.").nullish(),
-  "trackingId": z.string().describe("Tracking Id of shipment.").nullish(),
 });
 
 const NotificationPreferenceCreate: z.ZodType = z.object({
@@ -2142,7 +2096,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBox/jobs. Registered at `@swamp/azure/databox/job`. */
 export const model = {
   type: "@swamp/azure/databox/job",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -505,31 +505,6 @@ const IntuneEnrollmentMetadataInput = z.object({
   ).nullish(),
 });
 
-const PackagePropertiesInput = z.object({
-  "applicationName": z.string().describe("Application name"),
-  "version": z.string().describe("Application version"),
-  "draftPackageId": z.string().describe(
-    "The id of draft package. Used to create or update this package from a draft package.",
-  ).nullish(),
-  "blobPath": z.string().describe("The file path of the package.").nullish(),
-  "targetOSList": z.array(TargetOSInfoInput).describe(
-    "Specifies the target OSs of specific OS Update types.",
-  ).nullish(),
-  "inplaceUpgradeOSPair": InplaceUpgradeOSInfoInput.describe(
-    "Specifies the baseline os and target os for inplace upgrade.",
-  ).nullish(),
-  "flightingRing": z.string().describe("The flighting ring for feature update.")
-    .nullish(),
-  "firstPartyApps": z.array(FirstPartyAppDefinitionInput).describe(
-    "The list of first party applications to test along with user application.",
-  ).nullish(),
-  "tests": z.array(TestInput).describe("The detailed test information.")
-    .nullish(),
-  "intuneEnrollmentMetadata": IntuneEnrollmentMetadataInput.describe(
-    "The metadata of Intune enrollment.",
-  ).nullish(),
-});
-
 const TargetOSInfoCreate: z.ZodType = z.object({
   "osUpdateType": z.string().nullish(),
   "targetOSs": z.array(z.string()).nullish(),
@@ -1007,7 +982,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.TestBase/testBaseAccounts/packages. Registered at `@swamp/azure/testbase/test-base-account-package`. */
 export const model = {
   type: "@swamp/azure/testbase/test-base-account-package",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, testBaseAccountName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -360,21 +360,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CommunicationServicePropertiesInput = z.object({
-  "dataLocation": z.string().describe(
-    "The location where the communication service stores its data at rest. Set at create; cannot change.",
-  ),
-  "linkedDomains": z.array(z.string()).describe(
-    "List of email Domain resource Ids.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Allow, disallow, or let network security perimeter configuration control public network access to the protected resource. Value is optional but if passed in, it must be 'Enabled', 'Disabled' or 'SecuredByPerimeter'. Known values: Enabled, Disabled, SecuredByPerimeter.",
-  ).nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "Disable local authentication for the CommunicationService.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -579,7 +564,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Communication/communicationServices. Registered at `@swamp/azure/communication/communication-service`. */
 export const model = {
   type: "@swamp/azure/communication/communication-service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

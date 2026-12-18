@@ -185,63 +185,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const StationConnectionPropertiesInput = z.object({
-  "keepaliveIdleTime": z.number().int().describe(
-    "Connection keepalive idle time in seconds",
-  ).nullish(),
-  "probeInterval": z.number().int().describe(
-    "Probe interval in seconds, default value is 60",
-  ).nullish(),
-  "probeCount": z.number().int().describe("Probe count, default value is 10")
-    .nullish(),
-});
-
-const BmpExportPolicyPropertiesInput = z.object({
-  "exportPolicies": z.array(z.string()).describe(
-    "Export Policy for the BGP Monitoring Protocol (BMP) Configuration.",
-  ).nullish(),
-});
-
-const BmpConfigurationPropertiesInput = z.object({
-  "stationConfigurationState": z.string().describe(
-    "Enabling a station. Either True/False. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "scopeResourceId": z.string().describe("Scope resource ARM Identifier.")
-    .nullish(),
-  "stationName": z.string().describe("Name of the station.").nullish(),
-  "stationIp": z.string().describe("IP Address of the station.").nullish(),
-  "stationPort": z.number().int().describe(
-    "Port of the station. Default value is 5000.",
-  ).nullish(),
-  "stationConnectionMode": z.string().describe(
-    "Station Connection Mode. Known values: Active, Passive.",
-  ).nullish(),
-  "stationConnectionProperties": StationConnectionPropertiesInput.describe(
-    "Station Connection Properties.",
-  ).nullish(),
-  "stationNetwork": z.string().describe("Network of the station").nullish(),
-  "monitoredNetworks": z.array(z.string()).describe(
-    "The List of Network ID's that need to be monitored.",
-  ).nullish(),
-  "exportPolicy": z.string().describe(
-    "Export Policy for the BMP Configuration. Known values: Pre-Policy, Post-Policy, All, LocalRib.",
-  ).nullish(),
-  "exportPolicyConfiguration": BmpExportPolicyPropertiesInput.describe(
-    "Export Policy configuration properties for the BMP.",
-  ).nullish(),
-  "monitoredAddressFamilies": z.array(z.string()).describe(
-    "Monitored Address Families for the BMP Configuration.",
-  ).nullish(),
-});
-
-const NetworkMonitorPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "bmpConfiguration": BmpConfigurationPropertiesInput.describe(
-    "BMP Configurations for the Network Fabric.",
-  ).nullish(),
-});
-
 const StationConnectionPropertiesCreate: z.ZodType = z.object({
   "keepaliveIdleTime": z.number().int().nullish(),
   "probeInterval": z.number().int().nullish(),
@@ -505,7 +448,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkMonitors. Registered at `@swamp/azure/managednetworkfabric/network-monitor`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-monitor",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

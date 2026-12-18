@@ -306,23 +306,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const IssueContractPropertiesInput = z.object({
-  "createdDate": z.string().describe(
-    "Date and time when the issue was created.",
-  ).nullish(),
-  "state": z.string().describe(
-    "Status of the issue. Known values: proposed, open, removed, resolved, closed.",
-  ).nullish(),
-  "apiId": z.string().describe(
-    "A resource identifier for the API the issue was created for.",
-  ).nullish(),
-  "title": z.string().describe("The issue title."),
-  "description": z.string().describe("Text describing the issue."),
-  "userId": z.string().describe(
-    "A resource identifier for the user created the issue.",
-  ),
-});
-
 const IssueContractPropertiesCreate: z.ZodType = z.object({
   "createdDate": z.string().nullish(),
   "state": z.string().nullish(),
@@ -446,7 +429,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/apis/issues. Registered at `@swamp/azure/apimanagement/service-api-issue`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-api-issue",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, apiId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

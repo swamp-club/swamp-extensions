@@ -160,22 +160,6 @@ const AiGatewayApplicationInsightsConfigurationInput = z.object({
   ).nullish(),
 });
 
-const AiGatewayDestinationEndpointInput = z.object({
-  "url": z.string().describe("Destination HTTPS or HTTP URL."),
-});
-
-const AiGatewayOpenTelemetryConfigurationInput = z.object({
-  "metricsEndpoint": AiGatewayDestinationEndpointInput.describe(
-    "Full OTLP metrics endpoint URL, used without appending a signal path.",
-  ).nullish(),
-  "logsEndpoint": AiGatewayDestinationEndpointInput.describe(
-    "Full OTLP logs endpoint URL, used without appending a signal path.",
-  ).nullish(),
-  "tracesEndpoint": AiGatewayDestinationEndpointInput.describe(
-    "Full OTLP traces endpoint URL, used without appending a signal path.",
-  ).nullish(),
-});
-
 const AiGatewayTelemetryManagedIdentityInput = z.object({
   "resource": z.string().describe(
     "Token audience requested for the managed identity.",
@@ -192,12 +176,10 @@ const AiGatewaySecretHeaderInput = z.object({
   ).nullish(),
 });
 
-const AiGatewayTelemetryAuthenticationInput = z.object({
-  "managedIdentity": AiGatewayTelemetryManagedIdentityInput.describe(
-    "Managed identity authentication for export requests.",
-  ).nullish(),
-  "headers": z.array(AiGatewaySecretHeaderInput).describe(
-    "Secret HTTP headers sent with export requests.",
+const AiGatewaySecretHeaderUpdateInput = z.object({
+  "name": z.string().describe("HTTP header name.").nullish(),
+  "value": z.string().meta({ sensitive: true }).describe(
+    "Secret HTTP header value.",
   ).nullish(),
 });
 
@@ -214,41 +196,6 @@ const AiGatewayTelemetryAttributeMappingInput = z.object({
   ),
   "signals": z.array(z.string()).describe(
     "Distinct signals to enrich. Omit to select all configured signals.",
-  ).nullish(),
-});
-
-const AiGatewayTelemetryConfigurationInput = z.object({
-  "attributes": z.array(AiGatewayTelemetryAttributeMappingInput).describe(
-    "Observed-claim mappings; an empty array removes existing mappings.",
-  ).nullish(),
-});
-
-const AiGatewayTelemetryExporterPropertiesInput = z.object({
-  "telemetryExporterType": z.string().describe(
-    "Exporter type, which cannot change after creation. Known values: ApplicationInsights, OpenTelemetry. Set at create; cannot change.",
-  ),
-  "payloadCapture": z.boolean().describe(
-    "Capture prompts, completions, and tool input/output; no built-in PII redaction is applied.",
-  ).nullish(),
-  "applicationInsights": AiGatewayApplicationInsightsConfigurationInput
-    .describe(
-      "Configuration required for the ApplicationInsights exporter type.",
-    ).nullish(),
-  "openTelemetry": AiGatewayOpenTelemetryConfigurationInput.describe(
-    "Configuration required for the OpenTelemetry exporter type. At least one signal endpoint is required.",
-  ).nullish(),
-  "authentication": AiGatewayTelemetryAuthenticationInput.describe(
-    "Outbound authentication for OpenTelemetry export requests.",
-  ).nullish(),
-  "telemetry": AiGatewayTelemetryConfigurationInput.describe(
-    "Optional observed-claim mappings, supported on native AI Gateway OpenTelemetry exporters.",
-  ).nullish(),
-});
-
-const AiGatewaySecretHeaderUpdateInput = z.object({
-  "name": z.string().describe("HTTP header name.").nullish(),
-  "value": z.string().meta({ sensitive: true }).describe(
-    "Secret HTTP header value.",
   ).nullish(),
 });
 
@@ -601,7 +548,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/aigateways/workspaces/telemetryExporters. Registered at `@swamp/azure/apimanagement/aigateway-workspace-telemetry-exporter`. */
 export const model = {
   type: "@swamp/azure/apimanagement/aigateway-workspace-telemetry-exporter",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, aiGatewayName, workspaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

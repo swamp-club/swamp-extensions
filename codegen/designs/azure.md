@@ -349,6 +349,24 @@ Pulumi Azure Native (`DeploymentAtSubscriptionScope`,
 Precedence between TypeSpec and Swagger (§2a) applies per variant, so TypeSpec
 at one scope doesn't hide Swagger at another.
 
+**Extensions over the registry's limit.** The registry refuses an extension of
+more than 150 files, and the build fails if any namespace would exceed it. Four
+namespaces are split (`naming.ts` `extensionSlug`):
+
+- `Microsoft.Network` by the spec folder each type comes from: `network`,
+  `network-dns` (DNS and private DNS zones), `network-dns-resolver`,
+  `network-front-door`, `network-traffic-manager`; and its `networkManagers/*`
+  types (Virtual Network Manager) as `network-manager`.
+- `Microsoft.Web`'s `sites/*` types as `web-site`; the rest stay in `web`.
+- `Microsoft.Sql`'s `managedInstances/*` (SQL Managed Instance) as
+  `sql-managed-instance`; the rest stay in `sql`.
+
+Model file names over 80 characters (deep ProviderHub and RecoveryServices
+types; the archive format caps a name at 100 bytes) are cut and given a short
+hash of the whole slug; the model type is unchanged. A schema named like a
+JavaScript global (Stream Analytics' `Function`) gets a `Schema` suffix, so it
+neither shadows the global nor trips the registry's safety scan.
+
 ## 5. API Version Selection
 
 ### Where defaults come from

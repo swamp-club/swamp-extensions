@@ -281,15 +281,6 @@ const AuthCredentialInput = z.object({
   ).nullish(),
 });
 
-const CredentialSetPropertiesInput = z.object({
-  "loginServer": z.string().describe(
-    "The credentials are stored for this upstream or login server.",
-  ).nullish(),
-  "authCredentials": z.array(AuthCredentialInput).describe(
-    "List of authentication credentials stored for an upstream.\nUsually consists of a primary and an optional secondary credential.",
-  ).nullish(),
-});
-
 const UserIdentityPropertiesInput = z.object({});
 
 const IdentityPropertiesInput = z.object({
@@ -496,7 +487,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/credentialSets. Registered at `@swamp/azure/containerregistry/registry-credential-set`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-credential-set",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

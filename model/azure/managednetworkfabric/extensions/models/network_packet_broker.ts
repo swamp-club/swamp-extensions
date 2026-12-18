@@ -194,26 +194,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NetworkPacketBrokerPropertiesInput = z.object({
-  "networkFabricId": z.string().describe(
-    "ARM resource ID of the Network Fabric. Set at create; cannot change.",
-  ),
-  "sourceNetworkTapRuleId": z.string().describe(
-    "ARM resource ID of the source Network Tap Rule.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const NetworkPacketBrokerPropertiesCreate: z.ZodType = z.object({
   "networkFabricId": z.string().nullish(),
@@ -411,7 +392,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkPacketBrokers. Registered at `@swamp/azure/managednetworkfabric/network-packet-broker`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-packet-broker",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

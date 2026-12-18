@@ -485,7 +485,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppPlatform/Spring/apiPortals. Registered at `@swamp/azure/appplatform/spring-api-portal`. */
 export const model = {
   type: "@swamp/azure/appplatform/spring-api-portal",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

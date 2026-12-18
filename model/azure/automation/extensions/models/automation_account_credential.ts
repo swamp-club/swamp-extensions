@@ -164,18 +164,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CredentialCreateOrUpdatePropertiesInput = z.object({
-  "userName": z.string().describe(
-    "Gets or sets the user name of the credential.",
-  ),
-  "password": z.string().meta({ sensitive: true }).describe(
-    "Gets or sets the password of the credential.",
-  ),
-  "description": z.string().describe(
-    "Gets or sets the description of the credential.",
-  ).nullish(),
-});
-
 const CredentialCreateOrUpdatePropertiesCreate: z.ZodType = z.object({
   "userName": z.string().nullish(),
   "password": z.string().nullish(),
@@ -284,7 +272,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/credentials. Registered at `@swamp/azure/automation/automation-account-credential`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-credential",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

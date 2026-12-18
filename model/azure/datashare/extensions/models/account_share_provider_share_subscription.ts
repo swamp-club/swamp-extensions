@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -251,7 +250,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataShare/accounts/shares/providerShareSubscriptions. Registered at `@swamp/azure/datashare/account-share-provider-share-subscription`. */
 export const model = {
   type: "@swamp/azure/datashare/account-share-provider-share-subscription",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, shareName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

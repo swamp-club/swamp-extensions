@@ -546,58 +546,6 @@ const BatchRetrySettingsInput = z.object({
   ).nullish(),
 });
 
-const BatchDeploymentPropertiesInput = z.object({
-  "codeConfiguration": CodeConfigurationInput.nullable().describe(
-    "Code configuration for the endpoint deployment.",
-  ).nullish(),
-  "description": z.string().nullable().describe(
-    "Description of the endpoint deployment.",
-  ).nullish(),
-  "environmentId": z.string().nullable().describe(
-    "ARM resource ID or AssetId of the environment specification for the endpoint deployment.",
-  ).nullish(),
-  "environmentVariables": z.record(z.string(), z.string().nullable().nullable())
-    .nullable().describe(
-      "Environment variables configuration for the deployment.",
-    ).nullish(),
-  "properties": z.record(z.string(), z.string().nullable().nullable())
-    .nullable().describe(
-      "Property dictionary. Properties can be added, but not removed or altered.",
-    ).nullish(),
-  "compute": z.string().nullable().describe(
-    "Compute target for batch inference operation.",
-  ).nullish(),
-  "deploymentConfiguration": BatchDeploymentConfigurationInput.nullable()
-    .describe("Properties relevant to different deployment types.").nullish(),
-  "errorThreshold": z.number().int().describe(
-    "Error threshold, if the error count for the entire input goes above this value,\nthe batch inference will be aborted. Range is [-1, int.MaxValue].\nFor FileDataset, this value is the count of file failures.\nFor TabularDataset, this value is the count of record failures.\nIf set to -1 (the lower bound), all failures during batch inference will be ignored.",
-  ).nullish(),
-  "loggingLevel": z.string().describe(
-    "Log verbosity for batch inferencing.\nIncreasing verbosity order for logging is : Warning, Info and Debug.\nThe default value is Info. Known values: Info, Warning, Debug.",
-  ).nullish(),
-  "maxConcurrencyPerInstance": z.number().int().describe(
-    "Indicates maximum number of parallelism per instance.",
-  ).nullish(),
-  "miniBatchSize": z.number().int().describe(
-    "Size of the mini-batch passed to each batch invocation.\nFor FileDataset, this is the number of files per mini-batch.\nFor TabularDataset, this is the size of the records in bytes, per mini-batch.",
-  ).nullish(),
-  "model": AssetReferenceBaseInput.nullable().describe(
-    "Reference to the model asset for the endpoint deployment.",
-  ).nullish(),
-  "outputAction": z.string().describe(
-    "Enum to determine how batch inferencing will handle output Known values: SummaryOnly, AppendRow.",
-  ).nullish(),
-  "outputFileName": z.string().describe(
-    "Customized output file name for append_row output action.",
-  ).nullish(),
-  "resources": DeploymentResourceConfigurationInput.nullable().describe(
-    "Indicates compute configuration for the job.\nIf not provided, will default to the defaults defined in ResourceConfiguration.",
-  ).nullish(),
-  "retrySettings": BatchRetrySettingsInput.nullable().describe(
-    "Retry Settings for the batch inference operation.\nIf not provided, will default to the defaults defined in BatchRetrySettings.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1041,7 +989,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/machinelearningservices/workspace-batch-endpoint-deployment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, endpointName, name, tags, location, properties, identity, kind, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

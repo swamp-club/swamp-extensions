@@ -160,17 +160,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AccessPolicyResourcePropertiesInput = z.object({
-  "principalObjectId": z.string().describe(
-    "The objectId of the principal in Azure Active Directory. Set at create; cannot change.",
-  ).nullish(),
-  "description": z.string().describe("An description of the access policy.")
-    .nullish(),
-  "roles": z.array(z.string()).describe(
-    "The list of roles the principal is assigned on the environment.",
-  ).nullish(),
-});
-
 const AccessPolicyResourcePropertiesCreate: z.ZodType = z.object({
   "principalObjectId": z.string().nullish(),
   "description": z.string().nullish(),
@@ -248,7 +237,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.TimeSeriesInsights/environments/accessPolicies. Registered at `@swamp/azure/timeseriesinsights/environment-access-policy`. */
 export const model = {
   type: "@swamp/azure/timeseriesinsights/environment-access-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, environmentName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

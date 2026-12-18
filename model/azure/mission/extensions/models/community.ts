@@ -349,54 +349,6 @@ const MandatoryApproverInput = z.object({
   "approverEntraId": z.string().describe("EntraId of the approver"),
 });
 
-const LegacyApprovalSettingsInput = z.object({
-  "endpointCreation": z.string().describe(
-    "Approval required for endpoint creation (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "endpointUpdate": z.string().describe(
-    "Approval required for endpoint update (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "endpointDeletion": z.string().describe(
-    "Approval required for endpoint deletion (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "connectionCreation": z.string().describe(
-    "Approval required for enclave connection creation (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "connectionUpdate": z.string().describe(
-    "Approval required for enclave connection update (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "connectionDeletion": z.string().describe(
-    "Approval required for enclave connection deletion (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "enclaveCreation": z.string().describe(
-    "Approval required for virtual enclave creation (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "enclaveDeletion": z.string().describe(
-    "Approval required for virtual enclave deletion (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "maintenanceMode": z.string().describe(
-    "Approval required for toggling maintenance mode (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "serviceCatalogDeployment": z.string().describe(
-    "Approval required for deploying service catalog templates (Required or NotRequired). Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "notificationOnApprovalCreation": z.string().describe(
-    "Notification will be sent on creation of an Approval Request Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "notificationOnApprovalAction": z.string().describe(
-    "Notification will be sent on any action taken (Approve/Reject) on an Approval Request Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "notificationOnApprovalDeletion": z.string().describe(
-    "Notification will be sent on deletion of an Approval Request Known values: Required, NotRequired. Set at create; cannot change.",
-  ).nullish(),
-  "mandatoryApprovers": z.array(MandatoryApproverInput).describe(
-    "List of mandatory approvers for the approval request",
-  ).nullish(),
-  "minimumApproversRequired": z.number().int().describe(
-    "Minimum number of approvers required for the approval request Set at create; cannot change.",
-  ).nullish(),
-});
-
 const ApprovalSettingConfigurationInput = z.object({
   "approvalPolicy": z.string().describe(
     "Approval policy (Required or NotRequired). Known values: Required, NotRequired.",
@@ -406,42 +358,6 @@ const ApprovalSettingConfigurationInput = z.object({
   ).nullish(),
   "mandatoryApprovers": z.array(MandatoryApproverInput).describe(
     "List of mandatory approvers for this approval setting.",
-  ).nullish(),
-});
-
-const ApprovalSettingsInput = z.object({
-  "communityEndpointUpdate": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for community endpoint updates.",
-  ).nullish(),
-  "enclaveEndpointUpdate": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for enclave endpoint updates.",
-  ).nullish(),
-  "enclaveCreation": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for enclave creation.",
-  ).nullish(),
-  "connectionCreation": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for connection creation.",
-  ).nullish(),
-  "connectionUpdate": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for connection updates.",
-  ).nullish(),
-  "communityMaintenanceMode": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for community maintenance mode.",
-  ).nullish(),
-  "enclaveMaintenanceMode": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for enclave maintenance mode.",
-  ).nullish(),
-});
-
-const MaintenanceModeConfigurationModelInput = z.object({
-  "mode": z.string().describe(
-    "Current mode of Maintenance Mode Configuration Known values: On, CanNotDelete, Off, General, Advanced.",
-  ),
-  "principals": z.array(PrincipalInput).describe(
-    "The user, group or service principal object affected by Maintenance Mode",
-  ).nullish(),
-  "justification": z.string().describe(
-    "Justification for entering or exiting Maintenance Mode Known values: Networking, Governance, Off.",
   ).nullish(),
 });
 
@@ -457,48 +373,16 @@ const MonitoringDestinationInput = z.object({
   ).nullish(),
 });
 
-const MonitoringSettingsModelInput = z.object({
-  "diagnosticDestinations": z.array(MonitoringDestinationInput).describe(
-    "Log Analytics workspace destinations where diagnostic logs will be stored.",
+const MonitoringDestinationPatchModelInput = z.object({
+  "destinationType": z.string().describe(
+    "The type of monitoring workspace destination Known values: CommunityWorkspace, EnclaveWorkspace, CustomWorkspace.",
+  ),
+  "customWorkspaceResourceId": z.string().describe(
+    "Log analytics workspace resource ID for custom workspace",
   ).nullish(),
-  "flowLogDestination": MonitoringDestinationInput.describe(
-    "Log Analytics workspace destination where virtual network flow logs will be stored.",
+  "diagnosticSettingsName": z.string().describe(
+    "Custom name for diagnostic settings",
   ).nullish(),
-});
-
-const CommunityPropertiesInput = z.object({
-  "addressSpace": z.string().describe(
-    "Address Space. Set at create; cannot change.",
-  ).nullish(),
-  "dnsServers": z.array(z.string()).describe("DNS Servers.").nullish(),
-  "governedServiceList": z.array(GovernedServiceItemInput).describe(
-    "List of services governed by a community.",
-  ).nullish(),
-  "policyOverride": z.string().describe(
-    "Policy override setting for the community. Specifies whether to apply enclave-specific policies or disable policy enforcement. Known values: Enclave, None.",
-  ).nullish(),
-  "communityRoleAssignments": z.array(RoleAssignmentItemInput).describe(
-    "Community role assignments",
-  ).nullish(),
-  "firewallSku": z.string().describe(
-    "SKU of the community's Azure Firewall (Basic, Standard, Premium). Standard is the default Known values: Basic, Standard, Premium.",
-  ).nullish(),
-  "subnetJoinPolicyMode": z.string().describe(
-    "Desired enforcement mode for the subscription-scoped subnet join deny policy. Defaults to 'Deny' on api-version 2026-10-01-preview and later. Known values: Deny, Audit.",
-  ).nullish(),
-  "approvalSettings": LegacyApprovalSettingsInput.describe(
-    "Approval requirements for various actions on the community's resources.",
-  ).nullish(),
-  "granularApprovalSettings": ApprovalSettingsInput.describe(
-    "Granular approval requirements for various actions on the community's resources.",
-  ).nullish(),
-  "maintenanceModeConfiguration": MaintenanceModeConfigurationModelInput
-    .describe("Maintenance Mode configuration.").nullish(),
-  "monitoringSettings": MonitoringSettingsModelInput.describe(
-    "Community Monitoring Settings for diagnostic and virtual network flow logs",
-  ).nullish(),
-  "addressSpaces": z.array(z.string()).describe("Address spaces list")
-    .nullish(),
 });
 
 const UserAssignedIdentityInput = z.object({});
@@ -511,18 +395,6 @@ const ManagedServiceIdentityInput = z.object({
     z.string(),
     UserAssignedIdentityInput.nullable().nullable(),
   ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
-const MonitoringDestinationPatchModelInput = z.object({
-  "destinationType": z.string().describe(
-    "The type of monitoring workspace destination Known values: CommunityWorkspace, EnclaveWorkspace, CustomWorkspace.",
-  ),
-  "customWorkspaceResourceId": z.string().describe(
-    "Log analytics workspace resource ID for custom workspace",
-  ).nullish(),
-  "diagnosticSettingsName": z.string().describe(
-    "Custom name for diagnostic settings",
-  ).nullish(),
 });
 
 const GovernedServiceItemCreate: z.ZodType = z.object({
@@ -1252,7 +1124,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/communities. Registered at `@swamp/azure/mission/community`. */
 export const model = {
   type: "@swamp/azure/mission/community",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

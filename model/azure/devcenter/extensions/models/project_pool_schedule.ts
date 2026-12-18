@@ -308,29 +308,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SchedulePropertiesInput = z.object({
-  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
-    .nullish(),
-  "location": z.string().describe(
-    "The geo-location where the resource lives. Set at create; cannot change.",
-  ).nullish(),
-  "type": z.string().describe(
-    "Supported type this scheduled task represents. Known values: StopDevBox.",
-  ).nullish(),
-  "frequency": z.string().describe(
-    "The frequency of this scheduled task. Known values: Daily.",
-  ).nullish(),
-  "time": z.string().describe(
-    "The target time to trigger the action. The format is HH:MM.",
-  ).nullish(),
-  "timeZone": z.string().describe(
-    "The IANA timezone id at which the schedule should execute.",
-  ).nullish(),
-  "state": z.string().describe(
-    "Indicates whether or not this scheduled task is enabled. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const SchedulePropertiesCreate: z.ZodType = z.object({
   "tags": z.record(z.string(), z.string().nullable()).nullish(),
   "location": z.string().nullish(),
@@ -470,7 +447,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/projects/pools/schedules. Registered at `@swamp/azure/devcenter/project-pool-schedule`. */
 export const model = {
   type: "@swamp/azure/devcenter/project-pool-schedule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, projectName, poolName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

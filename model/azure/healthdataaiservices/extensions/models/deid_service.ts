@@ -140,23 +140,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DeidServicePropertiesInput = z.object({
-  "publicNetworkAccess": z.enum(["Enabled", "Disabled"]).describe(
-    "Gets or sets allow or disallow public network access to resource",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const DeidServicePropertiesCreate: z.ZodType = z.object({
   "publicNetworkAccess": z.string().nullish(),
@@ -380,7 +364,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HealthDataAIServices/deidServices. Registered at `@swamp/azure/healthdataaiservices/deid-service`. */
 export const model = {
   type: "@swamp/azure/healthdataaiservices/deid-service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

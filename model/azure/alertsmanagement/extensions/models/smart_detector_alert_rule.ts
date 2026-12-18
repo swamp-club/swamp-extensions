@@ -203,27 +203,6 @@ const ThrottlingInformationInput = z.object({
   ).nullish(),
 });
 
-const AlertRulePropertiesInput = z.object({
-  "description": z.string().describe("The alert rule description.").nullish(),
-  "state": z.string().describe(
-    "The alert rule state. Known values: Enabled, Disabled.",
-  ),
-  "severity": z.string().describe(
-    "The alert rule severity. Known values: Sev0, Sev1, Sev2, Sev3, Sev4.",
-  ),
-  "frequency": z.string().describe(
-    "The alert rule frequency in ISO8601 format. The time granularity must be in minutes and minimum value is 1 minute, depending on the detector.",
-  ),
-  "detector": DetectorInput.describe("The alert rule's detector."),
-  "scope": z.array(z.string()).describe("The alert rule resources scope."),
-  "actionGroups": ActionGroupsInformationInput.describe(
-    "The alert rule actions.",
-  ),
-  "throttling": ThrottlingInformationInput.describe(
-    "The alert rule throttling information.",
-  ).nullish(),
-});
-
 const DetectorCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
   "parameters": z.record(z.string(), z.unknown().nullable()).nullish(),
@@ -414,7 +393,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for microsoft.alertsManagement/smartDetectorAlertRules. Registered at `@swamp/azure/alertsmanagement/smart-detector-alert-rule`. */
 export const model = {
   type: "@swamp/azure/alertsmanagement/smart-detector-alert-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

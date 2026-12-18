@@ -180,24 +180,6 @@ const ResourceEncryptionConfigurationInput = z.object({
   ).nullish(),
 });
 
-const OnlineExperimentationWorkspacePropertiesInput = z.object({
-  "logAnalyticsWorkspaceResourceId": z.string().describe(
-    "The resource identifier of the Log Analytics workspace which online experimentation workspace uses for generating experiment analysis results.",
-  ),
-  "logsExporterStorageAccountResourceId": z.string().describe(
-    "The resource identifier of storage account where logs are exported from Log Analytics workspace. online experimentation workspace uses it generating experiment analysis results.",
-  ),
-  "appConfigurationResourceId": z.string().describe(
-    "The resource identifier of App Configuration with which this online experimentation workspace is tied for experimentation. This is a required field for creating an online experimentation workspace. Set at create; cannot change.",
-  ),
-  "encryption": ResourceEncryptionConfigurationInput.describe(
-    "The encryption configuration for the online experimentation workspace resource.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Public Network Access Control for the online experimentation resource. Defaults to Enabled if not set.\n- Enabled: The resource can be accessed from the public internet.\n- Disabled: The resource can only be accessed from a private endpoint. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -539,7 +521,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OnlineExperimentation/workspaces. Registered at `@swamp/azure/onlineexperimentation/workspace`. */
 export const model = {
   type: "@swamp/azure/onlineexperimentation/workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -897,40 +897,6 @@ const LocalAvailabilityZonesInput = z.object({
     .nullish(),
 });
 
-const ClusterPropertiesInput = z.object({
-  "cloudManagementEndpoint": z.string().describe(
-    "Endpoint configured for management from the Azure portal.",
-  ).nullish(),
-  "aadClientId": z.string().describe("App id of cluster AAD identity.")
-    .nullish(),
-  "aadTenantId": z.string().describe("Tenant id of cluster AAD identity.")
-    .nullish(),
-  "aadApplicationObjectId": z.string().describe(
-    "Object id of cluster AAD identity.",
-  ).nullish(),
-  "aadServicePrincipalObjectId": z.string().describe(
-    "Id of cluster identity service principal.",
-  ).nullish(),
-  "softwareAssuranceProperties": SoftwareAssurancePropertiesInput.describe(
-    "Software Assurance properties of the cluster.",
-  ).nullish(),
-  "logCollectionProperties": LogCollectionPropertiesInput.describe(
-    "Log Collection properties of the cluster.",
-  ).nullish(),
-  "remoteSupportProperties": RemoteSupportPropertiesInput.describe(
-    "RemoteSupport properties of the cluster.",
-  ).nullish(),
-  "desiredProperties": ClusterDesiredPropertiesInput.describe(
-    "Desired properties of the cluster.",
-  ).nullish(),
-  "secretsLocations": z.array(SecretsLocationDetailsInput).describe(
-    "List of secret locations.",
-  ).nullish(),
-  "localAvailabilityZones": z.array(LocalAvailabilityZonesInput).describe(
-    "Local Availability Zone information for HCI cluster",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1573,7 +1539,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureStackHCI/clusters. Registered at `@swamp/azure/azurestackhci/cluster`. */
 export const model = {
   type: "@swamp/azure/azurestackhci/cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

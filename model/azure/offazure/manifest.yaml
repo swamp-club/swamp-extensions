@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/offazure"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.OffAzure infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: hyperv_site_cluster, hyperv_site_host, hyperv_site_job, hyperv_site_machine_software_inventory, hyperv_site_machine, hyperv_site_operations_status, hyperv_site_run_as_account, hyperv_site, import_site_delete_job, import_site_export_job, import_site_import_job, import_site_job, import_site_machine, import_site, master_site_operations_status, master_site_private_endpoint_connection, master_site_private_link_resource, master_site_sql_site_discovery_site_data_source, master_site_sql_site_import_job, master_site_sql_site_job, master_site_sql_site_operations_status, master_site_sql_site_run_as_account, master_site_sql_site_sql_availability_group, master_site_sql_site_sql_database, master_site_sql_site_sql_server, master_site_sql_site, master_site_web_app_site_discovery_site_data_source, master_site_web_app_site_extended_machine, master_site_web_app_site_iis_web_application, master_site_web_app_site_iis_web_server, master_site_web_app_site_runasaccount, master_site_web_app_site_tomcat_web_application, master_site_web_app_site_tomcat_web_server, master_site_web_app_site, master_site, server_site_job, server_site_machine_software_inventory, server_site_machine, server_site_operations_status, server_site_run_as_account, server_site, vmware_site_host, vmware_site_job, vmware_site_machine_software_inventory, vmware_site_machine, vmware_site_operations_status, vmware_site_run_as_account, vmware_site_vcenter, vmware_site
+  - Updated: hyperv_site_job, hyperv_site_machine_software_inventory, hyperv_site_operations_status, hyperv_site_run_as_account, hyperv_site, import_site_delete_job, import_site_export_job, import_site_import_job, import_site_job, import_site_machine, import_site, master_site_operations_status, master_site_private_link_resource, master_site_sql_site_import_job, master_site_sql_site_job, master_site_sql_site_operations_status, master_site_sql_site_run_as_account, master_site_sql_site_sql_availability_group, master_site_sql_site_sql_database, master_site_sql_site, master_site_web_app_site_extended_machine, master_site_web_app_site_iis_web_server, master_site_web_app_site_runasaccount, master_site_web_app_site_tomcat_web_server, master_site_web_app_site, master_site, server_site_job, server_site_machine_software_inventory, server_site_operations_status, server_site_run_as_account, server_site, vmware_site_host, vmware_site_job, vmware_site_machine_software_inventory, vmware_site_operations_status, vmware_site_run_as_account, vmware_site
 models:
   - hyperv_site.ts
   - hyperv_site_cluster.ts

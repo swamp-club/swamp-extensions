@@ -435,33 +435,7 @@ const PlanDataInput = z.object({
   "effectiveDate": z.string().describe("date when plan was applied").nullish(),
 });
 
-const MonitorPropertiesInput = z.object({
-  "monitoringStatus": z.string().describe(
-    "Status of the monitor. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "marketplaceSubscriptionStatus": z.string().describe(
-    "Marketplace subscription status. Known values: Active, Suspended, Unsubscribed.",
-  ).nullish(),
-  "marketplaceSaasAutoRenew": z.string().describe(
-    "Marketplace resource autorenew flag Known values: On, Off.",
-  ).nullish(),
-  "dynatraceEnvironmentProperties": DynatraceEnvironmentPropertiesInput
-    .describe("Properties of the Dynatrace environment.").nullish(),
-  "userInfo": UserInfoInput.describe("User info.").nullish(),
-  "planData": PlanDataInput.describe("Billing plan information.").nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const IdentityPropertiesInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: SystemAssigned, UserAssigned, SystemAndUserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const AccountInfoCreate: z.ZodType = z.object({
   "accountId": z.string().nullish(),
@@ -788,7 +762,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Dynatrace.Observability/monitors. Registered at `@swamp/azure/dynatrace-observability/monitor`. */
 export const model = {
   type: "@swamp/azure/dynatrace-observability/monitor",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

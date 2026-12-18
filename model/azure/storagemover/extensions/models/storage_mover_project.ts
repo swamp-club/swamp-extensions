@@ -192,11 +192,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ProjectPropertiesInput = z.object({
-  "description": z.string().describe("A description for the Project.")
-    .nullish(),
-});
-
 const ProjectPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
 });
@@ -288,7 +283,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageMover/storageMovers/projects. Registered at `@swamp/azure/storagemover/storage-mover-project`. */
 export const model = {
   type: "@swamp/azure/storagemover/storage-mover-project",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storageMoverName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -593,18 +593,6 @@ const StrataCloudManagerConfigInput = z.object({
   ).nullish(),
 });
 
-const AiGatewayConfigInput = z.object({
-  "name": z.string().describe("AI Gateway name."),
-  "fqdnPrefix": z.string().describe(
-    "Prefix of the AI Gateway fully qualified domain name.",
-  ),
-  "publicIp": IPAddressInput.describe(
-    "Public IP address the AI Gateway is exposed on.",
-  ),
-  "port": z.number().int().describe("Port the AI Gateway listens on.")
-    .nullish(),
-});
-
 const RulestackDetailsInput = z.object({
   "resourceId": z.string().describe("Resource Id").nullish(),
   "rulestackId": z.string().describe("Associated rulestack Id").nullish(),
@@ -664,39 +652,6 @@ const MarketplaceDetailsInput = z.object({
   "marketplaceSubscriptionStatus": z.string().describe(
     "Marketplace Subscription Status Known values: PendingFulfillmentStart, Subscribed, Suspended, Unsubscribed, NotStarted, FulfillmentRequested.",
   ).nullish(),
-});
-
-const FirewallDeploymentPropertiesInput = z.object({
-  "panEtag": z.string().describe("panEtag info").nullish(),
-  "firewallSku": z.string().describe(
-    "Firewall SKU type, Default will be STANDARD.",
-  ).nullish(),
-  "sessionDrainTimeoutInMinutes": z.number().int().describe(
-    "Time in minutes to keep serving existing traffic during scale-in or upgrade events before removing a firewall instance. Can only be set on PUT, not updatable via PATCH, Default will be 15.",
-  ).nullish(),
-  "networkProfile": NetworkProfileInput.describe("Network settings"),
-  "isPanoramaManaged": z.string().describe(
-    "Panorama Managed: Default is False. Default will be CloudSec managed Known values: TRUE, FALSE.",
-  ).nullish(),
-  "isStrataCloudManaged": z.string().describe(
-    "Strata Cloud Managed: Default is False. Default will be CloudSec managed Known values: TRUE, FALSE.",
-  ).nullish(),
-  "panoramaConfig": PanoramaConfigInput.describe("Panorama Configuration")
-    .nullish(),
-  "strataCloudManagerConfig": StrataCloudManagerConfigInput.describe(
-    "Strata Cloud Manager Configuration, only applicable if Strata Cloud Manager is selected.",
-  ).nullish(),
-  "aigwConfig": AiGatewayConfigInput.describe(
-    "AI Gateway configuration. Required when firewallMode is AIRSM; must be absent for CNGFW firewalls.",
-  ).nullish(),
-  "associatedRulestack": RulestackDetailsInput.describe("Associated Rulestack")
-    .nullish(),
-  "dnsSettings": DNSSettingsInput.describe("DNS settings for Firewall"),
-  "frontEndSettings": z.array(FrontendSettingInput).describe(
-    "Frontend settings for Firewall",
-  ).nullish(),
-  "planData": PlanDataInput.describe("Billing plan information."),
-  "marketplaceDetails": MarketplaceDetailsInput.describe("Marketplace details"),
 });
 
 const AzureResourceManagerUserAssignedIdentityInput = z.object({
@@ -1375,7 +1330,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PaloAltoNetworks.Cloudngfw/firewalls. Registered at `@swamp/azure/paloaltonetworks-cloudngfw/firewall`. */
 export const model = {
   type: "@swamp/azure/paloaltonetworks-cloudngfw/firewall",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

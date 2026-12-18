@@ -255,30 +255,6 @@ const VolumeSnapshotSourceInput = z.object({
   ),
 });
 
-const AzureVolumePropertiesInput = z.object({
-  "provisionedSize": z.number().int().describe(
-    "Currently provisioned size of the volume, in bytes",
-  ).nullish(),
-  "sourceVolumeResourceId": z.string().describe(
-    "Azure resource ID of the source volume for cloning Set at create; cannot change.",
-  ).nullish(),
-  "sourceVolumeGroupResourceId": z.string().describe(
-    "Azure Resource ID of the source volume group to clone from. Set at create; cannot change.",
-  ).nullish(),
-  "sourceType": z.string().describe(
-    "Indicates the source type for volume creation Known values: none, volume, serialNumber, snapshot, recoverableVolume. Set at create; cannot change.",
-  ).nullish(),
-  "sourceVolumeSnapshot": VolumeSnapshotSourceInput.describe(
-    "Source volume group snapshot and volume snapshot name to restore from Set at create; cannot change.",
-  ).nullish(),
-  "sourceSerialNumber": z.string().describe(
-    "Serial number of the source volume to import Set at create; cannot change.",
-  ).nullish(),
-  "sourceRecoverableVolumeResourceId": z.string().describe(
-    "Azure resource ID of the soft-deleted volume to recover within the same volume group Set at create; cannot change.",
-  ).nullish(),
-});
-
 const VolumeSnapshotSourceCreate: z.ZodType = z.object({
   "volumeGroupSnapshotResourceId": z.string().nullish(),
   "volumeSnapshotName": z.string().nullish(),
@@ -475,7 +451,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PureStorage.Block/storagePools/volumeGroups/volumes. Registered at `@swamp/azure/purestorage-block/storage-pool-volume-group-volume`. */
 export const model = {
   type: "@swamp/azure/purestorage-block/storage-pool-volume-group-volume",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storagePoolName, volumeGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

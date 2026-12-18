@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -273,7 +272,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/virtualMachineScaleSets/rollingUpgrades. Registered at `@swamp/azure/compute/virtual-machine-scale-set-rolling-upgrade`. */
 export const model = {
   type: "@swamp/azure/compute/virtual-machine-scale-set-rolling-upgrade",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, resourceGroupName, vmScaleSetName",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

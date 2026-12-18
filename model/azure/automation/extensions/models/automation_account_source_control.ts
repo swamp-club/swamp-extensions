@@ -290,32 +290,6 @@ const SourceControlSecurityTokenPropertiesInput = z.object({
   ).nullish(),
 });
 
-const SourceControlCreateOrUpdatePropertiesInput = z.object({
-  "repoUrl": z.string().describe("The repo url of the source control.")
-    .nullish(),
-  "branch": z.string().describe(
-    "The repo branch of the source control. Include branch as empty string for VsoTfvc.",
-  ).nullish(),
-  "folderPath": z.string().describe(
-    "The folder path of the source control. Path must be relative.",
-  ).nullish(),
-  "autoSync": z.boolean().describe(
-    "The auto async of the source control. Default is false.",
-  ).nullish(),
-  "publishRunbook": z.boolean().describe(
-    "The auto publish of the source control. Default is true.",
-  ).nullish(),
-  "sourceType": z.string().describe(
-    "The source type. Must be one of VsoGit, VsoTfvc, GitHub, case sensitive. Known values: VsoGit, VsoTfvc, GitHub.",
-  ).nullish(),
-  "securityToken": SourceControlSecurityTokenPropertiesInput.describe(
-    "The authorization token for the repo of the source control.",
-  ).nullish(),
-  "description": z.string().describe(
-    "The user description of the source control.",
-  ).nullish(),
-});
-
 const SourceControlSecurityTokenPropertiesCreate: z.ZodType = z.object({
   "accessToken": z.string().nullish(),
   "refreshToken": z.string().nullish(),
@@ -469,7 +443,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/sourceControls. Registered at `@swamp/azure/automation/automation-account-source-control`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-source-control",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

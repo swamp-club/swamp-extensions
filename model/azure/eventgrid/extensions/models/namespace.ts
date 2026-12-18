@@ -791,12 +791,6 @@ const CustomDomainConfigurationInput = z.object({
   ).nullish(),
 });
 
-const TopicsConfigurationInput = z.object({
-  "customDomains": z.array(CustomDomainConfigurationInput).describe(
-    "List of custom domain configurations for the namespace.",
-  ).nullish(),
-});
-
 const StaticRoutingEnrichmentInput = z.looseObject({
   "key": z.string().describe("Static routing enrichment key.").nullish(),
   "valueType": z.string().describe(
@@ -894,79 +888,11 @@ const RoutingIdentityInfoInput = z.object({
   "userAssignedIdentity": z.string().nullish(),
 });
 
-const TopicSpacesConfigurationInput = z.object({
-  "state": z.string().describe(
-    "Indicate if Topic Spaces Configuration is enabled for the namespace. Default is Disabled. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "routeTopicResourceId": z.string().describe(
-    "Fully qualified Azure Resource Id for the Event Grid Topic to which events will be routed to from TopicSpaces under a namespace.\nThis property should be in the following format '/subscriptions/{subId}/resourcegroups/{resourceGroupName}/providers/microsoft.EventGrid/topics/{topicName}'.\nThis topic should reside in the same region where namespace is located.",
-  ).nullish(),
-  "routingEnrichments": RoutingEnrichmentsInput.describe(
-    "Routing enrichments for topic spaces configuration",
-  ).nullish(),
-  "clientAuthentication": ClientAuthenticationSettingsInput.describe(
-    "Client authentication settings for topic spaces configuration.",
-  ).nullish(),
-  "maximumSessionExpiryInHours": z.number().int().describe(
-    "The maximum session expiry in hours. The property default value is 1 hour.\nMin allowed value is 1 hour and max allowed value is 8 hours.",
-  ).nullish(),
-  "maximumClientSessionsPerAuthenticationName": z.number().int().describe(
-    "The maximum number of sessions per authentication name. The property default value is 1.\nMin allowed value is 1 and max allowed value is 100.",
-  ).nullish(),
-  "routingIdentityInfo": RoutingIdentityInfoInput.describe(
-    "Routing identity info for topic spaces configuration.",
-  ).nullish(),
-  "customDomains": z.array(CustomDomainConfigurationInput).describe(
-    "List of custom domain configurations for the namespace.",
-  ).nullish(),
-});
-
 const InboundIpRuleInput = z.object({
   "ipMask": z.string().describe("IP Address in CIDR notation e.g., 10.0.0.0/8.")
     .nullish(),
   "action": z.string().describe(
     "Action to perform based on the match or no match of the IpMask. Known values: Allow.",
-  ).nullish(),
-});
-
-const AutoScaleConfigurationInput = z.object({
-  "enableAutoScale": z.boolean().describe(
-    "Indicates whether auto-scaling is enabled for the namespace. When enabled, the namespace will automatically scale\nbetween minimumThroughputUnits and maximumThroughputUnits based on usage patterns.",
-  ).nullish(),
-  "minimumThroughputUnits": z.number().int().describe(
-    "Minimum number of Throughput Units for auto-scaling. Valid only when EnableAutoScale is true.",
-  ).nullish(),
-  "maximumThroughputUnits": z.number().int().describe(
-    "Maximum number of Throughput Units for auto-scaling. Valid only when EnableAutoScale is true.",
-  ).nullish(),
-});
-
-const NamespacePropertiesInput = z.object({
-  "privateEndpointConnections": z.array(PrivateEndpointConnectionInput)
-    .describe("List of private endpoint connections.").nullish(),
-  "topicsConfiguration": TopicsConfigurationInput.describe(
-    "Topics configuration information for the namespace resource",
-  ).nullish(),
-  "topicSpacesConfiguration": TopicSpacesConfigurationInput.describe(
-    "Topic spaces configuration information for the namespace resource",
-  ).nullish(),
-  "isZoneRedundant": z.boolean().describe(
-    "This is an optional property and it allows the user to specify if the namespace resource supports zone-redundancy capability or not. If this\nproperty is not specified explicitly by the user, its default value depends on the following conditions:\na. For Availability Zones enabled regions - The default property value would be true.\nb. For non-Availability Zones enabled regions - The default property value would be false.\nOnce specified, this property cannot be updated.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    'This determines if traffic is allowed over public network. By default it is enabled.\nYou can further restrict to specific IPs by configuring <seealso cref="P:Microsoft.Azure.Events.ResourceProvider.Common.Contracts.PubSub.NamespaceProperties.InboundIpRules" /> Known values: Enabled, Disabled, SecuredByPerimeter.',
-  ).nullish(),
-  "inboundIpRules": z.array(InboundIpRuleInput).describe(
-    "This can be used to restrict traffic from specific IPs instead of all IPs. Note: These are considered only if PublicNetworkAccess is enabled.",
-  ).nullish(),
-  "minimumTlsVersionAllowed": z.string().describe(
-    "Minimum TLS version of the publisher allowed to publish to this namespace. The TlsVersion values are shared with topics and domains; for namespaces, only TLS version 1.2 is currently supported. Known values: 1.0, 1.1, 1.2, 1.3.",
-  ).nullish(),
-  "ipAddressType": z.string().describe(
-    "IP address type for the namespace resource. Known values: IPv4, DualStack.",
-  ).nullish(),
-  "autoScaleConfiguration": AutoScaleConfigurationInput.describe(
-    "Auto-scale configuration for the namespace resource",
   ).nullish(),
 });
 
@@ -1763,7 +1689,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/namespaces. Registered at `@swamp/azure/eventgrid/namespace`. */
 export const model = {
   type: "@swamp/azure/eventgrid/namespace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -277,30 +277,6 @@ const EgressEndpointInput = z.object({
   ),
 });
 
-const CloudServicesNetworkStorageOptionsInput = z.object({
-  "mode": z.string().describe(
-    "The indicator to enable shared storage on the cloud services network. If not specified, the allocation will align with the standard storage enablement. Known values: None, Standard.",
-  ).nullish(),
-  "sizeMiB": z.number().int().describe(
-    "The requested storage allocation for the volume in Mebibytes.",
-  ).nullish(),
-  "storageApplianceId": z.string().describe(
-    "The resource ID of the storage appliance that hosts the storage.",
-  ).nullish(),
-});
-
-const CloudServicesNetworkPropertiesInput = z.object({
-  "additionalEgressEndpoints": z.array(EgressEndpointInput).describe(
-    "The list of egress endpoints. This allows for connection from a Hybrid AKS cluster to the specified endpoint.",
-  ).nullish(),
-  "enableDefaultEgressEndpoints": z.string().describe(
-    "The indicator of whether the platform default endpoints are allowed for the egress traffic. Known values: True, False.",
-  ).nullish(),
-  "storageOptions": CloudServicesNetworkStorageOptionsInput.describe(
-    "The storage options for the cloud services network.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -563,7 +539,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/cloudServicesNetworks. Registered at `@swamp/azure/networkcloud/cloud-services-network`. */
 export const model = {
   type: "@swamp/azure/networkcloud/cloud-services-network",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

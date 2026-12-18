@@ -586,41 +586,6 @@ const AssignedGroupInput = z.object({
   ).nullish(),
 });
 
-const ProjectPropertiesInput = z.object({
-  "devCenterId": z.string().describe("Resource Id of an associated DevCenter.")
-    .nullish(),
-  "description": z.string().describe("Description of the project.").nullish(),
-  "maxDevBoxesPerUser": z.number().int().describe(
-    "When specified, limits the maximum number of Dev Boxes a single user can create across all pools in the project. This will have no effect on existing Dev Boxes when reduced.",
-  ).nullish(),
-  "displayName": z.string().describe("The display name of the project.")
-    .nullish(),
-  "catalogSettings": ProjectCatalogSettingsInput.describe(
-    "Settings to be used when associating a project with a catalog.",
-  ).nullish(),
-  "customizationSettings": ProjectCustomizationSettingsInput.describe(
-    "Settings to be used for customizations.",
-  ).nullish(),
-  "devBoxAutoDeleteSettings": DevBoxAutoDeleteSettingsInput.describe(
-    "Dev Box Auto Delete settings.",
-  ).nullish(),
-  "devBoxScheduleDeleteSettings": DevBoxScheduleDeleteSettingsInput.describe(
-    "Dev Box Schedule Delete settings.",
-  ).nullish(),
-  "azureAiServicesSettings": AzureAiServicesSettingsInput.describe(
-    "Indicates whether Azure AI services are enabled for a project.",
-  ).nullish(),
-  "serverlessGpuSessionsSettings": ServerlessGpuSessionsSettingsInput.describe(
-    "Settings to be used for serverless GPU.",
-  ).nullish(),
-  "workspaceStorageSettings": WorkspaceStorageSettingsInput.describe(
-    "Settings to be used for workspace storage.",
-  ).nullish(),
-  "assignedGroups": z.array(AssignedGroupInput).describe(
-    "List of Entra ID group assignments associated with this project.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1041,7 +1006,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/projects. Registered at `@swamp/azure/devcenter/project`. */
 export const model = {
   type: "@swamp/azure/devcenter/project",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

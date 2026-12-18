@@ -173,18 +173,6 @@ const RelayClusterPropertiesInput = z.object({
   ).nullish(),
 });
 
-const RelayClusterSkuInput = z.object({
-  "name": z.string().describe(
-    "Name of the Relay cluster SKU. Known values: Dedicated.",
-  ),
-  "tier": z.string().describe(
-    "Tier of the Relay cluster SKU. Known values: Dedicated.",
-  ).nullish(),
-  "capacity": z.number().int().describe(
-    "The number of capacity units assigned to the Relay cluster.",
-  ).nullish(),
-});
-
 const RelayClusterPropertiesCreate: z.ZodType = z.object({
   "zoneRedundant": z.boolean().nullish(),
 });
@@ -326,7 +314,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Relay/clusters. Registered at `@swamp/azure/relay/cluster`. */
 export const model = {
   type: "@swamp/azure/relay/cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

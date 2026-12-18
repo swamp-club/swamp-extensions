@@ -11,3 +11,9 @@ Deno.test("identifier turns dotted and hyphenated schema names into consts", () 
   assertEquals(identifier("error-detail"), "ErrorDetail");
   assertEquals(identifier("2fa.Settings"), "Schema2faSettings");
 });
+
+Deno.test("a schema named like a JavaScript global doesn't shadow it", () => {
+  assertEquals(identifier("Function"), "FunctionSchema");
+  assertEquals(identifier("Object"), "ObjectSchema");
+  assertEquals(identifier("FunctionProperties"), "FunctionProperties");
+});

@@ -732,21 +732,6 @@ const AdditionalConfigurationInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const ProductDetailsInput: z.ZodType = z.object({
-  "displayInfo": DisplayInfoInput.describe("Display details of the product.")
-    .nullish(),
-  "hierarchyInformation": HierarchyInformationInput.describe(
-    "Hierarchy of the product which uniquely identifies the product.",
-  ),
-  "parentProvisioningDetails": ProvisioningDetailsInput.describe(
-    "Device Provisioning Details for Parent.",
-  ).nullish(),
-  "optInAdditionalConfigurations": z.array(AdditionalConfigurationInput)
-    .describe(
-      "List of additional configurations customer wants in the order item apart from the ones included in the base configuration.",
-    ).nullish(),
-});
-
 const SiteDetailsInput: z.ZodType = z.object({
   "siteId": z.string().describe("Unique Id, Identifying A Site."),
 });
@@ -803,22 +788,6 @@ const PreferencesInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const OrderItemDetailsInput: z.ZodType = z.object({
-  "productDetails": ProductDetailsInput.describe("Represents product details."),
-  "orderItemType": z.string().describe(
-    "Order item type. Known values: Purchase, Rental, External.",
-  ),
-  "orderItemMode": z.string().describe(
-    "Defines the mode of the Order item. Known values: Default, DoNotFulfill.",
-  ).nullish(),
-  "siteDetails": SiteDetailsInput.describe("Site Related Details.").nullish(),
-  "preferences": PreferencesInput.describe("Customer notification Preferences.")
-    .nullish(),
-  "notificationEmailList": z.array(z.string()).describe(
-    "Additional notification email list.",
-  ).nullish(),
-});
-
 const ShippingAddressInput: z.ZodType = z.object({
   "streetAddress1": z.string().describe("Street Address line 1.").nullish(),
   "streetAddress2": z.string().describe("Street Address line 2.").nullish(),
@@ -863,18 +832,6 @@ const AddressPropertiesInput: z.ZodType = z.object({
 const AddressDetailsInput: z.ZodType = z.object({
   "forwardAddress": AddressPropertiesInput.describe(
     "Customer address and contact details.",
-  ),
-});
-
-const OrderItemPropertiesInput: z.ZodType = z.object({
-  "orderItemDetails": OrderItemDetailsInput.describe(
-    "Represents order item details.",
-  ),
-  "addressDetails": AddressDetailsInput.describe(
-    "Represents shipping and return address for order item.",
-  ).nullish(),
-  "orderId": z.string().describe(
-    "Id of the order to which order item belongs to.",
   ),
 });
 
@@ -1622,7 +1579,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EdgeOrder/orderItems. Registered at `@swamp/azure/edgeorder/order-item`. */
 export const model = {
   type: "@swamp/azure/edgeorder/order-item",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

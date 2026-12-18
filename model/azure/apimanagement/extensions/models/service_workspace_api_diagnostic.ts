@@ -589,39 +589,6 @@ const LLMDiagnosticSettingsInput = z.object({
   ).nullish(),
 });
 
-const DiagnosticContractPropertiesInput = z.object({
-  "alwaysLog": z.string().describe(
-    "Specifies for what type of messages sampling settings should not apply. Known values: allErrors.",
-  ).nullish(),
-  "loggerId": z.string().describe("Resource Id of a target logger."),
-  "sampling": SamplingSettingsInput.describe(
-    "Sampling settings for Diagnostic.",
-  ).nullish(),
-  "frontend": PipelineDiagnosticSettingsInput.describe(
-    "Diagnostic settings for incoming/outgoing HTTP messages to the Gateway.",
-  ).nullish(),
-  "backend": PipelineDiagnosticSettingsInput.describe(
-    "Diagnostic settings for incoming/outgoing HTTP messages to the Backend",
-  ).nullish(),
-  "largeLanguageModel": LLMDiagnosticSettingsInput.describe(
-    "Large Language Models diagnostic settings",
-  ).nullish(),
-  "logClientIp": z.boolean().describe("Log the ClientIP. Default is false.")
-    .nullish(),
-  "httpCorrelationProtocol": z.string().describe(
-    "Sets correlation protocol to use for Application Insights diagnostics. Known values: None, Legacy, W3C.",
-  ).nullish(),
-  "verbosity": z.string().describe(
-    "The verbosity level applied to traces emitted by trace policies. Known values: verbose, information, error.",
-  ).nullish(),
-  "operationNameFormat": z.string().describe(
-    "The format of the Operation Name for Application Insights telemetries. Default is Name. Known values: Name, Url.",
-  ).nullish(),
-  "metrics": z.boolean().describe(
-    "Emit custom metrics via emit-metric policy. Applicable only to Application Insights diagnostic settings.",
-  ).nullish(),
-});
-
 const SamplingSettingsCreate: z.ZodType = z.object({
   "samplingType": z.string().nullish(),
   "percentage": z.number().nullish(),
@@ -923,7 +890,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/apis/diagnostics. Registered at `@swamp/azure/apimanagement/service-workspace-api-diagnostic`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-api-diagnostic",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, apiId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

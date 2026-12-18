@@ -134,19 +134,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ContextCacheContainerPropertiesInput = z.object({
-  "description": z.string().describe("Container description.").nullish(),
-  "modelName": z.string().describe(
-    "The model name associated with this container (e.g., gpt-4, claude-3). Set at create; cannot change.",
-  ),
-  "provider": z.string().describe(
-    "The AI provider associated with this container. Known values: OpenAI. Set at create; cannot change.",
-  ),
-  "timeToLive": z.number().int().describe(
-    "The Time to Live (TTL) in days (1–30) for this container. Blobs in the container that have not been accessed within this number of days will be automatically deleted. If not specified at creation time, it defaults to 1 day.",
-  ).nullish(),
-});
-
 const ContextCacheContainerPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "modelName": z.string().nullish(),
@@ -266,7 +253,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Storage/contextCaches/contextCacheContainers. Registered at `@swamp/azure/storage/context-cache-container`. */
 export const model = {
   type: "@swamp/azure/storage/context-cache-container",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, contextCacheName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -175,24 +175,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ChatModelDeploymentPropertiesInput = z.object({
-  "modelFormat": z.string().describe(
-    "Model format as published by the provider. Verify supported formats per region using the Model Catalog API. Set at create; cannot change.",
-  ),
-  "modelName": z.string().describe(
-    "Canonical provider model name available in the selected region. Verify supported values per region using the Model Catalog API. Set at create; cannot change.",
-  ),
-  "modelVersion": z.string().describe(
-    "Provider-published version of the selected model. Set at create; cannot change.",
-  ).nullish(),
-  "skuName": z.string().describe(
-    "SKU tier used by this chat model deployment. Set at create; cannot change.",
-  ).nullish(),
-  "capacity": z.number().int().describe(
-    "Provisioned SKU capacity units for this chat model deployment.",
-  ).nullish(),
-});
-
 const ChatModelDeploymentPropertiesCreate: z.ZodType = z.object({
   "modelFormat": z.string().nullish(),
   "modelName": z.string().nullish(),
@@ -326,7 +308,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Discovery/workspaces/chatModelDeployments. Registered at `@swamp/azure/discovery/workspace-chat-model-deployment`. */
 export const model = {
   type: "@swamp/azure/discovery/workspace-chat-model-deployment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

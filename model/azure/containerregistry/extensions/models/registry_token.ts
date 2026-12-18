@@ -358,18 +358,6 @@ const TokenCredentialsPropertiesInput = z.object({
   "passwords": z.array(TokenPasswordInput).nullish(),
 });
 
-const TokenPropertiesInput = z.object({
-  "scopeMapId": z.string().describe(
-    "The resource ID of the scope map to which the token will be associated with.",
-  ).nullish(),
-  "credentials": TokenCredentialsPropertiesInput.describe(
-    "The credentials that can be used for authenticating the token.",
-  ).nullish(),
-  "status": z.string().describe(
-    "The status of the token example enabled or disabled. Known values: enabled, disabled.",
-  ).nullish(),
-});
-
 const TokenCertificateCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "expiry": z.string().nullish(),
@@ -545,7 +533,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/tokens. Registered at `@swamp/azure/containerregistry/registry-token`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-token",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -174,12 +174,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AdvancedThreatProtectionPropertiesInput = z.object({
-  "state": z.string().describe(
-    "Specifies the state of the Advanced Threat Protection, whether it is enabled or disabled or a state has not been applied yet on the specific database or server. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const AdvancedThreatProtectionPropertiesCreate: z.ZodType = z.object({
   "state": z.string().nullish(),
 });
@@ -280,7 +274,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/dbformysql/flexible-server-advanced-threat-protection-setting",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serverName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

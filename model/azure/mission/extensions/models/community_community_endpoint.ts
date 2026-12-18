@@ -295,21 +295,6 @@ const CommunityEndpointDestinationRuleInput = z.object({
   ).nullish(),
 });
 
-const CommunityEndpointPropertiesInput = z.object({
-  "ruleCollection": z.array(CommunityEndpointDestinationRuleInput).describe(
-    "Community Endpoint Rule Collection.",
-  ),
-  "approvalRequired": z.boolean().describe(
-    "Whether approval is needed for the connection (True or False).",
-  ).nullish(),
-  "updateMode": z.string().describe(
-    "Whether update mode is automatic or manual. Known values: Automatic, Manual.",
-  ).nullish(),
-  "syncTo": z.array(z.string()).describe(
-    "Array of ARM resource IDs of destination communities to synchronize this endpoint's rules to. The RP creates and manages the destination CEPs automatically within each community. Maximum 100 destinations per source endpoint.",
-  ).nullish(),
-});
-
 const CommunityEndpointDestinationRuleCreate: z.ZodType = z.object({
   "destinationType": z.string().nullish(),
   "protocols": z.array(z.string()).nullish(),
@@ -533,7 +518,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/communities/communityEndpoints. Registered at `@swamp/azure/mission/community-community-endpoint`. */
 export const model = {
   type: "@swamp/azure/mission/community-community-endpoint",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, communityName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

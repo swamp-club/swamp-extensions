@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -147,7 +146,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.KubernetesConfiguration/fluxConfigurations/operations. Registered at `@swamp/azure/kubernetesconfiguration/flux-configuration-operation`. */
 export const model = {
   type: "@swamp/azure/kubernetesconfiguration/flux-configuration-operation",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterRp, clusterResourceName, clusterName, fluxConfigurationName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

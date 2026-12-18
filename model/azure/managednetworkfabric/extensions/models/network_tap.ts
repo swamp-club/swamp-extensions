@@ -301,31 +301,6 @@ const DestinationPropertiesInput = z.object({
   ).nullish(),
 });
 
-const NetworkTapPropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "networkPacketBrokerId": z.string().describe(
-    "ARM resource ID of the Network Packet Broker. Set at create; cannot change.",
-  ),
-  "destinations": z.array(DestinationPropertiesInput).describe(
-    "List of destinations to send the filter traffic.",
-  ),
-  "pollingType": z.string().describe("Polling type. Known values: Pull, Push.")
-    .nullish(),
-});
-
-const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const IsolationDomainPatchPropertiesInput = z.object({
   "encapsulation": z.string().describe(
     "Type of encapsulation. Known values: None, GRE.",
@@ -350,6 +325,8 @@ const DestinationPatchPropertiesInput = z.object({
     "ARM Resource ID of destination Tap Rule that contains match configurations.",
   ).nullish(),
 });
+
+const UserAssignedIdentityInput = z.object({});
 
 const IsolationDomainPropertiesCreate: z.ZodType = z.object({
   "encapsulation": z.string().nullish(),
@@ -605,7 +582,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkTaps. Registered at `@swamp/azure/managednetworkfabric/network-tap`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-tap",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

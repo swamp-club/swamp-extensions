@@ -254,33 +254,6 @@ const MqttBridgeRemoteBrokerConnectionSpecInput = z.object({
   ),
 });
 
-const MqttBridgeConnectorPropertiesInput = z.object({
-  "bridgeInstances": z.number().int().describe(
-    "The number of instances to deploy for a bridge rollout.",
-  ).nullish(),
-  "clientIdPrefix": z.string().describe(
-    "The client id prefix of the dynamically generated client ids.",
-  ).nullish(),
-  "image": ContainerImageInput.describe(
-    "The details of MqttBridge Docker Image.",
-  ),
-  "localBrokerConnection": LocalBrokerConnectionSpecInput.describe(
-    "The details for connecting with Local Broker.",
-  ).nullish(),
-  "logLevel": z.string().describe(
-    "The log level of the Bridge Connector instances.",
-  ).nullish(),
-  "nodeTolerations": NodeTolerationsInput.describe(
-    "The Node Tolerations for the Bridge Connector pods.",
-  ).nullish(),
-  "protocol": z.string().describe(
-    "The protocol to use for connecting with Brokers. Known values: v3, v5.",
-  ),
-  "remoteBrokerConnection": MqttBridgeRemoteBrokerConnectionSpecInput.describe(
-    "The details for connecting with Remote Broker.",
-  ),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -760,7 +733,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/mqttBridgeConnector. Registered at `@swamp/azure/iotoperationsmq/mq-mqtt-bridge-connector`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-mqtt-bridge-connector",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

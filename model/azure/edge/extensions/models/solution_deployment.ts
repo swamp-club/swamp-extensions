@@ -140,30 +140,12 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SolutionTemplateMetadataInput = z.object({
-  "subscriptionId": z.string().describe("Solution template subscription")
-    .nullish(),
-  "resourceGroupName": z.string().describe("Solution template resource group")
-    .nullish(),
-  "name": z.string().describe("Solution template name"),
-  "version": z.string().describe("Solution template version"),
-});
-
 const TargetMetadataInput = z.object({
   "capabilities": z.array(z.string()).describe("List of capabilities")
     .nullish(),
   "targetIds": z.array(z.string()).describe(
     "ARM resource IDs of the Targets resources",
   ).nullish(),
-});
-
-const SolutionDeploymentPropertiesInput = z.object({
-  "solutionTemplateProperties": SolutionTemplateMetadataInput.describe(
-    "Target properties",
-  ),
-  "input": z.record(z.string(), z.unknown().nullable()).describe("Input field")
-    .nullish(),
-  "targetProperties": TargetMetadataInput.describe("Target properties"),
 });
 
 const SolutionTemplateMetadataCreate: z.ZodType = z.object({
@@ -340,7 +322,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Edge/solutionDeployments. Registered at `@swamp/azure/edge/solution-deployment`. */
 export const model = {
   type: "@swamp/azure/edge/solution-deployment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

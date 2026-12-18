@@ -451,24 +451,6 @@ const PartnerInfoInput = z.object({
   "id": z.string().describe("Resource identifier of the partner server."),
 });
 
-const FailoverGroupPropertiesInput = z.object({
-  "readWriteEndpoint": FailoverGroupReadWriteEndpointInput.describe(
-    "Read-write endpoint of the failover group instance.",
-  ),
-  "readOnlyEndpoint": FailoverGroupReadOnlyEndpointInput.describe(
-    "Read-only endpoint of the failover group instance.",
-  ).nullish(),
-  "partnerServers": z.array(PartnerInfoInput).describe(
-    "List of partner server information for the failover group.",
-  ),
-  "databases": z.array(z.string()).describe(
-    "List of databases in the failover group.",
-  ).nullish(),
-  "secondaryType": z.string().describe(
-    "Databases secondary type on partner server. Known values: Geo, Standby.",
-  ).nullish(),
-});
-
 const FailoverGroupReadWriteEndpointCreate: z.ZodType = z.object({
   "failoverPolicy": z.string().nullish(),
   "failoverWithDataLossGracePeriodMinutes": z.number().int().nullish(),
@@ -660,7 +642,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Sql/servers/failoverGroups. Registered at `@swamp/azure/sql/server-failover-group`. */
 export const model = {
   type: "@swamp/azure/sql/server-failover-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serverName, name, properties, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

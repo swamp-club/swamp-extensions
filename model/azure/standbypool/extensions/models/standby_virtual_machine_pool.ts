@@ -239,21 +239,6 @@ const VmStateDistributionInput = z.object({
   ).nullish(),
 });
 
-const StandbyVirtualMachinePoolResourcePropertiesInput = z.object({
-  "elasticityProfile": StandbyVirtualMachinePoolElasticityProfileInput.describe(
-    "Specifies the elasticity profile of the standby virtual machine pools.",
-  ).nullish(),
-  "virtualMachineState": z.string().describe(
-    "Specifies the desired state of virtual machines in the pool. Known values: Running, Deallocated, Hibernated, Mix.",
-  ),
-  "vmStateDistribution": VmStateDistributionInput.describe(
-    "Specifies the distribution of virtual machine states in the pool when virtualMachineState is set to Mix.",
-  ).nullish(),
-  "attachedVirtualMachineScaleSetId": z.string().describe(
-    "Specifies the fully qualified resource ID of a virtual machine scale set the pool is attached to.",
-  ).nullish(),
-});
-
 const DynamicSizingCreate: z.ZodType = z.object({
   "enabled": z.boolean().nullish(),
 });
@@ -453,7 +438,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StandbyPool/standbyVirtualMachinePools. Registered at `@swamp/azure/standbypool/standby-virtual-machine-pool`. */
 export const model = {
   type: "@swamp/azure/standbypool/standby-virtual-machine-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

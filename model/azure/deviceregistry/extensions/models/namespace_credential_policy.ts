@@ -189,12 +189,6 @@ const CertificateConfigurationInput = z.object({
   ),
 });
 
-const PolicyPropertiesInput = z.object({
-  "certificate": CertificateConfigurationInput.describe(
-    "The certificate configuration.",
-  ).nullish(),
-});
-
 const BringYourOwnRootCreate: z.ZodType = z.object({
   "enabled": z.boolean().nullish(),
 });
@@ -372,7 +366,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/namespaces/credentials/policies. Registered at `@swamp/azure/deviceregistry/namespace-credential-policy`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/namespace-credential-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

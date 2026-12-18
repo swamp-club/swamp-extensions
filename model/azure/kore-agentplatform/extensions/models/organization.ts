@@ -193,21 +193,6 @@ const DefaultWorkspacePropertiesInput = z.object({
   ),
 });
 
-const OrganizationPartnerPropertiesInput = z.object({
-  "organizationName": z.string().describe(
-    "Display name of the Organization on the partner side.",
-  ),
-  "billingEmail": z.string().describe(
-    "Billing contact email address for the Organization.",
-  ),
-  "ownerEmail": z.string().describe(
-    "Initial owner email for the Organization. JIT-provisioned by the partner if the user does not already exist.",
-  ),
-  "defaultWorkspace": DefaultWorkspacePropertiesInput.describe(
-    "Default Workspace created atomically with the Organization.\nRequired at create time and immutable thereafter.\nAfter create, manage workspaces (including this default) via the standard\nWorkspace child resource operations. Set at create; cannot change.",
-  ),
-});
-
 const UserDetailsInput = z.object({
   "firstName": z.string().describe("First name of the user").nullish(),
   "lastName": z.string().describe("Last name of the user").nullish(),
@@ -229,21 +214,6 @@ const CompanyDetailsInput = z.object({
     .nullish(),
   "numberOfEmployees": z.number().int().describe(
     "Approximate number of employees.",
-  ).nullish(),
-});
-
-const OrganizationPropertiesInput = z.object({
-  "marketplaceDetails": z.array(MarketplaceDetailsInput).describe(
-    "Azure Marketplace SaaS subscriptions linked to this Organization.\nAt least one entry is required. Mutable to support Marketplace-driven\nplan changes.",
-  ),
-  "partnerProperties": OrganizationPartnerPropertiesInput.describe(
-    "Partner-specific (Kore) Organization properties.",
-  ),
-  "user": UserDetailsInput.describe(
-    "Azure customer profile metadata used by the partner for JIT provisioning.",
-  ),
-  "companyDetails": CompanyDetailsInput.describe(
-    "Organization-tier company metadata.",
   ).nullish(),
 });
 
@@ -579,7 +549,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Kore.AgentPlatform/organizations. Registered at `@swamp/azure/kore-agentplatform/organization`. */
 export const model = {
   type: "@swamp/azure/kore-agentplatform/organization",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

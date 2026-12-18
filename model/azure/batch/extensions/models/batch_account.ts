@@ -613,33 +613,6 @@ const EncryptionPropertiesInput = z.object({
   ).nullish(),
 });
 
-const BatchAccountCreatePropertiesInput = z.object({
-  "autoStorage": AutoStorageBasePropertiesInput.describe(
-    "The properties related to the auto-storage account.",
-  ).nullish(),
-  "poolAllocationMode": z.enum(["BatchService", "UserSubscription"]).describe(
-    "The pool allocation mode also affects how clients may authenticate to the Batch Service API. If the mode is BatchService, clients may authenticate using access keys or Microsoft Entra ID. If the mode is UserSubscription, clients must use Microsoft Entra ID. The default is BatchService.",
-  ).nullish(),
-  "keyVaultReference": KeyVaultReferenceInput.describe(
-    "A reference to the Azure key vault associated with the Batch account.",
-  ).nullish(),
-  "publicNetworkAccess": z.enum(["Enabled", "Disabled", "SecuredByPerimeter"])
-    .describe(
-      "The network access type for operating on the resources in the Batch account.",
-    ).nullish(),
-  "networkProfile": NetworkProfileInput.describe(
-    "The network profile only takes effect when publicNetworkAccess is enabled.",
-  ).nullish(),
-  "encryption": EncryptionPropertiesInput.describe(
-    "Configures how customer data is encrypted inside the Batch account. By default, accounts are encrypted using a Microsoft managed key. For additional control, a customer-managed key can be used instead.",
-  ).nullish(),
-  "allowedAuthenticationModes": z.array(
-    z.enum(["SharedKey", "AAD", "TaskAuthenticationToken"]),
-  ).nullable().describe(
-    "List of allowed authentication modes for the Batch account that can be used to authenticate with the data plane. This does not affect authentication with the control plane.",
-  ).nullish(),
-});
-
 const UserAssignedIdentitiesInput = z.object({});
 
 const BatchAccountIdentityInput = z.object({
@@ -1098,7 +1071,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Batch/batchAccounts. Registered at `@swamp/azure/batch/batch-account`. */
 export const model = {
   type: "@swamp/azure/batch/batch-account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

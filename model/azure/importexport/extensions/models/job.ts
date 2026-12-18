@@ -383,59 +383,6 @@ const EncryptionKeyDetailsInput = z.object({
   ).nullish(),
 });
 
-const JobDetailsInput = z.object({
-  "storageAccountId": z.string().describe(
-    "The resource identifier of the storage account where data will be imported to or exported from.",
-  ).nullish(),
-  "jobType": z.string().describe("The type of job").nullish(),
-  "returnAddress": ReturnAddressInput.describe(
-    "Specifies the return address information for the job. ",
-  ).nullish(),
-  "returnShipping": ReturnShippingInput.describe(
-    "Specifies the return carrier and customer's account with the carrier. ",
-  ).nullish(),
-  "shippingInformation": ShippingInformationInput.describe(
-    "Contains information about the Microsoft datacenter to which the drives should be shipped. ",
-  ).nullish(),
-  "deliveryPackage": DeliveryPackageInformationInput.describe(
-    "Contains information about the package being shipped by the customer to the Microsoft data center. ",
-  ).nullish(),
-  "returnPackage": PackageInformationInput.describe(
-    "Contains information about the package being shipped from the Microsoft data center to the customer to return the drives. The format is the same as the deliveryPackage property above. This property is not included if the drives have not yet been returned. ",
-  ).nullish(),
-  "diagnosticsPath": z.string().describe(
-    "The virtual blob directory to which the copy logs and backups of drive manifest files (if enabled) will be stored.",
-  ).nullish(),
-  "logLevel": z.string().describe(
-    "Default value is Error. Indicates whether error logging or verbose logging will be enabled.",
-  ).nullish(),
-  "backupDriveManifest": z.boolean().describe(
-    "Default value is false. Indicates whether the manifest files on the drives should be copied to block blobs.",
-  ).nullish(),
-  "state": z.string().describe("Current state of the job.").nullish(),
-  "cancelRequested": z.boolean().describe(
-    "Indicates whether a request has been submitted to cancel the job.",
-  ).nullish(),
-  "percentComplete": z.number().int().describe(
-    "Overall percentage completed for the job.",
-  ).nullish(),
-  "incompleteBlobListUri": z.string().describe(
-    "A blob path that points to a block blob containing a list of blob names that were not exported due to insufficient drive space. If all blobs were exported successfully, then this element is not included in the response.",
-  ).nullish(),
-  "driveList": z.array(DriveStatusInput).describe(
-    "List of up to ten drives that comprise the job. The drive list is a required element for an import job; it is not specified for export jobs.",
-  ).nullish(),
-  "export": ExportInput.describe(
-    "A property containing information about the blobs to be exported for an export job. This property is included for export jobs only.",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "Specifies the provisioning state of the job.",
-  ).nullish(),
-  "encryptionKey": EncryptionKeyDetailsInput.describe(
-    "Contains information about the encryption key.",
-  ).nullish(),
-});
-
 const ReturnAddressCreate: z.ZodType = z.object({
   "recipientName": z.string().nullish(),
   "streetAddress1": z.string().nullish(),
@@ -923,7 +870,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ImportExport/jobs. Registered at `@swamp/azure/importexport/job`. */
 export const model = {
   type: "@swamp/azure/importexport/job",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

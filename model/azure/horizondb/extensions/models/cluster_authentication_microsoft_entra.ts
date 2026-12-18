@@ -99,12 +99,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const MicrosoftEntraAuthenticationPropertiesInput = z.object({
-  "state": z.string().describe(
-    "The state of Microsoft Entra authentication. Known values: Enabled, Disabled.",
-  ),
-});
-
 const MicrosoftEntraAuthenticationPropertiesCreate: z.ZodType = z.object({
   "state": z.string().nullish(),
 });
@@ -203,7 +197,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters/authentications. Registered at `@swamp/azure/horizondb/cluster-authentication-microsoft-entra`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster-authentication-microsoft-entra",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

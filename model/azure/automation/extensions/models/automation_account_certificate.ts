@@ -164,21 +164,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CertificateCreateOrUpdatePropertiesInput = z.object({
-  "base64Value": z.string().describe(
-    "Gets or sets the base64 encoded value of the certificate.",
-  ),
-  "description": z.string().describe(
-    "Gets or sets the description of the certificate.",
-  ).nullish(),
-  "thumbprint": z.string().describe(
-    "Gets or sets the thumbprint of the certificate.",
-  ).nullish(),
-  "isExportable": z.boolean().describe(
-    "Gets or sets the is exportable flag of the certificate.",
-  ).nullish(),
-});
-
 const CertificateCreateOrUpdatePropertiesCreate: z.ZodType = z.object({
   "base64Value": z.string().nullish(),
   "description": z.string().nullish(),
@@ -294,7 +279,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/certificates. Registered at `@swamp/azure/automation/automation-account-certificate`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-certificate",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

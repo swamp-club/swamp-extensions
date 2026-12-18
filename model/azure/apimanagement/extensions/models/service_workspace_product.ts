@@ -307,34 +307,6 @@ const ProductEntityBaseParametersApplicationInput = z.object({
   ).nullish(),
 });
 
-const ProductContractPropertiesInput = z.object({
-  "description": z.string().describe(
-    "Product description. May include HTML formatting tags.",
-  ).nullish(),
-  "terms": z.string().describe(
-    "Product terms of use. Developers trying to subscribe to the product will be presented and required to accept these terms before they can complete the subscription process.",
-  ).nullish(),
-  "subscriptionRequired": z.boolean().describe(
-    'Whether a product subscription is required for accessing APIs included in this product. If true, the product is referred to as "protected" and a valid subscription key is required for a request to an API included in the product to succeed. If false, the product is referred to as "open" and requests to an API included in the product can be made without a subscription key. If property is omitted when creating a new product it\'s value is assumed to be true.',
-  ).nullish(),
-  "approvalRequired": z.boolean().describe(
-    "whether subscription approval is required. If false, new subscriptions will be approved automatically enabling developers to call the product’s APIs immediately after subscribing. If true, administrators must manually approve the subscription before the developer can any of the product’s APIs. Can be present only if subscriptionRequired property is present and has a value of false.",
-  ).nullish(),
-  "subscriptionsLimit": z.number().int().describe(
-    "Whether the number of subscriptions a user can have to this product at the same time. Set to null or omit to allow unlimited per user subscriptions. Can be present only if subscriptionRequired property is present and has a value of false.",
-  ).nullish(),
-  "authenticationType": z.array(z.string()).describe(
-    "Type of supported authentication for the product. The application configuration is required for application-token authentication type. The subscription-key authentication type is used by default. If the property is omitted, the subscription-key authentication type is used.",
-  ).nullish(),
-  "application": ProductEntityBaseParametersApplicationInput.describe(
-    "Specifies identity provider settings needed to authorize applications API calls.",
-  ).nullish(),
-  "state": z.enum(["notPublished", "published"]).describe(
-    "whether product is published or not. Published products are discoverable by users of developer portal. Non published products are visible only to administrators. Default state of Product is notPublished.",
-  ).nullish(),
-  "displayName": z.string().describe("Product name."),
-});
-
 const ProductApplicationContractEntraCreate: z.ZodType = z.object({
   "applicationId": z.string().nullish(),
   "audience": z.string().nullish(),
@@ -522,7 +494,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/products. Registered at `@swamp/azure/apimanagement/service-workspace-product`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-product",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

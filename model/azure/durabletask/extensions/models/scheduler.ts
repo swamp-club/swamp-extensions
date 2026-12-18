@@ -201,25 +201,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SchedulerSkuInput = z.object({
-  "name": z.string().describe(
-    "The name of the SKU Known values: Dedicated, Consumption.",
-  ),
-  "capacity": z.number().int().describe(
-    "The SKU capacity. This allows scale out/in for the resource and impacts zone redundancy",
-  ).nullish(),
-});
-
-const SchedulerPropertiesInput = z.object({
-  "ipAllowlist": z.array(z.string()).describe(
-    "IP allow list for durable task scheduler. Values can be IPv4, IPv6 or CIDR",
-  ),
-  "sku": SchedulerSkuInput.describe("SKU of the durable task scheduler"),
-  "publicNetworkAccess": z.string().describe(
-    "Allow or disallow public network access to durable task scheduler Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -486,7 +467,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DurableTask/schedulers. Registered at `@swamp/azure/durabletask/scheduler`. */
 export const model = {
   type: "@swamp/azure/durabletask/scheduler",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

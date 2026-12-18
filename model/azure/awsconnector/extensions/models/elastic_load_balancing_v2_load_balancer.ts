@@ -439,7 +439,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AwsConnector/elasticLoadBalancingV2LoadBalancers. Registered at `@swamp/azure/awsconnector/elastic-load-balancing-v2-load-balancer`. */
 export const model = {
   type: "@swamp/azure/awsconnector/elastic-load-balancing-v2-load-balancer",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

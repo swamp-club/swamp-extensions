@@ -1126,54 +1126,6 @@ const AuthenticationInput = z.object({
   ).nullish(),
 });
 
-const SqlServerInstancePropertiesInput = z.object({
-  "version": z.string().describe(
-    "SQL Server version. Known values: Unknown, SQL Server 2012, SQL Server 2014, SQL Server 2016, SQL Server 2017, SQL Server 2019, SQL Server 2022, SQL Server 2025.",
-  ).nullish(),
-  "edition": z.string().describe(
-    "SQL Server edition. Known values: Evaluation, Enterprise, Standard, Web, Developer, Express, Business Intelligence, Standard Developer, Unknown.",
-  ).nullish(),
-  "cores": z.string().describe(
-    "The number of total cores of the Operating System Environment (OSE) hosting the SQL Server instance.",
-  ).nullish(),
-  "discoverySource": z.string().describe(
-    "Indicates the discovery agent or client for this instance. Known values: Azure Arc, Azure Migrate, ADS, SSMS, SSMA, Import, DMS-Portal, DMS-PS, DMS-CLI, DMS-SDK, Other.",
-  ).nullish(),
-  "instanceName": z.string().describe("SQL Server instance name.").nullish(),
-  "hostType": z.string().describe(
-    "Type of host for Azure Arc SQL Server Known values: Azure Virtual Machine, Azure VMWare Virtual Machine, Azure Kubernetes Service, AWS VMWare Virtual Machine, AWS Kubernetes Service, GCP VMWare Virtual Machine, GCP Kubernetes Service, Container, Virtual Machine, Physical Server, AWS Virtual Machine, GCP Virtual Machine, Hyper-V Virtual Machine, Other.",
-  ).nullish(),
-  "databaseMirroringEndpoint": DBMEndpointInput.describe(
-    "Database mirroring endpoint related properties.",
-  ).nullish(),
-  "failoverCluster": FailoverClusterInput.describe(
-    "Failover Cluster Instance properties.",
-  ).nullish(),
-  "backupPolicy": BackupPolicyInput.describe(
-    "The backup profile for the SQL server.",
-  ).nullish(),
-  "upgradeLockedUntil": z.string().describe(
-    "Upgrade Action for this resource is locked until it expires. The Expiration time indicated by this value. It is not locked when it is empty.",
-  ).nullish(),
-  "monitoring": MonitoringInput.describe("The monitoring configuration.")
-    .nullish(),
-  "migration": MigrationInput.describe(
-    "Migration related configuration and status.",
-  ).nullish(),
-  "bestPracticesAssessment": BestPracticesAssessmentInput.describe(
-    "The configuration related to SQL best practices assessment.",
-  ).nullish(),
-  "clientConnection": ClientConnectionInput.describe(
-    "Client connection related configuration.",
-  ).nullish(),
-  "serviceType": z.string().describe(
-    "Indicates if the resource represents a SQL Server engine or a SQL Server component service installed on the host. Known values: Engine, SSRS, SSAS, SSIS, PBIRS.",
-  ).nullish(),
-  "authentication": AuthenticationInput.describe(
-    "Authentication related configuration for the SQL Server Instance.",
-  ).nullish(),
-});
-
 const DBMEndpointCreate: z.ZodType = z.object({});
 
 const FailoverClusterCreate: z.ZodType = z.object({});
@@ -2219,7 +2171,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureArcData/sqlServerInstances. Registered at `@swamp/azure/azurearcdata/sql-server-instance`. */
 export const model = {
   type: "@swamp/azure/azurearcdata/sql-server-instance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

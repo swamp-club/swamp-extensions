@@ -177,27 +177,6 @@ const ActionListInput = z.object({
   ).nullish(),
 });
 
-const AlertRulePropertiesInput = z.object({
-  "tenantScope": z.string().describe(
-    "The tenant GUID. Must be provided for tenant-level and management group events rules.",
-  ).nullish(),
-  "scopes": z.array(z.string()).describe(
-    "A list of resource IDs that will be used as prefixes. The alert will only apply to Activity Log events with resource IDs that fall under one of these prefixes. This list must include at least one item.",
-  ).nullish(),
-  "condition": AlertRuleAllOfConditionInput.describe(
-    "The condition that will cause this alert to activate.",
-  ),
-  "actions": ActionListInput.describe(
-    "The actions that will activate when the condition is met.",
-  ),
-  "enabled": z.boolean().describe(
-    "Indicates whether this Activity Log Alert rule is enabled. If an Activity Log Alert rule is not enabled, then none of its actions will be activated.",
-  ).nullish(),
-  "description": z.string().describe(
-    "A description of this Activity Log Alert rule.",
-  ).nullish(),
-});
-
 const AlertRuleLeafConditionCreate: z.ZodType = z.object({
   "field": z.string().nullish(),
   "equals": z.string().nullish(),
@@ -416,7 +395,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AlertsManagement/tenantActivityLogAlerts. Registered at `@swamp/azure/alertsmanagement/tenant-activity-log-alert`. */
 export const model = {
   type: "@swamp/azure/alertsmanagement/tenant-activity-log-alert",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: managementGroupName, name, properties, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

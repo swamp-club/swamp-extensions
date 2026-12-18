@@ -146,24 +146,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AutoImportJobPropertiesInput = z.object({
-  "adminStatus": z.string().describe(
-    "The administrative status of the auto import job. Possible values: 'Enable', 'Disable'. Passing in a value of 'Disable' will disable the current active auto import job. By default it is set to 'Enable'. Known values: Enable, Disable.",
-  ).nullish(),
-  "autoImportPrefixes": z.array(z.string()).describe(
-    "An array of blob paths/prefixes that get auto imported to the cluster namespace. It has '/' as the default value. Number of maximum allowed paths is 100. Set at create; cannot change.",
-  ).nullish(),
-  "conflictResolutionMode": z.string().describe(
-    "How the auto import job will handle conflicts. For example, if the auto import job is trying to bring in a directory, but a file is at that path, how it handles it. Fail indicates that the auto import job should stop immediately and not do anything with the conflict. Skip indicates that it should pass over the conflict. OverwriteIfDirty causes the auto import job to delete and re-import the file or directory if it is a conflicting type, is dirty, or is currently released. OverwriteAlways extends OverwriteIfDirty to include releasing files that had been restored but were not dirty. Please reference https://learn.microsoft.com/en-us/azure/azure-managed-lustre/blob-integration#conflict-resolution-mode for a thorough explanation of these resolution modes. Known values: Fail, Skip, OverwriteIfDirty, OverwriteAlways. Set at create; cannot change.",
-  ).nullish(),
-  "enableDeletions": z.boolean().describe(
-    "Whether or not to enable deletions during auto import. This only affects overwrite-dirty. Set at create; cannot change.",
-  ).nullish(),
-  "maximumErrors": z.number().int().describe(
-    "Total non-conflict-oriented errors (e.g., OS errors) Import will tolerate before exiting with failure. -1 means infinite. 0 means exit immediately on any error. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const AutoImportJobPropertiesCreate: z.ZodType = z.object({
   "adminStatus": z.string().nullish(),
   "autoImportPrefixes": z.array(z.string()).nullish(),
@@ -406,7 +388,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageCache/amlFilesystems/autoImportJobs. Registered at `@swamp/azure/storagecache/aml-filesystem-auto-import-job`. */
 export const model = {
   type: "@swamp/azure/storagecache/aml-filesystem-auto-import-job",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, amlFilesystemName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

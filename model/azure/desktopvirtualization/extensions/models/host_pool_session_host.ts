@@ -421,13 +421,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SessionHostPropertiesInput = z.object({
-  "allowNewSession": z.boolean().describe("Allow a new session.").nullish(),
-  "assignedUser": z.string().describe("User assigned to SessionHost.")
-    .nullish(),
-  "friendlyName": z.string().describe("Friendly name of SessionHost").nullish(),
-});
-
 const SessionHostPropertiesCreate: z.ZodType = z.object({
   "allowNewSession": z.boolean().nullish(),
   "assignedUser": z.string().nullish(),
@@ -597,7 +590,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/hostPools/sessionHosts. Registered at `@swamp/azure/desktopvirtualization/host-pool-session-host`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/host-pool-session-host",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, hostPoolName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

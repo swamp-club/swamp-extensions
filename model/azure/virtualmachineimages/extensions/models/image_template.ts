@@ -481,10 +481,10 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ImageTemplateSourceInput = z.looseObject({
-  "type": z.string().describe(
-    "Specifies the type of source image you want to start with.",
-  ),
+const PlatformImagePurchasePlanInput = z.object({
+  "planName": z.string().describe("Name of the purchase plan."),
+  "planProduct": z.string().describe("Product of the purchase plan."),
+  "planPublisher": z.string().describe("Publisher of the purchase plan."),
 });
 
 const ImageTemplateCustomizerInput = z.looseObject({
@@ -600,45 +600,6 @@ const ImageTemplateAutoRunInput = z.object({
   ).nullish(),
 });
 
-const ImageTemplatePropertiesInput = z.object({
-  "source": ImageTemplateSourceInput.describe(
-    "Specifies the properties used to describe the source image.",
-  ),
-  "customize": z.array(ImageTemplateCustomizerInput).describe(
-    "Specifies the properties used to describe the customization steps of the image, like Image source etc",
-  ).nullish(),
-  "optimize": ImageTemplatePropertiesOptimizeInput.describe(
-    "Specifies optimization to be performed on image.",
-  ).nullish(),
-  "validate": ImageTemplatePropertiesValidateInput.describe(
-    "Configuration options and list of validations to be performed on the resulting image.",
-  ).nullish(),
-  "distribute": z.array(ImageTemplateDistributorInput).describe(
-    "The distribution targets where the image output needs to go to.",
-  ),
-  "errorHandling": ImageTemplatePropertiesErrorHandlingInput.describe(
-    "Error handling options upon a build failure",
-  ).nullish(),
-  "buildTimeoutInMinutes": z.number().int().describe(
-    "Maximum duration to wait while building the image template (includes all customizations, optimization, validations, and distributions). Omit or specify 0 to use the default (4 hours).",
-  ).nullish(),
-  "vmProfile": ImageTemplateVmProfileInput.describe(
-    "Describes how virtual machine is set up to build images",
-  ).nullish(),
-  "additionalDataDisks": z.array(DataDiskInput).describe(
-    "Optional array of additional data disks to be added to the image.",
-  ).nullish(),
-  "stagingResourceGroup": z.string().describe(
-    "The staging resource group id in the same subscription as the image template that will be used to build the image. If this field is empty, a resource group with a random name will be created. If the resource group specified in this field doesn't exist, it will be created with the same name. If the resource group specified exists, it must be empty and in the same region as the image template. The resource group created will be deleted during template deletion if this field is empty or the resource group specified doesn't exist, but if the resource group specified exists the resources created in the resource group will be deleted during template deletion and the resource group itself will remain.",
-  ).nullish(),
-  "autoRun": ImageTemplateAutoRunInput.describe(
-    "Indicates whether or not to automatically run the image template build on template creation or update.",
-  ).nullish(),
-  "managedResourceTags": z.record(z.string(), z.string().nullable()).describe(
-    "Tags that will be applied to the resource group and/or resources created by the service.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ImageTemplateIdentityInput = z.object({
@@ -651,12 +612,6 @@ const ImageTemplateIdentityInput = z.object({
   ).describe(
     "The set of user assigned identities associated with the resource. The userAssignedIdentities dictionary keys will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}. The dictionary values can be empty objects ({}) in requests.",
   ).nullish(),
-});
-
-const PlatformImagePurchasePlanInput = z.object({
-  "planName": z.string().describe("Name of the purchase plan."),
-  "planProduct": z.string().describe("Product of the purchase plan."),
-  "planPublisher": z.string().describe("Publisher of the purchase plan."),
 });
 
 const PlatformImagePurchasePlanCreate: z.ZodType = z.object({
@@ -1373,7 +1328,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.VirtualMachineImages/imageTemplates. Registered at `@swamp/azure/virtualmachineimages/image-template`. */
 export const model = {
   type: "@swamp/azure/virtualmachineimages/image-template",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

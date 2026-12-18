@@ -284,15 +284,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DomainPropertiesInput = z.object({
-  "domainManagement": z.string().describe(
-    "Describes how a Domains resource is being managed. Known values: AzureManaged, CustomerManaged, CustomerManagedInExchangeOnline.",
-  ),
-  "userEngagementTracking": z.string().describe(
-    "Describes whether user engagement tracking is enabled or disabled. Known values: Disabled, Enabled.",
-  ).nullish(),
-});
-
 const DomainPropertiesCreate: z.ZodType = z.object({
   "domainManagement": z.string().nullish(),
   "userEngagementTracking": z.string().nullish(),
@@ -475,7 +466,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Communication/emailServices/domains. Registered at `@swamp/azure/communication/email-service-domain`. */
 export const model = {
   type: "@swamp/azure/communication/email-service-domain",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, emailServiceName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

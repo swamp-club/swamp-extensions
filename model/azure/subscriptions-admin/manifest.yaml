@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/subscriptions-admin"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Subscriptions.Admin infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: delegated_provider_offer, delegated_provider, directory_tenant, location_operations_status, location_quota, location, manifest, offer_offer_delegation, offer, plan, subscription_acquired_plan, subscription
+  - Updated: delegated_provider_offer, delegated_provider, location_operations_status, location_quota, manifest
 models:
   - delegated_provider.ts
   - delegated_provider_offer.ts

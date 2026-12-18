@@ -272,92 +272,6 @@ const TimeInput = z.object({
   "minute": z.number().int().describe("The minute."),
 });
 
-const ScalingPlanPersonalSchedulePropertiesInput = z.object({
-  "daysOfWeek": z.array(
-    z.enum([
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-      "Sunday",
-    ]),
-  ).describe("Set of days of the week on which this schedule is active.")
-    .nullish(),
-  "rampUpStartTime": TimeInput.describe("Starting time for ramp up period.")
-    .nullish(),
-  "rampUpAutoStartHosts": z.string().describe(
-    "The desired startup behavior during the ramp up period for personal vms in the hostpool. Known values: None, WithAssignedUser, All.",
-  ).nullish(),
-  "rampUpStartVMOnConnect": z.string().describe(
-    "The desired configuration of Start VM On Connect for the hostpool during the ramp up phase. If this is disabled, session hosts must be turned on using rampUpAutoStartHosts or by turning them on manually. Known values: Enable, Disable.",
-  ).nullish(),
-  "rampUpActionOnDisconnect": z.string().describe(
-    "Action to be taken after a user disconnect during the ramp up period. Known values: None, Deallocate, Hibernate.",
-  ).nullish(),
-  "rampUpMinutesToWaitOnDisconnect": z.number().int().describe(
-    "The time in minutes to wait before performing the desired session handling action when a user disconnects during the ramp up period.",
-  ).nullish(),
-  "rampUpActionOnLogoff": z.string().describe(
-    "Action to be taken after a logoff during the ramp up period. Known values: None, Deallocate, Hibernate.",
-  ).nullish(),
-  "rampUpMinutesToWaitOnLogoff": z.number().int().describe(
-    "The time in minutes to wait before performing the desired session handling action when a user logs off during the ramp up period.",
-  ).nullish(),
-  "peakStartTime": TimeInput.describe("Starting time for peak period.")
-    .nullish(),
-  "peakStartVMOnConnect": z.string().describe(
-    "The desired configuration of Start VM On Connect for the hostpool during the peak phase. Known values: Enable, Disable.",
-  ).nullish(),
-  "peakActionOnDisconnect": z.string().describe(
-    "Action to be taken after a user disconnect during the peak period. Known values: None, Deallocate, Hibernate.",
-  ).nullish(),
-  "peakMinutesToWaitOnDisconnect": z.number().int().describe(
-    "The time in minutes to wait before performing the desired session handling action when a user disconnects during the peak period.",
-  ).nullish(),
-  "peakActionOnLogoff": z.string().describe(
-    "Action to be taken after a logoff during the peak period. Known values: None, Deallocate, Hibernate.",
-  ).nullish(),
-  "peakMinutesToWaitOnLogoff": z.number().int().describe(
-    "The time in minutes to wait before performing the desired session handling action when a user logs off during the peak period.",
-  ).nullish(),
-  "rampDownStartTime": TimeInput.describe("Starting time for ramp down period.")
-    .nullish(),
-  "rampDownStartVMOnConnect": z.string().describe(
-    "The desired configuration of Start VM On Connect for the hostpool during the ramp down phase. Known values: Enable, Disable.",
-  ).nullish(),
-  "rampDownActionOnDisconnect": z.string().describe(
-    "Action to be taken after a user disconnect during the ramp down period. Known values: None, Deallocate, Hibernate.",
-  ).nullish(),
-  "rampDownMinutesToWaitOnDisconnect": z.number().int().describe(
-    "The time in minutes to wait before performing the desired session handling action when a user disconnects during the ramp down period.",
-  ).nullish(),
-  "rampDownActionOnLogoff": z.string().describe(
-    "Action to be taken after a logoff during the ramp down period. Known values: None, Deallocate, Hibernate.",
-  ).nullish(),
-  "rampDownMinutesToWaitOnLogoff": z.number().int().describe(
-    "The time in minutes to wait before performing the desired session handling action when a user logs off during the ramp down period.",
-  ).nullish(),
-  "offPeakStartTime": TimeInput.describe("Starting time for off-peak period.")
-    .nullish(),
-  "offPeakStartVMOnConnect": z.string().describe(
-    "The desired configuration of Start VM On Connect for the hostpool during the off-peak phase. Known values: Enable, Disable.",
-  ).nullish(),
-  "offPeakActionOnDisconnect": z.string().describe(
-    "Action to be taken after a user disconnect during the off-peak period. Known values: None, Deallocate, Hibernate.",
-  ).nullish(),
-  "offPeakMinutesToWaitOnDisconnect": z.number().int().describe(
-    "The time in minutes to wait before performing the desired session handling action when a user disconnects during the off-peak period.",
-  ).nullish(),
-  "offPeakActionOnLogoff": z.string().describe(
-    "Action to be taken after a logoff during the off-peak period. Known values: None, Deallocate, Hibernate.",
-  ).nullish(),
-  "offPeakMinutesToWaitOnLogoff": z.number().int().describe(
-    "The time in minutes to wait before performing the desired session handling action when a user logs off during the off-peak period.",
-  ).nullish(),
-});
-
 const TimeCreate: z.ZodType = z.object({
   "hour": z.number().int().nullish(),
   "minute": z.number().int().nullish(),
@@ -666,7 +580,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/scalingPlans/personalSchedules. Registered at `@swamp/azure/desktopvirtualization/scaling-plan-personal-schedule`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/scaling-plan-personal-schedule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, scalingPlanName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

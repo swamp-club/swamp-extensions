@@ -230,17 +230,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const SolutionTemplatePropertiesInput = z.object({
-  "description": z.string().describe("Description of Solution template"),
-  "capabilities": z.array(z.string()).describe("List of capabilities"),
-  "state": z.string().describe(
-    "State of resource Known values: active, inactive.",
-  ).nullish(),
-  "enableExternalValidation": z.boolean().describe(
-    "Flag to enable external validation",
-  ).nullish(),
-});
-
 const SolutionTemplatePropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "capabilities": z.array(z.string()).nullish(),
@@ -396,7 +385,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Edge/solutionTemplates. Registered at `@swamp/azure/edge/solution-template`. */
 export const model = {
   type: "@swamp/azure/edge/solution-template",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

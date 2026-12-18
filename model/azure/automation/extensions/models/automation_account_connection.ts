@@ -169,18 +169,6 @@ const ConnectionTypeAssociationPropertyInput = z.object({
     .nullish(),
 });
 
-const ConnectionCreateOrUpdatePropertiesInput = z.object({
-  "description": z.string().describe(
-    "Gets or sets the description of the connection.",
-  ).nullish(),
-  "connectionType": ConnectionTypeAssociationPropertyInput.describe(
-    "Gets or sets the connectionType of the connection.",
-  ),
-  "fieldDefinitionValues": z.record(z.string(), z.string().nullable()).describe(
-    "Gets or sets the field definition properties of the connection.",
-  ).nullish(),
-});
-
 const ConnectionTypeAssociationPropertyCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
 });
@@ -304,7 +292,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/connections. Registered at `@swamp/azure/automation/automation-account-connection`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

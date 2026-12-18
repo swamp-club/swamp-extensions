@@ -119,7 +119,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ErrorInput = z.object({
+const ErrorSchemaInput = z.object({
   "code": z.string().describe("The code of error.").nullish(),
   "message": z.string().describe("The message of error.").nullish(),
 });
@@ -128,28 +128,29 @@ const EurekaServerPropertiesInput = z.object({
   "enabledState": z.string().describe(
     "Enabled state of the eureka server. This is only used in Consumption tier. Known values: Enabled, Disabled.",
   ).nullish(),
-  "error": ErrorInput.describe("Error when applying eureka server settings.")
-    .nullish(),
+  "error": ErrorSchemaInput.describe(
+    "Error when applying eureka server settings.",
+  ).nullish(),
 });
 
-const ErrorCreate: z.ZodType = z.object({
+const ErrorSchemaCreate: z.ZodType = z.object({
   "code": z.string().nullish(),
   "message": z.string().nullish(),
 });
 
 const EurekaServerPropertiesCreate: z.ZodType = z.object({
   "enabledState": z.string().nullish(),
-  "error": ErrorCreate.nullish(),
+  "error": ErrorSchemaCreate.nullish(),
 });
 
-const ErrorUpdate: z.ZodType = z.object({
+const ErrorSchemaUpdate: z.ZodType = z.object({
   "code": z.string().nullish(),
   "message": z.string().nullish(),
 });
 
 const EurekaServerPropertiesUpdate: z.ZodType = z.object({
   "enabledState": z.string().nullish(),
-  "error": ErrorUpdate.nullish(),
+  "error": ErrorSchemaUpdate.nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -171,7 +172,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "code": z.string().describe("The code of error.").nullish(),
   "message": z.string().describe("The message of error.").nullish(),
 });
@@ -182,7 +183,7 @@ const EurekaServerProperties = z.looseObject({
   "enabledState": z.string().describe(
     "Enabled state of the eureka server. This is only used in Consumption tier.",
   ).nullish(),
-  "error": Error.describe("Error when applying eureka server settings.")
+  "error": ErrorSchema.describe("Error when applying eureka server settings.")
     .nullish(),
 });
 
@@ -236,7 +237,20 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppPlatform/Spring/eurekaServers. Registered at `@swamp/azure/appplatform/spring-eureka-server`. */
 export const model = {
   type: "@swamp/azure/appplatform/spring-eureka-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

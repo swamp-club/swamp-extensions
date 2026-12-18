@@ -710,37 +710,6 @@ const DatabasePropertiesGeoReplicationInput = z.object({
   ).nullish(),
 });
 
-const DatabaseCreatePropertiesInput = z.object({
-  "clientProtocol": z.string().describe(
-    "Specifies whether redis clients can connect using TLS-encrypted or plaintext redis protocols. Default is TLS-encrypted. Known values: Encrypted, Plaintext.",
-  ).nullish(),
-  "port": z.number().int().describe(
-    "TCP port of the database endpoint. Specified at create time. Defaults to an available port. Set at create; cannot change.",
-  ).nullish(),
-  "clusteringPolicy": z.string().describe(
-    "Clustering policy - default is OSSCluster. This property can be updated only if the current value is NoCluster. If the value is OSSCluster or EnterpriseCluster, it cannot be updated without deleting the database. Known values: EnterpriseCluster, OSSCluster, NoCluster.",
-  ).nullish(),
-  "evictionPolicy": z.string().describe(
-    "Redis eviction policy - default is VolatileLRU Known values: AllKeysLFU, AllKeysLRU, AllKeysRandom, VolatileLRU, VolatileLFU, VolatileTTL, VolatileRandom, NoEviction.",
-  ).nullish(),
-  "persistence": PersistenceInput.describe("Persistence settings").nullish(),
-  "modules": z.array(ModuleInput).describe(
-    "Optional set of redis modules to enable in this database - modules can only be added at creation time. Set at create; cannot change.",
-  ).nullish(),
-  "geoReplication": DatabasePropertiesGeoReplicationInput.describe(
-    "Optional set of properties to configure geo replication for this database. Set at create; cannot change.",
-  ).nullish(),
-  "deferUpgrade": z.string().describe(
-    "Option to defer upgrade when newest version is released - default is NotDeferred. Learn more: https://aka.ms/redisversionupgrade Known values: Deferred, NotDeferred.",
-  ).nullish(),
-  "accessKeysAuthentication": z.string().describe(
-    "This property can be Enabled/Disabled to allow or deny access with the current access keys. Can be updated even after database is created. Default is Disabled. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "notifyKeyspaceEvents": z.string().describe(
-    "Specifies which keyspace events should trigger notifications. Default is an empty string, meaning this feature is disabled. When enabled, at least 'K' (keyspace events) or 'E' (keyevent events) must be present. For example, 'AKE' enables all standard events. See https://redis.io/docs/latest/develop/use/keyspace-notifications/ for the complete list of event types.",
-  ).nullish(),
-});
-
 const PersistenceCreate: z.ZodType = z.object({
   "aofEnabled": z.boolean().nullish(),
   "rdbEnabled": z.boolean().nullish(),
@@ -988,7 +957,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cache/redisEnterprise/databases. Registered at `@swamp/azure/cache/redis-enterprise-database`. */
 export const model = {
   type: "@swamp/azure/cache/redis-enterprise-database",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

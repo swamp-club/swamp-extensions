@@ -171,17 +171,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const PlacementPolicyPropertiesInput = z.looseObject({
-  "type": z.string().describe(
-    "Placement Policy type Known values: VmVm, VmHost.",
-  ),
-  "state": z.string().describe(
-    "Whether the placement policy is enabled or disabled Known values: Enabled, Disabled.",
-  ).nullish(),
-  "displayName": z.string().describe("Display name of the placement policy")
-    .nullish(),
-});
-
 const VmVmPlacementPolicyPropertiesCreate: z.ZodType = z.object({
   "type": z.literal("VmVm"),
   "state": z.string().nullish(),
@@ -333,7 +322,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AVS/privateClouds/clusters/placementPolicies. Registered at `@swamp/azure/avs/private-cloud-cluster-placement-policy`. */
 export const model = {
   type: "@swamp/azure/avs/private-cloud-cluster-placement-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, privateCloudName, clusterName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

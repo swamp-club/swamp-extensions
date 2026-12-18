@@ -99,18 +99,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const PasswordAuthenticationPropertiesInput = z.object({
-  "state": z.string().describe(
-    "The state of PostgreSQL username-and-password authentication. Known values: Enabled, Disabled.",
-  ),
-  "administratorLogin": z.string().describe(
-    "The PostgreSQL administrator login name. This value is returned in responses after it is set. After it is set, renaming is not supported. Setting the login requires password authentication state to be Enabled in the same request. Set at create; cannot change.",
-  ).nullish(),
-  "administratorLoginPassword": z.string().meta({ sensitive: true }).describe(
-    "The PostgreSQL administrator password. Setting the password requires password authentication state to be Enabled in the same request.",
-  ).nullish(),
-});
-
 const PasswordAuthenticationPropertiesCreate: z.ZodType = z.object({
   "state": z.string().nullish(),
   "administratorLogin": z.string().nullish(),
@@ -224,7 +212,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters/authentications. Registered at `@swamp/azure/horizondb/cluster-authentication-password-method`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster-authentication-password-method",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

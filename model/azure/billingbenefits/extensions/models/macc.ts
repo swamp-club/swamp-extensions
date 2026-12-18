@@ -651,62 +651,6 @@ const MaccMilestoneInput = z.object({
   ).nullish(),
 });
 
-const MaccModelPropertiesInput = z.object({
-  "status": z.string().describe(
-    "Represents the current status of the MACC. Known values: Unknown, Scheduled, Active, Pending, Failed, Canceled, Completed, Stopped, PendingSettlement, ShortfallCharged, ShortfallWaived.",
-  ).nullish(),
-  "entityType": z.string().describe(
-    "Represents type of the object being operated on. Possible values are primary or contributor. Known values: Primary, Contributor. Set at create; cannot change.",
-  ),
-  "displayName": z.string().describe("Display name").nullish(),
-  "productCode": z.string().describe(
-    "Represents catalog UPN. Set at create; cannot change.",
-  ).nullish(),
-  "billingAccountResourceId": z.string().describe(
-    "Fully-qualified identifier of the billing account where the MACC is applied. Present only for Enterprise Agreement customers. Format must be Azure Resource ID: /providers/Microsoft.Billing/billingAccounts/{acctId:orgId}",
-  ).nullish(),
-  "commitment": CommitmentInput.describe("Commitment towards the benefit.")
-    .nullish(),
-  "startAt": z.string().describe(
-    "Must be start of month. Timestamp must be in the ISO date format YYYY-MM-DDT00:00:00Z.",
-  ).nullish(),
-  "endAt": z.string().describe(
-    "Must be end of month. Timestamp must be in the ISO date format YYYY-MM-DDT23:59:59Z.",
-  ).nullish(),
-  "systemId": z.string().describe(
-    "This is the globally unique identifier of the MACC which will not change for the lifetime of the MACC. Set at create; cannot change.",
-  ).nullish(),
-  "automaticShortfall": z.string().describe(
-    "Setting this to 'Enable' enables automatic shortfall charging when commitment is not met. Known values: Unknown, Enabled, Disabled.",
-  ).nullish(),
-  "automaticShortfallSuppressReason": AutomaticShortfallSuppressReasonInput
-    .describe(
-      "Optional field to record suppression reason for automatic shortfall.",
-    ).nullish(),
-  "shortfall": ShortfallInput.describe("MACC shortfall").nullish(),
-  "milestones": z.array(MaccMilestoneInput).describe(
-    "List of milestones associated with this MACC.",
-  ).nullish(),
-  "resourceId": z.string().describe(
-    "This is the resource identifier of either the primary MACC or the contributor. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.BillingBenefits/maccs/{maccName}.",
-  ).nullish(),
-  "allowContributors": z.boolean().describe(
-    "Setting this to true means multi-entity.",
-  ).nullish(),
-  "primaryResourceId": z.string().describe(
-    "Fully-qualified resource identifier of the primary MACC. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.BillingBenefits/maccs/{maccName}.",
-  ).nullish(),
-  "primaryBillingAccountResourceId": z.string().describe(
-    "Fully-qualified billing account resource identifier of the primary MACC. Format must be Azure Resource ID: /providers/Microsoft.Billing/billingAccounts/{acctId:orgId}.",
-  ).nullish(),
-  "appliedScopeType": z.string().describe(
-    "Type of the applied scope for the MACC. Known values: BillingAccount, BillingProfile, Customer.",
-  ).nullish(),
-  "invitationId": z.string().describe(
-    "Invitation identifier Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1239,7 +1183,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.BillingBenefits/maccs. Registered at `@swamp/azure/billingbenefits/macc`. */
 export const model = {
   type: "@swamp/azure/billingbenefits/macc",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, managedBy, kind, identity, sku, plan",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

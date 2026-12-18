@@ -297,35 +297,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ServerEndpointCreateParametersPropertiesInput = z.object({
-  "serverLocalPath": z.string().describe("Server Local path.").nullish(),
-  "cloudTiering": z.string().describe("Cloud Tiering. Known values: on, off.")
-    .nullish(),
-  "volumeFreeSpacePercent": z.number().int().describe(
-    "Level of free space to be maintained by Cloud Tiering if it is enabled.",
-  ).nullish(),
-  "tierFilesOlderThanDays": z.number().int().describe(
-    "Tier files older than days.",
-  ).nullish(),
-  "friendlyName": z.string().describe("Friendly Name").nullish(),
-  "serverResourceId": z.string().describe("Server Resource Id.").nullish(),
-  "offlineDataTransfer": z.string().describe(
-    "Offline data transfer Known values: on, off.",
-  ).nullish(),
-  "offlineDataTransferShareName": z.string().describe(
-    "Offline data transfer share name",
-  ).nullish(),
-  "initialDownloadPolicy": z.string().describe(
-    "Policy for how namespace and files are recalled during FastDr. Known values: NamespaceOnly, NamespaceThenModifiedFiles, AvoidTieredFiles.",
-  ).nullish(),
-  "localCacheMode": z.string().describe(
-    "Policy for enabling follow-the-sun business models: link local cache to cloud behavior to pre-populate before local access. Known values: DownloadNewAndModifiedFiles, UpdateLocallyCachedFiles.",
-  ).nullish(),
-  "initialUploadPolicy": z.string().describe(
-    "Policy for how the initial upload sync session is performed. Known values: ServerAuthoritative, Merge.",
-  ).nullish(),
-});
-
 const ServerEndpointCreateParametersPropertiesCreate: z.ZodType = z.object({
   "serverLocalPath": z.string().nullish(),
   "cloudTiering": z.string().nullish(),
@@ -776,7 +747,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/storagesync/storage-sync-service-sync-group-server-endpoint",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storageSyncServiceName, syncGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

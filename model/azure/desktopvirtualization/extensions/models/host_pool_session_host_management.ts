@@ -364,48 +364,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const HostPoolUpdateConfigurationPropertiesInput = z.object({
-  "deleteOriginalVm": z.boolean().describe(
-    "Whether not to save original disk. False by default.",
-  ).nullish(),
-  "maxVmsRemoved": z.number().int().describe(
-    "The maximum number of virtual machines to be removed during hostpool update.",
-  ),
-  "logOffDelayMinutes": z.number().int().describe(
-    "Grace period before logging off users in minutes.",
-  ),
-  "logOffMessage": z.string().describe(
-    "Log off message sent to user for logoff. Default value is an empty string.",
-  ).nullish(),
-});
-
-const SessionHostProvisioningConfigurationPropertiesInput = z.object({
-  "setDrainMode": z.boolean().describe(
-    "Whether the session host should be set in drain mode following provisioning.",
-  ).nullish(),
-  "instanceCount": z.number().int().describe(
-    "The number of session hosts to exist in the Host Pool.",
-  ).nullish(),
-  "canaryPolicy": z.string().describe(
-    "Policy on whether a Canary VM(a single VM to validate the configuration) should be provisioned during a session host provisioning operation. Known values: Auto, Never, Always.",
-  ).nullish(),
-});
-
-const SessionHostManagementPropertiesInput = z.object({
-  "scheduledDateTimeZone": z.string().describe(
-    "Time zone for sessionHostManagement operations as defined in https://docs.microsoft.com/dotnet/api/system.timezoneinfo.findsystemtimezonebyid. Must be set if useLocalTime is true.",
-  ),
-  "update": HostPoolUpdateConfigurationPropertiesInput.describe(
-    "Parameters for a hostpool update.",
-  ),
-  "provisioning": SessionHostProvisioningConfigurationPropertiesInput.describe(
-    "Parameters that apply when session hosts are provisioned.",
-  ).nullish(),
-  "failedSessionHostCleanupPolicy": z.string().describe(
-    "The policy that should be applied when the Session Host provisioning operation fails. Known values: KeepAll, KeepOne, KeepNone.",
-  ).nullish(),
-});
-
 const HostPoolUpdateConfigurationPropertiesCreate: z.ZodType = z.object({
   "deleteOriginalVm": z.boolean().nullish(),
   "maxVmsRemoved": z.number().int().nullish(),
@@ -612,7 +570,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/hostPools/sessionHostManagements. Registered at `@swamp/azure/desktopvirtualization/host-pool-session-host-management`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/host-pool-session-host-management",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, hostPoolName, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

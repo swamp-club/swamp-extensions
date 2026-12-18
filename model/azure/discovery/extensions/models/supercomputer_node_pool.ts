@@ -190,30 +190,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NodePoolPropertiesInput = z.object({
-  "subnetId": z.string().describe(
-    "The node pool subnet. Set at create; cannot change.",
-  ),
-  "vmSize": z.string().describe(
-    "The size of the underlying Azure VM. Known values: Standard_NC24ads_A100_v4, Standard_NC48ads_A100_v4, Standard_NC96ads_A100_v4, Standard_NC4as_T4_v3, Standard_NC8as_T4_v3, Standard_NC16as_T4_v3, Standard_NC64as_T4_v3, Standard_NV6ads_A10_v5, Standard_NV12ads_A10_v5, Standard_NV24ads_A10_v5, Standard_NV36ads_A10_v5, Standard_NV36adms_A10_v5, Standard_NV72ads_A10_v5, Standard_ND40rs_v2. Set at create; cannot change.",
-  ),
-  "maxNodeCount": z.number().int().describe("The maximum number of nodes."),
-  "minNodeCount": z.number().int().describe("The minimum number of nodes.")
-    .nullish(),
-  "scaleSetPriority": z.string().describe(
-    "The Virtual Machine Scale Set priority. If not specified, the default is 'Regular'. Known values: Regular, Spot. Set at create; cannot change.",
-  ).nullish(),
-  "osDiskSizeGb": z.number().int().describe(
-    "The size of the OS disk in GB. If not specified, the default is 120 GB. Set at create; cannot change.",
-  ).nullish(),
-  "imageCacheLowerThreshold": z.number().int().describe(
-    "The percent of disk usage before which image garbage collection is never run. This cannot be set higher than imageCacheUpperThreshold. The default is 40% Set at create; cannot change.",
-  ).nullish(),
-  "imageCacheUpperThreshold": z.number().int().describe(
-    "The percent of disk usage after which image garbage collection is guaranteed to run. The default is 60% Set at create; cannot change.",
-  ).nullish(),
-});
-
 const NodePoolPropertiesCreate: z.ZodType = z.object({
   "subnetId": z.string().nullish(),
   "vmSize": z.string().nullish(),
@@ -363,7 +339,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Discovery/supercomputers/nodePools. Registered at `@swamp/azure/discovery/supercomputer-node-pool`. */
 export const model = {
   type: "@swamp/azure/discovery/supercomputer-node-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, supercomputerName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

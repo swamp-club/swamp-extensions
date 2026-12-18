@@ -128,13 +128,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const VolumePropertiesInput = z.object({
-  "labels": z.record(z.string(), z.string().nullable()).describe(
-    "String KV pairs indicating labels",
-  ),
-  "capacityGiB": z.number().int().describe("Requested capacity in GiB"),
-});
-
 const VolumePropertiesCreate: z.ZodType = z.object({
   "labels": z.record(z.string(), z.string().nullable()).nullish(),
   "capacityGiB": z.number().int().nullish(),
@@ -264,7 +257,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerStorage/pools/volumes. Registered at `@swamp/azure/containerstorage/pool-volume`. */
 export const model = {
   type: "@swamp/azure/containerstorage/pool-volume",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, poolName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

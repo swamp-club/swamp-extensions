@@ -351,37 +351,6 @@ const AutoScalePropertiesInput = z.object({
   ).nullish(),
 });
 
-const ElasticSanPropertiesInput = z.object({
-  "sku": SkuInput.describe("resource sku"),
-  "availabilityZones": z.array(z.string()).describe(
-    'Logical zone for Elastic San resource; example: ["1"].',
-  ).nullish(),
-  "baseSizeTiB": z.number().int().describe(
-    "Base size of the Elastic San appliance in TiB. Set at create; cannot change.",
-  ).nullish(),
-  "extendedCapacitySizeTiB": z.number().int().describe(
-    "Extended size of the Elastic San appliance in TiB. Set at create; cannot change.",
-  ).nullish(),
-  "totalIops": z.number().int().describe(
-    "Total Provisioned IOPS of the Elastic San appliance. Settable only for ElasticSanVersion V2, where it is required; read-only for V1. Set at create; cannot change.",
-  ).nullish(),
-  "totalMBps": z.number().int().describe(
-    "Total Provisioned MBps Elastic San appliance. Settable only for ElasticSanVersion V2, where it is required; read-only for V1. Set at create; cannot change.",
-  ).nullish(),
-  "totalSizeTiB": z.number().int().describe(
-    "Total size of the Elastic San appliance in TB. Settable only for ElasticSanVersion V2, where it is required; read-only for V1. Set at create; cannot change.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Allow or disallow public network access to ElasticSan. Value is optional but if passed in, must be 'Enabled' or 'Disabled'. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "autoScaleProperties": AutoScalePropertiesInput.describe(
-    "Auto Scale Properties for Elastic San Appliance.",
-  ).nullish(),
-  "version": z.string().describe(
-    "Elastic San appliance version. Defaults to V1 if not specified. Known values: V1, V2. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const SkuCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "tier": z.string().nullish(),
@@ -668,7 +637,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ElasticSan/elasticSans. Registered at `@swamp/azure/elasticsan/elastic-san`. */
 export const model = {
   type: "@swamp/azure/elasticsan/elastic-san",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

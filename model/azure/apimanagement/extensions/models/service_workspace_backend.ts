@@ -690,40 +690,6 @@ const BackendBaseParametersPoolInput = z.object({
   ).nullish(),
 });
 
-const BackendContractPropertiesInput = z.object({
-  "title": z.string().describe("Backend Title.").nullish(),
-  "description": z.string().describe("Backend Description.").nullish(),
-  "resourceId": z.string().describe(
-    "Management Uri of the Resource in External System. This URL can be the Arm Resource Id of Logic Apps, Function Apps or API Apps.",
-  ).nullish(),
-  "properties": BackendPropertiesInput.describe("Backend Properties contract")
-    .nullish(),
-  "credentials": BackendCredentialsContractInput.describe(
-    "Backend Credentials Contract Properties",
-  ).nullish(),
-  "proxy": BackendProxyContractInput.describe(
-    "Backend gateway Contract Properties",
-  ).nullish(),
-  "tls": BackendTlsPropertiesInput.describe("Backend TLS Properties").nullish(),
-  "circuitBreaker": BackendCircuitBreakerInput.describe(
-    "Backend Circuit Breaker Configuration",
-  ).nullish(),
-  "azureRegion": z.string().describe(
-    "Azure region in which the backend is deployed. Can be optionally specified to use features such as carbon-optimized load balancer.",
-  ).nullish(),
-  "pool": BackendBaseParametersPoolInput.describe("Backend Pool Properties")
-    .nullish(),
-  "type": z.string().describe(
-    "Type of the backend. A backend can be either Single or Pool. Known values: Single, Pool.",
-  ).nullish(),
-  "url": z.string().describe(
-    "Runtime Url of the Backend. Required when backend type is 'Single'.",
-  ).nullish(),
-  "protocol": z.string().describe(
-    "Backend communication protocol. Required when backend type is 'Single'. Known values: http, soap.",
-  ).nullish(),
-});
-
 const X509CertificateNameCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "issuerCertificateThumbprint": z.string().nullish(),
@@ -1262,7 +1228,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/backends. Registered at `@swamp/azure/apimanagement/service-workspace-backend`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-backend",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

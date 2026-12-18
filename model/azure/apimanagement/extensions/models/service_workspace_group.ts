@@ -317,16 +317,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const GroupCreateParametersPropertiesInput = z.object({
-  "displayName": z.string().describe("Group name."),
-  "description": z.string().describe("Group description.").nullish(),
-  "type": z.enum(["custom", "system", "external"]).describe("Group type.")
-    .nullish(),
-  "externalId": z.string().describe(
-    "Identifier of the external groups, this property contains the id of the group from the external identity provider, e.g. for Azure Active Directory `aad://<tenant>.onmicrosoft.com/groups/<group object id>`; otherwise the value is null.",
-  ).nullish(),
-});
-
 const GroupCreateParametersPropertiesCreate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
   "description": z.string().nullish(),
@@ -439,7 +429,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/groups. Registered at `@swamp/azure/apimanagement/service-workspace-group`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

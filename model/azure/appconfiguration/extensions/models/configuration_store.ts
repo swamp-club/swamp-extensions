@@ -507,39 +507,6 @@ const AzureFrontDoorPropertiesInput = z.object({
   ).nullish(),
 });
 
-const ConfigurationStorePropertiesInput = z.object({
-  "encryption": EncryptionPropertiesInput.describe(
-    "The encryption settings of the configuration store.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Control permission for data plane traffic coming from public networks while private endpoint is enabled. Known values: Enabled, Disabled, SecuredByPerimeter.",
-  ).nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "Disables all authentication methods other than AAD authentication.",
-  ).nullish(),
-  "softDeleteRetentionInDays": z.number().int().describe(
-    "The amount of time in days that the configuration store will be retained when it is soft deleted.",
-  ).nullish(),
-  "defaultKeyValueRevisionRetentionPeriodInSeconds": z.number().int().describe(
-    "The duration in seconds to retain new key value revisions. Defaults to 604800 (7 days) for Free SKU stores and 2592000 (30 days) for Standard SKU stores and Premium SKU stores.",
-  ).nullish(),
-  "enablePurgeProtection": z.boolean().describe(
-    "Property specifying whether protection against purge is enabled for this configuration store.",
-  ).nullish(),
-  "dataPlaneProxy": DataPlaneProxyPropertiesInput.describe(
-    "Property specifying the configuration of data plane proxy for Azure Resource Manager (ARM).",
-  ).nullish(),
-  "createMode": z.enum(["Recover", "Default"]).describe(
-    "Indicates whether the configuration store need to be recovered. Set at create; cannot change.",
-  ).nullish(),
-  "telemetry": TelemetryPropertiesInput.describe(
-    "Property specifying the configuration of telemetry for this configuration store",
-  ).nullish(),
-  "azureFrontDoor": AzureFrontDoorPropertiesInput.describe(
-    "Property specifying the configuration of Azure Front Door for this configuration store",
-  ).nullish(),
-});
-
 const UserIdentityInput = z.object({});
 
 const ResourceIdentityInput = z.object({
@@ -939,7 +906,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppConfiguration/configurationStores. Registered at `@swamp/azure/appconfiguration/configuration-store`. */
 export const model = {
   type: "@swamp/azure/appconfiguration/configuration-store",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

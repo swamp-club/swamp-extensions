@@ -116,12 +116,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CopilotSettingsPropertiesInput = z.object({
-  "accessControlEnabled": z.boolean().describe(
-    "Boolean indicating if role-based access control is enabled for copilot in this tenant.",
-  ),
-});
-
 const CopilotSettingsPropertiesCreate: z.ZodType = z.object({
   "accessControlEnabled": z.boolean().nullish(),
 });
@@ -210,7 +204,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.PortalServices/copilotSettings. Registered at `@swamp/azure/portalservices/copilot-setting`. */
 export const model = {
   type: "@swamp/azure/portalservices/copilot-setting",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/datalakeanalytics"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DataLakeAnalytics infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: account_compute_policy, account_data_lake_store_account, account_firewall_rule, account_storage_account_container, account_storage_account, account
+  - Updated: account_compute_policy, account_firewall_rule, account_storage_account_container, account_storage_account, account
 models:
   - account.ts
   - account_compute_policy.ts

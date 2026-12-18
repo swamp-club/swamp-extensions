@@ -311,23 +311,6 @@ const PrometheusRuleInput = z.object({
   ).nullish(),
 });
 
-const PrometheusRuleGroupPropertiesInput = z.object({
-  "description": z.string().describe("Rule group description.").nullish(),
-  "enabled": z.boolean().describe("Enable/disable rule group.").nullish(),
-  "clusterName": z.string().describe(
-    "Apply rule to data from a specific cluster.",
-  ).nullish(),
-  "scopes": z.array(z.string()).describe(
-    "Target Azure Monitor workspaces resource ids. This api-version is currently limited to creating with one scope. This may change in future.",
-  ),
-  "interval": z.string().describe(
-    "The interval in which to run the Prometheus rule group represented in ISO 8601 duration format. Should be between 1 and 15 minutes",
-  ).nullish(),
-  "rules": z.array(PrometheusRuleInput).describe(
-    "Defines the rules in the Prometheus rule group.",
-  ),
-});
-
 const PrometheusRuleGroupActionCreate: z.ZodType = z.object({
   "actionGroupId": z.string().nullish(),
   "actionProperties": z.record(z.string(), z.string().nullable()).nullish(),
@@ -526,7 +509,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AlertsManagement/prometheusRuleGroups. Registered at `@swamp/azure/alertsmanagement/prometheus-rule-group`. */
 export const model = {
   type: "@swamp/azure/alertsmanagement/prometheus-rule-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

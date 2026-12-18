@@ -576,38 +576,6 @@ const GeoDataReplicationPropertiesInput = z.object({
   ).nullish(),
 });
 
-const SBNamespacePropertiesInput = z.object({
-  "minimumTlsVersion": z.string().describe(
-    "The minimum TLS version for the cluster to support, e.g. '1.2' Known values: 1.0, 1.1, 1.2, 1.3.",
-  ).nullish(),
-  "zoneRedundant": z.boolean().describe(
-    "Enabling this property creates a Premium Service Bus Namespace in regions supported availability zones. Set at create; cannot change.",
-  ).nullish(),
-  "encryption": EncryptionInput.describe(
-    "Properties of BYOK Encryption description",
-  ).nullish(),
-  "privateEndpointConnections": z.array(PrivateEndpointConnectionInput)
-    .describe("List of private endpoint connections.").nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "This property disables SAS authentication for the Service Bus namespace.",
-  ).nullish(),
-  "alternateName": z.string().describe("Alternate name for namespace")
-    .nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "This determines if traffic is allowed over public network. By default it is enabled. Known values: Enabled, Disabled, SecuredByPerimeter.",
-  ).nullish(),
-  "premiumMessagingPartitions": z.number().int().describe(
-    "The number of partitions of a Service Bus namespace. This property is only applicable to Premium SKU namespaces. The default value is 1 and possible values are 1, 2 and 4",
-  ).nullish(),
-  "platformCapabilities": PlatformCapabilitiesInput.nullish(),
-  "geoDataReplication": GeoDataReplicationPropertiesInput.describe(
-    "Geo Data Replication settings for the namespace",
-  ).nullish(),
-  "ipAddressType": z.string().describe(
-    "The IP address type for the namespace. Determines whether the namespace supports IPv4 only or both IPv4 and IPv6 (dual stack). Known values: IPv4, DualStack.",
-  ).nullish(),
-});
-
 const SBSkuInput = z.object({
   "name": z.enum(["Basic", "Standard", "Premium"]).describe(
     "Name of this SKU.",
@@ -1078,7 +1046,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceBus/namespaces. Registered at `@swamp/azure/servicebus/namespace`. */
 export const model = {
   type: "@swamp/azure/servicebus/namespace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -763,52 +763,6 @@ const IncidentReceiverInput = z.object({
   ),
 });
 
-const ActionGroupInput = z.object({
-  "groupShortName": z.string().describe(
-    "The short name of the action group. This will be used in SMS messages.",
-  ),
-  "enabled": z.boolean().describe(
-    "Indicates whether this action group is enabled. If an action group is not enabled, then none of its receivers will receive communications.",
-  ),
-  "emailReceivers": z.array(EmailReceiverInput).describe(
-    "The list of email receivers that are part of this action group.",
-  ).nullish(),
-  "smsReceivers": z.array(SmsReceiverInput).describe(
-    "The list of SMS receivers that are part of this action group.",
-  ).nullish(),
-  "webhookReceivers": z.array(WebhookReceiverInput).describe(
-    "The list of webhook receivers that are part of this action group.",
-  ).nullish(),
-  "itsmReceivers": z.array(ItsmReceiverInput).describe(
-    "The list of ITSM receivers that are part of this action group.",
-  ).nullish(),
-  "azureAppPushReceivers": z.array(AzureAppPushReceiverInput).describe(
-    "The list of AzureAppPush receivers that are part of this action group.",
-  ).nullish(),
-  "automationRunbookReceivers": z.array(AutomationRunbookReceiverInput)
-    .describe(
-      "The list of AutomationRunbook receivers that are part of this action group.",
-    ).nullish(),
-  "voiceReceivers": z.array(VoiceReceiverInput).describe(
-    "The list of voice receivers that are part of this action group.",
-  ).nullish(),
-  "logicAppReceivers": z.array(LogicAppReceiverInput).describe(
-    "The list of logic app receivers that are part of this action group.",
-  ).nullish(),
-  "azureFunctionReceivers": z.array(AzureFunctionReceiverInput).describe(
-    "The list of azure function receivers that are part of this action group.",
-  ).nullish(),
-  "armRoleReceivers": z.array(ArmRoleReceiverInput).describe(
-    "The list of ARM role receivers that are part of this action group. Roles are Azure RBAC roles and only built-in roles are supported.",
-  ).nullish(),
-  "eventHubReceivers": z.array(EventHubReceiverInput).describe(
-    "The list of event hub receivers that are part of this action group.",
-  ).nullish(),
-  "incidentReceivers": z.array(IncidentReceiverInput).describe(
-    "The list of incident receivers that are part of this action group.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1363,7 +1317,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/actionGroups. Registered at `@swamp/azure/insights/action-group`. */
 export const model = {
   type: "@swamp/azure/insights/action-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -229,15 +229,6 @@ const SshPublicKeyInput = z.object({
   "keyData": z.string().describe("The SSH public key data."),
 });
 
-const AdministratorConfigurationInput = z.object({
-  "adminUsername": z.string().describe(
-    "The user name for the administrator that will be applied to the operating systems that run Kubernetes nodes. If not supplied, a user name will be chosen by the service. Set at create; cannot change.",
-  ).nullish(),
-  "sshPublicKeys": z.array(SshPublicKeyInput).describe(
-    "The SSH configuration for the operating systems that run the nodes in the Kubernetes cluster. In some cases, specification of public keys may be required to produce a working environment. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const AgentOptionsInput = z.object({
   "hugepagesCount": z.number().int().describe(
     "The number of hugepages to allocate.",
@@ -309,39 +300,6 @@ const AgentPoolUpgradeSettingsInput = z.object({
   "maxUnavailable": z.string().describe(
     "The maximum number or percentage of nodes that can be unavailable during upgrade. This can either be set to an integer (e.g. '5') or a percentage (e.g. '50%'). If a percentage is specified, it is the percentage of the total agent pool size at the time of the upgrade. For percentages, fractional nodes are rounded up. If not specified during creation, a value of 0 is used. One of MaxSurge and MaxUnavailable must be greater than 0.",
   ).nullish(),
-});
-
-const AgentPoolPropertiesInput = z.object({
-  "administratorConfiguration": AdministratorConfigurationInput.describe(
-    "The administrator credentials to be used for the nodes in this agent pool. Set at create; cannot change.",
-  ).nullish(),
-  "agentOptions": AgentOptionsInput.describe(
-    "The configurations that will be applied to each agent in this agent pool. Set at create; cannot change.",
-  ).nullish(),
-  "attachedNetworkConfiguration": AttachedNetworkConfigurationInput.describe(
-    "The configuration of networks being attached to the agent pool for use by the workloads that run on this Kubernetes cluster. Set at create; cannot change.",
-  ).nullish(),
-  "availabilityZones": z.array(z.string()).describe(
-    "The list of availability zones of the Network Cloud cluster used for the provisioning of nodes in this agent pool. If not specified, all availability zones will be used. Set at create; cannot change.",
-  ).nullish(),
-  "count": z.number().int().describe(
-    "The number of virtual machines that use this configuration.",
-  ),
-  "labels": z.array(KubernetesLabelInput).describe(
-    "The labels applied to the nodes in this agent pool. Set at create; cannot change.",
-  ).nullish(),
-  "mode": z.string().describe(
-    "The selection of how this agent pool is utilized, either as a system pool or a user pool. System pools run the features and critical services for the Kubernetes Cluster, while user pools are dedicated to user workloads. Every Kubernetes cluster must contain at least one system node pool with at least one node. Known values: System, User, NotApplicable. Set at create; cannot change.",
-  ),
-  "taints": z.array(KubernetesLabelInput).describe(
-    "The taints applied to the nodes in this agent pool. Set at create; cannot change.",
-  ).nullish(),
-  "upgradeSettings": AgentPoolUpgradeSettingsInput.describe(
-    "The configuration of the agent pool.",
-  ).nullish(),
-  "vmSkuName": z.string().describe(
-    "The name of the VM SKU that determines the size of resources allocated for node VMs. Set at create; cannot change.",
-  ),
 });
 
 const ExtendedLocationInput = z.object({
@@ -703,7 +661,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/kubernetesClusters/agentPools. Registered at `@swamp/azure/networkcloud/kubernetes-cluster-agent-pool`. */
 export const model = {
   type: "@swamp/azure/networkcloud/kubernetes-cluster-agent-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, kubernetesClusterName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -1089,18 +1089,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const RegistrationInfoInput = z.object({
-  "expirationTime": z.string().describe(
-    "Expiration time of registration token.",
-  ).nullish(),
-  "token": z.string().meta({ sensitive: true }).describe(
-    "The registration token base64 encoded string.",
-  ).nullish(),
-  "registrationTokenOperation": z.string().describe(
-    "The type of resetting the token. Known values: Delete, None, Update.",
-  ).nullish(),
-});
-
 const MaintenanceWindowPropertiesInput = z.object({
   "hour": z.number().int().describe(
     "The update start hour of the day. (0 - 23)",
@@ -1116,98 +1104,19 @@ const MaintenanceWindowPropertiesInput = z.object({
   ]).describe("Day of the week.").nullish(),
 });
 
-const AgentUpdatePropertiesInput = z.object({
-  "type": z.string().describe(
-    "The type of maintenance for session host components. Known values: Default, Scheduled.",
+const MaintenanceWindowPatchPropertiesInput = z.object({
+  "hour": z.number().int().describe(
+    "The update start hour of the day. (0 - 23)",
   ).nullish(),
-  "useSessionHostLocalTime": z.boolean().describe(
-    "Whether to use localTime of the virtual machine.",
-  ).nullish(),
-  "maintenanceWindowTimeZone": z.string().describe(
-    "Time zone for maintenance as defined in https://docs.microsoft.com/en-us/dotnet/api/system.timezoneinfo.findsystemtimezonebyid?view=net-5.0. Must be set if useLocalTime is true.",
-  ).nullish(),
-  "maintenanceWindows": z.array(MaintenanceWindowPropertiesInput).describe(
-    "List of maintenance windows. Maintenance windows are 2 hours long.",
-  ).nullish(),
-});
-
-const HostPoolPropertiesInput = z.object({
-  "friendlyName": z.string().describe("Friendly name of HostPool.").nullish(),
-  "description": z.string().describe("Description of HostPool.").nullish(),
-  "hostPoolType": z.string().describe(
-    "HostPool type for desktop. Known values: Personal, Pooled, BYODesktop.",
-  ),
-  "personalDesktopAssignmentType": z.string().describe(
-    "PersonalDesktopAssignment type for HostPool. Known values: Automatic, Direct.",
-  ).nullish(),
-  "customRdpProperty": z.string().describe("Custom rdp property of HostPool.")
-    .nullish(),
-  "maxSessionLimit": z.number().int().describe(
-    "The max session limit of HostPool.",
-  ).nullish(),
-  "loadBalancerType": z.string().describe(
-    "The type of the load balancer. Known values: BreadthFirst, DepthFirst, Persistent, MultiplePersistent.",
-  ),
-  "ring": z.number().int().describe("The ring number of HostPool.").nullish(),
-  "validationEnvironment": z.boolean().describe("Is validation environment.")
-    .nullish(),
-  "registrationInfo": RegistrationInfoInput.describe(
-    "The registration info of HostPool.",
-  ).nullish(),
-  "vmTemplate": z.string().describe(
-    "VM template for sessionhosts configuration within hostpool.",
-  ).nullish(),
-  "ssoadfsAuthority": z.string().describe(
-    "URL to customer ADFS server for signing WVD SSO certificates.",
-  ).nullish(),
-  "ssoClientId": z.string().describe(
-    "ClientId for the registered Relying Party used to issue WVD SSO certificates.",
-  ).nullish(),
-  "ssoClientSecretKeyVaultPath": z.string().describe(
-    "Path to Azure KeyVault storing the secret used for communication to ADFS.",
-  ).nullish(),
-  "ssoSecretType": z.string().describe(
-    "The type of single sign on Secret Type. Known values: SharedKey, Certificate, SharedKeyInKeyVault, CertificateInKeyVault.",
-  ).nullish(),
-  "preferredAppGroupType": z.string().describe(
-    "The type of preferred application group type, default to Desktop Application Group Known values: None, Desktop, RailApplications.",
-  ),
-  "startVMOnConnect": z.boolean().describe(
-    "The flag to turn on/off StartVMOnConnect feature.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Enabled allows this resource to be accessed from both public and private networks, Disabled allows this resource to only be accessed via private endpoints Known values: Enabled, Disabled, EnabledForSessionHostsOnly, EnabledForClientsOnly.",
-  ).nullish(),
-  "agentUpdate": AgentUpdatePropertiesInput.describe(
-    "The session host configuration for updating agent, monitoring agent, and stack component.",
-  ).nullish(),
-  "managedPrivateUDP": z.string().describe(
-    "Default: AVD-wide settings are used to determine connection availability, Enabled: UDP will attempt this connection type when making connections. This means that this connection is possible, but is not guaranteed, as there are other factors that may prevent this connection type, Disabled: UDP will not attempt this connection type when making connections Known values: Default, Enabled, Disabled.",
-  ).nullish(),
-  "directUDP": z.string().describe(
-    "Default: AVD-wide settings are used to determine connection availability, Enabled: UDP will attempt this connection type when making connections. This means that this connection is possible, but is not guaranteed, as there are other factors that may prevent this connection type, Disabled: UDP will not attempt this connection type when making connections Known values: Default, Enabled, Disabled.",
-  ).nullish(),
-  "publicUDP": z.string().describe(
-    "Default: AVD-wide settings are used to determine connection availability, Enabled: UDP will attempt this connection type when making connections. This means that this connection is possible, but is not guaranteed, as there are other factors that may prevent this connection type, Disabled: UDP will not attempt this connection type when making connections Known values: Default, Enabled, Disabled.",
-  ).nullish(),
-  "relayUDP": z.string().describe(
-    "Default: AVD-wide settings are used to determine connection availability, Enabled: UDP will attempt this connection type when making connections. This means that this connection is possible, but is not guaranteed, as there are other factors that may prevent this connection type, Disabled: UDP will not attempt this connection type when making connections Known values: Default, Enabled, Disabled.",
-  ).nullish(),
-  "managementType": z.string().describe(
-    "The type of management for this hostpool, Automated or Standard. The default value is Automated. Known values: Automated, Standard.",
-  ).nullish(),
-  "deploymentScope": z.string().describe(
-    "DeploymentScope type for HostPool. Known values: Geographical, Regional.",
-  ).nullish(),
-  "oboTenantId": z.string().describe(
-    "Tenant that the resource is being requested on behalf of.",
-  ).nullish(),
-  "allowRDPShortPathWithPrivateLink": z.string().describe(
-    "Controls if the use of RDPShortPath transport is allowed, possibly bypassing Private Link routes. Known values: Disabled, Enabled.",
-  ).nullish(),
-  "conditionalRdpProperty": z.string().describe(
-    "The conditional RDP properties of the host pool, serialized as a string in the format of `<rdpPropertyName>:<type>:<value>:<conditionType>:<conditionValue>`.",
-  ).nullish(),
+  "dayOfWeek": z.enum([
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+  ]).describe("Day of the week.").nullish(),
 });
 
 const UserAssignedIdentityInput = z.object({});
@@ -1255,21 +1164,6 @@ const SkuInput = z.object({
   "capacity": z.number().int().describe(
     "If the SKU supports scale out/in then the capacity integer should be included. If scale out/in is not possible for the resource this may be omitted.",
   ).nullish(),
-});
-
-const MaintenanceWindowPatchPropertiesInput = z.object({
-  "hour": z.number().int().describe(
-    "The update start hour of the day. (0 - 23)",
-  ).nullish(),
-  "dayOfWeek": z.enum([
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-  ]).describe("Day of the week.").nullish(),
 });
 
 const RegistrationInfoCreate: z.ZodType = z.object({
@@ -1852,7 +1746,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/hostPools. Registered at `@swamp/azure/desktopvirtualization/host-pool`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/host-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind, managedBy, plan, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -396,27 +396,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NetworkPropertiesInput = z.object({
-  "subnetId": z.string().describe("The subnet to attach Virtual Machines to.")
-    .nullish(),
-  "domainName": z.string().describe("Active Directory domain name.").nullish(),
-  "organizationUnit": z.string().describe(
-    "Active Directory domain Organization Unit (OU).",
-  ).nullish(),
-  "domainUsername": z.string().describe(
-    "The username of an Active Directory account (user or service account) that has permissions to create computer objects in Active Directory. Required format: admin@contoso.com.",
-  ).nullish(),
-  "domainPassword": z.string().meta({ sensitive: true }).describe(
-    "The password for the account used to join domain.",
-  ).nullish(),
-  "networkingResourceGroupName": z.string().describe(
-    "The name for resource group where NICs will be placed. Set at create; cannot change.",
-  ).nullish(),
-  "domainJoinType": z.string().describe(
-    "AAD Join type. Known values: HybridAzureADJoin, AzureADJoin, None. Set at create; cannot change.",
-  ),
-});
-
 const NetworkPropertiesCreate: z.ZodType = z.object({
   "subnetId": z.string().nullish(),
   "domainName": z.string().nullish(),
@@ -565,7 +544,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/networkConnections. Registered at `@swamp/azure/devcenter/network-connection`. */
 export const model = {
   type: "@swamp/azure/devcenter/network-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

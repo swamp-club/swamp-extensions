@@ -342,19 +342,28 @@ groups:
       - dir: model/gcp/drive
         triggers: *generated
       # Azure: the largest namespaces, one heavy on polymorphic bodies (kusto),
-      # one with types at several scopes (resources), and cache.
+      # one with types at several scopes (resources), and cache. Linted as
+      # `swamp extension push` lints them, so a lint failure shows here and
+      # not at publish.
       - dir: model/azure/compute
         triggers: *generated
+        commands: &azure-lint
+          lint: deno lint --no-config extensions/models/
       - dir: model/azure/network
         triggers: *generated
+        commands: *azure-lint
       - dir: model/azure/storage
         triggers: *generated
+        commands: *azure-lint
       - dir: model/azure/resources
         triggers: *generated
+        commands: *azure-lint
       - dir: model/azure/kusto
         triggers: *generated
+        commands: *azure-lint
       - dir: model/azure/cache
         triggers: *generated
+        commands: *azure-lint
       - dir: model/cloudflare/r2
         triggers: *generated
       - dir: model/cloudflare/load-balancing

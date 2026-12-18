@@ -139,33 +139,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const MachineExtensionPropertiesInput = z.object({
-  "forceUpdateTag": z.string().describe(
-    "How the extension handler should be forced to update even if the extension configuration has not changed.",
-  ).nullish(),
-  "publisher": z.string().describe(
-    "The name of the extension handler publisher.",
-  ).nullish(),
-  "type": z.string().describe(
-    'Specifies the type of the extension; an example is "CustomScriptExtension".',
-  ).nullish(),
-  "typeHandlerVersion": z.string().describe(
-    "Specifies the version of the script handler.",
-  ).nullish(),
-  "autoUpgradeMinorVersion": z.boolean().describe(
-    "Indicates whether the extension should use a newer minor version if one is available at deployment time. Once deployed, however, the extension will not upgrade minor versions unless redeployed, even with this property set to true.",
-  ).nullish(),
-  "settings": z.unknown().describe(
-    "Json formatted public settings for the extension.",
-  ).nullish(),
-  "protectedSettings": z.unknown().meta({ sensitive: true }).describe(
-    "The extension can contain either protectedSettings or protectedSettingsFromKeyVault or no protected settings at all.",
-  ).nullish(),
-  "instanceView": z.object({
-    "status": z.object({}).describe("Instance view status.").nullish(),
-  }).describe("The machine extension instance view.").nullish(),
-});
-
 const MachineExtensionPropertiesCreate: z.ZodType = z.object({
   "forceUpdateTag": z.string().nullish(),
   "publisher": z.string().nullish(),
@@ -340,7 +313,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureStackHCI/virtualMachines/extensions. Registered at `@swamp/azure/azurestackhci/virtual-machine-extension`. */
 export const model = {
   type: "@swamp/azure/azurestackhci/virtual-machine-extension",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, virtualMachineName, name, properties, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

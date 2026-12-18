@@ -594,19 +594,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AccessInformationCreateParameterPropertiesInput = z.object({
-  "principalId": z.string().describe("Principal (User) Identifier.").nullish(),
-  "primaryKey": z.string().meta({ sensitive: true }).describe(
-    "Primary access key. This property will not be filled on 'GET' operations! Use '/listSecrets' POST request to get the value.",
-  ).nullish(),
-  "secondaryKey": z.string().meta({ sensitive: true }).describe(
-    "Secondary access key. This property will not be filled on 'GET' operations! Use '/listSecrets' POST request to get the value.",
-  ).nullish(),
-  "enabled": z.boolean().describe(
-    "Determines whether direct access is enabled.",
-  ).nullish(),
-});
-
 const AccessInformationCreateParameterPropertiesCreate: z.ZodType = z.object({
   "principalId": z.string().nullish(),
   "primaryKey": z.string().nullish(),
@@ -732,7 +719,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/tenant. Registered at `@swamp/azure/apimanagement/service-tenant`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-tenant",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

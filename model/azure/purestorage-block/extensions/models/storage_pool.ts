@@ -565,27 +565,6 @@ const StoragePoolEncryptionInput = z.object({
   ).nullish(),
 });
 
-const StoragePoolPropertiesInput = z.object({
-  "availabilityZone": z.string().describe(
-    "Azure Availability Zone the Pool is located in Set at create; cannot change.",
-  ),
-  "vnetInjection": VnetInjectionInput.describe(
-    "Network properties of the storage pool Set at create; cannot change.",
-  ),
-  "provisionedBandwidthMbPerSec": z.number().int().describe(
-    "Total bandwidth provisioned for the pool, in MB/s",
-  ),
-  "reservationResourceId": z.string().describe(
-    "Azure resource ID of the Pure Storage Cloud service (reservation resource) this storage pool belongs to Set at create; cannot change.",
-  ),
-  "platformConsoleSettings": PlatformConsoleSettingsInput.describe(
-    "Platform console access settings for the storage pool",
-  ).nullish(),
-  "encryption": StoragePoolEncryptionInput.describe(
-    "Encryption settings for the storage pool. On creation (PUT), omit this property to use MicrosoftManaged keys. Creating a pool with CustomerManaged encryption requires keyUrl and exactly one user-assigned managed identity on the storage pool with permission to access the key. PUT requests targeting an existing storage pool are rejected; use PATCH to update it. In PATCH requests, omitting encryption or identity preserves its existing configuration. For a pool already using CustomerManaged encryption, keyUrl and the managed identity can be updated separately or together. Requests to change CustomerManaged encryption to MicrosoftManaged or remove the managed identity while CustomerManaged encryption is configured are rejected.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -929,7 +908,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PureStorage.Block/storagePools. Registered at `@swamp/azure/purestorage-block/storage-pool`. */
 export const model = {
   type: "@swamp/azure/purestorage-block/storage-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

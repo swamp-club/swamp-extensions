@@ -39,6 +39,7 @@ const DEFAULT_SCHEMA_PATH =
   new URL("../schemas/azure", import.meta.url).pathname;
 const TYPESPEC_DIR = new URL("./typespec", import.meta.url).pathname;
 const EXTRACT_CONCURRENCY = 6;
+const REGISTRY_MAX_FILES = 150;
 
 /** Paths checked out of the specs repo: ARM TypeSpec, ARM Swagger, common types. */
 const SPARSE_PATTERNS = [
@@ -390,6 +391,9 @@ export async function generateAzureModels(options: {
         namespaceVersions: ir.namespaceVersions,
         history,
         variantSuffix,
+        // The service's spec folder (dns, frontdoor), not the namespace
+        // folder under resource-manager/ (Microsoft.Network for all of them).
+        folder: (ir.project ?? "").split("/")[0].toLowerCase(),
       });
     } catch (e) {
       errors.push(`${resource.provider}/${resource.types.join("/")}: ${e}`);
@@ -511,6 +515,18 @@ export async function generateAzureModels(options: {
   const placeholder = "VERSION_PLACEHOLDER";
   const libSource = await formatCode(generateAzureLibFile());
 
+  // The registry refuses an extension of more than 150 files; each has its
+  // models plus six more (lib, manifest, README, license, deno.json, lock).
+  const tooBig = [...byNamespace].filter(([, m]) =>
+    m.size + 6 > REGISTRY_MAX_FILES
+  );
+  if (tooBig.length) {
+    throw new Error(
+      `Extensions over the registry's ${REGISTRY_MAX_FILES}-file limit: ${
+        tooBig.map(([ns, m]) => `${ns} (${m.size + 6})`).join(", ")
+      }; split them in naming.ts extensionSlug`,
+    );
+  }
   const namespaces = new Map<string, AzureNamespaceResult>();
   const reports: AzureModelReport[] = [];
   for (
@@ -565,7 +581,12 @@ export async function generateAzureModels(options: {
 
     // A namespace whose project failed keeps the models it can't regenerate.
     const keptModelFileNames: string[] = [];
-    if (failedNamespaces.has(ns) || anyCompileFailure) {
+    // An extension split out of a namespace (network-dns) is protected when
+    // its namespace failed.
+    const baseFailed = sorted.some((m) =>
+      failedNamespaces.has(namespaceSlug(m.key.split("/")[0]))
+    );
+    if (failedNamespaces.has(ns) || baseFailed || anyCompileFailure) {
       const generated = new Set(sorted.map((m) => m.fileName));
       try {
         for await (const e of Deno.readDir(join(outDir, "extensions/models"))) {

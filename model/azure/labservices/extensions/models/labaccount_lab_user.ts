@@ -151,15 +151,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const UserPropertiesInput = z.object({
-  "provisioningState": z.string().describe(
-    "The provisioning status of the resource.",
-  ).nullish(),
-  "uniqueIdentifier": z.string().describe(
-    "The unique immutable identifier of a resource (Guid).",
-  ).nullish(),
-});
-
 const UserPropertiesCreate: z.ZodType = z.object({
   "provisioningState": z.string().nullish(),
   "uniqueIdentifier": z.string().nullish(),
@@ -280,7 +271,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labaccounts/labs/users. Registered at `@swamp/azure/labservices/labaccount-lab-user`. */
 export const model = {
   type: "@swamp/azure/labservices/labaccount-lab-user",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, labAccountName, labName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

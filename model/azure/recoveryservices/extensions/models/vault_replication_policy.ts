@@ -368,16 +368,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const PolicyProviderSpecificInputInput = z.looseObject({
-  "instanceType": z.string().describe("The class type."),
-});
-
-const CreatePolicyInputPropertiesInput = z.object({
-  "providerSpecificInput": PolicyProviderSpecificInputInput.describe(
-    "The ReplicationProviderSettings.",
-  ).nullish(),
-});
-
 const A2ACrossClusterMigrationPolicyCreationInputCreate: z.ZodType = z.object({
   "instanceType": z.literal("A2ACrossClusterMigration"),
 });
@@ -839,7 +829,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.RecoveryServices/vaults/replicationPolicies. Registered at `@swamp/azure/recoveryservices/vault-replication-policy`. */
 export const model = {
   type: "@swamp/azure/recoveryservices/vault-replication-policy",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, resourceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

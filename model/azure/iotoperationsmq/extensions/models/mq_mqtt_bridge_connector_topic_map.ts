@@ -151,15 +151,6 @@ const MqttBridgeRoutesInput = z.object({
   ).nullish(),
 });
 
-const MqttBridgeTopicMapPropertiesInput = z.object({
-  "mqttBridgeConnectorRef": z.string().describe(
-    "The MqttBridgeConnector CRD it refers to.",
-  ),
-  "routes": z.array(MqttBridgeRoutesInput).describe(
-    "The route details for MqttBridge connector.",
-  ).nullish(),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -355,7 +346,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/mqttBridgeConnector/topicMap. Registered at `@swamp/azure/iotoperationsmq/mq-mqtt-bridge-connector-topic-map`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-mqtt-bridge-connector-topic-map",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, mqttBridgeConnectorName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

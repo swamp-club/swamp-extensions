@@ -377,31 +377,6 @@ const PatchSettingsInput: z.ZodType = z.object({
   "patchMode": z.string().describe("Specifies the patch mode.").nullish(),
 });
 
-const OsProfileInput: z.ZodType = z.object({
-  "computerName": z.string().describe("Gets or sets computer name.").nullish(),
-  "adminUsername": z.string().describe("Gets or sets administrator username.")
-    .nullish(),
-  "adminPassword": z.string().meta({ sensitive: true }).describe(
-    "Gets or sets administrator password.",
-  ).nullish(),
-  "guestId": z.string().describe("Gets or sets the guestId.").nullish(),
-  "osType": z.string().describe(
-    "Gets or sets the type of the os. Known values: Windows, Linux, Other.",
-  ).nullish(),
-  "windowsConfiguration": z.object({
-    "patchSettings": PatchSettingsInput.describe(
-      "Specifies the patch settings.",
-    ).nullish(),
-  }).describe("Specifies the windows configuration for update management.")
-    .nullish(),
-  "linuxConfiguration": z.object({
-    "patchSettings": PatchSettingsInput.describe(
-      "Specifies the patch settings.",
-    ).nullish(),
-  }).describe("Specifies the linux configuration for update management.")
-    .nullish(),
-});
-
 const HardwareProfileInput: z.ZodType = z.object({
   "memorySizeMB": z.number().int().describe(
     "Gets or sets memory size in MBs for the vm.",
@@ -445,10 +420,20 @@ const NetworkInterfaceInput: z.ZodType = z.object({
     .nullish(),
 });
 
-const NetworkProfileInput: z.ZodType = z.object({
-  "networkInterfaces": z.array(NetworkInterfaceInput).describe(
-    "Gets or sets the list of network interfaces associated with the virtual machine.",
+const NetworkInterfaceUpdateInput: z.ZodType = z.object({
+  "name": z.string().describe("Gets or sets the name of the network interface.")
+    .nullish(),
+  "networkId": z.string().describe(
+    "Gets or sets the ARM Id of the network resource to connect the virtual machine.",
   ).nullish(),
+  "nicType": z.string().describe(
+    "NIC type Known values: vmxnet3, vmxnet2, vmxnet, e1000, e1000e, pcnet32.",
+  ).nullish(),
+  "powerOnBoot": z.string().describe(
+    "Gets or sets the power on boot. Known values: enabled, disabled.",
+  ).nullish(),
+  "deviceKey": z.number().int().describe("Gets or sets the device key value.")
+    .nullish(),
 });
 
 const VirtualDiskInput: z.ZodType = z.object({
@@ -472,93 +457,6 @@ const VirtualDiskInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const StorageProfileInput: z.ZodType = z.object({
-  "disks": z.array(VirtualDiskInput).describe(
-    "Gets or sets the list of virtual disks associated with the virtual machine.",
-  ).nullish(),
-});
-
-const GuestAgentProfileInput: z.ZodType = z.object({
-  "clientPublicKey": z.string().describe(
-    "Gets or sets the Public Key provided by the client for enabling guest management.",
-  ).nullish(),
-});
-
-const UefiSettingsInput: z.ZodType = z.object({
-  "secureBootEnabled": z.boolean().describe(
-    "Specifies whether secure boot should be enabled on the virtual machine.",
-  ).nullish(),
-});
-
-const SecurityProfileInput: z.ZodType = z.object({
-  "uefiSettings": UefiSettingsInput.describe(
-    "Specifies the security settings like secure boot used while creating the virtual machine.",
-  ).nullish(),
-});
-
-const VirtualMachinePropertiesInput: z.ZodType = z.object({
-  "resourcePoolId": z.string().describe(
-    "Gets or sets the ARM Id of the resourcePool resource on which this virtual machine will\r\ndeploy.",
-  ).nullish(),
-  "templateId": z.string().describe(
-    "Gets or sets the ARM Id of the template resource to deploy the virtual machine.",
-  ).nullish(),
-  "vCenterId": z.string().describe(
-    "Gets or sets the ARM Id of the vCenter resource in which this resource pool resides.",
-  ).nullish(),
-  "placementProfile": PlacementProfileInput.describe("Placement properties.")
-    .nullish(),
-  "osProfile": OsProfileInput.describe("OS properties.").nullish(),
-  "hardwareProfile": HardwareProfileInput.describe("Hardware properties.")
-    .nullish(),
-  "networkProfile": NetworkProfileInput.describe("Network properties.")
-    .nullish(),
-  "storageProfile": StorageProfileInput.describe("Storage properties.")
-    .nullish(),
-  "guestAgentProfile": GuestAgentProfileInput.describe(
-    "Guest agent status properties.",
-  ).nullish(),
-  "securityProfile": SecurityProfileInput.describe("Gets the security profile.")
-    .nullish(),
-  "moRefId": z.string().describe(
-    "Gets or sets the vCenter MoRef (Managed Object Reference) ID for the virtual machine.",
-  ).nullish(),
-  "inventoryItemId": z.string().describe(
-    "Gets or sets the inventory Item ID for the virtual machine.",
-  ).nullish(),
-  "smbiosUuid": z.string().describe("Gets or sets the SMBIOS UUID of the vm.")
-    .nullish(),
-  "firmwareType": z.string().describe("Firmware type Known values: bios, efi.")
-    .nullish(),
-});
-
-const ExtendedLocationInput: z.ZodType = z.object({
-  "type": z.string().describe("The extended location type.").nullish(),
-  "name": z.string().describe("The extended location name.").nullish(),
-});
-
-const IdentityInput: z.ZodType = z.object({
-  "type": z.string().describe(
-    "The type of managed service identity. Known values: None, SystemAssigned.",
-  ),
-});
-
-const NetworkInterfaceUpdateInput: z.ZodType = z.object({
-  "name": z.string().describe("Gets or sets the name of the network interface.")
-    .nullish(),
-  "networkId": z.string().describe(
-    "Gets or sets the ARM Id of the network resource to connect the virtual machine.",
-  ).nullish(),
-  "nicType": z.string().describe(
-    "NIC type Known values: vmxnet3, vmxnet2, vmxnet, e1000, e1000e, pcnet32.",
-  ).nullish(),
-  "powerOnBoot": z.string().describe(
-    "Gets or sets the power on boot. Known values: enabled, disabled.",
-  ).nullish(),
-  "deviceKey": z.number().int().describe("Gets or sets the device key value.")
-    .nullish(),
-});
-
 const VirtualDiskUpdateInput: z.ZodType = z.object({
   "name": z.string().describe("Gets or sets the name of the virtual disk.")
     .nullish(),
@@ -578,6 +476,29 @@ const VirtualDiskUpdateInput: z.ZodType = z.object({
   "diskType": z.string().describe(
     "Gets or sets the disk backing type. Known values: flat, pmem, rawphysical, rawvirtual, sparse, sesparse, unknown.",
   ).nullish(),
+});
+
+const UefiSettingsInput: z.ZodType = z.object({
+  "secureBootEnabled": z.boolean().describe(
+    "Specifies whether secure boot should be enabled on the virtual machine.",
+  ).nullish(),
+});
+
+const SecurityProfileInput: z.ZodType = z.object({
+  "uefiSettings": UefiSettingsInput.describe(
+    "Specifies the security settings like secure boot used while creating the virtual machine.",
+  ).nullish(),
+});
+
+const ExtendedLocationInput: z.ZodType = z.object({
+  "type": z.string().describe("The extended location type.").nullish(),
+  "name": z.string().describe("The extended location name.").nullish(),
+});
+
+const IdentityInput: z.ZodType = z.object({
+  "type": z.string().describe(
+    "The type of managed service identity. Known values: None, SystemAssigned.",
+  ),
 });
 
 const PlacementProfileCreate: z.ZodType = z.object({
@@ -1280,7 +1201,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ConnectedVMwarevSphere/virtualMachines. Registered at `@swamp/azure/connectedvmwarevsphere/virtual-machine`. */
 export const model = {
   type: "@swamp/azure/connectedvmwarevsphere/virtual-machine",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, properties, location, extendedLocation, tags, kind, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

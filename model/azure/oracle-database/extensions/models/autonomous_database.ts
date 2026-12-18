@@ -656,149 +656,6 @@ const ScheduledOperationsTypeInput = z.object({
   ).nullish(),
 });
 
-const LongTermBackUpScheduleDetailsInput = z.object({
-  "repeatCadence": z.string().describe(
-    "The frequency of the long-term backup schedule Known values: OneTime, Weekly, Monthly, Yearly.",
-  ).nullish(),
-  "timeOfBackup": z.string().describe(
-    "The timestamp for the long-term backup schedule. For a MONTHLY cadence, months having fewer days than the provided date will have the backup taken on the last day of that month.",
-  ).nullish(),
-  "retentionPeriodInDays": z.number().int().describe(
-    "Retention period, in days, for backups.",
-  ).nullish(),
-  "isDisabled": z.boolean().describe(
-    "Indicates if the long-term backup schedule should be deleted. The default value is `FALSE`.",
-  ).nullish(),
-});
-
-const AutonomousDatabaseBasePropertiesInput = z.looseObject({
-  "adminPassword": z.string().meta({ sensitive: true }).describe(
-    "Admin password.",
-  ).nullish(),
-  "dataBaseType": z.string().describe(
-    "Database type to be created. Known values: Regular, Clone, CloneFromBackupTimestamp, CrossRegionDisasterRecovery. Set at create; cannot change.",
-  ),
-  "autonomousMaintenanceScheduleType": z.string().describe(
-    "The maintenance schedule type of the Autonomous Database Serverless. Known values: Early, Regular.",
-  ).nullish(),
-  "characterSet": z.string().describe(
-    "The character set for the autonomous database. Set at create; cannot change.",
-  ).nullish(),
-  "computeCount": z.number().describe(
-    "The compute amount (CPUs) available to the database.",
-  ).nullish(),
-  "computeModel": z.string().describe(
-    "The compute model of the Autonomous Database. Known values: ECPU, OCPU. Set at create; cannot change.",
-  ).nullish(),
-  "cpuCoreCount": z.number().int().describe(
-    "The number of CPU cores to be made available to the database.",
-  ).nullish(),
-  "customerContacts": z.array(CustomerContactInput).describe(
-    "Customer Contacts.",
-  ).nullish(),
-  "dataStorageSizeInTbs": z.number().int().describe(
-    "The quantity of data in the database, in terabytes.",
-  ).nullish(),
-  "dataStorageSizeInGbs": z.number().int().describe(
-    "The size, in gigabytes, of the data volume that will be created and attached to the database.",
-  ).nullish(),
-  "dbVersion": z.string().describe(
-    "A valid Oracle Database version for Autonomous Database. Set at create; cannot change.",
-  ).nullish(),
-  "dbWorkload": z.string().describe(
-    "The Autonomous Database workload type Known values: OLTP, DW, AJD, APEX, LH. Set at create; cannot change.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "The user-friendly name for the Autonomous Database.",
-  ).nullish(),
-  "isAutoScalingEnabled": z.boolean().describe(
-    "Indicates if auto scaling is enabled for the Autonomous Database CPU core count.",
-  ).nullish(),
-  "isAutoScalingForStorageEnabled": z.boolean().describe(
-    "Indicates if auto scaling is enabled for the Autonomous Database storage.",
-  ).nullish(),
-  "peerDbId": z.string().describe(
-    "The Azure resource ID of the Disaster Recovery peer database, which is located in a different region from the current peer database.",
-  ).nullish(),
-  "isLocalDataGuardEnabled": z.boolean().describe(
-    "Indicates whether the Autonomous Database has local or called in-region Data Guard enabled.",
-  ).nullish(),
-  "isMtlsConnectionRequired": z.boolean().describe(
-    "Specifies if the Autonomous Database requires mTLS connections.",
-  ).nullish(),
-  "isPreviewVersionWithServiceTermsAccepted": z.boolean().describe(
-    "Specifies if the Autonomous Database preview version is being provisioned. Set at create; cannot change.",
-  ).nullish(),
-  "licenseModel": z.string().describe(
-    "The Oracle license model that applies to the Oracle Autonomous Database. The default is LICENSE_INCLUDED. Known values: LicenseIncluded, BringYourOwnLicense.",
-  ).nullish(),
-  "ncharacterSet": z.string().describe(
-    "The character set for the Autonomous Database. Set at create; cannot change.",
-  ).nullish(),
-  "scheduledOperations": ScheduledOperationsTypeInput.describe(
-    "The list of scheduled operations.",
-  ).nullish(),
-  "scheduledOperationsList": z.array(ScheduledOperationsTypeInput).describe(
-    "The list of scheduled operations.",
-  ).nullish(),
-  "privateEndpointIp": z.string().describe(
-    "The private endpoint Ip address for the resource. Set at create; cannot change.",
-  ).nullish(),
-  "privateEndpointLabel": z.string().describe(
-    "The resource's private endpoint label. Set at create; cannot change.",
-  ).nullish(),
-  "subnetId": z.string().describe("Client subnet Set at create; cannot change.")
-    .nullish(),
-  "vnetId": z.string().describe(
-    "VNET for network connectivity Set at create; cannot change.",
-  ).nullish(),
-  "databaseEdition": z.string().describe(
-    "The Oracle Database Edition that applies to the Autonomous databases. Known values: StandardEdition, EnterpriseEdition.",
-  ).nullish(),
-  "autonomousDatabaseId": z.string().describe(
-    "Autonomous Database ID Set at create; cannot change.",
-  ).nullish(),
-  "longTermBackupSchedule": LongTermBackUpScheduleDetailsInput.describe(
-    "Details for the long-term backup schedule.",
-  ).nullish(),
-  "localAdgAutoFailoverMaxDataLossLimit": z.number().int().describe(
-    "Parameter that allows users to select an acceptable maximum data loss limit in seconds, up to which Automatic Failover will be triggered when necessary for a Local Autonomous Data Guard",
-  ).nullish(),
-  "openMode": z.string().describe(
-    "Indicates the Autonomous Database mode. Known values: ReadOnly, ReadWrite.",
-  ).nullish(),
-  "permissionLevel": z.string().describe(
-    "The Autonomous Database permission level. Known values: Restricted, Unrestricted.",
-  ).nullish(),
-  "role": z.string().describe(
-    "The Data Guard role of the Autonomous Container Database or Autonomous Database, if Autonomous Data Guard is enabled. Known values: Primary, Standby, DisabledStandby, BackupCopy, SnapshotStandby.",
-  ).nullish(),
-  "backupRetentionPeriodInDays": z.number().int().describe(
-    "Retention period, in days, for long-term backups",
-  ).nullish(),
-  "whitelistedIps": z.array(z.string()).describe(
-    "The client IP access control list (ACL). This is an array of CIDR notations and/or IP addresses. Values should be separate strings, separated by commas. Example: ['1.1.1.1','1.1.1.0/24','1.1.2.25']",
-  ).nullish(),
-  "isScheduleAzUpdateToEarliest": z.boolean().describe(
-    "Update AZ at the earliest available opportunity",
-  ).nullish(),
-  "timeScheduledAzUpdate": z.string().describe(
-    "The date and time when the Autonomous Database availability zone is to be updated.",
-  ).nullish(),
-  "zone": z.string().describe(
-    "The logical zone where the Autonomous Database is provisioned.",
-  ).nullish(),
-  "backupDestination": z.string().describe(
-    "Backup destination for auto and long-term backups. Existing backups stay in their original destination when this value changes. Known values: OCI, AZURE.",
-  ).nullish(),
-  "resourceAnchorId": z.string().describe(
-    "Azure Resource Anchor ID Set at create; cannot change.",
-  ).nullish(),
-  "networkAnchorId": z.string().describe(
-    "Azure Network Anchor ID Set at create; cannot change.",
-  ).nullish(),
-});
-
 const DayOfWeekUpdateInput = z.object({
   "name": z.string().describe(
     "Name of the day of the week. Known values: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday.",
@@ -812,6 +669,21 @@ const ScheduledOperationsTypeUpdateInput = z.object({
   ).nullish(),
   "scheduledStopTime": z.string().describe(
     "auto stop time. value must be of ISO-8601 format HH:mm",
+  ).nullish(),
+});
+
+const LongTermBackUpScheduleDetailsInput = z.object({
+  "repeatCadence": z.string().describe(
+    "The frequency of the long-term backup schedule Known values: OneTime, Weekly, Monthly, Yearly.",
+  ).nullish(),
+  "timeOfBackup": z.string().describe(
+    "The timestamp for the long-term backup schedule. For a MONTHLY cadence, months having fewer days than the provided date will have the backup taken on the last day of that month.",
+  ).nullish(),
+  "retentionPeriodInDays": z.number().int().describe(
+    "Retention period, in days, for backups.",
+  ).nullish(),
+  "isDisabled": z.boolean().describe(
+    "Indicates if the long-term backup schedule should be deleted. The default value is `FALSE`.",
   ).nullish(),
 });
 
@@ -1804,7 +1676,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/autonomousDatabases. Registered at `@swamp/azure/oracle-database/autonomous-database`. */
 export const model = {
   type: "@swamp/azure/oracle-database/autonomous-database",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

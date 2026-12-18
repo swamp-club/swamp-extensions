@@ -220,14 +220,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ResolverEntityBaseContractInput = z.object({
-  "displayName": z.string().describe("Resolver Name.").nullish(),
-  "path": z.string().describe("Path is type/field being resolved.").nullish(),
-  "description": z.string().describe(
-    "Description of the resolver. May include HTML formatting tags.",
-  ).nullish(),
-});
-
 const ResolverEntityBaseContractCreate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
   "path": z.string().nullish(),
@@ -330,7 +322,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/apis/resolvers. Registered at `@swamp/azure/apimanagement/service-api-resolver`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-api-resolver",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, apiId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

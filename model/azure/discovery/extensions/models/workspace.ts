@@ -232,44 +232,6 @@ const IdentityInput = z.object({
   "id": z.string().describe("The resource ID of the user assigned identity."),
 });
 
-const KeyVaultPropertiesInput = z.object({
-  "keyVaultUri": z.string().describe(
-    "The Key Vault URI Set at create; cannot change.",
-  ),
-  "keyName": z.string().describe("The Key Name in Key Vault"),
-  "keyVersion": z.string().describe("The Key Version in Key Vault").nullish(),
-});
-
-const WorkspacePropertiesInput = z.object({
-  "supercomputerIds": z.array(z.string()).describe(
-    "List of linked SuperComputers.",
-  ).nullish(),
-  "workspaceIdentity": IdentityInput.describe(
-    "Identity IDs used for leveraging Workspace resources. Set at create; cannot change.",
-  ),
-  "customerManagedKeys": z.string().describe(
-    "Whether or not to use a customer managed key when encrypting data at rest Known values: Enabled, Disabled. Set at create; cannot change.",
-  ).nullish(),
-  "keyVaultProperties": KeyVaultPropertiesInput.describe(
-    "The key to use for encrypting data at rest when customer managed keys are enabled.",
-  ).nullish(),
-  "logAnalyticsClusterId": z.string().describe(
-    "The Log Analytics Cluster to use for debug logs. This is required when Customer Managed Keys are enabled. Set at create; cannot change.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether or not public network access is allowed for this resource. For security reasons, it is recommended to disable it whenever possible. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "agentSubnetId": z.string().describe(
-    "Agent Subnet ID for agent resources. Set at create; cannot change.",
-  ).nullish(),
-  "privateEndpointSubnetId": z.string().describe(
-    "Private Endpoint Subnet ID for private endpoint connections. Set at create; cannot change.",
-  ).nullish(),
-  "workspaceSubnetId": z.string().describe(
-    "Function Subnet ID for workspace resources. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const IdentityCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -542,7 +504,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Discovery/workspaces. Registered at `@swamp/azure/discovery/workspace`. */
 export const model = {
   type: "@swamp/azure/discovery/workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

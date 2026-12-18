@@ -238,21 +238,6 @@ const KeySetUserInput = z.object({
   ).nullish(),
 });
 
-const BmcKeySetPropertiesInput = z.object({
-  "azureGroupId": z.string().describe(
-    "The object ID of Azure Active Directory group that all users in the list must be in for access to be granted. Users that are not in the group will not have access. Set at create; cannot change.",
-  ),
-  "expiration": z.string().describe(
-    "The date and time after which the users in this key set will be removed from the baseboard management controllers.",
-  ),
-  "privilegeLevel": z.string().describe(
-    "The access level allowed for the users in this key set. Known values: ReadOnly, Administrator. Set at create; cannot change.",
-  ),
-  "userList": z.array(KeySetUserInput).describe(
-    "The unique list of permitted users.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -474,7 +459,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/clusters/bmcKeySets. Registered at `@swamp/azure/networkcloud/cluster-bmc-key-set`. */
 export const model = {
   type: "@swamp/azure/networkcloud/cluster-bmc-key-set",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

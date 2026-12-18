@@ -447,37 +447,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const LiftrBaseOfferDetailsInput = z.object({
-  "publisherId": z.string().describe("Publisher Id for the marketplace offer"),
-  "offerId": z.string().describe("Offer Id for the marketplace offer"),
-  "planId": z.string().describe("Plan Id for the marketplace offer").nullish(),
-  "planName": z.string().describe("Plan Name for the marketplace offer")
-    .nullish(),
-  "termUnit": z.string().describe("Plan Display Name for the marketplace offer")
-    .nullish(),
-  "termId": z.string().describe("Plan Display Name for the marketplace offer")
-    .nullish(),
-});
-
-const LiftrBaseMarketplaceDetailsInput = z.object({
-  "subscriptionId": z.string().describe(
-    "Azure subscription id for the the marketplace offer is purchased from",
-  ).nullish(),
-  "saasResourceId": z.string().describe("Marketplace SaaS Resource Id")
-    .nullish(),
-  "offerDetails": LiftrBaseOfferDetailsInput.describe(
-    "Offer details for the marketplace that is selected by the user",
-  ),
-});
-
-const LiftrBaseUserDetailsInput = z.object({
-  "firstName": z.string().describe("First name of the user").nullish(),
-  "lastName": z.string().describe("Last name of the user").nullish(),
-  "emailAddress": z.string().describe("Email address of the user").nullish(),
-  "upn": z.string().describe("User's principal name").nullish(),
-  "phoneNumber": z.string().describe("User's phone number").nullish(),
-});
-
 const CompanyProfileInput = z.object({
   "jobTitle": z.string().describe("Job title").nullish(),
   "companyName": z.string().describe("Company name").nullish(),
@@ -509,32 +478,7 @@ const RoleAssignmentInput = z.object({
   ),
 });
 
-const CloudAccountPropertiesInput = z.object({
-  "marketplace": LiftrBaseMarketplaceDetailsInput.describe(
-    "Marketplace details of the resource.",
-  ),
-  "user": LiftrBaseUserDetailsInput.describe("Details of the user."),
-  "company": CompanyProfileInput.describe(
-    "Optional company details for the cloud account",
-  ).nullish(),
-  "roleAssignmentsOnCcaCreate": z.array(RoleAssignmentInput).describe(
-    "Role assignments to provision during CCA creation. Each entry maps a Commvault role to its assigned Entra principals. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "Type of managed service identity (where both SystemAssigned and UserAssigned types are allowed). Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe(
-    "The set of user assigned identities associated with the resource. The userAssignedIdentities dictionary keys will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}. The dictionary values can be empty objects ({}) in requests.",
-  ).nullish(),
-});
 
 const LiftrBaseOfferDetailsCreate: z.ZodType = z.object({
   "publisherId": z.string().nullish(),
@@ -897,7 +841,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Commvault.ContentStore/cloudAccounts. Registered at `@swamp/azure/commvault-contentstore/cloud-account`. */
 export const model = {
   type: "@swamp/azure/commvault-contentstore/cloud-account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

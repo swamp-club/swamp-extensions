@@ -517,82 +517,6 @@ const EventTypeInfoInput = z.object({
   ).nullish(),
 });
 
-const InputSchemaMappingInput = z.looseObject({
-  "inputSchemaMappingType": z.string().describe(
-    "Type of the custom mapping Known values: Json.",
-  ),
-});
-
-const InboundIpRuleInput = z.object({
-  "ipMask": z.string().describe("IP Address in CIDR notation e.g., 10.0.0.0/8.")
-    .nullish(),
-  "action": z.string().describe(
-    "Action to perform based on the match or no match of the IpMask. Known values: Allow.",
-  ).nullish(),
-});
-
-const DomainPropertiesInput = z.object({
-  "minimumTlsVersionAllowed": z.string().describe(
-    "Minimum TLS version of the publisher allowed to publish to this domain Known values: 1.0, 1.1, 1.2, 1.3.",
-  ).nullish(),
-  "inputSchema": z.string().describe(
-    "This determines the format that Event Grid should expect for incoming events published to the Event Grid Domain Resource. Known values: EventGridSchema, CustomEventSchema, CloudEventSchemaV1_0.",
-  ).nullish(),
-  "eventTypeInfo": EventTypeInfoInput.describe(
-    "Event Type Information for the domain. This information is provided by the publisher and can be used by the\nsubscriber to view different types of events that are published.",
-  ).nullish(),
-  "inputSchemaMapping": InputSchemaMappingInput.describe(
-    "Information about the InputSchemaMapping which specified the info about mapping event payload.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    'This determines if traffic is allowed over public network. By default it is enabled.\nYou can further restrict to specific IPs by configuring <seealso cref="P:Microsoft.Azure.Events.ResourceProvider.Common.Contracts.DomainProperties.InboundIpRules" /> Known values: Enabled, Disabled, SecuredByPerimeter.',
-  ).nullish(),
-  "inboundIpRules": z.array(InboundIpRuleInput).describe(
-    "This can be used to restrict traffic from specific IPs instead of all IPs. Note: These are considered only if PublicNetworkAccess is enabled.",
-  ).nullish(),
-  "disableLocalAuth": z.boolean().describe(
-    "This boolean is used to enable or disable local auth. Default value is false. When the property is set to true, only Microsoft Entra ID token will be used to authenticate if user is allowed to publish to the domain.",
-  ).nullish(),
-  "autoCreateTopicWithFirstSubscription": z.boolean().describe(
-    "This Boolean is used to specify the creation mechanism for 'all' the Event Grid Domain Topics associated with this Event Grid Domain resource.\nIn this context, creation of domain topic can be auto-managed (when true) or self-managed (when false). The default value for this property is true.\nWhen this property is null or set to true, Event Grid is responsible of automatically creating the domain topic when the first event subscription is\ncreated at the scope of the domain topic. If this property is set to false, then creating the first event subscription will require creating a domain topic\nby the user. The self-management mode can be used if the user wants full control of when the domain topic is created, while auto-managed mode provides the\nflexibility to perform less operations and manage fewer resources by the user. Also, note that in auto-managed creation mode, user is allowed to create the\ndomain topic on demand if needed.",
-  ).nullish(),
-  "autoDeleteTopicWithLastSubscription": z.boolean().describe(
-    "This Boolean is used to specify the deletion mechanism for 'all' the Event Grid Domain Topics associated with this Event Grid Domain resource.\nIn this context, deletion of domain topic can be auto-managed (when true) or self-managed (when false). The default value for this property is true.\nWhen this property is set to true, Event Grid is responsible of automatically deleting the domain topic when the last event subscription at the scope\nof the domain topic is deleted. If this property is set to false, then the user needs to manually delete the domain topic when it is no longer needed\n(e.g., when last event subscription is deleted and the resource needs to be cleaned up). The self-management mode can be used if the user wants full\ncontrol of when the domain topic needs to be deleted, while auto-managed mode provides the flexibility to perform less operations and manage fewer\nresources by the user.",
-  ).nullish(),
-  "dataResidencyBoundary": z.string().describe(
-    "Data Residency Boundary of the resource. Known values: WithinGeopair, WithinRegion.",
-  ).nullish(),
-});
-
-const ResourceSkuInput = z.object({
-  "name": z.string().describe(
-    "The Sku name of the resource. The possible values are: Basic or Premium. Known values: Basic, Premium.",
-  ).nullish(),
-});
-
-const UserIdentityPropertiesInput = z.object({
-  "principalId": z.string().describe(
-    "The principal id of user assigned identity.",
-  ).nullish(),
-  "clientId": z.string().describe("The client id of user assigned identity.")
-    .nullish(),
-});
-
-const IdentityInfoInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity used. The type 'SystemAssigned, UserAssigned' includes both an implicitly created identity and a set of user-assigned identities. The type 'None' will remove any identity. Known values: None, SystemAssigned, UserAssigned, SystemAssigned, UserAssigned.",
-  ).nullish(),
-  "principalId": z.string().describe("The principal ID of resource identity.")
-    .nullish(),
-  "tenantId": z.string().describe("The tenant ID of resource.").nullish(),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserIdentityPropertiesInput.nullable(),
-  ).describe(
-    "The list of user identities associated with the resource. The user identity dictionary key references will be ARM resource ids in the form:\n'/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}'.\nThis property is currently not used and reserved for future usage.",
-  ).nullish(),
-});
-
 const JsonFieldInput = z.object({
   "sourceField": z.string().describe(
     "Name of a field in the input event schema that's to be used as the source of a mapping.",
@@ -626,6 +550,43 @@ const JsonInputSchemaMappingPropertiesInput = z.object({
   ).nullish(),
   "dataVersion": JsonFieldWithDefaultInput.describe(
     "The mapping information for the DataVersion property of the Event Grid Event.",
+  ).nullish(),
+});
+
+const InboundIpRuleInput = z.object({
+  "ipMask": z.string().describe("IP Address in CIDR notation e.g., 10.0.0.0/8.")
+    .nullish(),
+  "action": z.string().describe(
+    "Action to perform based on the match or no match of the IpMask. Known values: Allow.",
+  ).nullish(),
+});
+
+const ResourceSkuInput = z.object({
+  "name": z.string().describe(
+    "The Sku name of the resource. The possible values are: Basic or Premium. Known values: Basic, Premium.",
+  ).nullish(),
+});
+
+const UserIdentityPropertiesInput = z.object({
+  "principalId": z.string().describe(
+    "The principal id of user assigned identity.",
+  ).nullish(),
+  "clientId": z.string().describe("The client id of user assigned identity.")
+    .nullish(),
+});
+
+const IdentityInfoInput = z.object({
+  "type": z.string().describe(
+    "The type of managed identity used. The type 'SystemAssigned, UserAssigned' includes both an implicitly created identity and a set of user-assigned identities. The type 'None' will remove any identity. Known values: None, SystemAssigned, UserAssigned, SystemAssigned, UserAssigned.",
+  ).nullish(),
+  "principalId": z.string().describe("The principal ID of resource identity.")
+    .nullish(),
+  "tenantId": z.string().describe("The tenant ID of resource.").nullish(),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserIdentityPropertiesInput.nullable(),
+  ).describe(
+    "The list of user identities associated with the resource. The user identity dictionary key references will be ARM resource ids in the form:\n'/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}'.\nThis property is currently not used and reserved for future usage.",
   ).nullish(),
 });
 
@@ -1051,7 +1012,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/domains. Registered at `@swamp/azure/eventgrid/domain`. */
 export const model = {
   type: "@swamp/azure/eventgrid/domain",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

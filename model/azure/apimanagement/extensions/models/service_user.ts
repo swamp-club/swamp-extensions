@@ -595,32 +595,6 @@ const UserIdentityContractInput = z.object({
   "id": z.string().describe("Identifier value within provider.").nullish(),
 });
 
-const UserCreateParameterPropertiesInput = z.object({
-  "state": z.string().describe(
-    "Account state. Specifies whether the user is active or not. Blocked users are unable to sign into the developer portal or call any APIs of subscribed products. Default state is Active. Known values: active, blocked, pending, deleted.",
-  ).nullish(),
-  "note": z.string().describe(
-    "Optional note about a user set by the administrator.",
-  ).nullish(),
-  "identities": z.array(UserIdentityContractInput).describe(
-    "Collection of user identities.",
-  ).nullish(),
-  "email": z.string().describe(
-    "Email address. Must not be empty and must be unique within the service instance.",
-  ),
-  "firstName": z.string().describe("First name."),
-  "lastName": z.string().describe("Last name."),
-  "password": z.string().meta({ sensitive: true }).describe(
-    "User Password. If no value is provided, a default password is generated.",
-  ).nullish(),
-  "appType": z.string().describe(
-    "Determines the type of application which send the create user request. Default is legacy portal. Known values: portal, developerPortal.",
-  ).nullish(),
-  "confirmation": z.string().describe(
-    "Determines the type of confirmation e-mail that will be sent to the newly created user. Known values: signup, invite.",
-  ).nullish(),
-});
-
 const UserIdentityContractCreate: z.ZodType = z.object({
   "provider": z.string().nullish(),
   "id": z.string().nullish(),
@@ -801,7 +775,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/users. Registered at `@swamp/azure/apimanagement/service-user`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-user",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

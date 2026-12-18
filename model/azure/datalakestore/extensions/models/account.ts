@@ -369,27 +369,6 @@ const EncryptionIdentityInput = z.object({
   ),
 });
 
-const KeyVaultMetaInfoInput = z.object({
-  "keyVaultResourceId": z.string().describe(
-    "The resource identifier for the user managed Key Vault being used to encrypt.",
-  ),
-  "encryptionKeyName": z.string().describe(
-    "The name of the user managed encryption key.",
-  ),
-  "encryptionKeyVersion": z.string().describe(
-    "The version of the user managed encryption key.",
-  ),
-});
-
-const EncryptionConfigInput = z.object({
-  "type": z.enum(["UserManaged", "ServiceManaged"]).describe(
-    "The type of encryption configuration being used. Currently the only supported types are 'UserManaged' and 'ServiceManaged'.",
-  ),
-  "keyVaultMetaInfo": KeyVaultMetaInfoInput.describe(
-    "The Key Vault information for connecting to user managed encryption keys.",
-  ).nullish(),
-});
-
 const CreateOrUpdateFirewallRulePropertiesInput = z.object({
   "startIpAddress": z.string().describe(
     "The start IP address for the firewall rule. This can be either ipv4 or ipv6. Start and End should be in the same protocol.",
@@ -406,78 +385,6 @@ const CreateFirewallRuleWithAccountParametersInput = z.object({
   "properties": CreateOrUpdateFirewallRulePropertiesInput.describe(
     "The firewall rule properties to use when creating a new firewall rule.",
   ),
-});
-
-const CreateOrUpdateVirtualNetworkRulePropertiesInput = z.object({
-  "subnetId": z.string().describe("The resource identifier for the subnet."),
-});
-
-const CreateVirtualNetworkRuleWithAccountParametersInput = z.object({
-  "name": z.string().describe(
-    "The unique name of the virtual network rule to create.",
-  ),
-  "properties": CreateOrUpdateVirtualNetworkRulePropertiesInput.describe(
-    "The virtual network rule properties to use when creating a new virtual network rule.",
-  ),
-});
-
-const CreateOrUpdateTrustedIdProviderPropertiesInput = z.object({
-  "idProvider": z.string().describe(
-    "The URL of this trusted identity provider.",
-  ),
-});
-
-const CreateTrustedIdProviderWithAccountParametersInput = z.object({
-  "name": z.string().describe(
-    "The unique name of the trusted identity provider to create.",
-  ),
-  "properties": CreateOrUpdateTrustedIdProviderPropertiesInput.describe(
-    "The trusted identity provider properties to use when creating a new trusted identity provider.",
-  ),
-});
-
-const CreateDataLakeStoreAccountPropertiesInput = z.object({
-  "defaultGroup": z.string().describe(
-    "The default owner group for all new folders and files created in the Data Lake Store account.",
-  ).nullish(),
-  "encryptionConfig": EncryptionConfigInput.describe(
-    "The Key Vault encryption configuration.",
-  ).nullish(),
-  "encryptionState": z.enum(["Enabled", "Disabled"]).describe(
-    "The current state of encryption for this Data Lake Store account.",
-  ).nullish(),
-  "firewallRules": z.array(CreateFirewallRuleWithAccountParametersInput)
-    .describe(
-      "The list of firewall rules associated with this Data Lake Store account.",
-    ).nullish(),
-  "virtualNetworkRules": z.array(
-    CreateVirtualNetworkRuleWithAccountParametersInput,
-  ).describe(
-    "The list of virtual network rules associated with this Data Lake Store account.",
-  ).nullish(),
-  "firewallState": z.enum(["Enabled", "Disabled"]).describe(
-    "The current state of the IP address firewall for this Data Lake Store account.",
-  ).nullish(),
-  "firewallAllowAzureIps": z.enum(["Enabled", "Disabled"]).describe(
-    "The current state of allowing or disallowing IPs originating within Azure through the firewall. If the firewall is disabled, this is not enforced.",
-  ).nullish(),
-  "trustedIdProviders": z.array(
-    CreateTrustedIdProviderWithAccountParametersInput,
-  ).describe(
-    "The list of trusted identity providers associated with this Data Lake Store account.",
-  ).nullish(),
-  "trustedIdProviderState": z.enum(["Enabled", "Disabled"]).describe(
-    "The current state of the trusted identity provider feature for this Data Lake Store account.",
-  ).nullish(),
-  "newTier": z.enum([
-    "Consumption",
-    "Commitment_1TB",
-    "Commitment_10TB",
-    "Commitment_100TB",
-    "Commitment_500TB",
-    "Commitment_1PB",
-    "Commitment_5PB",
-  ]).describe("The commitment tier to use for next month.").nullish(),
 });
 
 const UpdateFirewallRulePropertiesInput = z.object({
@@ -498,6 +405,19 @@ const UpdateFirewallRuleWithAccountParametersInput = z.object({
   ).nullish(),
 });
 
+const CreateOrUpdateVirtualNetworkRulePropertiesInput = z.object({
+  "subnetId": z.string().describe("The resource identifier for the subnet."),
+});
+
+const CreateVirtualNetworkRuleWithAccountParametersInput = z.object({
+  "name": z.string().describe(
+    "The unique name of the virtual network rule to create.",
+  ),
+  "properties": CreateOrUpdateVirtualNetworkRulePropertiesInput.describe(
+    "The virtual network rule properties to use when creating a new virtual network rule.",
+  ),
+});
+
 const UpdateVirtualNetworkRulePropertiesInput = z.object({
   "subnetId": z.string().describe("The resource identifier for the subnet.")
     .nullish(),
@@ -510,6 +430,21 @@ const UpdateVirtualNetworkRuleWithAccountParametersInput = z.object({
   "properties": UpdateVirtualNetworkRulePropertiesInput.describe(
     "The virtual network rule properties to use when updating a virtual network rule.",
   ).nullish(),
+});
+
+const CreateOrUpdateTrustedIdProviderPropertiesInput = z.object({
+  "idProvider": z.string().describe(
+    "The URL of this trusted identity provider.",
+  ),
+});
+
+const CreateTrustedIdProviderWithAccountParametersInput = z.object({
+  "name": z.string().describe(
+    "The unique name of the trusted identity provider to create.",
+  ),
+  "properties": CreateOrUpdateTrustedIdProviderPropertiesInput.describe(
+    "The trusted identity provider properties to use when creating a new trusted identity provider.",
+  ),
 });
 
 const UpdateTrustedIdProviderPropertiesInput = z.object({
@@ -901,7 +836,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataLakeStore/accounts. Registered at `@swamp/azure/datalakestore/account`. */
 export const model = {
   type: "@swamp/azure/datalakestore/account",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, tags, identity, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

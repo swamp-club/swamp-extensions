@@ -189,27 +189,6 @@ const BusinessProcessMappingItemInput = z.object({
   ).nullish(),
 });
 
-const BusinessProcessPropertiesInput = z.object({
-  "description": z.string().describe("The description of the business process.")
-    .nullish(),
-  "tableName": z.string().describe("The table name of the business process.")
-    .nullish(),
-  "trackingDataStoreReferenceName": z.string().describe(
-    "The tracking data store reference name.",
-  ).nullish(),
-  "identifier": BusinessProcessIdentifierInput.describe(
-    "The business process identifier.",
-  ).nullish(),
-  "businessProcessStages": z.record(
-    z.string(),
-    BusinessProcessStageInput.nullable(),
-  ).describe("The business process stages.").nullish(),
-  "businessProcessMapping": z.record(
-    z.string(),
-    BusinessProcessMappingItemInput.nullable(),
-  ).describe("The business process mapping.").nullish(),
-});
-
 const BusinessProcessIdentifierCreate: z.ZodType = z.object({
   "propertyName": z.string().nullish(),
   "propertyType": z.string().nullish(),
@@ -427,7 +406,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IntegrationSpaces/spaces/applications/businessProcesses. Registered at `@swamp/azure/integrationspaces/space-application-business-process`. */
 export const model = {
   type: "@swamp/azure/integrationspaces/space-application-business-process",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, spaceName, applicationName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

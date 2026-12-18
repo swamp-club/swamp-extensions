@@ -944,59 +944,6 @@ const CopyCompletionErrorInput = z.object({
   ),
 });
 
-const SnapshotPropertiesInput = z.object({
-  "osType": z.enum(["Windows", "Linux"]).describe("The Operating System type.")
-    .nullish(),
-  "hyperVGeneration": z.string().describe(
-    "The hypervisor generation of the Virtual Machine. Applicable to OS disks only. Known values: V1, V2.",
-  ).nullish(),
-  "purchasePlan": DiskPurchasePlanInput.describe(
-    "Purchase plan information for the image from which the source disk for the snapshot was originally created.",
-  ).nullish(),
-  "supportedCapabilities": SupportedCapabilitiesInput.describe(
-    "List of supported capabilities for the image from which the source disk from the snapshot was originally created.",
-  ).nullish(),
-  "creationData": CreationDataInput.describe(
-    "Disk source information. CreationData information cannot be changed after the disk has been created.",
-  ),
-  "diskSizeGB": z.number().int().describe(
-    "If creationData.createOption is Empty, this field is mandatory and it indicates the size of the disk to create. If this field is present for updates or creation with other options, it indicates a resize. Resizes are only allowed if the disk is not attached to a running VM, and can only increase the disk's size.",
-  ).nullish(),
-  "encryptionSettingsCollection": EncryptionSettingsCollectionInput.describe(
-    "Encryption settings collection used be Azure Disk Encryption, can contain multiple encryption settings per disk or snapshot.",
-  ).nullish(),
-  "incremental": z.boolean().describe(
-    "Whether a snapshot is incremental. Incremental snapshots on the same disk occupy less space than full snapshots and can be diffed.",
-  ).nullish(),
-  "encryption": EncryptionInput.describe(
-    "Encryption property can be used to encrypt data at rest with customer managed keys or platform managed keys.",
-  ).nullish(),
-  "networkAccessPolicy": z.string().describe(
-    "Policy for accessing the disk via network. Known values: AllowAll, AllowPrivate, DenyAll.",
-  ).nullish(),
-  "diskAccessId": z.string().describe(
-    "ARM id of the DiskAccess resource for using private endpoints on disks.",
-  ).nullish(),
-  "securityProfile": DiskSecurityProfileInput.describe(
-    "Contains the security related information for the resource.",
-  ).nullish(),
-  "supportsHibernation": z.boolean().describe(
-    "Indicates the OS on a snapshot supports hibernation.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Policy for controlling export on the disk. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "completionPercent": z.number().describe(
-    "Percentage complete for the background copy when a resource is created via the CopyStart operation.",
-  ).nullish(),
-  "copyCompletionError": CopyCompletionErrorInput.describe(
-    "Indicates the error details if the background copy of a resource created via the CopyStart operation fails.",
-  ).nullish(),
-  "dataAccessAuthMode": z.string().describe(
-    "Additional authentication requirements when exporting or uploading to a disk or snapshot. Known values: AzureActiveDirectory, None.",
-  ).nullish(),
-});
-
 const SnapshotSkuInput = z.object({
   "name": z.string().describe(
     "The sku name. Known values: Standard_LRS, Premium_LRS, Standard_ZRS.",
@@ -1580,7 +1527,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/snapshots. Registered at `@swamp/azure/compute/snapshot`. */
 export const model = {
   type: "@swamp/azure/compute/snapshot",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

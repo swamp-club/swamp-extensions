@@ -178,89 +178,12 @@ const CmkProfileInput = z.object({
   ),
 });
 
-const FabricProfileInput = z.object({
-  "keyUri": z.string().describe("Azure Key Vault Uri"),
-  "oneLakeUri": z.string().describe("URI of One Lake"),
-  "oneLakePath": z.string().describe("One Lake Path"),
-});
-
-const UserManagedOpenAIProfileInput = z.object({
-  "id": z.string().describe("Resource Id of OpenAI Resource"),
-  "gptModelDeploymentName": z.string().describe("GPT Model Deployment Name"),
-  "embeddingModelDeploymentName": z.string().describe(
-    "Embedding Model Deployment Name",
-  ),
-});
-
 const DenyAssignmentExclusionInput = z.object({
   "id": z.string().describe("Object Id of Identity"),
   "type": z.string().describe("Type of Identity"),
 });
 
-const MdsResourcePropertiesInput = z.object({
-  "version": z.string().describe("Mds Resource Version.").nullish(),
-  "enableCopilot": z.boolean().describe("Enable Copilot.").nullish(),
-  "enableDiagnosticSettings": z.boolean().describe(
-    "Enable Diagnostic Settings.",
-  ).nullish(),
-  "aadApplicationId": z.string().describe(
-    "AAD Application Id. Set at create; cannot change.",
-  ),
-  "aksAdminGroupId": z.string().describe(
-    "AKS Admin Group Id. Set at create; cannot change.",
-  ).nullish(),
-  "openAIProfile": OpenAIProfileInput.describe("Profile of OpenAI Resource.")
-    .nullish(),
-  "cmkProfile": CmkProfileInput.describe(
-    "Profile of CMK Settings. Set at create; cannot change.",
-  ).nullish(),
-  "fabricProfile": FabricProfileInput.describe("Profile of Fabric resources.")
-    .nullish(),
-  "userManagedOpenAIProfile": UserManagedOpenAIProfileInput.describe(
-    "Profile of User Managed OpenAI Resource.",
-  ).nullish(),
-  "denyAssignmentExclusions": z.array(DenyAssignmentExclusionInput).describe(
-    "Deny Assignments exclusion list.",
-  ).nullish(),
-  "resourceState": z.string().describe(
-    "State of the resource Known values: Active, Inactive.",
-  ).nullish(),
-  "redundancyState": z.string().describe(
-    "Zone redundancy state for resources Known values: Zonal, None. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "Type of managed service identity (where both SystemAssigned and UserAssigned types are allowed). Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe(
-    "The set of user assigned identities associated with the resource. The userAssignedIdentities dictionary keys will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}. The dictionary values can be empty objects ({}) in requests.",
-  ).nullish(),
-});
-
-const SkuInput = z.object({
-  "name": z.string().describe(
-    "The name of the SKU. E.g. P3. It is typically a letter+number code",
-  ),
-  "tier": z.enum(["Free", "Basic", "Standard", "Premium"]).describe(
-    "This field is required to be implemented by the Resource Provider if the service has more than one tier, but is not required on a PUT.",
-  ).nullish(),
-  "size": z.string().describe(
-    "The SKU size. When the name field is the combination of tier and some other value, this would be the standalone code. ",
-  ).nullish(),
-  "family": z.string().describe(
-    "If the service has different generations of hardware, for the same SKU, then that can be captured here.",
-  ).nullish(),
-  "capacity": z.number().int().describe(
-    "If the SKU supports scale out/in then the capacity integer should be included. If scale out/in is not possible for the resource this may be omitted.",
-  ).nullish(),
-});
 
 const OpenAIProfileCreate: z.ZodType = z.object({
   "gptModelName": z.string().nullish(),
@@ -735,7 +658,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManufacturingPlatform/manufacturingDataServices. Registered at `@swamp/azure/manufacturingplatform/manufacturing-data-service`. */
 export const model = {
   type: "@swamp/azure/manufacturingplatform/manufacturing-data-service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -243,14 +243,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ClusterPropertiesInput = z.object({
-  "clusterSize": z.number().int().describe("The cluster size").nullish(),
-  "hosts": z.array(z.string()).describe("The hosts").nullish(),
-  "vsanDatastoreName": z.string().describe(
-    "Name of the vsan datastore associated with the cluster",
-  ).nullish(),
-});
-
 const SkuInput = z.object({
   "name": z.string().describe(
     "The name of the SKU. Ex - P3. It is typically a letter+number code",
@@ -417,7 +409,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AVS/privateClouds/clusters. Registered at `@swamp/azure/avs/private-cloud-cluster`. */
 export const model = {
   type: "@swamp/azure/avs/private-cloud-cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, privateCloudName, name, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -236,68 +236,7 @@ const ExecutionTargetInput = z.object({
   ).nullish(),
 });
 
-const TriggerParametersInput = z.object({
-  "startFrom": z.string().describe(
-    "When to start task execution. This is a required field when ExecutionTrigger.properties.type is 'OnSchedule'; this property should not be present when ExecutionTrigger.properties.type is 'RunOnce'",
-  ).nullish(),
-  "interval": z.number().int().describe(
-    "Run interval of task execution. This is a required field when ExecutionTrigger.properties.type is 'OnSchedule'; this property should not be present when ExecutionTrigger.properties.type is 'RunOnce'",
-  ).nullish(),
-  "intervalUnit": z.string().describe(
-    "Run interval unit of task execution. This is a required field when ExecutionTrigger.properties.type is 'OnSchedule'; this property should not be present when ExecutionTrigger.properties.type is 'RunOnce' Known values: Days.",
-  ).nullish(),
-  "endBy": z.string().describe(
-    "When to end task execution. This is a required field when ExecutionTrigger.properties.type is 'OnSchedule'; this property should not be present when ExecutionTrigger.properties.type is 'RunOnce'",
-  ).nullish(),
-  "startOn": z.string().describe(
-    "When to start task execution. This is a required field when ExecutionTrigger.properties.type is 'RunOnce'; this property should not be present when ExecutionTrigger.properties.type is 'OnSchedule'",
-  ).nullish(),
-});
-
-const ExecutionTriggerInput = z.object({
-  "type": z.string().describe(
-    "The trigger type of the storage task assignment execution Known values: RunOnce, OnSchedule, MockRun.",
-  ),
-  "parameters": TriggerParametersInput.describe(
-    "The trigger parameters of the storage task assignment execution",
-  ),
-});
-
-const StorageTaskAssignmentExecutionContextInput = z.object({
-  "target": ExecutionTargetInput.describe(
-    "Execution target of the storage task assignment",
-  ).nullish(),
-  "trigger": ExecutionTriggerInput.describe(
-    "Execution trigger of the storage task assignment",
-  ),
-});
-
-const StorageTaskAssignmentReportInput = z.object({
-  "prefix": z.string().describe(
-    "The container prefix for the location of storage task assignment report",
-  ),
-});
-
 const StorageTaskReportPropertiesInput = z.object({});
-
-const StorageTaskAssignmentPropertiesInput = z.object({
-  "taskId": z.string().describe("Id of the corresponding storage task"),
-  "enabled": z.boolean().describe(
-    "Whether the storage task assignment is enabled or not",
-  ),
-  "description": z.string().describe(
-    "Text that describes the purpose of the storage task assignment",
-  ),
-  "executionContext": StorageTaskAssignmentExecutionContextInput.describe(
-    "The storage task assignment execution context",
-  ),
-  "report": StorageTaskAssignmentReportInput.describe(
-    "The storage task assignment report",
-  ),
-  "runStatus": StorageTaskReportPropertiesInput.describe(
-    "Run status of storage task assignment",
-  ).nullish(),
-});
 
 const ExecutionTargetCreate: z.ZodType = z.object({
   "prefix": z.array(z.string()).nullish(),
@@ -611,7 +550,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Storage/storageAccounts/storageTaskAssignments. Registered at `@swamp/azure/storage/storage-account-storage-task-assignment`. */
 export const model = {
   type: "@swamp/azure/storage/storage-account-storage-task-assignment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

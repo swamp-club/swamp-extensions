@@ -132,17 +132,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const LoadTestProfileMappingPropertiesInput = z.object({
-  "sourceResourceId": z.string().describe("Mapped source resource Id.")
-    .nullish(),
-  "azureLoadTestingResourceId": z.string().describe(
-    "Mapped Azure Load Test resource Id.",
-  ).nullish(),
-  "testProfileId": z.string().describe(
-    "Mapped Azure Load Test resource test-profile-id.",
-  ).nullish(),
-});
-
 const LoadTestProfileMappingPropertiesCreate: z.ZodType = z.object({
   "sourceResourceId": z.string().nullish(),
   "azureLoadTestingResourceId": z.string().nullish(),
@@ -245,7 +234,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LoadTestService/loadTestProfileMappings. Registered at `@swamp/azure/loadtestservice/load-test-profile-mapping`. */
 export const model = {
   type: "@swamp/azure/loadtestservice/load-test-profile-mapping",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

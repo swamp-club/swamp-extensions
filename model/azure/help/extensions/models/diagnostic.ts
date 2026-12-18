@@ -184,7 +184,7 @@ const Insight: z.ZodType = z.looseObject({
     .nullish(),
 });
 
-const Error: z.ZodType = z.looseObject({
+const ErrorSchema: z.ZodType = z.looseObject({
   "code": z.string().describe(
     "Service specific error code which serves as the substatus for the HTTP error code.",
   ).nullish(),
@@ -192,7 +192,7 @@ const Error: z.ZodType = z.looseObject({
     "Service specific error type which serves as additional context for the error herein.",
   ).nullish(),
   "message": z.string().describe("Description of the error.").nullish(),
-  "details": z.array(z.lazy(() => Error)).describe(
+  "details": z.array(z.lazy(() => ErrorSchema)).describe(
     "An array of additional nested error response info objects, as described by this contract.",
   ).nullish(),
 });
@@ -205,7 +205,7 @@ const Diagnostic: z.ZodType = z.looseObject({
   "insights": z.array(Insight).describe(
     "The problems (if any) detected by this insight.",
   ).nullish(),
-  "error": Error.describe("Error definition.").nullish(),
+  "error": ErrorSchema.describe("Error definition.").nullish(),
 });
 
 const DiagnosticResourceProperties: z.ZodType = z.looseObject({
@@ -270,7 +270,19 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Help/diagnostics. Registered at `@swamp/azure/help/diagnostic`. */
 export const model = {
   type: "@swamp/azure/help/diagnostic",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "Added: scope, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

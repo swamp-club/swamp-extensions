@@ -314,15 +314,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const IdentitySelectorInput = z.object({
-  "identityType": z.string().describe(
-    "The type of managed identity that is being selected. Known values: SystemAssignedIdentity, UserAssignedIdentity.",
-  ),
-  "userAssignedIdentityResourceId": z.string().describe(
-    "The user assigned managed identity resource ID to use. Mutually exclusive with a system assigned identity type.",
-  ).nullish(),
-});
-
 const VlanMatchConditionInput = z.object({
   "vlans": z.array(z.string()).describe(
     "List of vlans that need to be matched. Inputs can be single vlan or the range of vlans.",
@@ -416,78 +407,6 @@ const NetworkTapRuleMatchConfigurationInput = z.object({
   "actions": z.array(NetworkTapRuleActionInput).describe(
     "List of actions that need to be performed for the matched conditions.",
   ).nullish(),
-});
-
-const IpGroupPropertiesInput = z.object({
-  "name": z.string().describe("IP Group name.").nullish(),
-  "ipAddressType": z.string().describe(
-    "IP Address type. Known values: IPv4, IPv6.",
-  ).nullish(),
-  "ipPrefixes": z.array(z.string()).describe("List of IP Prefixes.").nullish(),
-});
-
-const VlanGroupPropertiesInput = z.object({
-  "name": z.string().describe("Vlan group name.").nullish(),
-  "vlans": z.array(z.string()).describe("List of vlans.").nullish(),
-});
-
-const PortGroupPropertiesInput = z.object({
-  "name": z.string().describe("The name of the port group.").nullish(),
-  "ports": z.array(z.string()).describe(
-    "List of the ports that need to be matched.",
-  ).nullish(),
-});
-
-const CommonDynamicMatchConfigurationInput = z.object({
-  "ipGroups": z.array(IpGroupPropertiesInput).describe("List of IP Groups.")
-    .nullish(),
-  "vlanGroups": z.array(VlanGroupPropertiesInput).describe(
-    "List of vlan groups.",
-  ).nullish(),
-  "portGroups": z.array(PortGroupPropertiesInput).describe(
-    "List of the port groups.",
-  ).nullish(),
-});
-
-const GlobalNetworkTapRuleActionPropertiesInput = z.object({
-  "enableCount": z.string().describe(
-    "Configuration to enable network tap rule counter. Known values: True, False.",
-  ).nullish(),
-  "truncate": z.string().describe("Truncate. 0 indicates do not truncate.")
-    .nullish(),
-});
-
-const NetworkTapRulePropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "configurationType": z.string().describe(
-    "Input method to configure Network Tap Rule. Known values: File, Inline.",
-  ),
-  "tapRulesUrl": z.string().describe("Network Tap Rules file URL.").nullish(),
-  "identitySelector": IdentitySelectorInput.describe(
-    "The selection of the managed identity to use with this storage account. The identity type must be either system assigned or user assigned.",
-  ).nullish(),
-  "matchConfigurations": z.array(NetworkTapRuleMatchConfigurationInput)
-    .describe("List of match configurations.").nullish(),
-  "dynamicMatchConfigurations": z.array(CommonDynamicMatchConfigurationInput)
-    .describe("List of dynamic match configurations.").nullish(),
-  "pollingIntervalInSeconds": z.number().int().describe(
-    "Polling interval in seconds.",
-  ).nullish(),
-  "globalNetworkTapRuleActions": GlobalNetworkTapRuleActionPropertiesInput
-    .describe("Global network tap rule actions").nullish(),
-});
-
-const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
 });
 
 const VlanMatchConditionPatchInput = z.object({
@@ -585,6 +504,37 @@ const NetworkTapRuleMatchConfigurationPatchInput = z.object({
   ).nullish(),
 });
 
+const IpGroupPropertiesInput = z.object({
+  "name": z.string().describe("IP Group name.").nullish(),
+  "ipAddressType": z.string().describe(
+    "IP Address type. Known values: IPv4, IPv6.",
+  ).nullish(),
+  "ipPrefixes": z.array(z.string()).describe("List of IP Prefixes.").nullish(),
+});
+
+const VlanGroupPropertiesInput = z.object({
+  "name": z.string().describe("Vlan group name.").nullish(),
+  "vlans": z.array(z.string()).describe("List of vlans.").nullish(),
+});
+
+const PortGroupPropertiesInput = z.object({
+  "name": z.string().describe("The name of the port group.").nullish(),
+  "ports": z.array(z.string()).describe(
+    "List of the ports that need to be matched.",
+  ).nullish(),
+});
+
+const CommonDynamicMatchConfigurationInput = z.object({
+  "ipGroups": z.array(IpGroupPropertiesInput).describe("List of IP Groups.")
+    .nullish(),
+  "vlanGroups": z.array(VlanGroupPropertiesInput).describe(
+    "List of vlan groups.",
+  ).nullish(),
+  "portGroups": z.array(PortGroupPropertiesInput).describe(
+    "List of the port groups.",
+  ).nullish(),
+});
+
 const IpGroupPatchPropertiesInput = z.object({
   "name": z.string().describe("IP Group name.").nullish(),
   "ipAddressType": z.string().describe(
@@ -616,6 +566,8 @@ const CommonDynamicMatchConfigurationPatchInput = z.object({
     "List of the port groups.",
   ).nullish(),
 });
+
+const UserAssignedIdentityInput = z.object({});
 
 const IdentitySelectorCreate: z.ZodType = z.object({
   "identityType": z.string().nullish(),
@@ -1161,7 +1113,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkTapRules. Registered at `@swamp/azure/managednetworkfabric/network-tap-rule`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-tap-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

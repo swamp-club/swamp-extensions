@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -183,7 +182,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Security/securityConnectors/devops/gitLabGroups/projects. Registered at `@swamp/azure/security/security-connector-devop-git-lab-group-project`. */
 export const model = {
   type: "@swamp/azure/security/security-connector-devop-git-lab-group-project",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, securityConnectorName, groupFQName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

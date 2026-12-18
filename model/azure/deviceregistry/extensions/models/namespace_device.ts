@@ -268,38 +268,6 @@ const DeviceCredentialPolicyInput = z.object({
   "resourceId": z.string().describe("Resource Id of the Policy.").nullish(),
 });
 
-const NamespaceDevicePropertiesInput = z.object({
-  "enabled": z.boolean().describe(
-    "Indicates if the resource is enabled or not.",
-  ).nullish(),
-  "externalDeviceId": z.string().describe(
-    "The Device ID provided by the customer. Set at create; cannot change.",
-  ).nullish(),
-  "discoveredDeviceRef": z.string().describe(
-    "Reference to a device. Populated only if the device had been created from discovery flow. Discovered device name must be provided. Set at create; cannot change.",
-  ).nullish(),
-  "manufacturer": z.string().describe(
-    "Device manufacturer. Set at create; cannot change.",
-  ).nullish(),
-  "model": z.string().describe("Device model. Set at create; cannot change.")
-    .nullish(),
-  "operatingSystem": z.string().describe(
-    "Device operating system. Set at create; cannot change.",
-  ).nullish(),
-  "operatingSystemVersion": z.string().describe(
-    "Device operating system version.",
-  ).nullish(),
-  "endpoints": MessagingEndpointsInput.describe(
-    "Property bag containing the device's unassigned and assigned endpoints.",
-  ).nullish(),
-  "attributes": z.record(z.string(), z.unknown().nullable()).describe(
-    "A set of key-value pairs that contain custom attributes set by the customer.",
-  ).nullish(),
-  "policy": DeviceCredentialPolicyInput.describe(
-    "Policy used to issue device certificates.",
-  ).nullish(),
-});
-
 const ExtendedLocationInput = z.object({
   "type": z.string().describe("The extended location type."),
   "name": z.string().describe("The extended location name."),
@@ -777,7 +745,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/namespaces/devices. Registered at `@swamp/azure/deviceregistry/namespace-device`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/namespace-device",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, namespaceName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

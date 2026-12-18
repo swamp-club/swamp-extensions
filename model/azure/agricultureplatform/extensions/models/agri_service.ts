@@ -192,49 +192,7 @@ const InstalledSolutionMapInput = z.object({
   "value": SolutionInput.describe("The installed solution value."),
 });
 
-const AgriServiceResourcePropertiesInput = z.object({
-  "config": AgriServiceConfigInput.describe(
-    "Config of the AgriService instance.",
-  ).nullish(),
-  "dataConnectorCredentials": z.array(DataConnectorCredentialMapInput).describe(
-    "Data connector credentials of AgriService instance.",
-  ).nullish(),
-  "installedSolutions": z.array(InstalledSolutionMapInput).describe(
-    "AgriService installed solutions.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "Type of managed service identity (where both SystemAssigned and UserAssigned types are allowed). Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe(
-    "The set of user assigned identities associated with the resource. The userAssignedIdentities dictionary keys will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}. The dictionary values can be empty objects ({}) in requests.",
-  ).nullish(),
-});
-
-const SkuInput = z.object({
-  "name": z.string().describe(
-    "The name of the SKU. E.g. P3. It is typically a letter+number code",
-  ),
-  "tier": z.enum(["Free", "Basic", "Standard", "Premium"]).describe(
-    "This field is required to be implemented by the Resource Provider if the service has more than one tier, but is not required on a PUT.",
-  ).nullish(),
-  "size": z.string().describe(
-    "The SKU size. When the name field is the combination of tier and some other value, this would be the standalone code. ",
-  ).nullish(),
-  "family": z.string().describe(
-    "If the service has different generations of hardware, for the same SKU, then that can be captured here.",
-  ).nullish(),
-  "capacity": z.number().int().describe(
-    "If the SKU supports scale out/in then the capacity integer should be included. If scale out/in is not possible for the resource this may be omitted.",
-  ).nullish(),
-});
 
 const AgriServiceConfigCreate: z.ZodType = z.object({});
 
@@ -602,7 +560,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AgriculturePlatform/agriServices. Registered at `@swamp/azure/agricultureplatform/agri-service`. */
 export const model = {
   type: "@swamp/azure/agricultureplatform/agri-service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

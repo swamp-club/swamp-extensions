@@ -493,19 +493,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const BackupPropertiesInput = z.object({
-  "label": z.string().describe("Label for backup").nullish(),
-  "volumeResourceId": z.string().describe(
-    "ResourceId used to identify the Volume Set at create; cannot change.",
-  ),
-  "useExistingSnapshot": z.boolean().describe(
-    "Manual backup an already existing snapshot. This will always be false for scheduled backups and true/false for manual backups Set at create; cannot change.",
-  ).nullish(),
-  "snapshotName": z.string().describe(
-    "The name of the snapshot Set at create; cannot change.",
-  ).nullish(),
-});
-
 const BackupPropertiesCreate: z.ZodType = z.object({
   "label": z.string().nullish(),
   "volumeResourceId": z.string().nullish(),
@@ -634,7 +621,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/backupVaults/backups. Registered at `@swamp/azure/netapp/net-app-account-backup-vault-backup`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-backup-vault-backup",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, backupVaultName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

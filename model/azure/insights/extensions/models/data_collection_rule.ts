@@ -1792,16 +1792,6 @@ const DataCollectionRuleResourceSkuInput = z.object({
 
 const UserAssignedIdentityInput = z.object({});
 
-const DataCollectionRuleResourceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
 const StorageBlobCreate: z.ZodType = z.object({
   "resourceId": z.string().nullish(),
   "blobUrl": z.string().nullish(),
@@ -2970,7 +2960,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/dataCollectionRules. Registered at `@swamp/azure/insights/data-collection-rule`. */
 export const model = {
   type: "@swamp/azure/insights/data-collection-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, kind, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

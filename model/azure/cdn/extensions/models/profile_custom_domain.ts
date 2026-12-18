@@ -388,33 +388,6 @@ const AFDDomainHttpsParametersInput = z.object({
   ).nullish(),
 });
 
-const AFDDomainMtlsParametersInput = z.looseObject({
-  "scenario": z.string().describe(
-    "Supported scenarios for establishing mTLS connection. Known values: ClientCertificateRequiredAndValidated, ClientCertificateRequiredAndOriginValidates, ClientCertificateValidatedIfPresented, CompleteMtlsPassthroughToOrigin.",
-  ),
-});
-
-const AFDDomainPropertiesInput = z.object({
-  "tlsSettings": AFDDomainHttpsParametersInput.describe(
-    "The configuration specifying how to enable HTTPS for the domain - using AzureFrontDoor managed certificate or user's own certificate. If not specified, enabling ssl uses AzureFrontDoor managed certificate by default.",
-  ).nullish(),
-  "mtlsSettings": AFDDomainMtlsParametersInput.describe(
-    "The configuration specifying how to enable mutual TLS for the domain, including specifying allowed FQDNs and which server certificate(s) to use.",
-  ).nullish(),
-  "azureDnsZone": ResourceReferenceInput.describe(
-    "Resource reference to the Azure DNS zone",
-  ).nullish(),
-  "preValidatedCustomDomainResourceId": ResourceReferenceInput.describe(
-    "Resource reference to the Azure resource where custom domain ownership was prevalidated",
-  ).nullish(),
-  "hostName": z.string().describe(
-    "The host name of the domain. Must be a domain name.",
-  ),
-  "extendedProperties": z.record(z.string(), z.string().nullable()).describe(
-    "Key-Value pair representing migration properties for domains.",
-  ).nullish(),
-});
-
 const AFDDomainHttpsCustomizedCipherSuiteSetCreate: z.ZodType = z.object({
   "cipherSuiteSetForTls12": z.array(z.string()).nullish(),
   "cipherSuiteSetForTls13": z.array(z.string()).nullish(),
@@ -741,7 +714,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/customDomains. Registered at `@swamp/azure/cdn/profile-custom-domain`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-custom-domain",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -262,7 +262,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Advisor/assessments. Registered at `@swamp/azure/advisor/assessment`. */
 export const model = {
   type: "@swamp/azure/advisor/assessment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

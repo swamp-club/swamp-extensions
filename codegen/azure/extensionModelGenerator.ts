@@ -13,9 +13,9 @@ import type {
   IrTypeRef,
 } from "./ir.ts";
 import {
+  extensionSlug,
   lowerFirst,
   modelFileName,
-  namespaceSlug,
   resourceSlug,
   singular,
   upperFirst,
@@ -44,6 +44,8 @@ export interface AzureModelInput {
   history: SwaggerHistory | null;
   /** Name suffix of this instance path among the type's variants. */
   variantSuffix?: string;
+  /** Spec folder the type comes from (splits Microsoft.Network). */
+  folder?: string;
 }
 
 /** A method argument and the name it has on the wire. */
@@ -133,7 +135,7 @@ function newestFirst(versions: Iterable<string>): string[] {
 export function buildAzureModel(input: AzureModelInput): BuildResult {
   const { resource: r, types, history } = input;
   const key = `${r.provider}/${r.types.join("/")}`;
-  const ns = namespaceSlug(r.provider);
+  const ns = extensionSlug(r.provider, r.types, input.folder);
   // A type at several scopes or fixed names is one model per instance path
   // (variants.ts): deployment, deployment-at-subscription, site-config-egress.
   const slug = resourceSlug(r.types) + (input.variantSuffix ?? "");
@@ -249,19 +251,12 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
     if (identNames.has(p.name) || p.name === "name") return;
     plumbing(p.name);
     const seen = globalTypes.get(p.name) ?? [];
-    // Re-emitted only when a new model joins (secret counts stay exact).
     if (seen.some((x) => x.type === p.type)) return;
     seen.push(p);
     globalTypes.set(p.name, seen);
-    const kinds = new Set(seen.map((x) => x.type));
-    // Bodies or subtypes that carry it with different models (storage
-    // account `properties`, each Kusto data connection's): accept them all.
-    globals.set(
-      p.name,
-      kinds.size === 1
-        ? em.prop(seen[0], "in", true)
-        : em.decorate(seen[0], em.merged([...kinds]), "in", true),
-    );
+    // Its place in the argument order; the schema is emitted once every
+    // model it can have is known (emitting early left orphaned schemas).
+    if (!globals.has(p.name)) globals.set(p.name, "");
   };
   for (const p of putModel ? fieldsOf(putModel) : []) {
     if (!isWritable(p)) continue;
@@ -274,6 +269,17 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
   }
   for (const p of patchModel ? fieldsOf(patchModel) : []) {
     if (p.visibility.includes("Update")) addGlobal(p);
+  }
+  // Bodies or subtypes that carry a field with different models (storage
+  // account `properties`, each Kusto data connection's) accept them all.
+  for (const [name, seen] of globalTypes) {
+    const kinds = [...new Set(seen.map((x) => x.type))];
+    globals.set(
+      name,
+      kinds.length === 1
+        ? em.prop(seen[0], "in", true)
+        : em.decorate(seen[0], em.merged(kinds), "in", true),
+    );
   }
   // A body that isn't an object model (a list, a map, plain text) is one
   // global argument sent as is.
@@ -733,8 +739,7 @@ ${fields.join("\n")}
 import { z } from "npm:zod@4.6.7";
 import {
 ${imports.map((i) => `  ${i},`).join("\n")}
-  type BodySpec,
-  type ModelContext,
+${createBody || updateBody ? "  type BodySpec,\n" : ""}  type ModelContext,
   type OpDescriptor,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";

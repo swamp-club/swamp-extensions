@@ -322,7 +322,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DatabaseFleetManager/fleets/tiers. Registered at `@swamp/azure/databasefleetmanager/fleet-tier`. */
 export const model = {
   type: "@swamp/azure/databasefleetmanager/fleet-tier",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -689,98 +689,6 @@ const NotificationInput = z.object({
   ),
 });
 
-const ClusterPropertiesInput = z.object({
-  "addOnFeatures": z.array(z.string()).describe(
-    "The list of add-on features to enable in the cluster.",
-  ).nullish(),
-  "azureActiveDirectory": AzureActiveDirectoryInput.describe(
-    "The AAD authentication settings of the cluster.",
-  ).nullish(),
-  "certificate": CertificateDescriptionInput.describe(
-    "The certificate to use for securing the cluster. The certificate provided will be used for node to node security within the cluster, SSL certificate for cluster management endpoint and default admin client.",
-  ).nullish(),
-  "certificateCommonNames": ServerCertificateCommonNamesInput.describe(
-    "Describes a list of server certificates referenced by common name that are used to secure the cluster.",
-  ).nullish(),
-  "clientCertificateCommonNames": z.array(ClientCertificateCommonNameInput)
-    .describe(
-      "The list of client certificates referenced by common name that are allowed to manage the cluster.",
-    ).nullish(),
-  "clientCertificateThumbprints": z.array(ClientCertificateThumbprintInput)
-    .describe(
-      "The list of client certificates referenced by thumbprint that are allowed to manage the cluster.",
-    ).nullish(),
-  "clusterCodeVersion": z.string().describe(
-    "The Service Fabric runtime version of the cluster. This property can only by set the user when **upgradeMode** is set to 'Manual'. To get list of available Service Fabric versions for new clusters use [ClusterVersion API](https://learn.microsoft.com/rest/api/servicefabric/cluster-versions/list). To get the list of available version for existing clusters use **availableClusterVersions**.",
-  ).nullish(),
-  "diagnosticsStorageAccountConfig": DiagnosticsStorageAccountConfigInput
-    .describe(
-      "The storage account information for storing Service Fabric diagnostic logs.",
-    ).nullish(),
-  "eventStoreServiceEnabled": z.boolean().describe(
-    "Indicates if the event store service is enabled.",
-  ).nullish(),
-  "fabricSettings": z.array(SettingsSectionDescriptionInput).describe(
-    "The list of custom fabric settings to configure the cluster.",
-  ).nullish(),
-  "managementEndpoint": z.string().describe(
-    "The http management endpoint of the cluster.",
-  ),
-  "nodeTypes": z.array(NodeTypeDescriptionInput).describe(
-    "The list of node types in the cluster.",
-  ),
-  "reliabilityLevel": z.string().describe(
-    "The reliability level sets the replica set size of system services. Learn about [ReliabilityLevel](https://docs.microsoft.com/azure/service-fabric/service-fabric-cluster-capacity).\n\n- None - Run the System services with a target replica set count of 1. This should only be used for test clusters.\n- Bronze - Run the System services with a target replica set count of 3. This should only be used for test clusters.\n- Silver - Run the System services with a target replica set count of 5.\n- Gold - Run the System services with a target replica set count of 7.\n- Platinum - Run the System services with a target replica set count of 9. Known values: None, Bronze, Silver, Gold, Platinum.",
-  ).nullish(),
-  "reverseProxyCertificate": CertificateDescriptionInput.describe(
-    "The server certificate used by reverse proxy.",
-  ).nullish(),
-  "reverseProxyCertificateCommonNames": ServerCertificateCommonNamesInput
-    .describe(
-      "Describes a list of server certificates referenced by common name that are used to secure the cluster.",
-    ).nullish(),
-  "upgradeDescription": ClusterUpgradePolicyInput.describe(
-    "The policy to use when upgrading the cluster.",
-  ).nullish(),
-  "upgradeMode": z.string().describe(
-    "The upgrade mode of the cluster when new Service Fabric runtime version is available. Known values: Automatic, Manual.",
-  ).nullish(),
-  "applicationTypeVersionsCleanupPolicy":
-    ApplicationTypeVersionsCleanupPolicyInput.describe(
-      "The policy used to clean up unused versions.",
-    ).nullish(),
-  "vmImage": z.string().describe(
-    "The VM image VMSS has been configured with. Generic names such as Windows or Linux can be used.",
-  ).nullish(),
-  "sfZonalUpgradeMode": z.string().describe(
-    "This property controls the logical grouping of VMs in upgrade domains (UDs). This property can't be modified if a node type with multiple Availability Zones is already present in the cluster. Known values: Parallel, Hierarchical.",
-  ).nullish(),
-  "vmssZonalUpgradeMode": z.string().describe(
-    "This property defines the upgrade mode for the virtual machine scale set, it is mandatory if a node type with multiple Availability Zones is added. Known values: Parallel, Hierarchical.",
-  ).nullish(),
-  "infrastructureServiceManager": z.boolean().describe(
-    "Indicates if infrastructure service manager is enabled.",
-  ).nullish(),
-  "upgradeWave": z.string().describe(
-    "Indicates when new cluster runtime version upgrades will be applied after they are released. By default is Wave0. Only applies when **upgradeMode** is set to 'Automatic'. Known values: Wave0, Wave1, Wave2.",
-  ).nullish(),
-  "upgradePauseStartTimestampUtc": z.string().describe(
-    "Indicates the start date and time to pause automatic runtime version upgrades on the cluster for an specific period of time on the cluster (UTC).",
-  ).nullish(),
-  "upgradePauseEndTimestampUtc": z.string().describe(
-    "Indicates the end date and time to pause automatic runtime version upgrades on the cluster for an specific period of time on the cluster (UTC).",
-  ).nullish(),
-  "waveUpgradePaused": z.boolean().describe(
-    "Boolean to pause automatic runtime version upgrades to the cluster.",
-  ).nullish(),
-  "notifications": z.array(NotificationInput).describe(
-    "Indicates a list of notification channels for cluster events.",
-  ).nullish(),
-  "enableHttpGatewayExclusiveAuthMode": z.boolean().describe(
-    "If true, token-based authentication is not allowed on the HttpGatewayEndpoint. This is required to support TLS versions 1.3 and above. If token-based authentication is used, HttpGatewayTokenAuthEndpointPort must be defined.",
-  ).nullish(),
-});
-
 const AzureActiveDirectoryCreate: z.ZodType = z.object({
   "tenantId": z.string().nullish(),
   "clusterApplication": z.string().nullish(),
@@ -1680,7 +1588,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceFabric/clusters. Registered at `@swamp/azure/servicefabric/cluster`. */
 export const model = {
   type: "@swamp/azure/servicefabric/cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

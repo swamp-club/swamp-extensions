@@ -273,87 +273,6 @@ const DataCollectionOptionsInput = z.object({
   ).nullish(),
 });
 
-const DbSystemPropertiesInput = z.object({
-  "source": z.literal("None").describe(
-    "The source of the database for creating a new database.",
-  ),
-  "resourceAnchorId": z.string().describe(
-    "Azure Resource Anchor ID Set at create; cannot change.",
-  ),
-  "networkAnchorId": z.string().describe(
-    "Azure Network Anchor ID Set at create; cannot change.",
-  ),
-  "clusterName": z.string().describe(
-    "The cluster name for Exadata and 2-node RAC virtual machine DB systems. The cluster name must begin with an alphabetic character, and may contain hyphens (-). Underscores (_) are not permitted. The cluster name can be no longer than 11 characters and is not case sensitive. Set at create; cannot change.",
-  ).nullish(),
-  "cpuCoreCount": z.number().int().describe(
-    "The number of CPU cores enabled on the DB system. Set at create; cannot change.",
-  ),
-  "displayName": z.string().describe(
-    "The user-friendly name for the DB system. The name does not have to be unique. Set at create; cannot change.",
-  ).nullish(),
-  "initialDataStorageSizeInGb": z.number().int().describe(
-    "Size in GB of the initial data volume that will be created and attached to a virtual machine DB system. You can scale up storage after provisioning, as needed. Note that the total storage size attached will be more than the amount you specify to allow for REDO/RECO space and software volume. Set at create; cannot change.",
-  ).nullish(),
-  "dbSystemOptions": DbSystemOptionsInput.describe(
-    "The DB system options. Set at create; cannot change.",
-  ).nullish(),
-  "diskRedundancy": z.string().describe(
-    "The type of redundancy configured for the DB system. NORMAL is 2-way redundancy. HIGH is 3-way redundancy. Known values: High, Normal. Set at create; cannot change.",
-  ).nullish(),
-  "domainV2": z.string().describe(
-    "The domain name for the DB system. Set at create; cannot change.",
-  ).nullish(),
-  "hostname": z.string().describe(
-    "The hostname for the DB system. Set at create; cannot change.",
-  ),
-  "licenseModelV2": z.string().describe(
-    "The Oracle license model that applies to all the databases on the DB system. The default is LicenseIncluded. Known values: LicenseIncluded, BringYourOwnLicense. Set at create; cannot change.",
-  ).nullish(),
-  "nodeCount": z.number().int().describe(
-    "The number of nodes in the DB system. For RAC DB systems, the value is greater than 1. Set at create; cannot change.",
-  ).nullish(),
-  "shape": z.string().describe(
-    "The shape of the DB system. The shape determines resources to allocate to the DB system. For virtual machine shapes, the number of CPU cores and memory. For bare metal and Exadata shapes, the number of CPU cores, storage, and memory. Set at create; cannot change.",
-  ),
-  "sshPublicKeys": z.array(z.string()).describe(
-    "The public key portion of one or more key pairs used for SSH access to the DB system. Set at create; cannot change.",
-  ),
-  "storageVolumePerformanceMode": z.string().describe(
-    "The block storage volume performance level. Valid values are Balanced and HighPerformance. See [Block Volume Performance](/Content/Block/Concepts/blockvolumeperformance.htm) for more information. Known values: Balanced, HighPerformance. Set at create; cannot change.",
-  ).nullish(),
-  "timeZone": z.string().describe(
-    "The time zone of the DB system, e.g., UTC, to set the timeZone as UTC. Set at create; cannot change.",
-  ).nullish(),
-  "computeModel": z.string().describe(
-    "The compute model for Base Database Service. This is required if using the `computeCount` parameter. If using `cpuCoreCount` then it is an error to specify `computeModel` to a non-null value. The ECPU compute model is the recommended model, and the OCPU compute model is legacy. Known values: ECPU, OCPU. Set at create; cannot change.",
-  ).nullish(),
-  "computeCount": z.number().int().describe(
-    "The number of compute servers for the DB system. Set at create; cannot change.",
-  ).nullish(),
-  "dataCollectionOptions": DataCollectionOptionsInput.describe(
-    "Indicates user preferences for the various diagnostic collection options for the Base DB. Set at create; cannot change.",
-  ).nullish(),
-  "characterSet": z.string().describe(
-    "The character set for the DB system. The default is AL32UTF8 Set at create; cannot change.",
-  ).nullish(),
-  "ncharacterSet": z.string().describe(
-    "The national character set for the DB system. The default is AL16UTF16 Set at create; cannot change.",
-  ).nullish(),
-  "databaseEdition": z.string().describe(
-    "The Oracle Database Edition that applies to all the databases on the DB system. Exadata DB systems and 2-node RAC DB systems require EnterpriseEditionExtremePerformance. Known values: StandardEdition, EnterpriseEdition, EnterpriseEditionHighPerformance, EnterpriseEditionExtreme, EnterpriseEditionDeveloper. Set at create; cannot change.",
-  ),
-  "adminPassword": z.string().meta({ sensitive: true }).describe(
-    "A strong password for SYS, SYSTEM, and PDB Admin. The password must be at least nine characters and contain at least two uppercase, two lowercase, two numbers, and two special characters. The special characters must be _, #, or -. Set at create; cannot change.",
-  ).nullish(),
-  "dbVersion": z.string().describe(
-    "A valid Oracle Database version. For a list of supported versions, use the ListDbVersions operation. Set at create; cannot change.",
-  ),
-  "pdbName": z.string().describe(
-    "The name of the pluggable database. The name must begin with an alphabetic character and can contain a maximum of thirty alphanumeric characters. Special characters are not permitted. Pluggable database should not be same as database name. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const DbSystemOptionsCreate: z.ZodType = z.object({
   "storageManagement": z.string().nullish(),
 });
@@ -694,7 +613,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/dbSystems. Registered at `@swamp/azure/oracle-database/db-system`. */
 export const model = {
   type: "@swamp/azure/oracle-database/db-system",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

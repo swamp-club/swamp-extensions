@@ -152,14 +152,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AiGatewayModelDeploymentInput = z.object({
-  "resourceId": z.string().describe(
-    "ARM resource identifier of the provider deployment.",
-  ).nullish(),
-  "modelName": z.string().describe("Provider-side model name."),
-  "modelVersion": z.string().describe("Provider-side model version.").nullish(),
-});
-
 const AiGatewayModelEndpointInput = z.object({
   "api": z.string().describe(
     "Canonical AI Gateway API identifier (for example, v1/chat/completions, v1/responses, v1/messages, or v1/embeddings).",
@@ -167,6 +159,15 @@ const AiGatewayModelEndpointInput = z.object({
   "path": z.string().describe(
     "Backend path relative to the model provider's base endpoint, starting with '/'.",
   ),
+});
+
+const AiGatewayModelEndpointUpdateInput = z.object({
+  "api": z.string().describe(
+    "Canonical AI Gateway API identifier (for example, v1/chat/completions, v1/responses, v1/messages, or v1/embeddings).",
+  ).nullish(),
+  "path": z.string().describe(
+    "Backend path relative to the model provider's base endpoint, starting with '/'.",
+  ).nullish(),
 });
 
 const AiGatewayNameValuePairInput = z.object({
@@ -339,32 +340,6 @@ const AiGatewayPolicyInput = z.object({
   ).nullish(),
   "preflightResultMaxAge": z.number().int().describe(
     "Browser preflight cache duration in seconds.",
-  ).nullish(),
-});
-
-const AiGatewayModelPropertiesInput = z.object({
-  "displayName": z.string().describe("Display name of the model."),
-  "description": z.string().describe("Description of the model.").nullish(),
-  "deployment": AiGatewayModelDeploymentInput.describe(
-    "Provider deployment details.",
-  ),
-  "endpoints": z.array(AiGatewayModelEndpointInput).describe(
-    "API-to-backend-path mappings served by this model.",
-  ).nullish(),
-  "supportedEndpoints": z.array(z.string()).describe(
-    "Runtime endpoints supported by this model.",
-  ).nullish(),
-  "policies": z.array(AiGatewayPolicyInput).describe(
-    "Inline policies applied to this model.",
-  ).nullish(),
-});
-
-const AiGatewayModelEndpointUpdateInput = z.object({
-  "api": z.string().describe(
-    "Canonical AI Gateway API identifier (for example, v1/chat/completions, v1/responses, v1/messages, or v1/embeddings).",
-  ).nullish(),
-  "path": z.string().describe(
-    "Backend path relative to the model provider's base endpoint, starting with '/'.",
   ).nullish(),
 });
 
@@ -1037,7 +1012,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/aigateways/workspaces/modelProviders/models. Registered at `@swamp/azure/apimanagement/aigateway-workspace-model-provider-model`. */
 export const model = {
   type: "@swamp/azure/apimanagement/aigateway-workspace-model-provider-model",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, aiGatewayName, workspaceName, modelProviderName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

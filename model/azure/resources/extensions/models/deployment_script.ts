@@ -214,43 +214,6 @@ const StorageAccountConfigurationInput = z.object({
     .nullish(),
 });
 
-const AzurePowerShellScriptPropertiesInput = z.object({
-  "primaryScriptUri": z.string().describe(
-    "Uri for the script. This is the entry point for the external script.",
-  ).nullish(),
-  "supportingScriptUris": z.array(z.string()).describe(
-    "Supporting files for the external script.",
-  ).nullish(),
-  "scriptContent": z.string().describe("Script body.").nullish(),
-  "arguments": z.string().describe(
-    "Command line arguments to pass to the script. Arguments are separated by spaces. ex: -Name blue* -Location 'West US 2'",
-  ).nullish(),
-  "environmentVariables": z.array(EnvironmentVariableInput).describe(
-    "The environment variables to pass over to the script.",
-  ).nullish(),
-  "forceUpdateTag": z.string().describe(
-    "Gets or sets how the deployment script should be forced to execute even if the script resource has not changed. Can be current time stamp or a GUID.",
-  ).nullish(),
-  "retentionInterval": z.string().describe(
-    "Interval for which the service retains the script resource after it reaches a terminal state. Resource will be deleted when this duration expires. Duration is based on ISO 8601 pattern (for example P1D means one day).",
-  ),
-  "timeout": z.string().describe(
-    "Maximum allowed script execution time specified in ISO 8601 format. Default value is P1D",
-  ).nullish(),
-  "containerSettings": ContainerConfigurationInput.describe(
-    "Container settings.",
-  ).nullish(),
-  "storageAccountSettings": StorageAccountConfigurationInput.describe(
-    "Storage Account settings.",
-  ).nullish(),
-  "cleanupPreference": z.string().describe(
-    "The clean up preference when the script execution gets in a terminal state. Default setting is 'Always'. Known values: Always, OnSuccess, OnExpiration.",
-  ).nullish(),
-  "azPowerShellVersion": z.string().describe(
-    "Azure PowerShell module version to be used.",
-  ),
-});
-
 const UserAssignedIdentityCreate: z.ZodType = z.object({});
 
 const ManagedServiceIdentityCreate: z.ZodType = z.object({
@@ -480,7 +443,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Resources/deploymentScripts. Registered at `@swamp/azure/resources/deployment-script`. */
 export const model = {
   type: "@swamp/azure/resources/deployment-script",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, kind, identity, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

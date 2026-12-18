@@ -189,15 +189,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const UserPropertiesInput = z.object({
-  "additionalUsageQuota": z.string().describe(
-    "The amount of usage quota time the user gets in addition to the lab usage quota.",
-  ).nullish(),
-  "email": z.string().describe(
-    "Email address of the user. Set at create; cannot change.",
-  ),
-});
-
 const UserPropertiesCreate: z.ZodType = z.object({
   "additionalUsageQuota": z.string().nullish(),
   "email": z.string().nullish(),
@@ -322,7 +313,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices/labs/users. Registered at `@swamp/azure/labservices/lab-user`. */
 export const model = {
   type: "@swamp/azure/labservices/lab-user",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, labName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

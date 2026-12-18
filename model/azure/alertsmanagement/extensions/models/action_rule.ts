@@ -305,24 +305,6 @@ const ActionInput = z.looseObject({
   ),
 });
 
-const AlertProcessingRulePropertiesInput = z.object({
-  "scopes": z.array(z.string()).describe(
-    "Scopes on which alert processing rule will apply.",
-  ),
-  "conditions": z.array(ConditionInput).describe(
-    "Conditions on which alerts will be filtered.",
-  ).nullish(),
-  "schedule": ScheduleInput.describe("Scheduling for alert processing rule.")
-    .nullish(),
-  "actions": z.array(ActionInput).describe("Actions to be applied."),
-  "description": z.string().describe(
-    "Actions to be applied.Description of alert processing rule.",
-  ).nullish(),
-  "enabled": z.boolean().describe(
-    "Indicates if the given alert processing rule is enabled or disabled.",
-  ).nullish(),
-});
-
 const ConditionCreate: z.ZodType = z.object({
   "field": z.string().nullish(),
   "operator": z.string().nullish(),
@@ -549,7 +531,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AlertsManagement/actionRules. Registered at `@swamp/azure/alertsmanagement/action-rule`. */
 export const model = {
   type: "@swamp/azure/alertsmanagement/action-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

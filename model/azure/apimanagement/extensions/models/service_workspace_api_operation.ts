@@ -696,29 +696,6 @@ const ResponseContractInput = z.object({
   ).nullish(),
 });
 
-const OperationContractPropertiesInput = z.object({
-  "templateParameters": z.array(ParameterContractInput).describe(
-    "Collection of URL template parameters.",
-  ).nullish(),
-  "description": z.string().describe(
-    "Description of the operation. May include HTML formatting tags.",
-  ).nullish(),
-  "request": RequestContractInput.describe(
-    "An entity containing request details.",
-  ).nullish(),
-  "responses": z.array(ResponseContractInput).describe(
-    "Array of Operation responses.",
-  ).nullish(),
-  "policies": z.string().describe("Operation Policies").nullish(),
-  "displayName": z.string().describe("Operation Name."),
-  "method": z.string().describe(
-    "A Valid HTTP Operation Method. Typical Http Methods like GET, PUT, POST but not limited by only them.",
-  ),
-  "urlTemplate": z.string().describe(
-    "Relative URL template identifying the target resource for this operation. May include parameters. Example: /customers/{cid}/orders/{oid}/?date={date}",
-  ),
-});
-
 const ParameterExampleContractCreate: z.ZodType = z.object({
   "summary": z.string().nullish(),
   "description": z.string().nullish(),
@@ -1019,7 +996,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/apis/operations. Registered at `@swamp/azure/apimanagement/service-workspace-api-operation`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-api-operation",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, workspaceId, apiId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

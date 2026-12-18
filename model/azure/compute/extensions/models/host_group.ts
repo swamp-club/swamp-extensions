@@ -522,7 +522,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/hostGroups. Registered at `@swamp/azure/compute/host-group`. */
 export const model = {
   type: "@swamp/azure/compute/host-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

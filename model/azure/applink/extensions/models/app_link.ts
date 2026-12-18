@@ -189,18 +189,6 @@ const AppLinkPropertiesInput = z.object({});
 
 const UserAssignedIdentityInput = z.object({});
 
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "Type of managed service identity (where both SystemAssigned and UserAssigned types are allowed). Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe(
-    "The set of user assigned identities associated with the resource. The userAssignedIdentities dictionary keys will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}. The dictionary values can be empty objects ({}) in requests.",
-  ).nullish(),
-});
-
 const AppLinkPropertiesCreate: z.ZodType = z.object({});
 
 const UserAssignedIdentityCreate: z.ZodType = z.object({});
@@ -355,7 +343,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppLink/appLinks. Registered at `@swamp/azure/applink/app-link`. */
 export const model = {
   type: "@swamp/azure/applink/app-link",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

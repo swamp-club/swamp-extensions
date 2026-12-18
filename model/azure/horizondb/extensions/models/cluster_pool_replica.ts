@@ -135,15 +135,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const HorizonDbReplicaPropertiesInput = z.object({
-  "role": z.string().describe(
-    "Role of the replica. Known values: Read, ReadWrite.",
-  ).nullish(),
-  "availabilityZone": z.string().describe(
-    "The availability zone of the replica.",
-  ).nullish(),
-});
-
 const HorizonDbReplicaPropertiesCreate: z.ZodType = z.object({
   "role": z.string().nullish(),
   "availabilityZone": z.string().nullish(),
@@ -248,7 +239,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters/pools/replicas. Registered at `@swamp/azure/horizondb/cluster-pool-replica`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster-pool-replica",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, poolName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

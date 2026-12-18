@@ -136,31 +136,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const EventHubConnectionPropertiesInput = z.object({
-  "eventHubResourceId": z.string().describe(
-    "The resource ID of the event hub to be used to create a data connection.",
-  ),
-  "consumerGroup": z.string().describe("The event hub consumer group."),
-  "tableName": z.string().describe(
-    "The table where the data should be ingested. Optionally the table information can be added to each message.",
-  ).nullish(),
-  "mappingRuleName": z.string().describe(
-    "The mapping rule to be used to ingest the data. Optionally the mapping information can be added to each message.",
-  ).nullish(),
-  "dataFormat": z.string().describe(
-    "The data format of the message. Optionally the data format can be added to each message. Known values: MULTIJSON, JSON, CSV, TSV, SCSV, SOHSV, PSV, TXT, RAW, SINGLEJSON, AVRO, TSVE, PARQUET, ORC, APACHEAVRO, W3CLOGFILE.",
-  ).nullish(),
-  "eventSystemProperties": z.array(z.string()).describe(
-    "System properties of the event hub",
-  ).nullish(),
-  "compression": z.string().describe(
-    "The event hub messages compression type Known values: None, GZip.",
-  ).nullish(),
-  "managedIdentityResourceId": z.string().describe(
-    "The resource ID of a managed identity (system or user assigned) to be used to authenticate with event hub.",
-  ).nullish(),
-});
-
 const EventHubConnectionPropertiesCreate: z.ZodType = z.object({
   "eventHubResourceId": z.string().nullish(),
   "consumerGroup": z.string().nullish(),
@@ -383,7 +358,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Synapse/workspaces/kustoPools/databases/dataConnections. Registered at `@swamp/azure/synapse/workspace-kusto-pool-database-data-connection`. */
 export const model = {
   type: "@swamp/azure/synapse/workspace-kusto-pool-database-data-connection",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, kustoPoolName, databaseName, name, location, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

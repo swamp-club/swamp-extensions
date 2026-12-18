@@ -215,18 +215,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NeuroShieldPropertiesInput = z.object({
-  "responseMode": z.string().describe(
-    "Response mode that controls mitigation serving behavior. A full create or\nupdate (PUT) request must specify Auto or Manual; there is no default.\nOmitting responseMode from a PATCH request preserves the existing mode. Known values: Auto, Manual.",
-  ),
-  "severityThreshold": z.string().describe(
-    "Minimum severity level for mitigation generation. Omission in a full PUT\nrequest resolves to Low; omission in PATCH preserves the value. Known values: Critical, High, Medium, Low.",
-  ).nullish(),
-  "description": z.string().describe(
-    "Human-readable description of the NeuroShield resource. Omission in a full\nPUT request resolves to an empty string. Control characters other than tab,\nline feed, and carriage return are not allowed.",
-  ).nullish(),
-});
-
 const NeuroShieldPropertiesCreate: z.ZodType = z.object({
   "responseMode": z.string().nullish(),
   "severityThreshold": z.string().nullish(),
@@ -358,7 +346,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkSecurity/neuroShields. Registered at `@swamp/azure/networksecurity/neuro-shield`. */
 export const model = {
   type: "@swamp/azure/networksecurity/neuro-shield",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

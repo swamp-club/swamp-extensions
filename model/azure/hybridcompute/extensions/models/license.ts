@@ -343,36 +343,6 @@ const VolumeLicenseDetailsInput = z.object({
     .nullish(),
 });
 
-const LicenseDetailsInput = z.object({
-  "state": z.string().describe(
-    "Describes the state of the license. Known values: Activated, Deactivated.",
-  ).nullish(),
-  "target": z.string().describe(
-    "Describes the license target server. Known values: Windows Server 2012, Windows Server 2012 R2, Windows Server 2016.",
-  ).nullish(),
-  "edition": z.string().describe(
-    "Describes the edition of the license. The values are either Standard or Datacenter. Known values: Standard, Datacenter.",
-  ).nullish(),
-  "type": z.string().describe(
-    "Describes the license core type (pCore or vCore). Known values: pCore, vCore.",
-  ).nullish(),
-  "processors": z.number().int().describe("Describes the number of processors.")
-    .nullish(),
-  "volumeLicenseDetails": z.array(VolumeLicenseDetailsInput).describe(
-    "A list of volume license details.",
-  ).nullish(),
-});
-
-const LicensePropertiesInput = z.object({
-  "tenantId": z.string().describe("Describes the tenant id.").nullish(),
-  "licenseType": z.string().describe(
-    "The type of the license resource. Known values: ESU.",
-  ).nullish(),
-  "licenseDetails": LicenseDetailsInput.describe(
-    "Describes the properties of a License.",
-  ).nullish(),
-});
-
 const VolumeLicenseDetailsCreate: z.ZodType = z.object({
   "programYear": z.string().nullish(),
   "invoiceId": z.string().nullish(),
@@ -555,7 +525,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute/licenses. Registered at `@swamp/azure/hybridcompute/license`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/license",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

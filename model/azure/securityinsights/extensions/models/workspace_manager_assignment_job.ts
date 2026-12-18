@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   deleteResource,
   listResources,
   type ModelContext,
@@ -189,7 +188,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "memberResourceName": z.string().describe(
     "The member resource name for which the publication error occured",
   ).nullish(),
@@ -203,7 +202,7 @@ const JobItem = z.looseObject({
   "executionTime": z.string().describe(
     "The time the item publishing was completed",
   ).nullish(),
-  "errors": z.array(Error).describe(
+  "errors": z.array(ErrorSchema).describe(
     "The list of error descriptions if the item publication fails.",
   ).nullish(),
 });
@@ -259,7 +258,21 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SecurityInsights/workspaceManagerAssignments/jobs. Registered at `@swamp/azure/securityinsights/workspace-manager-assignment-job`. */
 export const model = {
   type: "@swamp/azure/securityinsights/workspace-manager-assignment-job",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, workspaceManagerAssignmentName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, workspaceName, workspaceManagerAssignmentName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -220,44 +220,6 @@ const RESOURCE: ResourceDescriptor = {
 
 const UserAssignedIdentityInput = z.object({});
 
-const BookshelfKeyVaultPropertiesInput = z.object({
-  "keyVaultUri": z.string().describe(
-    "The Key Vault URI Set at create; cannot change.",
-  ),
-  "keyName": z.string().describe("The Key Name in Key Vault"),
-  "keyVersion": z.string().describe("The Key Version in Key Vault").nullish(),
-  "identityClientId": z.string().describe(
-    "The client ID of the identity to use for accessing the Key Vault. Must be a workload identity assigned to the Bookshelf resource. Set at create; cannot change.",
-  ),
-});
-
-const BookshelfPropertiesInput = z.object({
-  "workloadIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable(),
-  ).describe(
-    "User assigned identity IDs to be used by knowledgebase workloads. The key value must be the resource ID of the identity resource. Set at create; cannot change.",
-  ).nullish(),
-  "customerManagedKeys": z.string().describe(
-    "Whether or not to use a customer managed key when encrypting data at rest Known values: Enabled, Disabled. Set at create; cannot change.",
-  ).nullish(),
-  "keyVaultProperties": BookshelfKeyVaultPropertiesInput.describe(
-    "The key to use for encrypting data at rest when customer managed keys are enabled. Required if Customer Managed Keys is enabled.",
-  ).nullish(),
-  "logAnalyticsClusterId": z.string().describe(
-    "The Log Analytics Cluster to use for debug logs. This is required when Customer Managed Keys are enabled. Set at create; cannot change.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether or not public network access is allowed for this resource. For security reasons, it is recommended to disable it whenever possible. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "privateEndpointSubnetId": z.string().describe(
-    "Private Endpoint Subnet ID for private endpoint connections. Set at create; cannot change.",
-  ).nullish(),
-  "searchSubnetId": z.string().describe(
-    "Search Subnet ID for search resources. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityCreate: z.ZodType = z.object({});
 
 const BookshelfKeyVaultPropertiesCreate: z.ZodType = z.object({
@@ -524,7 +486,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Discovery/bookshelves. Registered at `@swamp/azure/discovery/bookshelve`. */
 export const model = {
   type: "@swamp/azure/discovery/bookshelve",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

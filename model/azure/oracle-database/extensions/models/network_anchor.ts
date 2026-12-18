@@ -290,38 +290,6 @@ const ProximityPlacementGroupInput = z.object({
   ),
 });
 
-const NetworkAnchorPropertiesInput = z.object({
-  "resourceAnchorId": z.string().describe(
-    "Corresponding resource anchor Azure ID Set at create; cannot change.",
-  ),
-  "subnetId": z.string().describe(
-    "Client subnet Set at create; cannot change.",
-  ),
-  "ociVcnDnsLabel": z.string().describe(
-    "OCI DNS label. This is optional if DNS config is provided. Set at create; cannot change.",
-  ).nullish(),
-  "ociBackupCidrBlock": z.string().describe("OCI backup subnet cidr block.")
-    .nullish(),
-  "isOracleToAzureDnsZoneSyncEnabled": z.boolean().describe(
-    "Indicates whether DNS zone sync from OCI to Azure is enabled",
-  ).nullish(),
-  "isOracleDnsListeningEndpointEnabled": z.boolean().describe(
-    "Indicates whether the Oracle DNS listening endpoint is enabled",
-  ).nullish(),
-  "isOracleDnsForwardingEndpointEnabled": z.boolean().describe(
-    "Indicates whether the Oracle DNS forwarding endpoint is enabled",
-  ).nullish(),
-  "dnsForwardingRules": z.array(DnsForwardingRuleInput).describe(
-    "DNS forwarding rules Set at create; cannot change.",
-  ).nullish(),
-  "dnsListeningEndpointAllowedCidrs": z.string().describe(
-    "Comma-separated list of CIDRs that are allowed to send requests to the DNS listening endpoint Set at create; cannot change.",
-  ).nullish(),
-  "proximityPlacementGroup": ProximityPlacementGroupInput.describe(
-    "Proximity placement group settings Set at create; cannot change.",
-  ).nullish(),
-});
-
 const DnsForwardingRuleCreate: z.ZodType = z.object({
   "domainNames": z.string().nullish(),
   "forwardingIpAddress": z.string().nullish(),
@@ -543,7 +511,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/networkAnchors. Registered at `@swamp/azure/oracle-database/network-anchor`. */
 export const model = {
   type: "@swamp/azure/oracle-database/network-anchor",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

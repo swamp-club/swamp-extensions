@@ -701,15 +701,12 @@ const PurviewConfigurationInput = z.object({
   "purviewResourceId": z.string().describe("Purview resource id.").nullish(),
 });
 
-const FactoryRepoConfigurationInput = z.looseObject({
-  "type": z.string().describe("Type of repo configuration."),
-  "accountName": z.string().describe("Account name."),
-  "repositoryName": z.string().describe("Repository name."),
-  "collaborationBranch": z.string().describe("Collaboration branch."),
-  "rootFolder": z.string().describe("Root folder."),
-  "lastCommitId": z.string().describe("Last commit id.").nullish(),
-  "disablePublish": z.boolean().describe(
-    "Disable manual publish operation in ADF studio to favor automated publish.",
+const GitHubClientSecretInput = z.object({
+  "byoaSecretAkvUrl": z.string().describe(
+    "Bring your own app client secret AKV URL.",
+  ).nullish(),
+  "byoaSecretName": z.string().describe(
+    "Bring your own app client secret name in AKV.",
   ).nullish(),
 });
 
@@ -741,40 +738,12 @@ const EncryptionConfigurationInput = z.object({
   ).nullish(),
 });
 
-const FactoryPropertiesInput = z.object({
-  "purviewConfiguration": PurviewConfigurationInput.describe(
-    "Purview information of the factory.",
-  ).nullish(),
-  "repoConfiguration": FactoryRepoConfigurationInput.describe(
-    "Git repo information of the factory.",
-  ).nullish(),
-  "globalParameters": z.record(
-    z.string(),
-    GlobalParameterSpecificationInput.nullable(),
-  ).describe("List of parameters for factory.").nullish(),
-  "encryption": EncryptionConfigurationInput.describe(
-    "Properties to enable Customer Managed Key for the factory.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether or not public network access is allowed for the data factory. Known values: Enabled, Disabled.",
-  ).nullish(),
-});
-
 const FactoryIdentityInput = z.object({
   "type": z.string().describe(
     "The identity type. Known values: SystemAssigned, UserAssigned, SystemAssigned,UserAssigned.",
   ),
   "userAssignedIdentities": z.record(z.string(), z.unknown().nullable())
     .describe("List of user assigned identities for the factory.").nullish(),
-});
-
-const GitHubClientSecretInput = z.object({
-  "byoaSecretAkvUrl": z.string().describe(
-    "Bring your own app client secret AKV URL.",
-  ).nullish(),
-  "byoaSecretName": z.string().describe(
-    "Bring your own app client secret name in AKV.",
-  ).nullish(),
 });
 
 const PurviewConfigurationCreate: z.ZodType = z.object({
@@ -1259,7 +1228,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataFactory/factories. Registered at `@swamp/azure/datafactory/factory`. */
 export const model = {
   type: "@swamp/azure/datafactory/factory",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, properties, identity, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

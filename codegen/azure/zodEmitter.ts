@@ -68,8 +68,43 @@ const q = (s: string) => JSON.stringify(s);
 export function identifier(name: string): string {
   const id = name.split(/[^A-Za-z0-9_$]+/).filter(Boolean)
     .map((p) => p[0].toUpperCase() + p.slice(1)).join("");
-  return /^[A-Za-z_$]/.test(id) ? id : `Schema${id}`;
+  if (!/^[A-Za-z_$]/.test(id)) return `Schema${id}`;
+  // A spec model named like a JavaScript global (Stream Analytics' Function)
+  // would shadow it, and the registry's safety scan reads `Function` as code
+  // construction.
+  return JS_GLOBALS.has(id) ? `${id}Schema` : id;
 }
+
+const JS_GLOBALS = new Set([
+  "Array",
+  "ArrayBuffer",
+  "BigInt",
+  "Boolean",
+  "DataView",
+  "Date",
+  "Deno",
+  "Error",
+  "Function",
+  "Infinity",
+  "Intl",
+  "JSON",
+  "Map",
+  "Math",
+  "NaN",
+  "Number",
+  "Object",
+  "Promise",
+  "Proxy",
+  "Reflect",
+  "RegExp",
+  "Set",
+  "String",
+  "Symbol",
+  "URL",
+  "WeakMap",
+  "WeakRef",
+  "WeakSet",
+]);
 
 /**
  * Field names that hold credentials even when the spec doesn't mark them

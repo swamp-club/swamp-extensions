@@ -260,15 +260,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AutonomousDatabaseBackupPropertiesInput = z.object({
-  "displayName": z.string().describe(
-    "The user-friendly name for the backup. The name does not have to be unique. Set at create; cannot change.",
-  ).nullish(),
-  "retentionPeriodInDays": z.number().int().describe(
-    "Retention period, in days",
-  ).nullish(),
-});
-
 const AutonomousDatabaseBackupPropertiesCreate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
   "retentionPeriodInDays": z.number().int().nullish(),
@@ -409,7 +400,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Oracle.Database/autonomousDatabases/autonomousDatabaseBackups. Registered at `@swamp/azure/oracle-database/autonomous-database-backup`. */
 export const model = {
   type: "@swamp/azure/oracle-database/autonomous-database-backup",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, autonomousdatabasename, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -215,33 +215,6 @@ const TlsCertMethodInput = z.object({
   ).nullish(),
 });
 
-const BrokerListenerPropertiesInput = z.object({
-  "authenticationEnabled": z.boolean().describe(
-    "The flag for enabling Authentication rules on Listener Port.",
-  ).nullish(),
-  "authorizationEnabled": z.boolean().describe(
-    "The flag for enabling Authorization policies on Listener Port. false - AllowAll, true - Use Authorization resource rules if present.",
-  ).nullish(),
-  "brokerRef": z.string().describe(
-    "The k8s cr/resource reference of mq/broker.",
-  ),
-  "nodePort": z.number().int().describe(
-    "The node port to use on the Host node.",
-  ).nullish(),
-  "port": z.number().int().describe(
-    "The port to start Listening for connections on.",
-  ),
-  "serviceName": z.string().describe(
-    "The service name to expose Listener port on.",
-  ).nullish(),
-  "serviceType": z.string().describe(
-    "The Kubernetes Service type to deploy for Listener. Known values: clusterIp, loadBalancer, nodePort.",
-  ).nullish(),
-  "tls": TlsCertMethodInput.describe(
-    "Defines configuration of a TLS server certificate. NOTE Enum - Only one TLS Cert method is supported",
-  ).nullish(),
-});
-
 const ExtendedLocationPropertyInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -638,7 +611,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTOperationsMQ/mq/broker/listener. Registered at `@swamp/azure/iotoperationsmq/mq-broker-listener`. */
 export const model = {
   type: "@swamp/azure/iotoperationsmq/mq-broker-listener",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, mqName, brokerName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

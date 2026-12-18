@@ -346,29 +346,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CertificatePropertiesInput = z.object({
-  "password": z.string().meta({ sensitive: true }).describe(
-    "Certificate password.",
-  ).nullish(),
-  "hostNames": z.array(z.string()).describe(
-    "Host names the certificate applies to.",
-  ).nullish(),
-  "pfxBlob": z.string().describe("Pfx blob.").nullish(),
-  "keyVaultId": z.string().describe("Azure Key Vault Csm resource Id.")
-    .nullish(),
-  "keyVaultSecretName": z.string().describe("Azure Key Vault secret name.")
-    .nullish(),
-  "serverFarmId": z.string().describe(
-    "Resource ID of the associated App Service plan.",
-  ).nullish(),
-  "canonicalName": z.string().describe(
-    "CNAME of the certificate to be issued via free certificate",
-  ).nullish(),
-  "domainValidationMethod": z.string().describe(
-    "Method of domain validation for free cert",
-  ).nullish(),
-});
-
 const CertificatePropertiesCreate: z.ZodType = z.object({
   "password": z.string().nullish(),
   "hostNames": z.array(z.string()).nullish(),
@@ -551,7 +528,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/certificates. Registered at `@swamp/azure/web/certificate`. */
 export const model = {
   type: "@swamp/azure/web/certificate",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

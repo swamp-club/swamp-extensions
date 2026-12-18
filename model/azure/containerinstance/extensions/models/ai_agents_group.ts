@@ -369,7 +369,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerInstance/aiAgentsGroups. Registered at `@swamp/azure/containerinstance/ai-agents-group`. */
 export const model = {
   type: "@swamp/azure/containerinstance/ai-agents-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

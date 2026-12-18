@@ -446,74 +446,6 @@ const TokenBodyParameterContractInput = z.object({
   "value": z.string().describe("body parameter value."),
 });
 
-const AuthorizationServerContractPropertiesInput = z.object({
-  "description": z.string().describe(
-    "Description of the authorization server. Can contain HTML formatting tags.",
-  ).nullish(),
-  "authorizationMethods": z.array(
-    z.enum([
-      "HEAD",
-      "OPTIONS",
-      "TRACE",
-      "GET",
-      "POST",
-      "PUT",
-      "PATCH",
-      "DELETE",
-    ]),
-  ).describe(
-    "HTTP verbs supported by the authorization endpoint. GET must be always present. POST is optional.",
-  ).nullish(),
-  "clientAuthenticationMethod": z.array(z.string()).describe(
-    "Method of authentication supported by the token endpoint of this authorization server. Possible values are Basic and/or Body. When Body is specified, client credentials and other parameters are passed within the request body in the application/x-www-form-urlencoded format.",
-  ).nullish(),
-  "tokenBodyParameters": z.array(TokenBodyParameterContractInput).describe(
-    'Additional parameters required by the token endpoint of this authorization server represented as an array of JSON objects with name and value string properties, i.e. {"name" : "name value", "value": "a value"}.',
-  ).nullish(),
-  "tokenEndpoint": z.string().describe(
-    "OAuth token endpoint. Contains absolute URI to entity being referenced.",
-  ).nullish(),
-  "supportState": z.boolean().describe(
-    "If true, authorization server will include state parameter from the authorization request to its response. Client may use state parameter to raise protocol security.",
-  ).nullish(),
-  "defaultScope": z.string().describe(
-    "Access token scope that is going to be requested by default. Can be overridden at the API level. Should be provided in the form of a string containing space-delimited values.",
-  ).nullish(),
-  "bearerTokenSendingMethods": z.array(z.string()).describe(
-    "Specifies the mechanism by which access token is passed to the API.",
-  ).nullish(),
-  "resourceOwnerUsername": z.string().describe(
-    "Can be optionally specified when resource owner password grant type is supported by this authorization server. Default resource owner username.",
-  ).nullish(),
-  "resourceOwnerPassword": z.string().meta({ sensitive: true }).describe(
-    "Can be optionally specified when resource owner password grant type is supported by this authorization server. Default resource owner password.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "User-friendly authorization server name.",
-  ),
-  "useInTestConsole": z.boolean().describe(
-    "If true, the authorization server may be used in the developer portal test console. True by default if no value is provided.",
-  ).nullish(),
-  "useInApiDocumentation": z.boolean().describe(
-    "If true, the authorization server will be used in the API documentation in the developer portal. False by default if no value is provided.",
-  ).nullish(),
-  "clientRegistrationEndpoint": z.string().describe(
-    "Optional reference to a page where client or app registration for this authorization server is performed. Contains absolute URL to entity being referenced.",
-  ),
-  "authorizationEndpoint": z.string().describe(
-    "OAuth authorization endpoint. See http://tools.ietf.org/html/rfc6749#section-3.2.",
-  ),
-  "grantTypes": z.array(z.string()).describe(
-    "Form of an authorization grant, which the client uses to request the access token.",
-  ),
-  "clientId": z.string().describe(
-    "Client or app id registered with this authorization server.",
-  ),
-  "clientSecret": z.string().meta({ sensitive: true }).describe(
-    "Client or app secret registered with this authorization server. This property will not be filled on 'GET' operations! Use '/listSecrets' POST request to get the value.",
-  ).nullish(),
-});
-
 const TokenBodyParameterContractCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "value": z.string().nullish(),
@@ -768,7 +700,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/authorizationServers. Registered at `@swamp/azure/apimanagement/service-authorization-server`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-authorization-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

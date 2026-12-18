@@ -382,7 +382,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/capacityPools/volumes/backups. Registered at `@swamp/azure/netapp/net-app-account-capacity-pool-volume-backup`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-capacity-pool-volume-backup",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

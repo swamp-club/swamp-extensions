@@ -263,70 +263,16 @@ const MetadataInput = z.object({
   ),
 });
 
-const FullyManagedUpgradeProfileInput = z.object({
-  "releaseChannel": z.string().describe(
-    "Release channel Known values: Rapid, Stable.",
-  ),
-});
-
-const SelfManagedUpgradeProfileInput = z.object({
-  "version": z.string().describe("Istio version"),
-});
-
-const UpgradeProfileInput = z.object({
-  "mode": z.string().describe(
-    "Upgrade mode. Known values: FullyManaged, SelfManaged.",
-  ),
-  "fullyManagedUpgradeProfile": FullyManagedUpgradeProfileInput.describe(
-    "Fully managed upgrade profile.",
-  ).nullish(),
-  "selfManagedUpgradeProfile": SelfManagedUpgradeProfileInput.describe(
-    "Self managed upgrade profile.",
-  ).nullish(),
-});
-
 const MetricsProfileInput = z.object({});
 
 const ObservabilityProfileInput = z.object({
   "metrics": MetricsProfileInput.describe("Metrics configuration").nullish(),
 });
 
-const EastWestGatewayProfileInput = z.object({
-  "visibility": z.string().describe(
-    "East-West gateway visibility. Known values: Internal, External.",
-  ),
-});
-
 const PrivateConnectProfileInput = z.object({
   "subnetResourceId": z.string().describe(
     "Delegated Subnet to AppLink. Set at create; cannot change.",
   ),
-});
-
-const ConnectivityProfileInput = z.object({
-  "eastWestGateway": EastWestGatewayProfileInput.describe(
-    "East-West gateway profile.",
-  ).nullish(),
-  "privateConnect": PrivateConnectProfileInput.describe(
-    "Private connect profile.",
-  ).nullish(),
-  "network": z.string().describe(
-    "The network name for an Azure Kubernetes Application Network member.",
-  ).nullish(),
-});
-
-const AppLinkMemberPropertiesInput = z.object({
-  "clusterType": z.string().describe(
-    "Cluster type Known values: AKS. Set at create; cannot change.",
-  ).nullish(),
-  "metadata": MetadataInput.describe("AppLink Member Metadata"),
-  "upgradeProfile": UpgradeProfileInput.describe("Upgrade profile.").nullish(),
-  "observabilityProfile": ObservabilityProfileInput.describe(
-    "Observability profile",
-  ).nullish(),
-  "connectivityProfile": ConnectivityProfileInput.describe(
-    "Connectivity profile.",
-  ).nullish(),
 });
 
 const MetadataCreate: z.ZodType = z.object({
@@ -587,7 +533,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppLink/appLinks/appLinkMembers. Registered at `@swamp/azure/applink/app-link-member`. */
 export const model = {
   type: "@swamp/azure/applink/app-link-member",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, appLinkName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -241,7 +241,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DurableTask/schedulers/taskHubs. Registered at `@swamp/azure/durabletask/scheduler-task-hub`. */
 export const model = {
   type: "@swamp/azure/durabletask/scheduler-task-hub",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

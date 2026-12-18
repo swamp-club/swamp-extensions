@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -175,7 +174,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.WorkloadMonitor/monitors/history. Registered at `@swamp/azure/workloadmonitor/monitor-history`. */
 export const model = {
   type: "@swamp/azure/workloadmonitor/monitor-history",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, providerName, resourceCollectionName, resourceName, monitorId, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

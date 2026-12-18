@@ -159,15 +159,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ControllerPropertiesInput = z.object({
-  "targetContainerHostResourceId": z.string().describe(
-    "Resource ID of the target container host Set at create; cannot change.",
-  ),
-  "targetContainerHostCredentialsBase64": z.string().describe(
-    "Credentials of the target container host (base64). Set at create; cannot change.",
-  ),
-});
-
 const SkuInput = z.object({
   "name": z.string().describe(
     "The name of the SKU for Azure Dev Spaces Controller. Known values: S1.",
@@ -292,7 +283,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevSpaces/controllers. Registered at `@swamp/azure/devspaces/controller`. */
 export const model = {
   type: "@swamp/azure/devspaces/controller",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

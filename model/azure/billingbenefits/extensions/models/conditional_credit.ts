@@ -326,34 +326,44 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ConditionalCreditPropertiesInput = z.looseObject({
-  "entityType": z.string().describe(
-    "Type of conditional credit entity Known values: Primary, Contributor.",
-  ),
-  "displayName": z.string().describe("Display name for the conditional credit")
-    .nullish(),
-  "billingAccountResourceId": z.string().describe(
-    "The billing account resource ID",
+const PriceInput = z.object({
+  "currencyCode": z.string().describe(
+    "The ISO 4217 3-letter currency code for the currency used by this purchase record.",
   ).nullish(),
+  "amount": z.number().nullish(),
+});
+
+const CommitmentInput = z.object({
+  "currencyCode": z.string().describe(
+    "The ISO 4217 3-letter currency code for the currency used by this purchase record.",
+  ).nullish(),
+  "amount": z.number().nullish(),
+  "grain": z.string().describe(
+    "The grain of the commitment. Known values: Hourly, FullTerm, Unknown.",
+  ).nullish(),
+});
+
+const AwardInput = z.object({
+  "credit": CommitmentInput.describe("Credit amount to be awarded").nullish(),
+  "startAt": z.string().describe("Start date when the credit becomes effective")
+    .nullish(),
+  "endAt": z.string().describe("End date when the credit expires").nullish(),
+  "duration": z.string().describe(
+    "Duration for which the benefit is active. Will be in format P{int}M or P{int}Y. Any values representing up to 12 years are valid. Upper limit examples: P144M, P12Y. Known values: P1M, P1Y, P3Y, P5Y.",
+  ).nullish(),
+});
+
+const ConditionalCreditMilestoneInput = z.object({
+  "milestoneId": z.string().describe("Unique identifier for the milestone")
+    .nullish(),
+  "name": z.string().describe("Display name for the milestone").nullish(),
   "status": z.string().describe(
-    "The status of the conditional credit Known values: Unknown, Scheduled, Active, Pending, Failed, Canceled, Completed, Stopped, PendingSettlement.",
+    "Current status of the milestone Known values: Unknown, Scheduled, Active, Pending, Failed, Completed, Canceled, Removed, PendingSettlement, Missed.",
   ).nullish(),
-  "startAt": z.string().describe("Start date of the conditional credit")
+  "endAt": z.string().describe("End date for this milestone").nullish(),
+  "spendTarget": PriceInput.describe("Spend target for this milestone")
     .nullish(),
-  "endAt": z.string().describe(
-    "End date of the conditional credit (derived from last milestone)",
-  ).nullish(),
-  "productCode": z.string().describe("Product code for the conditional credit")
-    .nullish(),
-  "resourceId": z.string().describe(
-    "Fully-qualified resource identifier of the resource. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.BillingBenefits/{benefitType}/{benefitName}.",
-  ).nullish(),
-  "appliedScopeType": z.string().describe(
-    "Type of the applied scope for the conditional credit. Known values: BillingAccount, BillingProfile, Customer.",
-  ).nullish(),
-  "invitationId": z.string().describe(
-    "Invitation identifier Set at create; cannot change.",
-  ).nullish(),
+  "award": AwardInput.describe("Award details for this milestone").nullish(),
 });
 
 const UserAssignedIdentityInput = z.object({});
@@ -401,46 +411,6 @@ const PlanInput = z.object({
   ).nullish(),
   "version": z.string().describe("The version of the desired product/artifact.")
     .nullish(),
-});
-
-const PriceInput = z.object({
-  "currencyCode": z.string().describe(
-    "The ISO 4217 3-letter currency code for the currency used by this purchase record.",
-  ).nullish(),
-  "amount": z.number().nullish(),
-});
-
-const CommitmentInput = z.object({
-  "currencyCode": z.string().describe(
-    "The ISO 4217 3-letter currency code for the currency used by this purchase record.",
-  ).nullish(),
-  "amount": z.number().nullish(),
-  "grain": z.string().describe(
-    "The grain of the commitment. Known values: Hourly, FullTerm, Unknown.",
-  ).nullish(),
-});
-
-const AwardInput = z.object({
-  "credit": CommitmentInput.describe("Credit amount to be awarded").nullish(),
-  "startAt": z.string().describe("Start date when the credit becomes effective")
-    .nullish(),
-  "endAt": z.string().describe("End date when the credit expires").nullish(),
-  "duration": z.string().describe(
-    "Duration for which the benefit is active. Will be in format P{int}M or P{int}Y. Any values representing up to 12 years are valid. Upper limit examples: P144M, P12Y. Known values: P1M, P1Y, P3Y, P5Y.",
-  ).nullish(),
-});
-
-const ConditionalCreditMilestoneInput = z.object({
-  "milestoneId": z.string().describe("Unique identifier for the milestone")
-    .nullish(),
-  "name": z.string().describe("Display name for the milestone").nullish(),
-  "status": z.string().describe(
-    "Current status of the milestone Known values: Unknown, Scheduled, Active, Pending, Failed, Completed, Canceled, Removed, PendingSettlement, Missed.",
-  ).nullish(),
-  "endAt": z.string().describe("End date for this milestone").nullish(),
-  "spendTarget": PriceInput.describe("Spend target for this milestone")
-    .nullish(),
-  "award": AwardInput.describe("Award details for this milestone").nullish(),
 });
 
 const ContributorConditionalCreditPropertiesCreate: z.ZodType = z.object({
@@ -855,7 +825,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.BillingBenefits/conditionalCredits. Registered at `@swamp/azure/billingbenefits/conditional-credit`. */
 export const model = {
   type: "@swamp/azure/billingbenefits/conditional-credit",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, managedBy, kind, identity, sku, plan",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

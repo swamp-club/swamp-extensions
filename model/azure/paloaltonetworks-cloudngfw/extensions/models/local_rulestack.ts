@@ -652,25 +652,6 @@ const SecurityServicesInput = z.object({
   ).nullish(),
 });
 
-const RulestackPropertiesInput = z.object({
-  "panEtag": z.string().describe("PanEtag info").nullish(),
-  "panLocation": z.string().describe(
-    "Rulestack Location, Required for GlobalRulestacks, Not for LocalRulestacks",
-  ).nullish(),
-  "scope": z.string().describe("Rulestack Type Known values: LOCAL, GLOBAL.")
-    .nullish(),
-  "associatedSubscriptions": z.array(z.string()).describe(
-    "subscription scope of global rulestack",
-  ).nullish(),
-  "description": z.string().describe("rulestack description").nullish(),
-  "defaultMode": z.string().describe(
-    "Mode for default rules creation Known values: IPS, FIREWALL, NONE.",
-  ).nullish(),
-  "minAppIdVersion": z.string().describe("minimum version").nullish(),
-  "securityServices": SecurityServicesInput.describe("Security Profile")
-    .nullish(),
-});
-
 const AzureResourceManagerUserAssignedIdentityInput = z.object({
   "clientId": z.string().describe(
     "The active directory client identifier for this principal.",
@@ -939,7 +920,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PaloAltoNetworks.Cloudngfw/localRulestacks. Registered at `@swamp/azure/paloaltonetworks-cloudngfw/local-rulestack`. */
 export const model = {
   type: "@swamp/azure/paloaltonetworks-cloudngfw/local-rulestack",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

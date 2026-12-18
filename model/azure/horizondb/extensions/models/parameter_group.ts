@@ -186,18 +186,6 @@ const ParameterPropertiesInput = z.object({
   "value": z.string().describe("The value of the configuration.").nullish(),
 });
 
-const ParameterGroupPropertiesInput = z.object({
-  "parameters": z.array(ParameterPropertiesInput).describe(
-    "Parameters in the parameter group.",
-  ).nullish(),
-  "description": z.string().describe(
-    "Description of the parameter group. The maximum length is 1024 characters.",
-  ).nullish(),
-  "postgreSqlVersion": z.string().describe(
-    "The PostgreSQL major version for the parameter group. This property is required during creation and is immutable thereafter. The service selects the unique location-scoped default parameter group for this version in the resource location. The DefaultParameterGroups APIs return at most one default parameter group for each PostgreSQL version in a location, so this selection is unambiguous. Known values: 17, 18. Set at create; cannot change.",
-  ),
-});
-
 const ParameterPropertiesCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "value": z.string().nullish(),
@@ -358,7 +346,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/parameterGroups. Registered at `@swamp/azure/horizondb/parameter-group`. */
 export const model = {
   type: "@swamp/azure/horizondb/parameter-group",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

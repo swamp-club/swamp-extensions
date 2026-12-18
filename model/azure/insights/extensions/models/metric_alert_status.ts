@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -121,7 +120,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/metricAlerts/status. Registered at `@swamp/azure/insights/metric-alert-status`. */
 export const model = {
   type: "@swamp/azure/insights/metric-alert-status",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: subscriptionId, resourceGroupName, ruleName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

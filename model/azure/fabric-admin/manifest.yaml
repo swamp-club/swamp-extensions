@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/fabric-admin"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Fabric.Admin infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: fabric_location_application_operation_result, fabric_location_compute_operation_result, fabric_location_edge_gateway_pool, fabric_location_edge_gateway, fabric_location_file_share, fabric_location_infra_role_instance, fabric_location_infra_role, fabric_location_ip_pool, fabric_location_logical_network_logical_subnet, fabric_location_logical_network, fabric_location_mac_address_pool, fabric_location_nas_cluster, fabric_location_network_operation_result, fabric_location_scale_unit_node, fabric_location_scale_unit_storage_sub_system_drive, fabric_location_scale_unit_storage_sub_system_volume, fabric_location_scale_unit_storage_sub_system, fabric_location_scale_unit, fabric_location_slb_mux_instance, fabric_location_storage_operation_result, fabric_location_storage_sub_system_storage_pool_volume, fabric_location_storage_sub_system_storage_pool, fabric_location_storage_sub_system, fabric_location
+  - Updated: fabric_location_application_operation_result, fabric_location_compute_operation_result, fabric_location_edge_gateway_pool, fabric_location_edge_gateway, fabric_location_file_share, fabric_location_infra_role_instance, fabric_location_infra_role, fabric_location_logical_network_logical_subnet, fabric_location_logical_network, fabric_location_mac_address_pool, fabric_location_nas_cluster, fabric_location_network_operation_result, fabric_location_scale_unit_node, fabric_location_scale_unit_storage_sub_system_drive, fabric_location_scale_unit_storage_sub_system_volume, fabric_location_scale_unit_storage_sub_system, fabric_location_scale_unit, fabric_location_slb_mux_instance, fabric_location_storage_operation_result, fabric_location_storage_sub_system_storage_pool_volume, fabric_location_storage_sub_system_storage_pool, fabric_location_storage_sub_system, fabric_location
 models:
   - fabric_location.ts
   - fabric_location_application_operation_result.ts

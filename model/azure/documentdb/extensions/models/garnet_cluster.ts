@@ -247,42 +247,6 @@ const RESOURCE: ResourceDescriptor = {
 
 const ErrorDetailInput: z.ZodType = z.object({});
 
-const GarnetClusterResourcePropertiesInput: z.ZodType = z.object({
-  "subnetId": z.string().describe(
-    "Resource id of a subnet that this cluster's management service should have its network interface attached to. The subnet must be routable to all subnets that will be delegated to data centers. The resource id must be of the form '/subscriptions/<subscription id>/resourceGroups/<resource group>/providers/Microsoft.Network/virtualNetworks/<virtual network>/subnets/<subnet>' Set at create; cannot change.",
-  ).nullish(),
-  "replicationFactor": z.number().int().describe(
-    "Number of copies of data maintained by the cluster.",
-  ).nullish(),
-  "nodeCount": z.number().int().describe("Number of nodes.").nullish(),
-  "shardCount": z.number().int().describe("Number of shards in the cluster.")
-    .nullish(),
-  "nodeSku": z.string().describe(
-    "Virtual Machine SKU used for clusters. Default value is Standard_DS14_v2.",
-  ).nullish(),
-  "availabilityZone": z.boolean().describe(
-    "If the data center has Availability Zone support, apply it to the Virtual Machine ScaleSet that host the garnet cluster virtual machines.",
-  ).nullish(),
-  "authenticationMethod": z.string().describe(
-    "The authentication method used for the Garnet cluster. Known values: Entra.",
-  ).nullish(),
-  "persistence": z.boolean().describe(
-    "Flag to indicate if persistence is enabled for the Garnet cluster.",
-  ).nullish(),
-  "allocationState": z.string().describe(
-    "Allocation state of the cluster and data center resources. Active implies the virtual machines of the cluster are allocated, deallocated implies virtual machines and resources are deallocated. Known values: Active, Deallocated.",
-  ).nullish(),
-  "clusterType": z.string().describe(
-    "Type of the cluster. If set to Production, some operations might not be permitted on cluster. Known values: Production, NonProduction.",
-  ).nullish(),
-  "provisionError": ErrorDetailInput.describe(
-    "Error related to resource provisioning.",
-  ).nullish(),
-  "extensions": z.array(z.string()).describe(
-    "Extensions to be added or updated on cluster.",
-  ).nullish(),
-});
-
 const ManagedCassandraManagedServiceIdentityInput: z.ZodType = z.object({
   "type": z.string().describe(
     "The type of the resource. Known values: SystemAssigned, None.",
@@ -512,7 +476,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DocumentDB/garnetClusters. Registered at `@swamp/azure/documentdb/garnet-cluster`. */
 export const model = {
   type: "@swamp/azure/documentdb/garnet-cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

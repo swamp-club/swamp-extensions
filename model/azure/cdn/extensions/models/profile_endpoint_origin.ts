@@ -355,41 +355,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const OriginPropertiesInput = z.object({
-  "hostName": z.string().describe(
-    "The address of the origin. Domain names, IPv4 addresses, and IPv6 addresses are supported.This should be unique across all origins in an endpoint.",
-  ),
-  "httpPort": z.number().int().describe(
-    "The value of the HTTP port. Must be between 1 and 65535.",
-  ).nullish(),
-  "httpsPort": z.number().int().describe(
-    "The value of the HTTPS port. Must be between 1 and 65535.",
-  ).nullish(),
-  "originHostHeader": z.string().describe(
-    "The host header value sent to the origin with each request. If you leave this blank, the request hostname determines this value. Azure CDN origins, such as Web Apps, Blob Storage, and Cloud Services require this host header value to match the origin hostname by default. This overrides the host header defined at Endpoint",
-  ).nullish(),
-  "priority": z.number().int().describe(
-    "Priority of origin in given origin group for load balancing. Higher priorities will not be used for load balancing if any lower priority origin is healthy.Must be between 1 and 5",
-  ).nullish(),
-  "weight": z.number().int().describe(
-    "Weight of the origin in given origin group for load balancing. Must be between 1 and 1000",
-  ).nullish(),
-  "enabled": z.boolean().describe("Origin is enabled for load balancing or not")
-    .nullish(),
-  "privateLinkAlias": z.string().describe(
-    "The Alias of the Private Link resource. Populating this optional field indicates that this origin is 'Private'",
-  ).nullish(),
-  "privateLinkResourceId": z.string().describe(
-    "The Resource Id of the Private Link resource. Populating this optional field indicates that this backend is 'Private'",
-  ).nullish(),
-  "privateLinkLocation": z.string().describe(
-    "The location of the Private Link resource. Required only if 'privateLinkResourceId' is populated",
-  ).nullish(),
-  "privateLinkApprovalMessage": z.string().describe(
-    "A custom message to be included in the approval request to connect to the Private Link.",
-  ).nullish(),
-});
-
 const OriginPropertiesCreate: z.ZodType = z.object({
   "hostName": z.string().nullish(),
   "httpPort": z.number().int().nullish(),
@@ -572,7 +537,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/endpoints/origins. Registered at `@swamp/azure/cdn/profile-endpoint-origin`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-endpoint-origin",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, profileName, endpointName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

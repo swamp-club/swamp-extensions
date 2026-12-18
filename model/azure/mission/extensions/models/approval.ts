@@ -223,42 +223,6 @@ const ApproverInput = z.object({
   "lastUpdatedAt": z.string().describe("approval request last updated at"),
 });
 
-const RequestMetadataInput = z.object({
-  "resourceAction": z.string().describe(
-    "Resource Action of the item being approved or declined.",
-  ),
-  "approvalCallbackRoute": z.string().describe(
-    "Route name for the approval callback",
-  ).nullish(),
-  "approvalCallbackPayload": z.string().describe(
-    "Payload to be sent upon any action on approval request",
-  ).nullish(),
-  "approvalStatus": z.string().describe(
-    "Status of the approval. Uses ApprovalStatus enum. Known values: Approved, Rejected, Pending, Deleted, Expired.",
-  ).nullish(),
-});
-
-const ApprovalPropertiesInput = z.object({
-  "parentResourceId": z.string().describe(
-    "Parameter for optimizing query results",
-  ).nullish(),
-  "grandparentResourceId": z.string().describe(
-    "Parameter for optimizing query results",
-  ).nullish(),
-  "approvers": z.array(ApproverInput).describe(
-    "List of approvers for the approval request",
-  ).nullish(),
-  "ticketId": z.string().describe("Ticket ID for the approval request")
-    .nullish(),
-  "createdAt": z.string().describe("Approval request creation time").nullish(),
-  "stateChangedAt": z.string().describe(
-    "Approval request state change time, time at which approval request state changed from pending to approved or rejected.",
-  ).nullish(),
-  "requestMetadata": RequestMetadataInput.describe(
-    "Request metadata for the approval request.",
-  ),
-});
-
 const ApproverCreate: z.ZodType = z.object({
   "approverEntraId": z.string().nullish(),
   "actionPerformed": z.string().nullish(),
@@ -482,7 +446,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/approvals. Registered at `@swamp/azure/mission/approval`. */
 export const model = {
   type: "@swamp/azure/mission/approval",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: resourceUri, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

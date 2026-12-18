@@ -327,6 +327,76 @@ const AiGatewayToolServerEndpointInput = z.object({
   ).nullish(),
 });
 
+const AiGatewayDestinationEndpointUpdateInput = z.object({
+  "url": z.string().describe("Destination HTTPS or HTTP URL.").nullish(),
+});
+
+const AiGatewayMcpUrlConfigurationUpdateInput = z.object({
+  "endpoint": AiGatewayDestinationEndpointUpdateInput.describe(
+    "Backend MCP server endpoint.",
+  ).nullish(),
+  "transport": z.string().describe(
+    "MCP transport. Known values: streamableHttp.",
+  ).nullish(),
+});
+
+const AiGatewayOpenApiSpecSourceUpdateInput = z.object({
+  "type": z.string().describe("Source type. Known values: inline, url.")
+    .nullish(),
+  "contentBase64": z.string().meta({ sensitive: true }).describe(
+    "Base64-encoded OpenAPI document.",
+  ).nullish(),
+  "url": z.string().describe("URL of the OpenAPI document.").nullish(),
+});
+
+const AiGatewayOpenApiConfigurationUpdateInput = z.object({
+  "specSource": AiGatewayOpenApiSpecSourceUpdateInput.describe(
+    "OpenAPI document source.",
+  ).nullish(),
+});
+
+const AiGatewaySecretHeaderUpdateInput = z.object({
+  "name": z.string().describe("HTTP header name.").nullish(),
+  "value": z.string().meta({ sensitive: true }).describe(
+    "Secret HTTP header value.",
+  ).nullish(),
+});
+
+const AiGatewayToolServerAuthenticationUpdateInput = z.object({
+  "headers": z.array(AiGatewaySecretHeaderUpdateInput).describe(
+    "Static headers injected when calling the endpoint.",
+  ).nullish(),
+  "oauth2": AiGatewayToolServerOauth2AuthenticationInput.describe(
+    "OAuth 2.0 configuration.",
+  ).nullish(),
+  "managedIdentity": AiGatewayToolServerManagedIdentityAuthenticationInput
+    .describe("Managed identity configuration.").nullish(),
+});
+
+const AiGatewayToolServerEndpointUpdateInput = z.object({
+  "id": z.string().describe("Stable endpoint identifier.").nullish(),
+  "namespace": z.string().describe(
+    "Optional namespace used to prefix tool names.",
+  ).nullish(),
+  "kind": z.string().describe("Endpoint type. Known values: mcp, openApi.")
+    .nullish(),
+  "mcp": AiGatewayMcpUrlConfigurationUpdateInput.describe(
+    "Backend MCP configuration.",
+  ).nullish(),
+  "openApi": AiGatewayOpenApiConfigurationUpdateInput.describe(
+    "OpenAPI configuration.",
+  ).nullish(),
+  "authentication": AiGatewayToolServerAuthenticationUpdateInput.describe(
+    "Backend authentication configuration.",
+  ).nullish(),
+  "tools": z.array(z.string()).describe(
+    "Upstream tool names or glob patterns to expose.",
+  ).nullish(),
+  "mode": z.string().describe(
+    "Failure mode when the endpoint fails. Known values: failOpen, failClosed.",
+  ).nullish(),
+});
+
 const AiGatewayNameValuePairInput = z.object({
   "name": z.string().describe("Entry name."),
   "value": z.string().describe("Entry value."),
@@ -486,108 +556,6 @@ const AiGatewayPolicyInput = z.object({
   ).nullish(),
   "preflightResultMaxAge": z.number().int().describe(
     "Browser preflight cache duration in seconds.",
-  ).nullish(),
-});
-
-const AiGatewayToolServerPropertiesInput = z.object({
-  "displayName": z.string().describe("Display name of the tool server.")
-    .nullish(),
-  "description": z.string().describe("Description of the tool server.")
-    .nullish(),
-  "accessState": z.string().describe(
-    "Whether the tool server is available to callers. Known values: active, blocked.",
-  ).nullish(),
-  "toolServerType": z.string().describe(
-    "Tool server type. Known values: mcp, openApi, connector.",
-  ),
-  "versions": z.array(z.string()).describe(
-    "Runtime API versions exposed by this tool server.",
-  ).nullish(),
-  "allowList": z.array(z.string()).describe(
-    "Tool names or patterns explicitly allowed.",
-  ).nullish(),
-  "blockList": z.array(z.string()).describe(
-    "Tool names or patterns explicitly blocked.",
-  ).nullish(),
-  "endpoints": z.array(AiGatewayToolServerEndpointInput).describe(
-    "Endpoint configurations exposed by this tool server.",
-  ).nullish(),
-  "policies": z.array(AiGatewayPolicyInput).describe(
-    "Inline policies applied to this tool server.",
-  ).nullish(),
-  "path": z.string().describe("Runtime path for the tool server.").nullish(),
-  "subscriptionRequired": z.boolean().describe(
-    "Whether a subscription is required to invoke the tool server.",
-  ).nullish(),
-});
-
-const AiGatewayDestinationEndpointUpdateInput = z.object({
-  "url": z.string().describe("Destination HTTPS or HTTP URL.").nullish(),
-});
-
-const AiGatewayMcpUrlConfigurationUpdateInput = z.object({
-  "endpoint": AiGatewayDestinationEndpointUpdateInput.describe(
-    "Backend MCP server endpoint.",
-  ).nullish(),
-  "transport": z.string().describe(
-    "MCP transport. Known values: streamableHttp.",
-  ).nullish(),
-});
-
-const AiGatewayOpenApiSpecSourceUpdateInput = z.object({
-  "type": z.string().describe("Source type. Known values: inline, url.")
-    .nullish(),
-  "contentBase64": z.string().meta({ sensitive: true }).describe(
-    "Base64-encoded OpenAPI document.",
-  ).nullish(),
-  "url": z.string().describe("URL of the OpenAPI document.").nullish(),
-});
-
-const AiGatewayOpenApiConfigurationUpdateInput = z.object({
-  "specSource": AiGatewayOpenApiSpecSourceUpdateInput.describe(
-    "OpenAPI document source.",
-  ).nullish(),
-});
-
-const AiGatewaySecretHeaderUpdateInput = z.object({
-  "name": z.string().describe("HTTP header name.").nullish(),
-  "value": z.string().meta({ sensitive: true }).describe(
-    "Secret HTTP header value.",
-  ).nullish(),
-});
-
-const AiGatewayToolServerAuthenticationUpdateInput = z.object({
-  "headers": z.array(AiGatewaySecretHeaderUpdateInput).describe(
-    "Static headers injected when calling the endpoint.",
-  ).nullish(),
-  "oauth2": AiGatewayToolServerOauth2AuthenticationInput.describe(
-    "OAuth 2.0 configuration.",
-  ).nullish(),
-  "managedIdentity": AiGatewayToolServerManagedIdentityAuthenticationInput
-    .describe("Managed identity configuration.").nullish(),
-});
-
-const AiGatewayToolServerEndpointUpdateInput = z.object({
-  "id": z.string().describe("Stable endpoint identifier.").nullish(),
-  "namespace": z.string().describe(
-    "Optional namespace used to prefix tool names.",
-  ).nullish(),
-  "kind": z.string().describe("Endpoint type. Known values: mcp, openApi.")
-    .nullish(),
-  "mcp": AiGatewayMcpUrlConfigurationUpdateInput.describe(
-    "Backend MCP configuration.",
-  ).nullish(),
-  "openApi": AiGatewayOpenApiConfigurationUpdateInput.describe(
-    "OpenAPI configuration.",
-  ).nullish(),
-  "authentication": AiGatewayToolServerAuthenticationUpdateInput.describe(
-    "Backend authentication configuration.",
-  ).nullish(),
-  "tools": z.array(z.string()).describe(
-    "Upstream tool names or glob patterns to expose.",
-  ).nullish(),
-  "mode": z.string().describe(
-    "Failure mode when the endpoint fails. Known values: failOpen, failClosed.",
   ).nullish(),
 });
 
@@ -1541,7 +1509,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/aigateways/workspaces/toolServers. Registered at `@swamp/azure/apimanagement/aigateway-workspace-tool-server`. */
 export const model = {
   type: "@swamp/azure/apimanagement/aigateway-workspace-tool-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, aiGatewayName, workspaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

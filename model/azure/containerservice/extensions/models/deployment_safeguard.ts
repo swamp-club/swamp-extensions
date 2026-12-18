@@ -237,7 +237,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerService/deploymentSafeguards. Registered at `@swamp/azure/containerservice/deployment-safeguard`. */
 export const model = {
   type: "@swamp/azure/containerservice/deployment-safeguard",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

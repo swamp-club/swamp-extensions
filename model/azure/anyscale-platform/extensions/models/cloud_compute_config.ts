@@ -242,10 +242,6 @@ const ComputeConfigSpecInput = z.object({
   ).nullish(),
 });
 
-const ComputeConfigPropertiesInput = z.object({
-  "spec": ComputeConfigSpecInput.describe("Compute config specification."),
-});
-
 const LogicalResourcesCreate: z.ZodType = z.object({
   "cpu": z.number().int().nullish(),
   "gpu": z.number().int().nullish(),
@@ -564,7 +560,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Anyscale.Platform/clouds/computeConfigs. Registered at `@swamp/azure/anyscale-platform/cloud-compute-config`. */
 export const model = {
   type: "@swamp/azure/anyscale-platform/cloud-compute-config",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, cloudName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

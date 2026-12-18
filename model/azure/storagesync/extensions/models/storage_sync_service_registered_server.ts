@@ -279,26 +279,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const RegisteredServerCreateParametersPropertiesInput = z.object({
-  "serverCertificate": z.string().describe("Registered Server Certificate")
-    .nullish(),
-  "agentVersion": z.string().describe("Registered Server Agent Version")
-    .nullish(),
-  "serverOSVersion": z.string().describe("Registered Server OS Version")
-    .nullish(),
-  "lastHeartBeat": z.string().describe("Registered Server last heart beat")
-    .nullish(),
-  "serverRole": z.string().describe("Registered Server serverRole").nullish(),
-  "clusterId": z.string().describe("Registered Server clusterId").nullish(),
-  "clusterName": z.string().describe("Registered Server clusterName").nullish(),
-  "serverId": z.string().describe("Registered Server serverId").nullish(),
-  "friendlyName": z.string().describe("Friendly Name").nullish(),
-  "applicationId": z.string().describe("Server ServicePrincipal Id").nullish(),
-  "identity": z.boolean().describe(
-    "Apply server with newly discovered ApplicationId if available.",
-  ).nullish(),
-});
-
 const RegisteredServerCreateParametersPropertiesCreate: z.ZodType = z.object({
   "serverCertificate": z.string().nullish(),
   "agentVersion": z.string().nullish(),
@@ -468,7 +448,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageSync/storageSyncServices/registeredServers. Registered at `@swamp/azure/storagesync/storage-sync-service-registered-server`. */
 export const model = {
   type: "@swamp/azure/storagesync/storage-sync-service-registered-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storageSyncServiceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

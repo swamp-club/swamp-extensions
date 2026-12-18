@@ -769,24 +769,6 @@ const ScalingHostPoolReferenceInput = z.object({
   ).nullish(),
 });
 
-const ScalingPlanPropertiesInput = z.object({
-  "description": z.string().describe("Description of scaling plan.").nullish(),
-  "friendlyName": z.string().describe("User friendly name of scaling plan.")
-    .nullish(),
-  "timeZone": z.string().describe("Timezone of the scaling plan."),
-  "hostPoolType": z.string().describe(
-    "HostPool type for desktop. Known values: Pooled, Personal.",
-  ).nullish(),
-  "exclusionTag": z.string().describe("Exclusion tag for scaling plan.")
-    .nullish(),
-  "schedules": z.array(ScalingScheduleInput).describe(
-    "List of ScalingPlanPooledSchedule definitions.",
-  ).nullish(),
-  "hostPoolReferences": z.array(ScalingHostPoolReferenceInput).describe(
-    "List of ScalingHostPoolReference definitions.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1255,7 +1237,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/scalingPlans. Registered at `@swamp/azure/desktopvirtualization/scaling-plan`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/scaling-plan",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind, managedBy, plan, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

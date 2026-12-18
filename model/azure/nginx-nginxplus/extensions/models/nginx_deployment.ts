@@ -518,32 +518,6 @@ const WebApplicationFirewallSettingsInput = z.object({
   ).nullish(),
 });
 
-const NginxDeploymentPropertiesNginxAppProtectInput = z.object({
-  "webApplicationFirewallSettings": WebApplicationFirewallSettingsInput
-    .describe(
-      "Settings for the NGINX App Protect Web Application Firewall (WAF)",
-    ),
-});
-
-const NginxDeploymentPropertiesInput = z.object({
-  "networkProfile": NginxNetworkProfileInput.describe("Nginx Network Profile")
-    .nullish(),
-  "enableDiagnosticsSupport": z.boolean().nullish(),
-  "logging": NginxLoggingInput.describe("Nginx Logging").nullish(),
-  "scalingProperties": NginxDeploymentScalingPropertiesInput.describe(
-    "Information on how the deployment will be scaled.",
-  ).nullish(),
-  "autoUpgradeProfile": AutoUpgradeProfileInput.describe(
-    "Autoupgrade settings of a deployment.",
-  ).nullish(),
-  "userProfile": NginxDeploymentUserProfileInput.describe(
-    "Nginx Deployment User Profile",
-  ).nullish(),
-  "nginxAppProtect": NginxDeploymentPropertiesNginxAppProtectInput.describe(
-    "Settings for NGINX App Protect (NAP)",
-  ).nullish(),
-});
-
 const UserIdentityPropertiesInput = z.object({});
 
 const IdentityPropertiesInput = z.object({
@@ -1041,7 +1015,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Nginx.NginxPlus/nginxDeployments. Registered at `@swamp/azure/nginx-nginxplus/nginx-deployment`. */
 export const model = {
   type: "@swamp/azure/nginx-nginxplus/nginx-deployment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

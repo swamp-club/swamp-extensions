@@ -298,45 +298,6 @@ const KeyVaultSecretReferenceInput = z.object({
   ),
 });
 
-const VirtualMachineExtensionPropertiesInput = z.object({
-  "forceUpdateTag": z.string().describe(
-    "How the extension handler should be forced to update even if the extension configuration has not changed.",
-  ).nullish(),
-  "publisher": z.string().describe(
-    "The name of the extension handler publisher.",
-  ).nullish(),
-  "type": z.string().describe(
-    'Specifies the type of the extension; an example is "CustomScriptExtension".',
-  ).nullish(),
-  "typeHandlerVersion": z.string().describe(
-    "Specifies the Major.Minor version of the script handler. Customer is able to specify only the Major.Minor version of an extension, Azure platform will deliver the latest Patch.Hotfix version in the Major.Minor series.",
-  ).nullish(),
-  "autoUpgradeMinorVersion": z.boolean().describe(
-    "Indicates whether the extension should use a newer minor version if one is available at deployment time. Once deployed, however, the extension will not upgrade minor versions unless redeployed, even with this property set to true.",
-  ).nullish(),
-  "enableAutomaticUpgrade": z.boolean().describe(
-    "Indicates whether the extension should be automatically upgraded by the platform if there is a newer version of the extension available.",
-  ).nullish(),
-  "settings": z.unknown().describe(
-    "Json formatted public settings for the extension.",
-  ).nullish(),
-  "protectedSettings": z.unknown().describe(
-    "The extension can contain either protectedSettings or protectedSettingsFromKeyVault or no protected settings at all.",
-  ).nullish(),
-  "instanceView": VirtualMachineExtensionInstanceViewInput.describe(
-    "The virtual machine extension instance view.",
-  ).nullish(),
-  "suppressFailures": z.boolean().describe(
-    "Indicates whether failures stemming from the extension will be suppressed (Operational failures such as not connecting to the VM will not be suppressed regardless of this value). The default is false.",
-  ).nullish(),
-  "protectedSettingsFromKeyVault": KeyVaultSecretReferenceInput.describe(
-    "The extensions protected settings that are passed by reference, and consumed from key vault",
-  ).nullish(),
-  "provisionAfterExtensions": z.array(z.string()).describe(
-    "Collection of extension names after which this extension needs to be provisioned.",
-  ).nullish(),
-});
-
 const InstanceViewStatusCreate: z.ZodType = z.object({
   "code": z.string().nullish(),
   "level": z.string().nullish(),
@@ -575,7 +536,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/compute/virtual-machine-scale-set-virtual-machine-extension",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, vmScaleSetName, instanceId, name, properties, location",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

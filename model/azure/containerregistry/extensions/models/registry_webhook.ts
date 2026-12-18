@@ -393,25 +393,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const WebhookPropertiesCreateParametersInput = z.object({
-  "serviceUri": z.string().meta({ sensitive: true }).describe(
-    "The service URI for the webhook to post notifications.",
-  ),
-  "customHeaders": z.record(z.string(), z.string().nullable()).meta({
-    sensitive: true,
-  }).describe("Custom headers that will be added to the webhook notifications.")
-    .nullish(),
-  "status": z.string().describe(
-    "The status of the webhook at the time the operation was called. Known values: enabled, disabled.",
-  ).nullish(),
-  "scope": z.string().describe(
-    "The scope of repositories where the event can be triggered. For example, 'foo:*' means events for all tags under repository 'foo'. 'foo:bar' means events for 'foo:bar' only. 'foo' is equivalent to 'foo:latest'. Empty means all events.",
-  ).nullish(),
-  "actions": z.array(z.string()).describe(
-    "The list of actions that trigger the webhook to post notifications.",
-  ),
-});
-
 const WebhookPropertiesCreateParametersCreate: z.ZodType = z.object({
   "serviceUri": z.string().nullish(),
   "customHeaders": z.record(z.string(), z.string().nullable()).nullish(),
@@ -548,7 +529,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/webhooks. Registered at `@swamp/azure/containerregistry/registry-webhook`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-webhook",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

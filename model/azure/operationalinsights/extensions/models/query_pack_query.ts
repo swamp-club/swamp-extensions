@@ -354,7 +354,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OperationalInsights/queryPacks/queries. Registered at `@swamp/azure/operationalinsights/query-pack-query`. */
 export const model = {
   type: "@swamp/azure/operationalinsights/query-pack-query",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

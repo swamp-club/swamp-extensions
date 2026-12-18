@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/hybridnetwork"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.HybridNetwork infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: configuration_group_value, device, location_vendor_network_function_role_instance, location_vendor_network_function, network_function_component, network_function_vendor_vendor_sku, network_function, publisher_artifact_store_artifact_manifest, publisher_artifact_store, publisher_configuration_group_schema, publisher_network_function_definition_group_version, publisher_network_function_definition_group, publisher_network_service_design_group_version, publisher_network_service_design_group, publisher, site_network_service, site, vendor_vendor_sku_preview_subscription, vendor_vendor_sku, vendor
+  - Updated: location_vendor_network_function_role_instance, network_function_component, network_function_vendor_vendor_sku
 models:
   - configuration_group_value.ts
   - device.ts

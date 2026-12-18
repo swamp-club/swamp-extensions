@@ -324,24 +324,6 @@ const AdministrativeCredentialsInput = z.object({
   ),
 });
 
-const StorageAppliancePropertiesInput = z.object({
-  "administratorCredentials": AdministrativeCredentialsInput.describe(
-    "The credentials of the administrative interface on this storage appliance. Set at create; cannot change.",
-  ),
-  "rackId": z.string().describe(
-    "The resource ID of the rack where this storage appliance resides. Set at create; cannot change.",
-  ),
-  "rackSlot": z.number().int().describe(
-    "The slot the storage appliance is in the rack based on the BOM configuration. Set at create; cannot change.",
-  ),
-  "serialNumber": z.string().describe(
-    "The serial number for the storage appliance.",
-  ),
-  "storageApplianceSkuId": z.string().describe(
-    "The SKU for the storage appliance. Set at create; cannot change.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -622,7 +604,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/storageAppliances. Registered at `@swamp/azure/networkcloud/storage-appliance`. */
 export const model = {
   type: "@swamp/azure/networkcloud/storage-appliance",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

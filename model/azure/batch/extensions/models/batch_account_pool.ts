@@ -1427,91 +1427,6 @@ const HardwareProfileInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const PlacementInput: z.ZodType = z.object({
-  "zonePlacementPolicy": z.string().describe(
-    "Auto delegates zone selection and balancing to the virtual machine scale set. Known values: Auto.",
-  ),
-});
-
-const MaxInstancePercentPerZonePolicyInput: z.ZodType = z.object({
-  "enabled": z.boolean().describe(
-    "Whether the maximum instance percentage policy is enabled.",
-  ).nullish(),
-  "value": z.number().int().describe(
-    "The maximum percentage of pool instances that may be allocated in a single availability zone.",
-  ),
-});
-
-const ZoneAllocationPolicyInput: z.ZodType = z.object({
-  "maxZoneCount": z.number().int().describe(
-    "The maximum number of availability zones that may be used. The value cannot exceed the number of zones supported by the region.",
-  ).nullish(),
-  "maxInstancePercentPerZonePolicy": MaxInstancePercentPerZonePolicyInput
-    .describe(
-      "The policy that limits the percentage of pool instances that may be allocated in a single availability zone.",
-    ).nullish(),
-});
-
-const ResiliencyPolicyInput: z.ZodType = z.object({
-  "zoneAllocationPolicy": ZoneAllocationPolicyInput.describe(
-    "The policy that controls allocation across availability zones.",
-  ),
-});
-
-const VirtualMachineConfigurationInput: z.ZodType = z.object({
-  "imageReference": ImageReferenceInput.describe(
-    "A reference to an Azure Virtual Machines Marketplace image or the Azure Image resource of a custom Virtual Machine. To get the list of all imageReferences verified by Azure Batch, see the 'List supported node agent SKUs' operation.",
-  ),
-  "nodeAgentSkuId": z.string().describe(
-    "The Batch node agent is a program that runs on each node in the pool, and provides the command-and-control interface between the node and the Batch service. There are different implementations of the node agent, known as SKUs, for different operating systems. You must specify a node agent SKU which matches the selected image reference. To get the list of supported node agent SKUs along with their list of verified image references, see the 'List supported node agent SKUs' operation.",
-  ),
-  "windowsConfiguration": WindowsConfigurationInput.describe(
-    "This property must not be specified if the imageReference specifies a Linux OS image.",
-  ).nullish(),
-  "dataDisks": z.array(DataDiskInput).describe(
-    "This property must be specified if the compute nodes in the pool need to have empty data disks attached to them.",
-  ).nullish(),
-  "licenseType": z.string().describe(
-    "This only applies to images that contain the Windows operating system, and should only be used when you hold valid on-premises licenses for the nodes which will be deployed. If omitted, no on-premises licensing discount is applied. Values are:\n\nWindows_Server - The on-premises license is for Windows Server.\nWindows_Client - The on-premises license is for Windows Client.",
-  ).nullish(),
-  "containerConfiguration": ContainerConfigurationInput.describe(
-    "If specified, setup is performed on each node in the pool to allow tasks to run in containers. All regular tasks and job manager tasks run on this pool must specify the containerSettings property, and all other tasks may specify it.",
-  ).nullish(),
-  "diskEncryptionConfiguration": DiskEncryptionConfigurationInput.describe(
-    "If specified, encryption is performed on each node in the pool during node provisioning.",
-  ).nullish(),
-  "nodePlacementConfiguration": NodePlacementConfigurationInput.describe(
-    "This configuration will specify rules on how nodes in the pool will be physically allocated.",
-  ).nullish(),
-  "extensions": z.array(VMExtensionInput).describe(
-    "If specified, the extensions mentioned in this configuration will be installed on each node.",
-  ).nullish(),
-  "osDisk": OSDiskInput.describe(
-    "Contains configuration for ephemeral OSDisk settings.",
-  ).nullish(),
-  "securityProfile": SecurityProfileInput.describe(
-    "Specifies the security profile settings for the virtual machine or virtual machine scale set.",
-  ).nullish(),
-  "serviceArtifactReference": ServiceArtifactReferenceInput.describe(
-    "The service artifact reference id in the form of /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Compute/galleries/{galleryName}/serviceArtifacts/{serviceArtifactName}/vmArtifactsProfiles/{vmArtifactsProfilesName}",
-  ).nullish(),
-  "hardwareProfile": HardwareProfileInput.describe(
-    "Specifies the hardware settings for the compute nodes.",
-  ).nullish(),
-  "placement": PlacementInput.describe(
-    "The availability zone placement policy for compute nodes in the pool. Set zonePlacementPolicy to Auto to delegate availability zone selection and balancing to the virtual machine scale set.\nOn pool creation, if placement is omitted, Batch uses nodePlacementConfiguration when it is specified; otherwise, the pool uses Regional placement, which provides no availability zone distribution guarantee. This property cannot be combined with nodePlacementConfiguration.\nOn PATCH, omitting placement preserves the existing placement policy, including when virtualMachineConfiguration is supplied.\nOn PUT, the supplied virtual machine configuration replaces the existing policies; omitting placement clears the placement policy.",
-  ).nullish(),
-  "resiliencyPolicy": ResiliencyPolicyInput.describe(
-    "The resiliency policy for compute nodes in the pool. This property requires placement.zonePlacementPolicy to be Auto.\nOn PATCH, omitting resiliencyPolicy preserves the existing resiliency policy independently of whether placement is supplied.\nOn PUT, the supplied virtual machine configuration replaces the existing policies; omitting resiliencyPolicy clears the resiliency policy.",
-  ).nullish(),
-});
-
-const DeploymentConfigurationInput: z.ZodType = z.object({
-  "virtualMachineConfiguration": VirtualMachineConfigurationInput.describe(
-    "The configuration for compute nodes in a pool based on the Azure Virtual Machines infrastructure.",
-  ).nullish(),
-});
-
 const FixedScaleSettingsInput: z.ZodType = z.object({
   "resizeTimeout": z.string().describe(
     "The default value is 15 minutes. Timeout values use ISO 8601 format. For example, use PT10M for 10 minutes. The minimum value is 5 minutes. If you specify a value less than 5 minutes, the Batch service rejects the request with an error; if you are calling the REST API directly, the HTTP status code is 400 (Bad Request).",
@@ -1923,65 +1838,6 @@ const UpgradePolicyInput: z.ZodType = z.object({
   ).nullish(),
   "rollingUpgradePolicy": RollingUpgradePolicyInput.describe(
     "The configuration parameters used while performing a rolling upgrade.",
-  ).nullish(),
-});
-
-const PoolPropertiesInput: z.ZodType = z.object({
-  "displayName": z.string().describe(
-    "The display name need not be unique and can contain any Unicode characters up to a maximum length of 1024.",
-  ).nullish(),
-  "vmSize": z.string().describe(
-    "For information about available VM sizes, see Sizes for Virtual Machines in Azure (https://learn.microsoft.com/azure/virtual-machines/sizes/overview). Batch supports all Azure VM sizes except STANDARD_A0 and those with premium storage (STANDARD_GS, STANDARD_DS, and STANDARD_DSV2 series).",
-  ).nullish(),
-  "vmSkuProfile": VirtualMachineSkuProfileInput.describe(
-    'Specifies the profile of VM sizes and the allocation strategy used to allocate compute nodes for an Instance Mix pool. When specified, vmSize must be "Mix". This property can only be changed while the pool has no compute nodes.',
-  ).nullish(),
-  "deploymentConfiguration": DeploymentConfigurationInput.describe(
-    "Deployment configuration properties.",
-  ).nullish(),
-  "scaleSettings": ScaleSettingsInput.describe(
-    "Defines the desired size of the pool. This can either be 'fixedScale' where the requested targetDedicatedNodes is specified, or 'autoScale' which defines a formula which is periodically reevaluated. If this property is not specified, the pool will have a fixed scale with 0 targetDedicatedNodes.",
-  ).nullish(),
-  "interNodeCommunication": z.enum(["Enabled", "Disabled"]).describe(
-    "This imposes restrictions on which nodes can be assigned to the pool. Enabling this value can reduce the chance of the requested number of nodes to be allocated in the pool. If not specified, this value defaults to 'Disabled'.",
-  ).nullish(),
-  "networkConfiguration": NetworkConfigurationInput.describe(
-    "The network configuration for a pool.",
-  ).nullish(),
-  "taskSlotsPerNode": z.number().int().describe(
-    "The default value is 1. The maximum value is the smaller of 4 times the number of cores of the vmSize of the pool or 256.",
-  ).nullish(),
-  "taskSchedulingPolicy": TaskSchedulingPolicyInput.describe(
-    "If not specified, the default is spread.",
-  ).nullish(),
-  "userAccounts": z.array(UserAccountInput).describe(
-    "The list of user accounts to be created on each node in the pool.",
-  ).nullish(),
-  "metadata": z.array(MetadataItemInput).describe(
-    "The Batch service does not assign any meaning to metadata; it is solely for the use of user code.",
-  ).nullish(),
-  "startTask": StartTaskInput.describe(
-    "In an PATCH (update) operation, this property can be set to an empty object to remove the start task from the pool.",
-  ).nullish(),
-  "certificates": z.array(CertificateReferenceInput).describe(
-    "For Windows compute nodes, the Batch service installs the certificates to the specified certificate store and location. For Linux compute nodes, the certificates are stored in a directory inside the task working directory and an environment variable AZ_BATCH_CERTIFICATES_DIR is supplied to the task to query for this location. For certificates with visibility of 'remoteUser', a 'certs' directory is created in the user's home directory (e.g., /home/{user-name}/certs) and certificates are placed in that directory.\n\nWarning: This property is deprecated and will be removed after February, 2024. Please use the [Azure KeyVault Extension](https://learn.microsoft.com/azure/batch/batch-certificate-migration-guide) instead.",
-  ).nullish(),
-  "applicationPackages": z.array(ApplicationPackageReferenceInput).describe(
-    "Changes to application package references affect all new compute nodes joining the pool, but do not affect compute nodes that are already in the pool until they are rebooted or reimaged. There is a maximum of 10 application package references on any given pool.",
-  ).nullish(),
-  "applicationLicenses": z.array(z.string()).describe(
-    "The list of application licenses must be a subset of available Batch service application licenses. If a license is requested which is not supported, pool creation will fail.",
-  ).nullish(),
-  "mountConfiguration": z.array(MountConfigurationInput).describe(
-    "This supports Azure Files, NFS, CIFS/SMB, and Blobfuse.",
-  ).nullish(),
-  "targetNodeCommunicationMode": z.enum(["Default", "Classic", "Simplified"])
-    .describe("If omitted, the default value is Default.").nullish(),
-  "upgradePolicy": UpgradePolicyInput.describe(
-    "Describes an upgrade policy - automatic, manual, or rolling.",
-  ).nullish(),
-  "resourceTags": z.record(z.string(), z.string().nullable()).describe(
-    "The user-defined tags to be associated with the Azure Batch Pool. When specified, these tags are propagated to the backing Azure resources associated with the pool. This property can only be specified when the Batch account was created with the poolAllocationMode property set to 'UserSubscription'.",
   ).nullish(),
 });
 
@@ -3980,7 +3836,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Batch/batchAccounts/pools. Registered at `@swamp/azure/batch/batch-account-pool`. */
 export const model = {
   type: "@swamp/azure/batch/batch-account-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, properties, identity, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

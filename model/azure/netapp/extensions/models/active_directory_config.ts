@@ -341,37 +341,6 @@ const SecretPasswordInput = z.object({
   ).nullish(),
 });
 
-const ActiveDirectoryConfigPropertiesInput = z.object({
-  "userName": z.string().describe(
-    "A domain user account with permission to create machine accounts",
-  ).nullish(),
-  "dns": z.array(z.string()).describe(
-    "An array of DNS server IP addresses(IPv4 only) for the Active Directory",
-  ).nullish(),
-  "smbServerName": z.string().describe(
-    "NetBIOS name of the SMB server. This name will be registered as a computer account in the AD and used to mount volumes",
-  ).nullish(),
-  "organizationalUnit": z.string().describe(
-    "The Organizational Unit (OU) within the Windows Active Directory",
-  ).nullish(),
-  "site": z.string().describe(
-    "The Active Directory site the service will limit Domain Controller discovery to",
-  ),
-  "backupOperators": z.array(z.string()).describe(
-    "Users to be added to the Built-in Backup Operator active directory group. A list of unique usernames without domain specifier",
-  ).nullish(),
-  "administrators": z.array(z.string()).describe(
-    "Users to be added to the Built-in Administrators active directory group. A list of unique usernames without domain specifier",
-  ).nullish(),
-  "securityOperators": z.array(z.string()).describe(
-    "Domain Users in the Active directory to be given SecurityPrivilege privilege (Needed for SMB Continuously available shares for SQL). A list of unique usernames without domain specifier",
-  ).nullish(),
-  "domain": z.string().describe("Name of the Active Directory domain"),
-  "secretPassword": SecretPasswordInput.describe(
-    "Access password from Azure KeyVault Secrets to connect Active Directory",
-  ),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -675,7 +644,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/activeDirectoryConfigs. Registered at `@swamp/azure/netapp/active-directory-config`. */
 export const model = {
   type: "@swamp/azure/netapp/active-directory-config",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

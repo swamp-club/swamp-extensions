@@ -517,7 +517,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzure/masterSites/sqlSites/sqlServers. Registered at `@swamp/azure/offazure/master-site-sql-site-sql-server`. */
 export const model = {
   type: "@swamp/azure/offazure/master-site-sql-site-sql-server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

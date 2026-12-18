@@ -142,18 +142,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const KnowledgeSourcePropertiesInput = z.object({
-  "description": z.string().describe("Description of the knowledge source.")
-    .nullish(),
-  "sourceType": z.string().describe(
-    "Format or origin of the knowledge source. Known values: SchemaOrgMarkup, RssFeeds, Sitemap.",
-  ),
-  "url": z.string().describe("Endpoint or location of the knowledge source."),
-  "updateFrequency": z.string().describe(
-    "Specifies the units of time for scheduling update intervals for the knowledge source. Known values: EverySixHours, Daily, Weekly, Monthly.",
-  ).nullish(),
-});
-
 const KnowledgeSourcePropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "sourceType": z.string().nullish(),
@@ -270,7 +258,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/webAgents/knowledgeSources. Registered at `@swamp/azure/cdn/web-agent-knowledge-source`. */
 export const model = {
   type: "@swamp/azure/cdn/web-agent-knowledge-source",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, webAgentName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

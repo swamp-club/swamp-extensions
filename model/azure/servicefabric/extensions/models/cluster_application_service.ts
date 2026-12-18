@@ -332,45 +332,6 @@ const ServicePlacementPolicyDescriptionInput = z.looseObject({
   ),
 });
 
-const PartitionSchemeDescriptionInput = z.looseObject({
-  "partitionScheme": z.string().describe(
-    "Specifies how the service is partitioned. Known values: Invalid, Singleton, UniformInt64Range, Named.",
-  ),
-});
-
-const ServiceResourcePropertiesInput = z.looseObject({
-  "placementConstraints": z.string().describe(
-    'The placement constraints as a string. Placement constraints are boolean expressions on node properties and allow for restricting a service to particular nodes based on the service requirements. For example, to place a service on nodes where NodeType is blue specify the following: "NodeColor == blue)".',
-  ).nullish(),
-  "correlationScheme": z.array(ServiceCorrelationDescriptionInput).describe(
-    "A list that describes the correlation of the service with other services.",
-  ).nullish(),
-  "serviceLoadMetrics": z.array(ServiceLoadMetricDescriptionInput).describe(
-    "The service load metrics is given as an array of ServiceLoadMetricDescription objects.",
-  ).nullish(),
-  "servicePlacementPolicies": z.array(ServicePlacementPolicyDescriptionInput)
-    .describe(
-      "A list that describes the correlation of the service with other services.",
-    ).nullish(),
-  "defaultMoveCost": z.string().describe(
-    "Specifies the move cost for the service. Known values: Zero, Low, Medium, High.",
-  ).nullish(),
-  "serviceKind": z.string().describe(
-    "The kind of service (Stateless or Stateful). Known values: Invalid, Stateless, Stateful.",
-  ),
-  "serviceTypeName": z.string().describe("The name of the service type")
-    .nullish(),
-  "partitionDescription": PartitionSchemeDescriptionInput.describe(
-    "Describes how the service is partitioned.",
-  ).nullish(),
-  "servicePackageActivationMode": z.string().describe(
-    "The activation Mode of the service package Known values: SharedProcess, ExclusiveProcess.",
-  ).nullish(),
-  "serviceDnsName": z.string().describe(
-    "Dns name used for the service. If this is specified, then the DNS name can be used to return the IP addresses of service endpoints for application layer protocols (e.g., HTTP).\nWhen updating serviceDnsName, old name may be temporarily resolvable. However, rely on new name.\nWhen removing serviceDnsName, removed name may temporarily be resolvable. Do not rely on the name being unresolvable.",
-  ).nullish(),
-});
-
 const SystemDataInput = z.object({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -807,7 +768,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceFabric/clusters/applications/services. Registered at `@swamp/azure/servicefabric/cluster-application-service`. */
 export const model = {
   type: "@swamp/azure/servicefabric/cluster-application-service",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, applicationName, name, properties, location, tags, systemData",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

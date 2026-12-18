@@ -271,32 +271,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const WorkbookPropertiesInput = z.object({
-  "displayName": z.string().describe(
-    "The user-defined name (display name) of the workbook.",
-  ),
-  "serializedData": z.string().nullable().describe(
-    "Configuration of this particular workbook. Configuration data is a string containing valid JSON",
-  ),
-  "version": z.string().describe(
-    "Workbook schema version format, like 'Notebook/1.0', which should match the workbook in serializedData",
-  ).nullish(),
-  "category": z.string().describe(
-    "Workbook category, as defined by the user at creation time.",
-  ),
-  "tags": z.array(z.string()).describe(
-    "Being deprecated, please use the other tags field",
-  ).nullish(),
-  "sourceId": z.string().describe("ResourceId for a source resource.")
-    .nullish(),
-  "storageUri": z.string().nullable().describe(
-    "The resourceId to the storage account when bring your own storage is used",
-  ).nullish(),
-  "description": z.string().nullable().describe(
-    "The description of the workbook.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const WorkbookResourceIdentityInput = z.object({
@@ -528,7 +502,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/workbooks. Registered at `@swamp/azure/insights/workbook`. */
 export const model = {
   type: "@swamp/azure/insights/workbook",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind, etag",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

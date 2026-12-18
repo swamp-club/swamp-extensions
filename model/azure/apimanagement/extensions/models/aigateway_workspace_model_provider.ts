@@ -165,24 +165,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AiGatewayDestinationEndpointInput = z.object({
-  "url": z.string().describe("Destination HTTPS or HTTP URL."),
-});
-
-const AiGatewayFoundryProviderConfigurationInput = z.object({
-  "endpoint": AiGatewayDestinationEndpointInput.describe("Foundry endpoint.")
-    .nullish(),
-  "resourceIds": z.array(z.string()).describe(
-    "Cognitive Services account resource identifiers available to this provider.",
-  ),
-});
-
-const AiGatewayCustomProviderConfigurationInput = z.object({
-  "endpoint": AiGatewayDestinationEndpointInput.describe(
-    "Provider base endpoint.",
-  ),
-});
-
 const AiGatewayGitHubAppAuthenticationInput = z.object({
   "appId": z.string().describe("GitHub App identifier.").nullish(),
   "installationId": z.string().describe("GitHub App installation identifier.")
@@ -205,36 +187,6 @@ const AiGatewaySecretHeaderInput = z.object({
   "name": z.string().describe("HTTP header name."),
   "value": z.string().meta({ sensitive: true }).describe(
     "Secret HTTP header value. Omitted from ordinary read responses.",
-  ).nullish(),
-});
-
-const AiGatewayModelProviderAuthenticationInput = z.object({
-  "githubApp": AiGatewayGitHubAppAuthenticationInput.describe(
-    "GitHub App credentials when modelProviderType is GitHub.",
-  ).nullish(),
-  "managedIdentity": AiGatewayManagedIdentityAuthenticationInput.describe(
-    "Managed identity configuration when modelProviderType is Foundry.",
-  ).nullish(),
-  "headers": z.array(AiGatewaySecretHeaderInput).describe(
-    "Secret HTTP headers injected when calling the model provider.",
-  ).nullish(),
-});
-
-const AiGatewayModelProviderPropertiesInput = z.object({
-  "modelProviderType": z.string().describe(
-    "Model provider type. This value cannot be changed after creation. Known values: Foundry, Custom, GitHub. Set at create; cannot change.",
-  ),
-  "displayName": z.string().describe("Display name of the model provider."),
-  "description": z.string().describe("Description of the model provider.")
-    .nullish(),
-  "foundry": AiGatewayFoundryProviderConfigurationInput.describe(
-    "Foundry configuration. Required when modelProviderType is Foundry.",
-  ).nullish(),
-  "custom": AiGatewayCustomProviderConfigurationInput.describe(
-    "Custom provider configuration. Required when modelProviderType is Custom.",
-  ).nullish(),
-  "authentication": AiGatewayModelProviderAuthenticationInput.describe(
-    "Outbound authentication configuration.",
   ).nullish(),
 });
 
@@ -524,7 +476,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/aigateways/workspaces/modelProviders. Registered at `@swamp/azure/apimanagement/aigateway-workspace-model-provider`. */
 export const model = {
   type: "@swamp/azure/apimanagement/aigateway-workspace-model-provider",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, aiGatewayName, workspaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

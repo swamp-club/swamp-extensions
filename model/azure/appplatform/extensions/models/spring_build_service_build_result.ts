@@ -29,7 +29,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -181,7 +180,7 @@ const SystemData = z.looseObject({
   ).nullish(),
 });
 
-const Error = z.looseObject({
+const ErrorSchema = z.looseObject({
   "code": z.string().describe("The code of error.").nullish(),
   "message": z.string().describe("The message of error.").nullish(),
 });
@@ -203,7 +202,7 @@ const BuildResultProperties = z.looseObject({
   "provisioningState": z.string().describe(
     "Provisioning state of the KPack build result",
   ).nullish(),
-  "error": Error.describe("Error when build is failed.").nullish(),
+  "error": ErrorSchema.describe("Error when build is failed.").nullish(),
   "buildPodName": z.string().describe(
     "The build pod name which can be used to get the build log streaming.",
   ).nullish(),
@@ -252,7 +251,21 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppPlatform/Spring/buildServices/builds/results. Registered at `@swamp/azure/appplatform/spring-build-service-build-result`. */
 export const model = {
   type: "@swamp/azure/appplatform/spring-build-service-build-result",
-  version: "2026.12.17.1",
+  version: "2026.12.18.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, buildServiceName, buildName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "Added: subscriptionId, resourceGroupName, serviceName, buildServiceName, buildName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

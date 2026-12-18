@@ -412,24 +412,6 @@ const AddressSpaceEntryInput = z.object({
   ).nullish(),
 });
 
-const EnclaveDefaultSettingsModelInput = z.object({
-  "diagnosticDestination": z.string().describe(
-    "Diagnostic Destination. Known values: CommunityOnly, EnclaveOnly, Both, Unspecified.",
-  ).nullish(),
-});
-
-const MaintenanceModeConfigurationModelInput = z.object({
-  "mode": z.string().describe(
-    "Current mode of Maintenance Mode Configuration Known values: On, CanNotDelete, Off, General, Advanced.",
-  ),
-  "principals": z.array(PrincipalInput).describe(
-    "The user, group or service principal object affected by Maintenance Mode",
-  ).nullish(),
-  "justification": z.string().describe(
-    "Justification for entering or exiting Maintenance Mode Known values: Networking, Governance, Off.",
-  ).nullish(),
-});
-
 const MandatoryApproverInput = z.object({
   "approverEntraId": z.string().describe("EntraId of the approver"),
 });
@@ -446,21 +428,6 @@ const ApprovalSettingConfigurationInput = z.object({
   ).nullish(),
 });
 
-const VirtualEnclaveApprovalSettingsInput = z.object({
-  "enclaveEndpointUpdate": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for enclave endpoint updates.",
-  ).nullish(),
-  "connectionCreation": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for connection creation.",
-  ).nullish(),
-  "connectionUpdate": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for connection updates.",
-  ).nullish(),
-  "enclaveMaintenanceMode": ApprovalSettingConfigurationInput.describe(
-    "Approval configuration for enclave maintenance mode.",
-  ).nullish(),
-});
-
 const MonitoringDestinationInput = z.object({
   "destinationType": z.string().describe(
     "The type of monitoring workspace destination Known values: CommunityWorkspace, EnclaveWorkspace, CustomWorkspace.",
@@ -473,61 +440,15 @@ const MonitoringDestinationInput = z.object({
   ).nullish(),
 });
 
-const MonitoringSettingsModelInput = z.object({
-  "diagnosticDestinations": z.array(MonitoringDestinationInput).describe(
-    "Log Analytics workspace destinations where diagnostic logs will be stored.",
-  ).nullish(),
-  "flowLogDestination": MonitoringDestinationInput.describe(
-    "Log Analytics workspace destination where virtual network flow logs will be stored.",
-  ).nullish(),
-});
-
-const VirtualEnclavePropertiesInput = z.object({
-  "enclaveVirtualNetwork": EnclaveVirtualNetworkModelInput.describe(
-    "Virtual Network.",
+const MonitoringDestinationPatchModelInput = z.object({
+  "destinationType": z.string().describe(
+    "The type of monitoring workspace destination Known values: CommunityWorkspace, EnclaveWorkspace, CustomWorkspace.",
   ),
-  "communityResourceId": z.string().describe(
-    "Community Resource Id. Set at create; cannot change.",
-  ),
-  "bastionEnabled": z.boolean().describe(
-    "Deploy Bastion service (True or False).",
+  "customWorkspaceResourceId": z.string().describe(
+    "Log analytics workspace resource ID for custom workspace",
   ).nullish(),
-  "workloadResourceVisibility": z.string().describe(
-    "Specifies whether resources in the workload resource group(s) are visible through standard RBAC Known values: Enabled, Disabled.",
-  ).nullish(),
-  "rbacInheritance": z.string().describe(
-    "Controls whether standard Azure RBAC role inheritance applies to the workload resource group(s) Known values: Enabled, Disabled.",
-  ).nullish(),
-  "enclaveRoleAssignments": z.array(RoleAssignmentItemInput).describe(
-    "Enclave role assignments",
-  ).nullish(),
-  "workloadRoleAssignments": z.array(RoleAssignmentItemInput).describe(
-    "Workload role assignments",
-  ).nullish(),
-  "governedServiceList": z.array(GovernedServiceItemInput).describe(
-    "Enclave specific policies",
-  ).nullish(),
-  "addressSpaces": z.array(AddressSpaceEntryInput).describe(
-    "Customer-requested address spaces for the enclave. Supports multiple entries. Each entry specifies a prefixLength for the RP to allocate, or a custom addressSpace CIDR. The RP returns these entries exactly as provided; allocated values are reported in computedAddressSpaces.",
-  ).nullish(),
-  "subnetConfigurations": z.array(SubnetConfigurationInput).describe(
-    "Subnet configurations for the enclave network.",
-  ).nullish(),
-  "allowSubnetCommunication": z.boolean().describe(
-    "Whether subnets within the enclave can communicate with each other. Set at create; cannot change.",
-  ).nullish(),
-  "enclaveDefaultSettings": EnclaveDefaultSettingsModelInput.describe(
-    "Enclave default settings.",
-  ).nullish(),
-  "maintenanceModeConfiguration": MaintenanceModeConfigurationModelInput
-    .describe("Maintenance Mode configuration.").nullish(),
-  "dedicatedHubResourceId": z.string().describe("DedicatedHub Resource ID.")
-    .nullish(),
-  "approvalSettings": VirtualEnclaveApprovalSettingsInput.describe(
-    "Approval requirements for various actions on the enclave's resources.",
-  ).nullish(),
-  "monitoringSettings": MonitoringSettingsModelInput.describe(
-    "Virtual Enclave Monitoring Settings for diagnostic and virtual network flow logs",
+  "diagnosticSettingsName": z.string().describe(
+    "Custom name for diagnostic settings",
   ).nullish(),
 });
 
@@ -541,18 +462,6 @@ const ManagedServiceIdentityInput = z.object({
     z.string(),
     UserAssignedIdentityInput.nullable().nullable(),
   ).describe("The identities assigned to this resource by the user.").nullish(),
-});
-
-const MonitoringDestinationPatchModelInput = z.object({
-  "destinationType": z.string().describe(
-    "The type of monitoring workspace destination Known values: CommunityWorkspace, EnclaveWorkspace, CustomWorkspace.",
-  ),
-  "customWorkspaceResourceId": z.string().describe(
-    "Log analytics workspace resource ID for custom workspace",
-  ).nullish(),
-  "diagnosticSettingsName": z.string().describe(
-    "Custom name for diagnostic settings",
-  ).nullish(),
 });
 
 const SubnetConfigurationCreate: z.ZodType = z.object({
@@ -1235,7 +1144,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/virtualEnclaves. Registered at `@swamp/azure/mission/virtual-enclave`. */
 export const model = {
   type: "@swamp/azure/mission/virtual-enclave",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

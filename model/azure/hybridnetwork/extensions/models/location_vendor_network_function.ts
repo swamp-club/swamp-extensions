@@ -528,7 +528,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridNetwork/locations/vendors/networkFunctions. Registered at `@swamp/azure/hybridnetwork/location-vendor-network-function`. */
 export const model = {
   type: "@swamp/azure/hybridnetwork/location-vendor-network-function",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

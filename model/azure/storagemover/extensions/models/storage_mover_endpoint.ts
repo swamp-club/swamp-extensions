@@ -217,17 +217,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const EndpointBasePropertiesInput = z.looseObject({
-  "endpointType": z.string().describe(
-    "The Endpoint resource type. Known values: AzureStorageBlobContainer, NfsMount, AzureStorageSmbFileShare, SmbMount, AzureMultiCloudConnector, AzureStorageNfsFileShare, S3WithHMAC. Set at create; cannot change.",
-  ),
-  "description": z.string().describe("A description for the Endpoint.")
-    .nullish(),
-  "endpointKind": z.string().describe(
-    "The Endpoint resource kind source or target. Known values: Source, Target. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -622,7 +611,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageMover/storageMovers/endpoints. Registered at `@swamp/azure/storagemover/storage-mover-endpoint`. */
 export const model = {
   type: "@swamp/azure/storagemover/storage-mover-endpoint",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, storageMoverName, name, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -158,13 +158,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ApplicationResourcePropertiesInput = z.object({
-  "resourceType": z.string().describe("The type of the application resource."),
-  "resourceId": z.string().describe("The Arm id of the application resource."),
-  "resourceKind": z.string().describe("The kind of the application resource.")
-    .nullish(),
-});
-
 const ApplicationResourcePropertiesCreate: z.ZodType = z.object({
   "resourceType": z.string().nullish(),
   "resourceId": z.string().nullish(),
@@ -272,7 +265,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IntegrationSpaces/spaces/applications/resources. Registered at `@swamp/azure/integrationspaces/space-application-resource`. */
 export const model = {
   type: "@swamp/azure/integrationspaces/space-application-resource",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, spaceName, applicationName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

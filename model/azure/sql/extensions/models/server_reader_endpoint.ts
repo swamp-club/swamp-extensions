@@ -137,15 +137,6 @@ const ReaderEndpointPrimaryInfoInput = z.object({
   ),
 });
 
-const ReaderEndpointPropertiesInput = z.object({
-  "readerEndpointPrimaryInfo": ReaderEndpointPrimaryInfoInput.describe(
-    "Primary database and server of the reader endpoint. Set at create; cannot change.",
-  ),
-  "databases": z.array(z.string()).describe(
-    "List of databases in the reader endpoint.",
-  ).nullish(),
-});
-
 const ReaderEndpointPrimaryInfoCreate: z.ZodType = z.object({
   "primaryDatabaseId": z.string().nullish(),
   "primaryServerId": z.string().nullish(),
@@ -269,7 +260,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Sql/servers/readerEndpoints. Registered at `@swamp/azure/sql/server-reader-endpoint`. */
 export const model = {
   type: "@swamp/azure/sql/server-reader-endpoint",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, serverName, name, properties, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

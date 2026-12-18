@@ -140,27 +140,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const DiscoveredAssetEndpointProfilePropertiesInput = z.object({
-  "targetAddress": z.string().describe(
-    "The local valid URI specifying the network address/DNS name of a southbound device. The scheme part of the targetAddress URI specifies the type of the device. The additionalConfiguration field holds further connector type specific configuration.",
-  ),
-  "additionalConfiguration": z.string().describe(
-    "Stringified JSON that contains connectivity type specific further configuration (e.g. OPC UA, Modbus, ONVIF).",
-  ).nullish(),
-  "supportedAuthenticationMethods": z.array(z.string()).describe(
-    "List of supported authentication methods supported by the target server.",
-  ).nullish(),
-  "endpointProfileType": z.string().describe(
-    "Defines the configuration for the connector type that is being used with the endpoint profile.",
-  ),
-  "discoveryId": z.string().describe(
-    "Identifier used to detect changes in the asset endpoint profile.",
-  ),
-  "version": z.number().int().describe(
-    "An integer that is incremented each time the resource is modified.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "type": z.string().describe("The extended location type."),
   "name": z.string().describe("The extended location name."),
@@ -332,7 +311,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DeviceRegistry/discoveredAssetEndpointProfiles. Registered at `@swamp/azure/deviceregistry/discovered-asset-endpoint-profile`. */
 export const model = {
   type: "@swamp/azure/deviceregistry/discovered-asset-endpoint-profile",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

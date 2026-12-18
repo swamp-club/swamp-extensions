@@ -215,15 +215,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ClusterMetricsConfigurationPropertiesInput = z.object({
-  "enabledMetrics": z.array(z.string()).describe(
-    "The list of metric names that have been chosen to be enabled in addition to the core set of enabled metrics.",
-  ).nullish(),
-  "collectionInterval": z.number().int().describe(
-    "The interval in minutes by which metrics will be collected.",
-  ),
-});
-
 const ExtendedLocationInput = z.object({
   "name": z.string().describe("The name of the extended location."),
   "type": z.string().describe(
@@ -376,7 +367,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetworkCloud/clusters/metricsConfigurations. Registered at `@swamp/azure/networkcloud/cluster-metrics-configuration`. */
 export const model = {
   type: "@swamp/azure/networkcloud/cluster-metrics-configuration",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterName, name, tags, location, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

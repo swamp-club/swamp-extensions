@@ -343,32 +343,6 @@ const IPv4FirewallSettingsInput = z.object({
   ).nullish(),
 });
 
-const AnalysisServicesServerPropertiesInput = z.object({
-  "asAdministrators": ServerAdministratorsInput.describe(
-    "A collection of AS server administrators",
-  ).nullish(),
-  "backupBlobContainerUri": z.string().describe(
-    "The SAS container URI to the backup container.",
-  ).nullish(),
-  "gatewayDetails": GatewayDetailsInput.describe(
-    "The gateway details configured for the AS server.",
-  ).nullish(),
-  "ipV4FirewallSettings": IPv4FirewallSettingsInput.describe(
-    "The firewall settings for the AS server.",
-  ).nullish(),
-  "querypoolConnectionMode": z.enum(["All", "ReadOnly"]).describe(
-    "How the read-write server's participation in the query pool is controlled.<br/>It can have the following values: <ul><li>readOnly - indicates that the read-write server is intended not to participate in query operations</li><li>all - indicates that the read-write server can participate in query operations</li></ul>Specifying readOnly when capacity is 1 results in error.",
-  ).nullish(),
-  "managedMode": z.number().int().describe(
-    "The managed mode of the server (0 = not managed, 1 = managed).",
-  ).nullish(),
-  "serverMonitorMode": z.number().int().describe(
-    "The server monitor mode for AS server",
-  ).nullish(),
-  "sku": ResourceSkuInput.describe("The SKU of the Analysis Services resource.")
-    .nullish(),
-});
-
 const ResourceSkuCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "tier": z.string().nullish(),
@@ -610,7 +584,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AnalysisServices/servers. Registered at `@swamp/azure/analysisservices/server`. */
 export const model = {
   type: "@swamp/azure/analysisservices/server",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, location, sku, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

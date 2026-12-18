@@ -501,69 +501,6 @@ const ServiceManagedFailoverPropertiesInput = z.object({
   ).nullish(),
 });
 
-const MongoClusterPropertiesInput = z.object({
-  "createMode": z.string().describe(
-    "The mode to create a DocumentDB cluster. Known values: Default, PointInTimeRestore, GeoReplica, Replica. Set at create; cannot change.",
-  ).nullish(),
-  "restoreParameters": MongoClusterRestoreParametersInput.describe(
-    "The parameters to create a point-in-time restore DocumentDB cluster. Set at create; cannot change.",
-  ).nullish(),
-  "replicaParameters": MongoClusterReplicaParametersInput.describe(
-    "The parameters to create a replica DocumentDB cluster. Set at create; cannot change.",
-  ).nullish(),
-  "administratorLogin": z.string().describe(
-    "The administrator's login for the DocumentDB cluster.",
-  ).nullish(),
-  "administratorLoginPassword": z.string().meta({ sensitive: true }).describe(
-    "The password of the administrator login.",
-  ).nullish(),
-  "administrator": AdministratorPropertiesInput.describe(
-    "The local administrator properties for the DocumentDB cluster.",
-  ).nullish(),
-  "serverVersion": z.string().describe(
-    "The Mongo DB server version. Defaults to the latest available version if not specified.",
-  ).nullish(),
-  "publicNetworkAccess": z.string().describe(
-    "Whether or not public endpoint access is allowed for this DocumentDB cluster. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "nodeGroupSpecs": z.array(NodeGroupSpecInput).describe(
-    "The list of node group specs in the cluster.",
-  ).nullish(),
-  "highAvailability": HighAvailabilityPropertiesInput.describe(
-    "The high availability properties of the DocumentDB cluster.",
-  ).nullish(),
-  "storage": StoragePropertiesInput.describe(
-    "The storage properties of the DocumentDB cluster.",
-  ).nullish(),
-  "sharding": ShardingPropertiesInput.describe(
-    "The sharding properties of the DocumentDB cluster.",
-  ).nullish(),
-  "compute": ComputePropertiesInput.describe(
-    "The compute properties of the DocumentDB cluster.",
-  ).nullish(),
-  "backup": BackupPropertiesInput.describe(
-    "The backup properties of the DocumentDB cluster.",
-  ).nullish(),
-  "dataApi": DataApiPropertiesInput.describe(
-    "The Data API properties of the DocumentDB cluster.",
-  ).nullish(),
-  "previewFeatures": z.array(z.string()).describe(
-    "List of private endpoint connections.",
-  ).nullish(),
-  "authConfig": AuthConfigPropertiesInput.describe(
-    "The authentication configuration for the cluster.",
-  ).nullish(),
-  "encryption": EncryptionPropertiesInput.describe(
-    "The encryption configuration for the cluster. Depends on identity being configured.",
-  ).nullish(),
-  "networkBypassMode": z.string().describe(
-    "The network bypass mode for the cluster. Setting to 'AzureCosmosDB' allows the Azure Cosmos DB service to bypass network restrictions. Known values: None, AzureCosmosDB.",
-  ).nullish(),
-  "serviceManagedFailover": ServiceManagedFailoverPropertiesInput.describe(
-    "The service-managed failover configuration for the cluster.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -1213,7 +1150,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DocumentDB/mongoClusters. Registered at `@swamp/azure/documentdb/mongo-cluster`. */
 export const model = {
   type: "@swamp/azure/documentdb/mongo-cluster",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -154,12 +154,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ConfigurationProfilePropertiesInput = z.object({
-  "configuration": z.unknown().describe(
-    "configuration dictionary of the configuration profile.",
-  ).nullish(),
-});
-
 const ConfigurationProfilePropertiesCreate: z.ZodType = z.object({
   "configuration": z.unknown().nullish(),
 });
@@ -269,7 +263,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automanage/configurationProfiles/versions. Registered at `@swamp/azure/automanage/configuration-profile-version`. */
 export const model = {
   type: "@swamp/azure/automanage/configuration-profile-version",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, configurationProfileName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

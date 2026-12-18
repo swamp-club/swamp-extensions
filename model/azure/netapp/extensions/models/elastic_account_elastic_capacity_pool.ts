@@ -315,24 +315,6 @@ const ElasticEncryptionConfigurationInput = z.object({
   ),
 });
 
-const ElasticCapacityPoolPropertiesInput = z.object({
-  "size": z.number().int().describe(
-    "Provisioned size of the pool (in bytes). For zoneRedundant service level pool, value must be in the range 1TiB to 16TiB or 1TiB to 128TiB for supported region. Values expressed in bytes as multiples of 1TiB till 16TiB and in multiples of 8TiB from 24TiB to 128TiB. Pool size can't be shrunk once it is created.",
-  ),
-  "serviceLevel": z.string().describe(
-    "The service level of the elastic capacity pool Known values: ZoneRedundant. Set at create; cannot change.",
-  ),
-  "encryption": ElasticEncryptionConfigurationInput.describe(
-    "Encryption settings",
-  ).nullish(),
-  "subnetResourceId": z.string().describe(
-    "The Azure Resource URI for a delegated subnet. Must have the delegation Microsoft.NetApp/elasticVolumes, this is used by all the volumes within the pool Set at create; cannot change.",
-  ),
-  "activeDirectoryConfigResourceId": z.string().describe(
-    "The Azure Resource URI for an Active Directory configuration. This is used by all the SMB volumes within the pool",
-  ).nullish(),
-});
-
 const ElasticEncryptionConfigurationCreate: z.ZodType = z.object({
   "elasticPoolEncryptionKeySource": z.string().nullish(),
   "keyVaultPrivateEndpointResourceId": z.string().nullish(),
@@ -510,7 +492,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/elasticAccounts/elasticCapacityPools. Registered at `@swamp/azure/netapp/elastic-account-elastic-capacity-pool`. */
 export const model = {
   type: "@swamp/azure/netapp/elastic-account-elastic-capacity-pool",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -281,15 +281,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ScopeMapPropertiesInput = z.object({
-  "description": z.string().describe(
-    "The user friendly description of the scope map.",
-  ).nullish(),
-  "actions": z.array(z.string()).describe(
-    "The list of scoped permissions for registry artifacts.\nE.g. repositories/repository-name/content/read,\nrepositories/repository-name/metadata/write",
-  ),
-});
-
 const ScopeMapPropertiesCreate: z.ZodType = z.object({
   "description": z.string().nullish(),
   "actions": z.array(z.string()).nullish(),
@@ -397,7 +388,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries/scopeMaps. Registered at `@swamp/azure/containerregistry/registry-scope-map`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry-scope-map",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, registryName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

@@ -182,18 +182,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const EdgeActionExecutionFilterPropertiesInput = z.object({
-  "versionId": z.string().describe(
-    "The referenced versionId of the edgeaction version",
-  ),
-  "executionFilterIdentifierHeaderName": z.string().describe(
-    "Custom Header Key associated with the execution filter",
-  ),
-  "executionFilterIdentifierHeaderValue": z.string().describe(
-    "Custom Header Value associated with the execution filter",
-  ),
-});
-
 const EdgeActionExecutionFilterPropertiesCreate: z.ZodType = z.object({
   "versionId": z.string().nullish(),
   "executionFilterIdentifierHeaderName": z.string().nullish(),
@@ -322,7 +310,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/edgeActions/executionFilters. Registered at `@swamp/azure/cdn/edge-action-execution-filter`. */
 export const model = {
   type: "@swamp/azure/cdn/edge-action-execution-filter",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, edgeActionName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

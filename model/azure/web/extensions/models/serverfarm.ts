@@ -1032,76 +1032,6 @@ const StorageMountInput = z.object({
   ).nullish(),
 });
 
-const AppServicePlanPropertiesInput = z.object({
-  "workerTierName": z.string().describe(
-    "Target worker tier assigned to the App Service plan.",
-  ).nullish(),
-  "hostingEnvironmentProfile": HostingEnvironmentProfileInput.describe(
-    "Specification for the App Service Environment to use for the App Service plan. Set at create; cannot change.",
-  ).nullish(),
-  "perSiteScaling": z.boolean().describe(
-    "If <code>true</code>, apps assigned to this App Service plan can be scaled independently.\nIf <code>false</code>, apps assigned to this App Service plan will scale to all instances of the plan.",
-  ).nullish(),
-  "elasticScaleEnabled": z.boolean().describe(
-    "ServerFarm supports ElasticScale. Apps in this plan will scale as if the ServerFarm was ElasticPremium sku",
-  ).nullish(),
-  "maximumElasticWorkerCount": z.number().int().describe(
-    "Maximum number of total workers allowed for this ElasticScaleEnabled App Service Plan",
-  ).nullish(),
-  "isSpot": z.boolean().describe(
-    "If <code>true</code>, this App Service Plan owns spot instances.",
-  ).nullish(),
-  "spotExpirationTime": z.string().describe(
-    "The time when the server farm expires. Valid only if it is a spot server farm.",
-  ).nullish(),
-  "freeOfferExpirationTime": z.string().describe(
-    "The time when the server farm free offer expires.",
-  ).nullish(),
-  "reserved": z.boolean().describe(
-    "If Linux app service plan <code>true</code>, <code>false</code> otherwise. Set at create; cannot change.",
-  ).nullish(),
-  "isXenon": z.boolean().describe(
-    "Obsolete: If Hyper-V container app service plan <code>true</code>, <code>false</code> otherwise. Set at create; cannot change.",
-  ).nullish(),
-  "hyperV": z.boolean().describe(
-    "If Hyper-V container app service plan <code>true</code>, <code>false</code> otherwise. Set at create; cannot change.",
-  ).nullish(),
-  "targetWorkerCount": z.number().int().describe("Scaling worker count.")
-    .nullish(),
-  "targetWorkerSizeId": z.number().int().describe("Scaling worker size ID.")
-    .nullish(),
-  "kubeEnvironmentProfile": KubeEnvironmentProfileInput.describe(
-    "Specification for the Kubernetes Environment to use for the App Service plan.",
-  ).nullish(),
-  "zoneRedundant": z.boolean().describe(
-    "If <code>true</code>, this App Service Plan will perform availability zone balancing.\nIf <code>false</code>, this App Service Plan will not perform availability zone balancing.",
-  ).nullish(),
-  "asyncScalingEnabled": z.boolean().describe(
-    "If <code>true</code>, this App Service Plan will attempt to scale asynchronously if there are insufficient workers to scale synchronously.\nIf <code>false</code>, this App Service Plan will only attempt sync scaling.",
-  ).nullish(),
-  "planDefaultIdentity": DefaultIdentityInput.describe(
-    "Identity to use by platform for various features and integrations using managed identity.",
-  ).nullish(),
-  "isCustomMode": z.boolean().describe(
-    "Whether this server farm is in custom mode.",
-  ).nullish(),
-  "registryAdapters": z.array(RegistryAdapterInput).describe(
-    "Registry adapters associated with this App Service plan.",
-  ).nullish(),
-  "installScripts": z.array(InstallScriptInput).describe(
-    "Install scripts associated with this App Service plan.",
-  ).nullish(),
-  "network": ServerFarmNetworkSettingsInput.describe(
-    "All network settings for the server farm.",
-  ).nullish(),
-  "storageMounts": z.array(StorageMountInput).describe(
-    "Storage mounts associated with this App Service plan.",
-  ).nullish(),
-  "rdpEnabled": z.boolean().describe(
-    "If <code>true</code>, RDP access is enabled for this App Service plan. Only applicable for IsCustomMode ASPs.\nIf <code>false</code>, RDP access is disabled.",
-  ).nullish(),
-});
-
 const SkuCapacityInput = z.object({
   "minimum": z.number().int().describe(
     "Minimum number of workers for this App Service plan SKU.",
@@ -1704,7 +1634,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/serverfarms. Registered at `@swamp/azure/web/serverfarm`. */
 export const model = {
   type: "@swamp/azure/web/serverfarm",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, extendedLocation, kind, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

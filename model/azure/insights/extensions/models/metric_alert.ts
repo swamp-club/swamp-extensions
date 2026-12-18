@@ -200,86 +200,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const MetricAlertCriteriaInput = z.looseObject({
-  "odata.type": z.string().describe(
-    "Specifies the type of the alert criteria. Previously undocumented values might be returned Known values: Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria, Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria, Microsoft.Azure.Monitor.WebtestLocationAvailabilityCriteria, Microsoft.Azure.Monitor.PromQLCriteria.",
-  ),
-});
-
-const ResolveConfigurationInput = z.object({
-  "autoResolved": z.boolean().describe(
-    "Indicates whether the alert should be auto resolved",
-  ),
-  "timeToResolve": z.string().describe(
-    "The time (in ISO 8601 duration format) after which the alert should be auto resolved",
-  ).nullish(),
-});
-
-const MetricAlertActionInput = z.object({
-  "actionGroupId": z.string().describe("The id of the action group to use.")
-    .nullish(),
-  "webHookProperties": z.record(z.string(), z.string().nullable()).describe(
-    "This field allows specifying custom properties, which would be appended to the alert payload sent as input to the webhook.",
-  ).nullish(),
-});
-
-const MetricAlertPropertiesInput = z.object({
-  "description": z.string().describe(
-    "The description of the metric alert that will be included in the alert email.",
-  ).nullish(),
-  "severity": z.number().int().describe("Alert severity {0, 1, 2, 3, 4}"),
-  "enabled": z.boolean().describe(
-    "The flag that indicates whether the metric alert is enabled.",
-  ),
-  "scopes": z.array(z.string()).describe(
-    "The list of resource id's that this metric alert is scoped to. You cannot change the scope of a metric rule based on logs.",
-  ),
-  "evaluationFrequency": z.string().describe(
-    "How often the metric alert is evaluated represented in ISO 8601 duration format.",
-  ),
-  "windowSize": z.string().describe(
-    "The period of time (in ISO 8601 duration format) that is used to monitor alert activity based on the threshold.",
-  ).nullish(),
-  "targetResourceType": z.string().describe(
-    "The resource type of the target resource(s) on which the alert is created/updated. Mandatory if the scope contains a subscription, resource group, or more than one resource.",
-  ).nullish(),
-  "targetResourceRegion": z.string().describe(
-    "The region of the target resource(s) on which the alert is created/updated. Mandatory if the scope contains a subscription, resource group, or more than one resource.",
-  ).nullish(),
-  "criteria": MetricAlertCriteriaInput.describe(
-    "Defines the specific alert criteria information.",
-  ),
-  "autoMitigate": z.boolean().describe(
-    "The flag that indicates whether the alert should be auto resolved or not. The default is true.",
-  ).nullish(),
-  "resolveConfiguration": ResolveConfigurationInput.describe(
-    "The configuration for how the alert is resolved. Applicable for PromQLCriteria.",
-  ).nullish(),
-  "actions": z.array(MetricAlertActionInput).describe(
-    "The array of actions that are performed when the alert rule becomes active, and when an alert condition is resolved.",
-  ).nullish(),
-  "customProperties": z.record(z.string(), z.string().nullable()).describe(
-    "The properties of an alert payload.",
-  ).nullish(),
-  "actionProperties": z.record(z.string(), z.string().nullable()).describe(
-    "The properties of an action properties.",
-  ).nullish(),
-});
-
-const UserIdentityPropertiesInput = z.object({});
-
-const IdentityInput = z.object({
-  "type": z.enum(["SystemAssigned", "UserAssigned", "None"]).describe(
-    "Type of managed service identity.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserIdentityPropertiesInput.nullable(),
-  ).describe(
-    "The list of user identities associated with the resource. The user identity dictionary key references will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}'.",
-  ).nullish(),
-});
-
 const MetricDimensionInput = z.object({
   "name": z.string().describe("Name of the dimension."),
   "operator": z.string().describe(
@@ -342,6 +262,37 @@ const QueryFailingPeriodsInput = z.object({
   "for": z.string().describe(
     "The amount of time (in ISO 8601 duration format) alert must be active before firing.",
   ),
+});
+
+const ResolveConfigurationInput = z.object({
+  "autoResolved": z.boolean().describe(
+    "Indicates whether the alert should be auto resolved",
+  ),
+  "timeToResolve": z.string().describe(
+    "The time (in ISO 8601 duration format) after which the alert should be auto resolved",
+  ).nullish(),
+});
+
+const MetricAlertActionInput = z.object({
+  "actionGroupId": z.string().describe("The id of the action group to use.")
+    .nullish(),
+  "webHookProperties": z.record(z.string(), z.string().nullable()).describe(
+    "This field allows specifying custom properties, which would be appended to the alert payload sent as input to the webhook.",
+  ).nullish(),
+});
+
+const UserIdentityPropertiesInput = z.object({});
+
+const IdentityInput = z.object({
+  "type": z.enum(["SystemAssigned", "UserAssigned", "None"]).describe(
+    "Type of managed service identity.",
+  ),
+  "userAssignedIdentities": z.record(
+    z.string(),
+    UserIdentityPropertiesInput.nullable(),
+  ).describe(
+    "The list of user identities associated with the resource. The user identity dictionary key references will be ARM resource ids in the form: '/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{identityName}'.",
+  ).nullish(),
 });
 
 const MetricDimensionCreate: z.ZodType = z.object({
@@ -938,7 +889,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/metricAlerts. Registered at `@swamp/azure/insights/metric-alert`. */
 export const model = {
   type: "@swamp/azure/insights/metric-alert",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

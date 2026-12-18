@@ -255,7 +255,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiCenter/services/workspaces/apiSources. Registered at `@swamp/azure/apicenter/service-workspace-api-source`. */
 export const model = {
   type: "@swamp/azure/apicenter/service-workspace-api-source",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

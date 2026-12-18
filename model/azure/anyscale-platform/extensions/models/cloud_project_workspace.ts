@@ -251,18 +251,6 @@ const ComputeConfigSpecOrReferenceInput = z.object({
   ).nullish(),
 });
 
-const WorkspacePropertiesInput = z.object({
-  "computeConfig": ComputeConfigSpecOrReferenceInput.describe(
-    "The compute config to use for the workspace.",
-  ),
-  "imageUri": z.string().describe(
-    "The Ray container image reference to use for the workspace, such as registry/repository:tag or registry/repository@sha256:digest.",
-  ),
-  "idleTerminationMinutes": z.number().int().describe(
-    "The number of minutes of inactivity before Anyscale terminates the workspace. Idle time is defined as the time during which a workspace is not running a user command. Set to 0 to disable automatic termination.",
-  ).nullish(),
-});
-
 const LogicalResourcesCreate: z.ZodType = z.object({
   "cpu": z.number().int().nullish(),
   "gpu": z.number().int().nullish(),
@@ -615,7 +603,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Anyscale.Platform/clouds/projects/workspaces. Registered at `@swamp/azure/anyscale-platform/cloud-project-workspace`. */
 export const model = {
   type: "@swamp/azure/anyscale-platform/cloud-project-workspace",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, cloudName, projectName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

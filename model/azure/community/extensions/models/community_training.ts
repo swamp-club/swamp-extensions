@@ -170,30 +170,6 @@ const IdentityConfigurationPropertiesInput = z.object({
   ).nullish(),
 });
 
-const CommunityTrainingPropertiesInput = z.object({
-  "portalName": z.string().describe(
-    "The portal name (website name) of the Community Training instance Set at create; cannot change.",
-  ),
-  "portalAdminEmailAddress": z.string().describe(
-    "The email address of the portal admin Set at create; cannot change.",
-  ),
-  "portalOwnerOrganizationName": z.string().describe(
-    "The organization name of the portal owner Set at create; cannot change.",
-  ),
-  "portalOwnerEmailAddress": z.string().describe(
-    "The email address of the portal owner. Will be used as the primary contact Set at create; cannot change.",
-  ),
-  "identityConfiguration": IdentityConfigurationPropertiesInput.describe(
-    "The identity configuration of the Community Training resource",
-  ),
-  "zoneRedundancyEnabled": z.boolean().describe(
-    "To indicate whether the Community Training instance has Zone Redundancy enabled Set at create; cannot change.",
-  ),
-  "disasterRecoveryEnabled": z.boolean().describe(
-    "To indicate whether the Community Training instance has Disaster Recovery enabled Set at create; cannot change.",
-  ),
-});
-
 const SkuInput = z.object({
   "name": z.string().describe(
     "The name of the SKU. Ex - P3. It is typically a letter+number code",
@@ -460,7 +436,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Community/communityTrainings. Registered at `@swamp/azure/community/community-training`. */
 export const model = {
   type: "@swamp/azure/community/community-training",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

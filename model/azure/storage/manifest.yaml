@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/storage"
-version: "2026.12.17.1"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Storage infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: context_cache_container, context_cache, location_deleted_account, storage_account_account_migration, storage_account_advanced_platform_metric, storage_account_blob_access_point_configuration, storage_account_blob_service_container_immutability_policy, storage_account_blob_service_container, storage_account_blob_service, storage_account_connector, storage_account_data_share, storage_account_encryption_scope, storage_account_file_service_share, storage_account_file_service_usage_default, storage_account_file_service_usage, storage_account_file_service, storage_account_inventory_policy, storage_account_local_user, storage_account_management_policy, storage_account_network_security_perimeter_configuration, storage_account_object_replication_policy, storage_account_private_endpoint_connection, storage_account_queue_service_queue, storage_account_queue_service, storage_account_storage_task_assignment, storage_account_table_service_table, storage_account_table_service, storage_account
+  - Updated: context_cache_container, context_cache, location_deleted_account, storage_account_account_migration, storage_account_blob_access_point_configuration, storage_account_connector, storage_account_data_share, storage_account_file_service_usage_default, storage_account_file_service_usage, storage_account_network_security_perimeter_configuration, storage_account_storage_task_assignment, storage_account
 models:
   - context_cache.ts
   - context_cache_container.ts

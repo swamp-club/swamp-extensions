@@ -218,26 +218,6 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const ResourceSetInput = z.object({
-  "vmResourceId": z.string().describe("VM resource Id for the environment")
-    .nullish(),
-  "resourceSettingId": z.string().describe(
-    "resourceSettingId for the environment",
-  ).nullish(),
-});
-
-const EnvironmentPropertiesInput = z.object({
-  "resourceSets": ResourceSetInput.describe(
-    "The set of a VM and the setting id it was created for",
-  ).nullish(),
-  "provisioningState": z.string().describe(
-    "The provisioning status of the resource.",
-  ).nullish(),
-  "uniqueIdentifier": z.string().describe(
-    "The unique immutable identifier of a resource (Guid).",
-  ).nullish(),
-});
-
 const ResourceSetCreate: z.ZodType = z.object({
   "vmResourceId": z.string().nullish(),
   "resourceSettingId": z.string().nullish(),
@@ -410,7 +390,15 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/labservices/labaccount-lab-environmentsetting-environment",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, labAccountName, labName, environmentSettingName, name, location, tags, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

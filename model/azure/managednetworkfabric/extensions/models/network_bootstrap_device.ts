@@ -238,32 +238,7 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const NetworkBootstrapDevicePropertiesInput = z.object({
-  "annotation": z.string().describe("Switch configuration description.")
-    .nullish(),
-  "hostName": z.string().describe("The host name of the device.").nullish(),
-  "serialNumber": z.string().describe(
-    "Serial number of the device. Format of serial Number - Make;Model;HardwareRevisionId;SerialNumber.",
-  ).nullish(),
-  "controlPlaneAcls": z.array(z.string()).describe(
-    "Control Plane Access Control List ARM resource IDs.",
-  ).nullish(),
-  "networkDeviceSku": z.string().describe(
-    "Network Bootstrap Device SKU name. Set at create; cannot change.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
-
-const ManagedServiceIdentityInput = z.object({
-  "type": z.string().describe(
-    "The type of managed identity assigned to this resource. Known values: None, SystemAssigned, UserAssigned, SystemAssigned,UserAssigned, SystemAssigned, UserAssigned.",
-  ),
-  "userAssignedIdentities": z.record(
-    z.string(),
-    UserAssignedIdentityInput.nullable().nullable(),
-  ).describe("The identities assigned to this resource by the user.").nullish(),
-});
 
 const NetworkBootstrapDevicePropertiesCreate: z.ZodType = z.object({
   "annotation": z.string().nullish(),
@@ -516,7 +491,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkBootstrapDevices. Registered at `@swamp/azure/managednetworkfabric/network-bootstrap-device`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-bootstrap-device",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

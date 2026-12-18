@@ -152,18 +152,6 @@ const OperationEntryInput = z.object({
   ).nullish(),
 });
 
-const ObservabilityAgentPropertiesInput = z.object({
-  "monitoringAccountId": z.string().describe(
-    "Resource ID of the Azure Monitor workspace where this agent stores the issues it produces.",
-  ),
-  "enabled": z.boolean().describe(
-    "Whether the observability agent is enabled. Defaults to true when not specified.",
-  ).nullish(),
-  "operations": z.array(OperationEntryInput).describe(
-    "Configuration overrides for agent operations. When omitted, default behavior applies for all operations.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -371,7 +359,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Monitor/observabilityAgents. Registered at `@swamp/azure/monitor/observability-agent`. */
 export const model = {
   type: "@swamp/azure/monitor/observability-agent",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

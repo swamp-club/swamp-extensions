@@ -150,23 +150,6 @@ const RunbookAssociationPropertyInput = z.object({
     .nullish(),
 });
 
-const WebhookCreateOrUpdatePropertiesInput = z.object({
-  "isEnabled": z.boolean().describe(
-    "Gets or sets the value of the enabled flag of webhook.",
-  ).nullish(),
-  "uri": z.string().describe("Gets or sets the uri.").nullish(),
-  "expiryTime": z.string().describe("Gets or sets the expiry time.").nullish(),
-  "parameters": z.record(z.string(), z.string().nullable()).describe(
-    "Gets or sets the parameters of the job.",
-  ).nullish(),
-  "runbook": RunbookAssociationPropertyInput.describe(
-    "Gets or sets the runbook.",
-  ).nullish(),
-  "runOn": z.string().describe(
-    "Gets or sets the name of the hybrid worker group the webhook job will run on.",
-  ).nullish(),
-});
-
 const RunbookAssociationPropertyCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
 });
@@ -317,7 +300,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/webhooks. Registered at `@swamp/azure/automation/automation-account-webhook`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-webhook",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, automationAccountName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

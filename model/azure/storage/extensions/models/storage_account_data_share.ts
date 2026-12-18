@@ -165,18 +165,6 @@ const StorageDataShareAssetInput = z.object({
   ),
 });
 
-const StorageDataSharePropertiesInput = z.object({
-  "description": z.string().describe(
-    "Arbitrary description of this Data Share. Max 250 characters.",
-  ).nullish(),
-  "accessPolicies": z.array(StorageDataShareAccessPolicyInput).describe(
-    "List of access policies that specify the permission allowed to a managed identity.\nFor Create - This property is required and cannot be null. If no access policies are provided at creation time, specify an empty array.\nFor Update - This property is optional. If set to null or not passed, the existing access policies are left unchanged.\nIf provided with a non-null value, the existing access policies are replaced with the specified list.",
-  ),
-  "assets": z.array(StorageDataShareAssetInput).describe(
-    "List of assets that specify the properties of the shared resources.\nFor Create - This property is required and cannot be null. If no assets are provided at creation time, specify an empty array.\nFor Update - This property is optional. If set to null or not passed, the existing assets are left unchanged.\nIf provided with a non-null value, the existing assets are replaced with the specified list.",
-  ),
-});
-
 const StorageDataShareAccessPolicyCreate: z.ZodType = z.object({
   "principalId": z.string().nullish(),
   "tenantId": z.string().nullish(),
@@ -347,7 +335,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Storage/storageAccounts/dataShares. Registered at `@swamp/azure/storage/storage-account-data-share`. */
 export const model = {
   type: "@swamp/azure/storage/storage-account-data-share",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, accountName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

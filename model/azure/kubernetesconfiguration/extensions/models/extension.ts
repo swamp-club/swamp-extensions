@@ -469,45 +469,6 @@ const AdditionalDetailsInput: z.ZodType = z.object({
   ).nullish(),
 });
 
-const ExtensionPropertiesInput: z.ZodType = z.object({
-  "extensionType": z.string().describe(
-    "Type of the Extension, of which this resource is an instance of.  It must be one of the Extension Types registered with Microsoft.KubernetesConfiguration by the Extension publisher.",
-  ).nullish(),
-  "autoUpgradeMinorVersion": z.boolean().describe(
-    "Flag to note if this extension participates in auto upgrade of minor version, or not.",
-  ).nullish(),
-  "releaseTrain": z.string().describe(
-    "ReleaseTrain this extension participates in for auto-upgrade (e.g. Stable, Preview, etc.) - only if autoUpgradeMinorVersion is 'true'.",
-  ).nullish(),
-  "version": z.string().nullable().describe(
-    "User-specified version of the extension for this extension to 'pin'. To use 'version', autoUpgradeMinorVersion must be 'false'.",
-  ).nullish(),
-  "scope": ScopeInput.describe("Scope at which the extension is installed.")
-    .nullish(),
-  "configurationSettings": z.record(z.string(), z.string().nullable())
-    .nullable().describe(
-      "Configuration settings, as name-value pairs for configuring this extension.",
-    ).nullish(),
-  "configurationProtectedSettings": z.record(z.string(), z.string().nullable())
-    .nullable().describe(
-      "Configuration settings that are sensitive, as name-value pairs for configuring this extension.",
-    ).nullish(),
-  "statuses": z.array(ExtensionStatusInput).nullable().describe(
-    "Status from this extension.",
-  ).nullish(),
-  "aksAssignedIdentity": ExtensionPropertiesAksAssignedIdentityInput.nullable()
-    .describe("Identity of the Extension resource in an AKS cluster").nullish(),
-  "autoUpgradeMode": z.string().describe(
-    'The upgrade mode for auto upgrade.\nThe default is "compatible". Known values: none, patch, compatible.',
-  ).nullish(),
-  "managementDetails": ManagementDetailsInput.describe(
-    "Management details of the extension",
-  ).nullish(),
-  "additionalDetails": AdditionalDetailsInput.describe(
-    "Additional details provided by the publisher of the extension.",
-  ).nullish(),
-});
-
 const IdentityInput: z.ZodType = z.object({
   "type": z.enum(["SystemAssigned"]).describe("The identity type.").nullish(),
 });
@@ -923,7 +884,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.KubernetesConfiguration/extensions. Registered at `@swamp/azure/kubernetesconfiguration/extension`. */
 export const model = {
   type: "@swamp/azure/kubernetesconfiguration/extension",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, clusterRp, clusterResourceName, clusterName, name, properties, identity, managedBy, plan",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

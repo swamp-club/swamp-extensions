@@ -322,28 +322,6 @@ const UserRoleAssignmentInput = z.object({
   ).nullish(),
 });
 
-const ProjectEnvironmentTypePropertiesInput = z.object({
-  "deploymentTargetId": z.string().describe(
-    "Id of a subscription that the environment type will be mapped to. The environment's resources will be deployed into this subscription.",
-  ).nullish(),
-  "displayName": z.string().describe(
-    "The display name of the project environment type.",
-  ).nullish(),
-  "status": z.string().describe(
-    "Defines whether this Environment Type can be used in this Project. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "creatorRoleAssignment":
-    ProjectEnvironmentTypeUpdatePropertiesCreatorRoleAssignmentInput.describe(
-      "The role definition assigned to the environment creator on backing resources.",
-    ).nullish(),
-  "userRoleAssignments": z.record(
-    z.string(),
-    UserRoleAssignmentInput.nullable(),
-  ).describe(
-    "Role Assignments created on environment backing resources. This is a mapping from a user object ID to an object of role definition IDs.",
-  ).nullish(),
-});
-
 const UserAssignedIdentityInput = z.object({});
 
 const ManagedServiceIdentityInput = z.object({
@@ -606,7 +584,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/projects/environmentTypes. Registered at `@swamp/azure/devcenter/project-environment-type`. */
 export const model = {
   type: "@swamp/azure/devcenter/project-environment-type",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "Added: subscriptionId, resourceGroupName, projectName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {
