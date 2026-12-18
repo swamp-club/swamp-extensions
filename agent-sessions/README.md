@@ -330,7 +330,10 @@ candidate set's scope, from the transcript roots and worktree globs
 takes, else the defaults). It refuses,
 writing no comparison, when even then no
 record holds the build (`built` ran outside an agent session) or the target has
-not finished a run. The first comparison
+not finished a run. An import that fails partway still counts what it wrote:
+if that holds the build, the comparison goes on with a warning naming the
+failure. A candidate set it cannot read is a refusal saying to run `assess`
+again. The first comparison
 fixes the build, history and swamp run; later runs refresh only the forward
 figures, so run `import`, `assess` and `compare` again now and then. A dollar
 estimate appears only with a price table (`prices`, US dollars per million

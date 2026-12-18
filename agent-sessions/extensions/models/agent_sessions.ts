@@ -33,6 +33,7 @@ import {
   type CompareArgs,
   CompareArgsSchema,
   type CompareImporter,
+  CompareImportFailure,
   compareOption,
 } from "./_lib/swampify/compare.ts";
 import {
@@ -74,7 +75,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.12.18.2";
+export const VERSION = "2026.12.18.3";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -199,6 +200,40 @@ async function importRoots(
 }
 
 /**
+ * The import context compare hands import, keeping every write as it happens
+ * so a failure partway still hands compare what was written
+ * (swamp-club#6095). Built field by field, as spreading a host context can
+ * drop its methods.
+ */
+export function recordingWrites(
+  ctx: ImportContext,
+): { recording: ImportContext; written: DataHandle[] } {
+  const written: DataHandle[] = [];
+  const recording: ImportContext = {
+    logger: ctx.logger,
+    readResource: (name) => ctx.readResource(name),
+    writeResource: async (spec, name, data, overrides) => {
+      const handle = await ctx.writeResource(spec, name, data, overrides);
+      written.push(handle);
+      return handle;
+    },
+    // without it, import keeps stale child ids instead of deleting them;
+    // a name it deletes is no longer something it wrote
+    ...(ctx.deleteResource
+      ? {
+        deleteResource: async (name: string) => {
+          await ctx.deleteResource!(name);
+          for (let i = written.length - 1; i >= 0; i--) {
+            if (written[i].name === name) written.splice(i, 1);
+          }
+        },
+      }
+      : {}),
+  };
+  return { recording, written };
+}
+
+/**
  * The import compare runs when no record holds the build yet
  * (swamp-club#6086): the same importer as import, from the transcript roots
  * and worktree globs compare was given (else import's defaults), in the scope
@@ -214,31 +249,40 @@ export function compareImporter(
   whoami: () => Promise<WhoamiResult> = () => swampWhoami(),
 ): CompareImporter {
   return async (scope, since) => {
-    const { home, projectsDir, codexDir, machine } = await importRoots(roots);
-    const { dataHandles } = await importSessions(ctx, {
-      repoDir: ctx.repoDir,
-      projectsDir,
-      ...(codexDir ? { codexDir } : {}),
-      repos: scope.repos,
-      all: scope.all,
-      exclude: scope.exclude,
-      worktreeGlobs: (roots.worktreeGlobs ?? []).map((g) =>
-        expandHome(g, home)
-      ),
-      since,
-      ...(home ? { home } : {}),
-      machine,
-      importerVersion: VERSION,
-      whoami,
-    });
-    return dataHandles;
+    const { recording, written } = recordingWrites(ctx);
+    try {
+      const { home, projectsDir, codexDir, machine } = await importRoots(roots);
+      const { dataHandles } = await importSessions(recording, {
+        repoDir: ctx.repoDir,
+        projectsDir,
+        ...(codexDir ? { codexDir } : {}),
+        repos: scope.repos,
+        all: scope.all,
+        exclude: scope.exclude,
+        worktreeGlobs: (roots.worktreeGlobs ?? []).map((g) =>
+          expandHome(g, home)
+        ),
+        since,
+        ...(home ? { home } : {}),
+        machine,
+        importerVersion: VERSION,
+        whoami,
+      });
+      return dataHandles;
+    } catch (error) {
+      throw new CompareImportFailure(
+        error instanceof Error ? error.message : String(error),
+        written,
+        { cause: error },
+      );
+    }
   };
 }
 
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.12.18.2",
+  version: "2026.12.18.3",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -322,6 +366,12 @@ export const model = {
       toVersion: "2026.12.18.2",
       description:
         "The comparison resource declares comparison v3, which compare writes, so swamp no longer warns that its data does not match the schema; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.3",
+      description:
+        "compare uses what an import that failed partway wrote, and an unreadable candidate set is a refusal saying to run assess again; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

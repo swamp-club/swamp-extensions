@@ -155,7 +155,11 @@ export interface CompareImportScope {
   readonly exclude: readonly string[];
 }
 
-/** Imports the sessions changed since a time in a scope. */
+/**
+ * Imports the sessions changed since a time in a scope. One that fails after
+ * writing throws a `CompareImportFailure` carrying what it wrote, so compare
+ * can still look there (swamp-club#6095).
+ */
 export type CompareImporter = (
   scope: CompareImportScope,
   since: Date,
@@ -163,6 +167,17 @@ export type CompareImporter = (
 
 /** A refusal: nothing was written, and the message says what to do. */
 export class CompareRefusal extends Error {}
+
+/** An import that failed partway, with the handles it wrote before failing. */
+export class CompareImportFailure extends Error {
+  constructor(
+    message: string,
+    readonly handles: readonly DataHandle[],
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+  }
+}
 
 // Command lines live in commands.ts; these are re-exported for callers.
 export {
@@ -840,13 +855,23 @@ async function readImportScope(
   ctx: CompareContext,
   candidateSetGeneratedAt: string,
 ): Promise<CompareImportScope> {
-  // naming version opts into every stored version, not just the latest
-  const rows = await ctx.queryData(
-    `modelName == ${
-      JSON.stringify(ctx.behaviorName)
-    } && name == "${SWAMPIFY_CANDIDATES_DATA_NAME}" && version > 0`,
-    `{"version": version, "content": content}`,
-  );
+  let rows: unknown[];
+  try {
+    // naming version opts into every stored version, not just the latest
+    rows = await ctx.queryData(
+      `modelName == ${
+        JSON.stringify(ctx.behaviorName)
+      } && name == "${SWAMPIFY_CANDIDATES_DATA_NAME}" && version > 0`,
+      `{"version": version, "content": content}`,
+    );
+  } catch (error) {
+    // swamp-club#6095: a refusal that says what to do, not the raw error
+    throw new CompareRefusal(
+      `No session record holds the build yet, and the candidate sets that say which sessions to import cannot be read: ${
+        error instanceof Error ? error.message : String(error)
+      }. Run assess again, then compare.`,
+    );
+  }
   let matched: { version: number; scope: CompareImportScope } | undefined;
   let newest: { version: number; scope: CompareImportScope } | undefined;
   for (const row of rows) {
@@ -887,7 +912,8 @@ async function readImportScope(
  * Imports the sessions that could hold the build, and reads back the session
  * records it wrote. They are read by name rather than queried again, so a
  * write a query does not show yet is still found. A failed import is a
- * warning naming the error: the caller goes on to refuse.
+ * warning naming the error; what it wrote before failing is read back too,
+ * so the caller finds the build there or refuses (swamp-club#6095).
  */
 async function importForBuild(
   ctx: CompareContext,
@@ -897,20 +923,32 @@ async function importForBuild(
 ): Promise<{ handles: DataHandle[]; records: AgentSessionRecord[] }> {
   const scope = await readImportScope(ctx, candidateSetGeneratedAt);
   let handles: DataHandle[];
+  let failed = false;
+  let failure: unknown;
   try {
     handles = await importer(scope, since);
   } catch (error) {
-    ctx.logger.warn(
-      `No session record holds the build yet, and importing the sessions since it was picked failed: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
-    return { handles: [], records: [] };
+    failed = true;
+    failure = error;
+    handles = error instanceof CompareImportFailure ? [...error.handles] : [];
   }
   const records: AgentSessionRecord[] = [];
   for (const name of new Set(handles.map((h) => h.name))) {
     const read = readAgentSessionRecord(await ctx.readResource(name));
     if (read.kind === "record") records.push(read.record);
+  }
+  if (failed) {
+    const written = records.length === 0
+      ? ""
+      : records.length === 1
+      ? "; the session record it wrote before failing is looked at too"
+      : `; the ${records.length} session records it wrote before failing are looked at too`;
+    ctx.logger.warn(
+      `No session record holds the build yet, and importing the sessions since it was picked failed: ${
+        failure instanceof Error ? failure.message : String(failure)
+      }${written}`,
+    );
+    return { handles, records };
   }
   ctx.logger.info(
     `No session record held the build yet, so the sessions since it was picked were imported: ${records.length} session record${

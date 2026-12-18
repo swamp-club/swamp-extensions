@@ -20,6 +20,7 @@ import {
 import {
   breakEven,
   type CompareContext,
+  CompareImportFailure,
   type CompareImportScope,
   type CompareInputs,
   compareOption,
@@ -1350,4 +1351,80 @@ Deno.test("compare method: no import when the build session is stored, an earlie
     bare.queries.some((q) => q.includes("swampify-candidates")),
     false,
   );
+});
+
+Deno.test("compare method: a candidate set it cannot read is a refusal saying to run assess again, and nothing is imported or written", async () => {
+  const h = missing();
+  const query = h.ctx.queryData;
+  h.ctx.queryData = (predicate, select) =>
+    predicate.includes("swampify-candidates")
+      ? Promise.reject(new Error("datastore locked"))
+      : query(predicate, select);
+  const imp = importer(h, [buildSession(), childSession()]);
+  await assertRejects(
+    () => compareOption(h.ctx, {}, { ...settings(), importSessions: imp.run }),
+    CompareRefusal,
+    "datastore locked",
+  );
+  await assertRejects(
+    () => compareOption(h.ctx, {}, { ...settings(), importSessions: imp.run }),
+    CompareRefusal,
+    "Run assess again",
+  );
+  assertEquals(imp.calls.length, 0);
+  assertEquals(h.store.has(swampifyComparisonDataName(OPTION_ID)), false);
+});
+
+/** An importer that writes these records, then fails as compareImporter does. */
+function failingPartway(
+  h: ReturnType<typeof harness>,
+  records: AgentSessionRecord[],
+) {
+  return () => {
+    const handles: DataHandle[] = [];
+    for (const r of records) {
+      const name = `agent-session-claude-code_${r.id}`;
+      h.sessions.set(name, r);
+      handles.push({ name } as DataHandle);
+    }
+    return Promise.reject(
+      new CompareImportFailure("Could not write the import index", handles),
+    );
+  };
+}
+
+Deno.test("compare method: an import that fails after writing the build session still compares, with a warning naming the failure", async () => {
+  const h = missing();
+  const { comparison, dataHandles } = await compareOption(h.ctx, {}, {
+    ...settings(),
+    importSessions: failingPartway(h, [buildSession(), childSession()]),
+  });
+  assertEquals(comparison.build.sessions, 1);
+  assert(
+    h.warnings.some((w) =>
+      w.includes("Could not write the import index") &&
+      w.includes("2 session records")
+    ),
+  );
+  // what the failed import wrote is listed with the comparison
+  const names = dataHandles.map((d) => d.name);
+  assert(names.includes(`agent-session-claude-code_${buildSession().id}`));
+  assert(names.includes(swampifyComparisonDataName(OPTION_ID)));
+});
+
+Deno.test("compare method: an import that fails after writing records without the build still refuses", async () => {
+  const h = missing();
+  await assertRejects(
+    () =>
+      compareOption(h.ctx, {}, {
+        ...settings(),
+        importSessions: failingPartway(h, [laterSession()]),
+      }),
+    CompareRefusal,
+    "even after importing the sessions since it was picked",
+  );
+  assert(
+    h.warnings.some((w) => w.includes("Could not write the import index")),
+  );
+  assertEquals(h.store.has(swampifyComparisonDataName(OPTION_ID)), false);
 });

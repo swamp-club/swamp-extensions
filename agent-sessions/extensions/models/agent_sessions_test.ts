@@ -3,16 +3,22 @@ import {
   assertEquals,
   assertFalse,
   assertRejects,
+  assertStrictEquals,
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
 import {
   compareImporter,
   model,
   probeIdentity,
+  recordingWrites,
   sinceDate,
   VERSION,
 } from "./agent_sessions.ts";
-import { readSwampifyCandidateSet } from "./_lib/contract/swampify.ts";
+import {
+  readSwampifyCandidateSet,
+  SwampifyComparisonV3Schema,
+} from "./_lib/contract/swampify.ts";
+import { CompareImportFailure } from "./_lib/swampify/compare.ts";
 import {
   fakeRegistry,
   writeAssessFixture,
@@ -1389,10 +1395,10 @@ Deno.test("model: the compare method's arguments and resources", async () => {
   assertEquals(model.resources.swampifyComparison.tags, {
     type: "swampify-comparison",
   });
-  assert(
-    model.resources.swampifyComparison.description.endsWith(
-      "(Swampify comparison v3)",
-    ),
+  // the declared schema itself, whatever the description says (6095)
+  assertStrictEquals(
+    model.resources.swampifyComparison.schema,
+    SwampifyComparisonV3Schema,
   );
   assertEquals(model.resources.swampifyOccurrences.tags, {
     type: "swampify-occurrences",
@@ -1642,6 +1648,57 @@ gitTest(
         if (v === undefined) Deno.env.delete(k);
         else Deno.env.set(k, v);
       }
+      await Deno.remove(f.root, { recursive: true });
+    }
+  },
+);
+
+Deno.test("recordingWrites: keeps each write and drops a name once it is deleted, passing both through", async () => {
+  const h = harness();
+  const { recording, written } = recordingWrites(h.ctx);
+  await recording.writeResource("session", "agent-session-a", { id: "a" });
+  await recording.writeResource("session", "agent-session-b", { id: "b" });
+  await recording.deleteResource!("agent-session-a");
+  assertEquals(written.map((d) => d.name), ["agent-session-b"]);
+  assertEquals(await h.ctx.readResource("agent-session-a"), null);
+  assertEquals(await recording.readResource("agent-session-b"), { id: "b" });
+  // a host without deletes gets none, so import keeps stale ids as before
+  const { deleteResource: _, ...noDelete } = h.ctx;
+  assertEquals(recordingWrites(noDelete).recording.deleteResource, undefined);
+});
+
+gitTest(
+  "compareImporter: an import that fails partway throws CompareImportFailure carrying what it wrote",
+  async () => {
+    const f = await writeFixture();
+    try {
+      const h = harness();
+      // importSessions warns and goes on when a session write fails; the
+      // import index, written last, is the write whose failure stops it
+      const run = compareImporter(
+        {
+          ...h.ctx,
+          repoDir: f.repoDir,
+          writeResource: (spec, name, data, overrides) =>
+            spec === "importIndex"
+              ? Promise.reject(new Error("datastore full"))
+              : h.ctx.writeResource(spec, name, data, overrides),
+        },
+        { projectsDir: f.projectsDir },
+        () => Promise.resolve({ kind: "none" as const }),
+      );
+      const error = await assertRejects(
+        () =>
+          run(
+            { all: false, repos: [], exclude: [] },
+            new Date("2000-01-01T00:00:00.000Z"),
+          ),
+        CompareImportFailure,
+        "datastore full",
+      );
+      assert(error.handles.some((d) => d.name.endsWith(SESSION_ID)));
+      assertFalse(error.handles.some((d) => d.name.startsWith("import-index")));
+    } finally {
       await Deno.remove(f.root, { recursive: true });
     }
   },
