@@ -1389,6 +1389,11 @@ Deno.test("model: the compare method's arguments and resources", async () => {
   assertEquals(model.resources.swampifyComparison.tags, {
     type: "swampify-comparison",
   });
+  assert(
+    model.resources.swampifyComparison.description.endsWith(
+      "(Swampify comparison v3)",
+    ),
+  );
   assertEquals(model.resources.swampifyOccurrences.tags, {
     type: "swampify-occurrences",
   });

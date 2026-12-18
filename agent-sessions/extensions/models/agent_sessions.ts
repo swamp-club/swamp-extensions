@@ -22,7 +22,7 @@ import {
   SWAMPIFY_COMPARISON_TYPE_TAG,
   SWAMPIFY_OFFER_TYPE_TAG,
   SwampifyCandidateSetV2Schema,
-  SwampifyComparisonV2Schema,
+  SwampifyComparisonV3Schema,
   SwampifyOfferV1Schema,
 } from "./_lib/contract/swampify.ts";
 import {
@@ -74,7 +74,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.12.18.1";
+export const VERSION = "2026.12.18.2";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -238,7 +238,7 @@ export function compareImporter(
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -318,6 +318,12 @@ export const model = {
         "compare imports the sessions since the pick when no record holds the build yet, so it works right after built; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.18.2",
+      description:
+        "The comparison resource declares comparison v3, which compare writes, so swamp no longer warns that its data does not match the schema; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
 
   resources: {
@@ -347,8 +353,8 @@ export const model = {
     },
     swampifyComparison: {
       description:
-        "One built Swampify option measured: the build cost, what the chore cost raw before (the chore's own calls up to whole turns), the first swamp run, occurrences by hand and through swamp since, and the break-even (Swampify comparison v2)",
-      schema: SwampifyComparisonV2Schema,
+        "One built Swampify option measured: the build cost, what the chore cost raw before (the chore's own calls up to whole turns), the first swamp run, occurrences by hand and through swamp since, and the break-even (Swampify comparison v3)",
+      schema: SwampifyComparisonV3Schema,
       lifetime: "infinite" as const,
       garbageCollection: 20,
       tags: { type: SWAMPIFY_COMPARISON_TYPE_TAG },

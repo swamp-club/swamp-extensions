@@ -11,6 +11,7 @@ import {
   swampifyComparisonDataName,
 } from "../contract/swampify.ts";
 import { SWAMPIFY_OCCURRENCES_DATA_NAME } from "../assess/occurrences.ts";
+import { model } from "../../agent_sessions.ts";
 import type { DataHandle } from "../importer.ts";
 import {
   type AgentSessionRecord,
@@ -689,6 +690,25 @@ Deno.test("compare method: writes a comparison core's reader accepts, with histo
   );
   assertEquals(stored.kind, "record");
   assertEquals(h.warnings, []);
+});
+
+// swamp checks each write against the resource's declared schema and warns on a mismatch
+Deno.test("compare method: the comparison it writes matches the declared resource schema", async () => {
+  const h = harness(
+    {
+      [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+      [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+    },
+    [{ version: 1, content: historyItem() }, {
+      version: 2,
+      content: newestItem(),
+    }],
+  );
+  await compareOption(h.ctx, {}, settings());
+  const parsed = model.resources.swampifyComparison.schema.safeParse(
+    h.store.get(swampifyComparisonDataName(OPTION_ID)),
+  );
+  assert(parsed.success, JSON.stringify(parsed.error?.issues));
 });
 
 Deno.test("compare method: a later run carries build, history and swamp run forward and refreshes forward", async () => {
