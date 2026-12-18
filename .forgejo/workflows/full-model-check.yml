@@ -57,6 +57,28 @@ jobs:
             exit 1
           fi
 
+  azure-full-check:
+    name: azure models - full check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.8.x
+      - name: deno check all Azure extensions
+        run: |
+          failed=false
+          for service in model/azure/*/; do
+            if ! (cd "$service" && deno check extensions/models/*.ts 2>&1); then
+              echo "::error::Type check failed in $service"
+              failed=true
+            fi
+          done
+          if [ "$failed" = true ]; then
+            exit 1
+          fi
+
   cloudflare-full-check:
     name: cloudflare models - full check
     runs-on: ubuntu-latest

@@ -19,6 +19,7 @@ on:
           - digitalocean
           - vercel
           - tailscale
+          - azure
 
 permissions: {}
 
@@ -34,7 +35,8 @@ jobs:
   regenerate:
     name: Fetch schemas and regenerate models
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Azure compiles ~385 TypeSpec projects and reads every Swagger folder.
+    timeout-minutes: 120
     permissions:
       contents: write
       pull-requests: write
@@ -268,6 +270,52 @@ jobs:
             exit 1
           fi
 
+      - name: Fetch and generate Azure models
+        id: azure
+        continue-on-error: true
+        if: >-
+          github.event_name == 'schedule' ||
+          inputs.provider == 'all' ||
+          inputs.provider == 'azure'
+        working-directory: codegen
+        # The regeneration report (breaking and additive changes to published
+        # models) goes to the runner's temp directory, never the repository;
+        # the pull request step puts it in the description.
+        env:
+          AZURE_REPORT: ${{ runner.temp }}/azure-regeneration-report.md
+        run: |
+          rc=0
+          echo "::group::Fetch Azure specs"
+          deno task fetch-schema:azure || rc=$?
+          echo "::endgroup::"
+          if [ "$rc" -eq 0 ]; then
+            echo "::group::Generate Azure models"
+            deno task generate:azure --report-file "$AZURE_REPORT" || rc=$?
+            echo "::endgroup::"
+          fi
+          if [ -f "$AZURE_REPORT" ]; then
+            # The full report, always in the log; the PR description may be
+            # cut to fit.
+            echo "::group::Azure regeneration report"
+            cat "$AZURE_REPORT"
+            echo "::endgroup::"
+          fi
+          if [ "$rc" -eq 2 ]; then
+            # The generator finished but reported errors (a new model whose
+            # name is published for another, say): its output is complete,
+            # so keep it for the PR.
+            echo "::error::Azure generation reported errors (see above)"
+            exit 1
+          elif [ "$rc" -ne 0 ]; then
+            # A crash or fetch failure can leave partial output; drop it, and
+            # the published-name record it may have updated.
+            echo "::error::Azure failed (exit $rc); discarding its model/ changes"
+            git checkout -- ../model/azure azure/model-names.json
+            git clean -fdq -- ../model/azure
+            rm -f "$AZURE_REPORT"
+            exit 1
+          fi
+
       - name: Update lockfiles for changed directories
         run: |
           changed=$(git status --porcelain -- '*/deno.json' | sed 's/^...//')
@@ -296,7 +344,7 @@ jobs:
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
 
           SUMMARY=""
-          for provider in aws gcp cloudflare hetzner-cloud digitalocean vercel tailscale; do
+          for provider in aws gcp cloudflare hetzner-cloud digitalocean vercel tailscale azure; do
             count=$(git status --porcelain -- "model/$provider/" | wc -l | tr -d ' ')
             if [ "$count" -gt 0 ]; then
               SUMMARY="${SUMMARY}- **${provider}**: ${count} files changed"$'\n'
@@ -328,6 +376,7 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHANGE_SUMMARY: ${{ steps.changes.outputs.summary }}
+          AZURE_REPORT: ${{ runner.temp }}/azure-regeneration-report.md
           LABEL_SUFFIX: ${{ steps.label.outputs.suffix }}
           LABEL_TITLE: ${{ steps.label.outputs.title }}
         run: |
@@ -350,10 +399,28 @@ jobs:
             "$API/repos/$REPO/pulls?state=open&head=$BRANCH" | \
             python3 -c "import sys,json; prs=json.load(sys.stdin); print(prs[0]['number'] if prs else '')" 2>/dev/null || true)
 
-          if [ -n "$EXISTING_PR" ]; then
-            echo "Updated existing PR #$EXISTING_PR"
-          else
-            BODY=$(cat <<BODY_EOF
+          # Azure's regeneration report: breaking and additive changes to
+          # published models. A breaking report is called out at the top;
+          # merging publishes, so a human reviews it first.
+          AZURE_SECTION=""
+          BREAKING_BANNER=""
+          if [ -f "$AZURE_REPORT" ]; then
+            # Capped so the description stays a reasonable size; the full
+            # report is in the Azure step's log.
+            AZURE_SECTION="$(sed 's/^# Azure regeneration report/### Azure regeneration report/; s/^## /#### /' "$AZURE_REPORT" | head -c 60000)"
+            if [ "$(wc -c < "$AZURE_REPORT")" -gt 60000 ]; then
+              AZURE_SECTION="${AZURE_SECTION}
+
+          _Report cut to fit; the full report is in the Azure step's log._"
+            fi
+            if grep -q '^\*\*Breaking changes' "$AZURE_REPORT"; then
+              BREAKING_BANNER="> ⚠️ **Azure: breaking changes to published models.** Review the Azure regeneration report below before merging; merging publishes them."
+            fi
+          fi
+
+          BODY=$(cat <<BODY_EOF
+          ${BREAKING_BANNER}
+
           ## Summary
 
           Automated regeneration of extension models from upstream provider schemas.
@@ -367,24 +434,43 @@ jobs:
           - **DigitalOcean**: DigitalOcean OpenAPI spec
           - **Vercel**: Vercel OpenAPI spec
           - **Tailscale**: Tailscale OpenAPI spec
+          - **Azure**: azure-rest-api-specs (TypeSpec and Swagger)
 
           ### Changes
 
           ${CHANGE_SUMMARY:-No changes detected}
 
+          ${AZURE_SECTION}
+
           ### Review Notes
 
-          - Files under `model/` are auto-generated — review the `manifest.yaml` diffs for version changes
+          - Files under \`model/\` are auto-generated — review the \`manifest.yaml\` diffs for version changes
           - CalVer versioning with content-based change detection ensures versions only bump when content changes
           - Publishing happens automatically when this PR is merged (via the publish workflow)
           BODY_EOF
           )
 
-            PR_TITLE="$TITLE" PR_BODY="$BODY" PR_HEAD="$BRANCH" python3 -c "
+          # The description goes to python through a file: one environment
+          # variable is capped at 128 KiB, and the Azure report can be large.
+          printf '%s' "$BODY" > /tmp/pr-body.md
+
+          if [ -n "$EXISTING_PR" ]; then
+            # Refresh the description too: it carries this run's Azure report.
+            python3 -c "
+          import json
+          print(json.dumps({'body': open('/tmp/pr-body.md').read()}))" > /tmp/pr-payload.json
+            curl -sf -X PATCH \
+              -H "Authorization: token $BOT_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d @/tmp/pr-payload.json \
+              "$API/repos/$REPO/pulls/$EXISTING_PR"
+            echo "Updated existing PR #$EXISTING_PR"
+          else
+            PR_TITLE="$TITLE" PR_HEAD="$BRANCH" python3 -c "
           import json, os
           print(json.dumps({
             'title': os.environ['PR_TITLE'],
-            'body': os.environ['PR_BODY'],
+            'body': open('/tmp/pr-body.md').read(),
             'head': os.environ['PR_HEAD'],
             'base': 'main'
           }))" > /tmp/pr-payload.json
@@ -408,9 +494,10 @@ jobs:
           DIGITALOCEAN: ${{ steps.digitalocean.outcome }}
           VERCEL: ${{ steps.vercel.outcome }}
           TAILSCALE: ${{ steps.tailscale.outcome }}
+          AZURE: ${{ steps.azure.outcome }}
         run: |
           failed=""
-          for provider in AWS GCP CLOUDFLARE HETZNER DIGITALOCEAN VERCEL TAILSCALE; do
+          for provider in AWS GCP CLOUDFLARE HETZNER DIGITALOCEAN VERCEL TAILSCALE AZURE; do
             if [ "${!provider}" = "failure" ]; then
               failed="$failed $provider"
             fi

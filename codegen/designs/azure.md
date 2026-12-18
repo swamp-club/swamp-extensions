@@ -6,9 +6,10 @@ generate:azure`
 produces 294 extensions and 3,824 models (2,644 from TypeSpec, 1,180 from
 Swagger), stable and preview API versions alike (§15). The generated
 `model/azure/` output is committed, with sample verification targets in
-`verification/checks.yaml`; the Azure entries in the nightly
-`regenerate-models.yml` and `full-model-check.yml` come later. Research counts
-in §13–§14 were taken at `375dc925d` (2026-12-16). Open questions are in §12.
+`verification/checks.yaml`, and Azure is regenerated nightly
+(`regenerate-models.yml`, with the regeneration report in the pull request) and
+type-checked nightly (`full-model-check.yml`). Research counts in §13–§14 were
+taken at `375dc925d` (2026-12-16). Open questions are in §12.
 
 ## 1. Purpose
 
@@ -828,9 +829,12 @@ Following the repo's testing rules, no test calls live Azure:
 8. **Scale.** Measured (§14): all TypeSpec namespaces are 202 extensions, 2,656
    types and ~800k lines; ~253 extensions with Swagger-only namespaces. Shared
    schemas per namespace would cut the size.
-9. **Rollout.** Every ARM namespace is generated (294). Azure is not yet in the
-   nightly `regenerate-models.yml` or `full-model-check.yml`. Still open:
-   non-paged list operations, which come out as actions
+9. **Rollout.** Every ARM namespace is generated (294). Azure is regenerated
+   nightly with the other providers: the run fetches the specs, regenerates
+   against the published-name record, and opens (or refreshes) the automated
+   pull request with the regeneration report in its description, a breaking
+   report flagged at the top. Merging publishes, so a human reviews it first.
+   Still open: non-paged list operations, which come out as actions
    (`network/express-route-gateway` has no `list` method; its
    `listByResourceGroup` is an action).
 
