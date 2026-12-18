@@ -3,6 +3,7 @@
 import { typeNameToServiceName } from "../aws/extensionModelGenerator.ts";
 import { generateAwsModels } from "../aws/pipeline.ts";
 import { generateAzureModels } from "../azure/pipeline.ts";
+import { isBreaking, renderChangeReport } from "../azure/changeReport.ts";
 import { generateCloudflareModels } from "../cloudflare/pipeline.ts";
 import { generateDigitalOceanModels } from "../digitalocean/pipeline.ts";
 import { generateGcpModels, SKIP_APIS } from "../gcp/pipeline.ts";
@@ -128,6 +129,10 @@ export async function generateModels(options: {
   outputDir: string;
   services?: string[];
   schemaPath?: string;
+  /** Azure only: where to write the regeneration report. */
+  reportFile?: string;
+  /** Azure only: the published-name record. */
+  namesPath?: string;
 }): Promise<void> {
   switch (options.provider) {
     case "aws":
@@ -1181,6 +1186,8 @@ async function generateAzureProvider(options: {
   outputDir: string;
   services?: string[];
   schemaPath?: string;
+  reportFile?: string;
+  namesPath?: string;
 }): Promise<void> {
   console.log(`Generating azure models...`);
   console.log(`Output directory: ${options.outputDir}`);
@@ -1197,10 +1204,12 @@ async function generateAzureProvider(options: {
     reports,
     names,
     retired,
+    changeReport,
   } = await generateAzureModels({
     services: options.services,
     outputDir: options.outputDir,
     schemaPath: options.schemaPath,
+    namesPath: options.namesPath,
   });
 
   let totalModelsChanged = 0;
@@ -1305,6 +1314,34 @@ async function generateAzureProvider(options: {
       `  Published models no longer in the specs, kept as they are: ${retired.length}`,
     );
     for (const e of retired) console.log(`    ${e.type}`);
+  }
+  // What changed for users: breaking changes need review before publishing.
+  const breaking = changeReport.changes.filter(isBreaking);
+  console.log(
+    `  Changes to published models: ${breaking.length} breaking, ${
+      changeReport.changes.length - breaking.length
+    } additive only, ${changeReport.newModels.length} new models`,
+  );
+  for (const c of breaking) {
+    const parts = [
+      c.removedMethods.length &&
+      `methods removed: ${c.removedMethods.join(", ")}`,
+      c.removedArgs.length && `arguments removed: ${c.removedArgs.join(", ")}`,
+      c.newlyRequired.length && `now required: ${c.newlyRequired.join(", ")}`,
+    ].filter(Boolean);
+    console.log(`    ${c.type}: ${parts.join("; ")}`);
+  }
+  if (options.reportFile) {
+    const dir = options.reportFile.slice(
+      0,
+      options.reportFile.lastIndexOf("/"),
+    );
+    if (dir) await Deno.mkdir(dir, { recursive: true });
+    await Deno.writeTextFile(
+      options.reportFile,
+      renderChangeReport(changeReport),
+    );
+    console.log(`  Regeneration report: ${options.reportFile}`);
   }
   console.log(`  Namespaces: ${namespaces.size}`);
   console.log(

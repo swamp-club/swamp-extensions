@@ -404,6 +404,19 @@ because Azure removed or reshaped those operations (machine learning and
 HorizonDB previews, storage list operations), and 20 lose or rename global
 arguments. The record does not hide those; reporting them is a separate concern.
 
+**Regeneration report.** Names stay put, but the API underneath still changes,
+so every run compares each model it rewrites with its file on disk
+(`changeReport.ts`) and reports what changed for users: **breaking** (methods
+removed, global arguments removed, global arguments create now requires, models
+retired from the specs) and **additive** (new models, methods and arguments,
+counted). The summary is printed; `--report-file <path>` writes it as Markdown
+for a pull request or release notes. Over 2026-09-15 to 2026-12-16 it reports 39
+models with breaking changes and 6 retired, mostly preview services Azure is
+still reshaping and spec rewrites that change a generated model without changing
+the API (an operation's paging marker, a service moving to TypeSpec as a tracked
+resource). Whether a breaking report fails a run or goes to review belongs to
+the nightly workflow, not to generation.
+
 ## 5. API Version Selection
 
 ### Where defaults come from

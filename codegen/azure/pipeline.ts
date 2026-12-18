@@ -36,6 +36,7 @@ import { SwaggerHistory } from "./swagger.ts";
 import { swaggerToIr } from "./swaggerIr.ts";
 import { ModelMerger } from "./merge.ts";
 import { assignVariants } from "./variants.ts";
+import { type ChangeReport, compareModel } from "./changeReport.ts";
 import {
   extensionOf,
   identity,
@@ -319,6 +320,8 @@ export interface AzureGenerationResult {
   names: { path: string; sourceCode: string; changed: boolean };
   /** Published models no longer in the specs, kept as they are. */
   retired: NameEntry[];
+  /** What this run changed in published models (changeReport.ts). */
+  changeReport: ChangeReport;
 }
 
 export async function generateAzureModels(options: {
@@ -589,6 +592,7 @@ export async function generateAzureModels(options: {
   // project that failed to compile hides its models without removing them
   // (those files are kept anyway). Only files on disk are kept.
   const retired: NameEntry[] = [];
+  const newlyRetired: NameEntry[] = [];
   const retiredFiles = new Map<string, string[]>();
   for (const id of plan.retired) {
     const e = record[id];
@@ -609,6 +613,9 @@ export async function generateAzureModels(options: {
     }
     retired.push(e);
     retiredFiles.set(ext, [...(retiredFiles.get(ext) ?? []), e.file]);
+    // Reported once, by the run that retires it; the record remembers.
+    if (!e.retired) newlyRetired.push(e);
+    nextRecord[id] = { ...e, retired: true };
   }
   // A filter naming no namespace that exists is a typo, not an empty run.
   const unknown = [...filter ?? []].filter((ns) => !merger.seen.has(ns));
@@ -651,6 +658,11 @@ export async function generateAzureModels(options: {
   }
   const namespaces = new Map<string, AzureNamespaceResult>();
   const reports: AzureModelReport[] = [];
+  const report: ChangeReport = {
+    changes: [],
+    newModels: [],
+    retired: newlyRetired.map((e) => e.type),
+  };
   for (
     const [ns, modelMap] of [...byNamespace].sort(([a], [b]) =>
       a.localeCompare(b)
@@ -696,7 +708,19 @@ export async function generateAzureModels(options: {
         result.existingContent,
         m.globalArgNames,
       );
-      models.push({ filePath, sourceCode: m.render(version, upgrades) });
+      const sourceCode = m.render(version, upgrades);
+      models.push({ filePath, sourceCode });
+      // Only a model this run rewrites can have changed for its users.
+      if (status === "new") {
+        report.newModels.push(m.modelType);
+      } else if (status === "changed" && result.existingContent) {
+        const change = compareModel(
+          m.modelType,
+          result.existingContent,
+          sourceCode,
+        );
+        if (change) report.changes.push(change);
+      }
       modelChanges.push({ fileName: m.fileName, status });
       reports.push(m.report);
     }
@@ -828,5 +852,6 @@ export async function generateAzureModels(options: {
     reports,
     names: { path: namesPath, sourceCode: namesSource, changed: namesChanged },
     retired,
+    changeReport: report,
   };
 }

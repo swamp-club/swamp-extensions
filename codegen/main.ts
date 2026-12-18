@@ -30,6 +30,14 @@ await new Command()
         "--schema-path <path:string>",
         "Path to the schema JSON file",
       )
+      .option(
+        "--report-file <path:string>",
+        "Azure: write the regeneration report (Markdown) to this file",
+      )
+      .option(
+        "--names-path <path:string>",
+        "Azure: the published-name record (default codegen/azure/model-names.json)",
+      )
       .arguments("[...services:string]")
       .action(async (options, ...services) => {
         const serviceFilter = services.length > 0 ? services : undefined;
@@ -38,6 +46,8 @@ await new Command()
           outputDir: options.outputDir,
           services: serviceFilter,
           schemaPath: options.schemaPath,
+          reportFile: options.reportFile,
+          namesPath: options.namesPath,
         });
       }),
   )

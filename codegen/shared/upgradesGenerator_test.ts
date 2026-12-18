@@ -577,3 +577,26 @@ export const model = {
     true,
   );
 });
+
+Deno.test("extractGlobalArgsFieldNames - reads quoted keys (Azure) as well as bare ones", () => {
+  const content = `const GlobalArgsSchema = z.object({
+  accessToken: z.string().optional(),
+  "subscriptionId": z.string().optional(),
+  "properties": z.object({
+    "nested": z.string(),
+  }).optional(),
+});`;
+  assertEquals(extractGlobalArgsFieldNames(content), [
+    "accessToken",
+    "subscriptionId",
+    "properties",
+  ]);
+});
+
+Deno.test("extractGlobalArgsFieldNames - a quoted key whose value the formatter wrapped", () => {
+  const content = `const GlobalArgsSchema = z.object({
+  "aVeryLongArgumentName":
+    z.string().optional(),
+});`;
+  assertEquals(extractGlobalArgsFieldNames(content), ["aVeryLongArgumentName"]);
+});

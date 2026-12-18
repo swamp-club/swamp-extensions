@@ -28,6 +28,8 @@ export interface NameEntry {
    * as not to take one of these, even one whose operation is gone.
    */
   methods?: Record<string, string>;
+  /** Gone from the specs (kept as published); set the run that retires it. */
+  retired?: boolean;
 }
 
 /** The key for the default list operation in NameEntry.methods. */
@@ -169,14 +171,19 @@ export function planNames(
 export function renderNames(record: NameRecord): string {
   const ids = Object.keys(record).sort();
   const lines = ids.map((id) => {
-    const { type, file, methods } = record[id];
+    const { type, file, methods, retired } = record[id];
     const sorted = methods && Object.keys(methods).length
       ? Object.fromEntries(
         Object.keys(methods).sort().map((k) => [k, methods[k]]),
       )
       : undefined;
     return `  ${JSON.stringify(id)}: ${
-      JSON.stringify(sorted ? { type, file, methods: sorted } : { type, file })
+      JSON.stringify({
+        type,
+        file,
+        ...(sorted ? { methods: sorted } : {}),
+        ...(retired ? { retired } : {}),
+      })
     }`;
   });
   return `{\n${lines.join(",\n")}\n}\n`;

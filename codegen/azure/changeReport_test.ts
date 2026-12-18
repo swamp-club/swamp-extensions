@@ -1,0 +1,174 @@
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  compareModel,
+  hasBreaking,
+  methodNamesOf,
+  renderChangeReport,
+  requiredOf,
+} from "./changeReport.ts";
+import { buildAzureModel } from "./extensionModelGenerator.ts";
+import type { IrOperation, IrProp, IrType } from "./ir.ts";
+
+const PATH =
+  "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Widget/widgets/{widgetName}";
+const V = ["2026-01-01"];
+const prop = (
+  name: string,
+  optional = true,
+  visibility: IrProp["visibility"] = ["Create", "Read", "Update"],
+): IrProp => ({
+  name,
+  type: "scalar:string",
+  optional,
+  visibility,
+  secret: false,
+});
+
+function render(props: IrProp[], actions: string[]): string {
+  const op = (
+    o: Partial<IrOperation> & Pick<IrOperation, "name" | "kind" | "verb">,
+  ) => ({
+    group: "Widgets",
+    path: PATH,
+    lro: false,
+    query: [],
+    versions: V,
+    ...o,
+  });
+  const types: Record<string, IrType> = {
+    "scalar:string": { kind: "scalar", scalar: "string" },
+    "model:Widget": {
+      kind: "model",
+      name: "Widget",
+      polymorphic: false,
+      props,
+    },
+  };
+  const built = buildAzureModel({
+    resource: {
+      provider: "Microsoft.Widget",
+      types: ["widgets"],
+      kind: "Tracked",
+      singleton: false,
+      instancePath: PATH,
+      model: "model:Widget",
+      versions: V,
+      operations: [
+        op({ name: "get", kind: "read", verb: "GET" }),
+        op({
+          name: "createOrUpdate",
+          kind: "createOrUpdate",
+          verb: "PUT",
+          body: { type: "model:Widget", model: true },
+        }),
+        ...actions.map((a) =>
+          op({ name: a, kind: "action", verb: "POST", path: `${PATH}/${a}` })
+        ),
+      ],
+    },
+    types,
+    namespaceVersions: V,
+    history: null,
+  });
+  if ("skipped" in built) throw new Error(built.skipped);
+  return built.render("2026.01.01.1");
+}
+
+Deno.test("methods and required arguments are read from a rendered model", () => {
+  const src = render([prop("location", false), prop("sku")], ["start", "stop"]);
+  assertEquals(methodNamesOf(src), ["create", "get", "sync", "start", "stop"]);
+  assertEquals(requiredOf(src), ["location"]);
+});
+
+Deno.test("removed methods and arguments and newly required ones are breaking", () => {
+  const before = render([prop("location", false), prop("sku"), prop("tier")], [
+    "start",
+    "stop",
+  ]);
+  const after = render([
+    prop("location", false),
+    prop("sku", false),
+    prop("zone"),
+  ], [
+    "start",
+    "restart",
+  ]);
+  const change = compareModel("@swamp/azure/widget/widget", before, after)!;
+  assertEquals(change.removedMethods, ["stop"]);
+  assertEquals(change.addedMethods, ["restart"]);
+  assertEquals(change.removedArgs, ["tier"]);
+  assertEquals(change.addedArgs, ["zone"]);
+  assertEquals(change.newlyRequired, ["sku"]);
+  const report = { changes: [change], newModels: [], retired: [] };
+  assert(hasBreaking(report));
+  const md = renderChangeReport(report);
+  assertStringIncludes(md, "**Breaking changes in 1 model(s).**");
+  assertStringIncludes(
+    md,
+    "| `@swamp/azure/widget/widget` | `stop` | `tier` | `sku` |",
+  );
+});
+
+Deno.test("an unchanged model and a purely additive one are not breaking", () => {
+  const before = render([prop("location", false)], ["start"]);
+  assertEquals(
+    compareModel("@swamp/azure/widget/widget", before, before),
+    null,
+  );
+  const after = render([prop("location", false), prop("sku")], [
+    "start",
+    "stop",
+  ]);
+  const change = compareModel("@swamp/azure/widget/widget", before, after)!;
+  const report = {
+    changes: [change],
+    newModels: ["@swamp/azure/widget/gadget"],
+    retired: [],
+  };
+  assertEquals(hasBreaking(report), false);
+  const md = renderChangeReport(report);
+  assertStringIncludes(md, "No breaking changes.");
+  assertStringIncludes(md, "- New models: 1");
+});
+
+Deno.test("a retired model is breaking", () => {
+  const report = {
+    changes: [],
+    newModels: [],
+    retired: ["@swamp/azure/widget/old"],
+  };
+  assert(hasBreaking(report));
+  assertStringIncludes(
+    renderChangeReport(report),
+    "- `@swamp/azure/widget/old`",
+  );
+});
+
+Deno.test("formatting is not a change: wrapped keys and multi-line REQUIRED", () => {
+  const before = `const REQUIRED: string[] = [
+  "location",
+  "veryLongArgumentNameThatTheFormatterWraps",
+];
+const GlobalArgsSchema = z.object({
+  "location": z.string(),
+  "veryLongArgumentNameThatTheFormatterWraps":
+    z.string().describe("x").optional(),
+});
+  methods: {
+    create: {
+    },
+  },
+`;
+  const after =
+    `const REQUIRED: string[] = ["location","veryLongArgumentNameThatTheFormatterWraps"];
+const GlobalArgsSchema = z.object({
+  "location": z.string(),
+  "veryLongArgumentNameThatTheFormatterWraps": z.string().describe("x").optional(),
+});
+  methods: {
+    create: {
+    },
+  },
+`;
+  assertEquals(compareModel("@swamp/azure/w/w", before, after), null);
+});

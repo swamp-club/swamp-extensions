@@ -396,9 +396,26 @@ Deno.test("a published model gone from the specs is kept and reported, not delet
     assertEquals(run.namespaces.get("gadget")!.keptModelFileNames, [
       "widget.ts",
     ]);
-    // The record keeps it, and adds the model this run generated.
-    const record = JSON.parse(run.names.sourceCode) as Record<string, unknown>;
+    // The record keeps it, marked retired, and adds the model this run
+    // generated.
+    const record = JSON.parse(run.names.sourceCode) as Record<
+      string,
+      { retired?: boolean }
+    >;
     assertEquals(Object.keys(record).length, 2);
+    assertEquals(Object.values(record).filter((e) => e.retired).length, 1);
+    assertEquals(run.changeReport.retired, ["@swamp/azure/gadget/widget"]);
+    // The next run still keeps it, but no longer reports it as breaking.
+    await Deno.writeTextFile(namesPath, run.names.sourceCode);
+    const next = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+    });
+    assertEquals(next.retired.map((e) => e.type), [
+      "@swamp/azure/gadget/widget",
+    ]);
+    assertEquals(next.changeReport.retired, []);
   } finally {
     await Deno.remove(schemaPath, { recursive: true });
     await Deno.remove(outputDir, { recursive: true });

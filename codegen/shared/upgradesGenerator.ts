@@ -217,13 +217,20 @@ export function extractGlobalArgsFieldNames(content: string): string[] {
 
   const body = content.slice(bodyStart, bodyEnd);
 
-  // Extract field names: lines that start with `  fieldName:` at 2-space indent
+  // Extract field names: lines that start with `  fieldName:` at 2-space
+  // indent, or `  "fieldName":` (Azure quotes its keys; without this only
+  // accessToken and endpoint were seen, and upgrade entries listed every
+  // other field as added and none as removed).
   const fieldNames: string[] = [];
   const lines = body.split("\n");
   for (const line of lines) {
-    const match = line.match(/^ {2}([a-zA-Z_][a-zA-Z0-9_]*):\s/);
+    // A quoted key may end its line: the formatter wraps a long one's
+    // value onto the next.
+    const match = line.match(
+      /^ {2}(?:"([^"]+)":(?:\s|$)|([a-zA-Z_$][a-zA-Z0-9_$]*):\s)/,
+    );
     if (match) {
-      fieldNames.push(match[1]);
+      fieldNames.push(match[1] ?? match[2]);
     }
   }
 
