@@ -82,7 +82,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   externalShlId: z.string().describe(
-    "Required. External ID mapping to a ShlSharedLinkCapabilityToken object See https://docs.google.com/document/d/1Pch20pxJHRbsaMxp0EYgs3ZU0Gu7QTUznk8LhvbQvfY/edit?tab=t.0#heading=h.17wg41voij6q",
+    "Required. External ID mapping to a URL token that resolves to a SMART Health Link.",
   ),
 });
 
@@ -103,7 +103,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   externalShlId: z.string().describe(
-    "Required. External ID mapping to a ShlSharedLinkCapabilityToken object See https://docs.google.com/document/d/1Pch20pxJHRbsaMxp0EYgs3ZU0Gu7QTUznk8LhvbQvfY/edit?tab=t.0#heading=h.17wg41voij6q",
+    "Required. External ID mapping to a URL token that resolves to a SMART Health Link.",
   ).optional(),
 });
 
@@ -133,7 +133,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Health Shl.R. Registered at `@swamp/gcp/health/shl-r`. */
 export const model = {
   type: "@swamp/gcp/health/shl-r",
-  version: "2026.11.13.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -157,6 +157,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

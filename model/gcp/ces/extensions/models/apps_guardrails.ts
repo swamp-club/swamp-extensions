@@ -185,6 +185,13 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     }).describe("Optional. Immediately respond with a preconfigured response.")
       .optional(),
+    setVariables: z.object({
+      variables: z.record(z.string(), z.string()).describe(
+        "Required. The session variables to set, as a map from variable name to value. Existing variables with the same name are overwritten.",
+      ).optional(),
+    }).describe(
+      "Optional. Set session variables. Can be combined with an action in the `action` oneof. Unlike the other actions, on its own it doesn't stop or replace the agent's response: the flagged response is still delivered. Only supported for Agent Supervisor guardrails.",
+    ).optional(),
     transferAgent: z.object({
       agent: z.string().describe(
         "Required. The name of the agent to transfer the conversation to. The agent must be in the same app as the current agent. Format: `projects/{project}/locations/{location}/apps/{app}/agents/{agent}`",
@@ -456,6 +463,9 @@ const StateSchema = z.object({
         }).partial(),
       ),
     }).partial(),
+    setVariables: z.object({
+      variables: z.record(z.string(), z.unknown()),
+    }).partial(),
     transferAgent: z.object({
       agent: z.string(),
     }).partial(),
@@ -573,6 +583,13 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe("Optional. Immediately respond with a preconfigured response.")
       .optional(),
+    setVariables: z.object({
+      variables: z.record(z.string(), z.string()).describe(
+        "Required. The session variables to set, as a map from variable name to value. Existing variables with the same name are overwritten.",
+      ).optional(),
+    }).describe(
+      "Optional. Set session variables. Can be combined with an action in the `action` oneof. Unlike the other actions, on its own it doesn't stop or replace the agent's response: the flagged response is still delivered. Only supported for Agent Supervisor guardrails.",
+    ).optional(),
     transferAgent: z.object({
       agent: z.string().describe(
         "Required. The name of the agent to transfer the conversation to. The agent must be in the same app as the current agent. Format: `projects/{project}/locations/{location}/apps/{app}/agents/{agent}`",
@@ -857,7 +874,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gemini Enterprise for Customer Experience Apps.Guardrails. Registered at `@swamp/gcp/ces/apps-guardrails`. */
 export const model = {
   type: "@swamp/gcp/ces/apps-guardrails",
-  version: "2026.11.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -1031,6 +1048,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -47,7 +47,7 @@ const GlobalArgsSchema = z.object({
     'Credential configuration for the upstream MCP server. For auth_type "bearer", either a raw token string (e.g. "sk-abc123"), which is wrapped server-side as `Authorization: Bearer <token>`, or a JSON-encoded object of the form `{"headers":{"Header-Name":"value",...}}` for custom or multiple static headers (e.g. Cloudflare Access service tokens: `{"headers":{"cf-access-client-id":"...","cf-access-client-secret":"..."}}`). For auth_type "oauth" with a pre-registered client, send a JSON-encoded object containing `auth_mode:"manual"`, `config.authorization_endpoint`, `config.token_endpoint`, and `registration_info.client_id`. Also provide `registration_info.redirect_uris` unless `is_shared_oauth_callback_enabled` is true. Optional fields include `config.issuer`, `config.revocation_endpoint`, `registration_info.scope`, and `registration_info.token_endpoint_auth_method`. Send the client secret in the separate `client_secret` field. Omit `auth_credentials` on update to preserve the existing configuration. Sensitive: wire with a vault.get(...) expression to source it from a vault.',
   ).optional(),
   automatic_xaa_enabled: z.boolean().describe(
-    "Compatibility field for xaa_mode. Both automatic and allow_unadvertised read as true. Writing this field alone selects automatic for true or off for false. Omit it on unrelated updates to preserve the current mode. New servers default to automatic.",
+    "Compatibility field for xaa_mode. Both automatic and allow_unadvertised read as true. Writing this field alone selects automatic for true or off for false. Omit it on unrelated updates to preserve the current mode. New servers default to off.",
   ).optional(),
   client_secret: z.string().meta({ sensitive: true }).describe(
     "Provides 'client_secret' for a pre-registered OAuth client. This field is accepted on create or update only when 'auth_credentials.auth_mode' is 'manual'. It is required when creating an MCP server with manual OAuth credentials or changing an existing server to use manual OAuth credentials. Omit 'client_secret' on update to preserve the existing secret. Provide a new 'client_secret' to rotate the secret. The secret is never returned by read, create, or update requests. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
@@ -80,7 +80,7 @@ const GlobalArgsSchema = z.object({
     name: z.string(),
   })).describe("Server-wide tool capability overrides.").optional(),
   xaa_mode: z.enum(["automatic", "allow_unadvertised", "off"]).describe(
-    "Per-server XAA preference for on-behalf connections. The automatic mode requires advertised support. The allow_unadvertised mode also permits attempts after successful discovery without the profile. Off skips attempts. Unknown discovery never enables a new attempt. Omit on create for automatic or on update to preserve the setting.",
+    "Per-server XAA preference for on-behalf connections. The automatic mode requires advertised support. The allow_unadvertised mode also permits attempts after successful discovery without the profile. Off skips attempts. Unknown discovery never enables a new attempt. Omit on create for off or on update to preserve the setting.",
   ).optional(),
   auth_type: z.enum(["oauth", "bearer", "unauthenticated"]).describe(
     "Authentication method used to connect to the upstream MCP server.",
@@ -202,7 +202,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Servers. Registered at `@swamp/cloudflare/access/servers`. */
 export const model = {
   type: "@swamp/cloudflare/access/servers",
-  version: "2026.12.17.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -308,6 +308,11 @@ export const model = {
     {
       toVersion: "2026.12.17.1",
       description: "Added: automatic_xaa_enabled, xaa_mode",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

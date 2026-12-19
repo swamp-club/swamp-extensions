@@ -234,7 +234,7 @@ const GlobalArgsSchema = z.object({
     "Query parameters defining what data to retrieve — filters, calculations, group-bys, and ordering. In practice this should always be provided for ad-hoc queries. Only omit when executing a previously saved query by queryId. Use the keys and values endpoints to discover available fields before building filters.",
   ).optional(),
   queryId: z.string().describe(
-    "Identifier for the query. When parameters are omitted, this ID is used to load a previously saved query's parameters. When providing parameters inline, pass any identifier (e.g. an ad-hoc ID).",
+    "Identifier for the query. Always required, including for ad-hoc queries that provide parameters inline. When parameters are omitted, this ID is used to load a previously saved query's parameters. When providing parameters inline, pass any identifier (e.g. an ad-hoc ID); it is not used to look up a saved query.",
   ).optional(),
   timeframe: z.object({
     from: z.number().int().min(0).max(253402300799999),
@@ -769,7 +769,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Query. Registered at `@swamp/cloudflare/workers/query`. */
 export const model = {
   type: "@swamp/cloudflare/workers/query",
-  version: "2026.12.15.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -878,6 +878,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

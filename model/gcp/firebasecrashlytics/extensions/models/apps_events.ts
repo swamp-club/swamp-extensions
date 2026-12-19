@@ -381,7 +381,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase Crashlytics Apps.Events. Registered at `@swamp/gcp/firebasecrashlytics/apps-events`. */
 export const model = {
   type: "@swamp/gcp/firebasecrashlytics/apps-events",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.07.17.1",
@@ -475,6 +475,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -613,7 +618,7 @@ export const model = {
           'Optional. Only available for `topIssues` reports; ignored on other reports and `ListEvents`. For mobile apps, matches substrings of the issue title and subtitle. For web apps, a space-separated list of filter terms matched against the contents of the issue (including the title and the stack trace): Matches must begin at alphanumeric tokens, i.e., \'util.Sorted\' matches \'java.util.SortedSet\' but not \'myutil.SortedArray\'. The filter matches if all filter terms match. All non-alphanumeric characters are ignored for matching. Filtering is assumed to be prefix-search and order-independent unless phrases are surrounded by "". Any terms contained in quotes are searched using exact-match (given filter term "foo", we will not return "foobar"), and must appear in the order given exactly. To get order-dependence but prefix-search, use a * within the quotes ("abc foo*" will match "abc foobar", but not "foo abc" "abcd foobar", or "abc xyz foobar").',
         ).optional(),
         filter_issue_errorTypes: z.string().describe(
-          "Optional. Only counts events of the given error types. Mobile apps only; rejected with `INVALID_ARGUMENT` for web apps. This field matches Issue.error_type.",
+          "Optional. Mobile apps only. Only counts events of the given error types. Rejected with `INVALID_ARGUMENT` for web apps. This field matches Issue.error_type.",
         ).optional(),
         filter_issue_id: z.string().describe(
           "Optional. Only counts events in the given issue ID. This field matches Issue.id.",

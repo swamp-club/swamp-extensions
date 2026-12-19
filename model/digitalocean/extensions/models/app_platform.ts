@@ -191,6 +191,11 @@ const GlobalArgsSchema = z.object({
         drain_seconds: z.number().int().min(1).max(110).optional(),
         grace_period_seconds: z.number().int().min(1).max(600).optional(),
       }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
+      }).optional(),
     })).optional(),
     static_sites: z.array(z.object({
       name: z.string().min(2).max(32).regex(
@@ -368,6 +373,11 @@ const GlobalArgsSchema = z.object({
       termination: z.object({
         grace_period_seconds: z.number().int().min(1).max(600).optional(),
       }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
+      }).optional(),
     })).optional(),
     workers: z.array(z.object({
       name: z.string().min(2).max(32).regex(
@@ -463,6 +473,11 @@ const GlobalArgsSchema = z.object({
         period_seconds: z.number().int().min(1).max(300).optional(),
         success_threshold: z.number().int().min(1).max(1).optional(),
         timeout_seconds: z.number().int().min(1).max(120).optional(),
+      }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
       }).optional(),
     })).optional(),
     functions: z.array(z.object({
@@ -843,6 +858,11 @@ const ResourceSchema = z.object({
           drain_seconds: z.number().optional(),
           grace_period_seconds: z.number().optional(),
         }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
+        }).optional(),
       })).optional(),
       static_sites: z.array(z.object({
         name: z.string().optional(),
@@ -1001,6 +1021,11 @@ const ResourceSchema = z.object({
         termination: z.object({
           grace_period_seconds: z.number().optional(),
         }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
+        }).optional(),
       })).optional(),
       workers: z.array(z.object({
         name: z.string().optional(),
@@ -1089,6 +1114,11 @@ const ResourceSchema = z.object({
           period_seconds: z.number().optional(),
           success_threshold: z.number().optional(),
           timeout_seconds: z.number().optional(),
+        }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
         }).optional(),
       })).optional(),
       functions: z.array(z.object({
@@ -1443,6 +1473,11 @@ const ResourceSchema = z.object({
           drain_seconds: z.number().optional(),
           grace_period_seconds: z.number().optional(),
         }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
+        }).optional(),
       })).optional(),
       static_sites: z.array(z.object({
         name: z.string().optional(),
@@ -1601,6 +1636,11 @@ const ResourceSchema = z.object({
         termination: z.object({
           grace_period_seconds: z.number().optional(),
         }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
+        }).optional(),
       })).optional(),
       workers: z.array(z.object({
         name: z.string().optional(),
@@ -1689,6 +1729,11 @@ const ResourceSchema = z.object({
           period_seconds: z.number().optional(),
           success_threshold: z.number().optional(),
           timeout_seconds: z.number().optional(),
+        }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
         }).optional(),
       })).optional(),
       functions: z.array(z.object({
@@ -2028,6 +2073,11 @@ const ResourceSchema = z.object({
           drain_seconds: z.number().optional(),
           grace_period_seconds: z.number().optional(),
         }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
+        }).optional(),
       })).optional(),
       static_sites: z.array(z.object({
         name: z.string().optional(),
@@ -2186,6 +2236,11 @@ const ResourceSchema = z.object({
         termination: z.object({
           grace_period_seconds: z.number().optional(),
         }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
+        }).optional(),
       })).optional(),
       workers: z.array(z.object({
         name: z.string().optional(),
@@ -2274,6 +2329,11 @@ const ResourceSchema = z.object({
           period_seconds: z.number().optional(),
           success_threshold: z.number().optional(),
           timeout_seconds: z.number().optional(),
+        }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
         }).optional(),
       })).optional(),
       functions: z.array(z.object({
@@ -2566,6 +2626,11 @@ const ResourceSchema = z.object({
         drain_seconds: z.number().optional(),
         grace_period_seconds: z.number().optional(),
       }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
+      }).optional(),
     })).optional(),
     static_sites: z.array(z.object({
       name: z.string().optional(),
@@ -2724,6 +2789,11 @@ const ResourceSchema = z.object({
       termination: z.object({
         grace_period_seconds: z.number().optional(),
       }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
+      }).optional(),
     })).optional(),
     workers: z.array(z.object({
       name: z.string().optional(),
@@ -2812,6 +2882,11 @@ const ResourceSchema = z.object({
         period_seconds: z.number().optional(),
         success_threshold: z.number().optional(),
         timeout_seconds: z.number().optional(),
+      }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
       }).optional(),
     })).optional(),
     functions: z.array(z.object({
@@ -3137,6 +3212,11 @@ const ResourceSchema = z.object({
           drain_seconds: z.number().optional(),
           grace_period_seconds: z.number().optional(),
         }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
+        }).optional(),
       })).optional(),
       static_sites: z.array(z.object({
         name: z.string().optional(),
@@ -3295,6 +3375,11 @@ const ResourceSchema = z.object({
         termination: z.object({
           grace_period_seconds: z.number().optional(),
         }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
+        }).optional(),
       })).optional(),
       workers: z.array(z.object({
         name: z.string().optional(),
@@ -3383,6 +3468,11 @@ const ResourceSchema = z.object({
           period_seconds: z.number().optional(),
           success_threshold: z.number().optional(),
           timeout_seconds: z.number().optional(),
+        }).optional(),
+        insights: z.object({
+          logs: z.object({
+            enabled: z.boolean().optional(),
+          }).optional(),
         }).optional(),
       })).optional(),
       functions: z.array(z.object({
@@ -3705,6 +3795,11 @@ const InputsSchema = z.object({
         drain_seconds: z.number().int().min(1).max(110).optional(),
         grace_period_seconds: z.number().int().min(1).max(600).optional(),
       }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
+      }).optional(),
     })).optional(),
     static_sites: z.array(z.object({
       name: z.string().min(2).max(32).regex(
@@ -3882,6 +3977,11 @@ const InputsSchema = z.object({
       termination: z.object({
         grace_period_seconds: z.number().int().min(1).max(600).optional(),
       }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
+      }).optional(),
     })).optional(),
     workers: z.array(z.object({
       name: z.string().min(2).max(32).regex(
@@ -3977,6 +4077,11 @@ const InputsSchema = z.object({
         period_seconds: z.number().int().min(1).max(300).optional(),
         success_threshold: z.number().int().min(1).max(1).optional(),
         timeout_seconds: z.number().int().min(1).max(120).optional(),
+      }).optional(),
+      insights: z.object({
+        logs: z.object({
+          enabled: z.boolean().optional(),
+        }).optional(),
       }).optional(),
     })).optional(),
     functions: z.array(z.object({
@@ -4167,7 +4272,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean app platform. Registered at `@swamp/digitalocean/app-platform`. */
 export const model = {
   type: "@swamp/digitalocean/app-platform",
-  version: "2026.10.23.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -4261,6 +4366,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

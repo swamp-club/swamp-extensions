@@ -190,59 +190,11 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Optional. Configures the features from a Feature Registry source that need to be loaded onto the FeatureOnlineStore.",
   ).optional(),
-  indexConfig: z.object({
-    bruteForceConfig: z.object({}).describe(
-      "Optional. Configuration options for using brute force search, which simply implements the standard linear search in the database for each query. It is primarily meant for benchmarking and to generate the ground truth for approximate search.",
-    ).optional(),
-    crowdingColumn: z.string().describe(
-      "Optional. Column of crowding. This column contains crowding attribute which is a constraint on a neighbor list produced by FeatureOnlineStoreService.SearchNearestEntities to diversify search results. If NearestNeighborQuery.per_crowding_attribute_neighbor_count is set to K in SearchNearestEntitiesRequest, it's guaranteed that no more than K entities of the same crowding attribute are returned in the response.",
-    ).optional(),
-    distanceMeasureType: z.enum([
-      "DISTANCE_MEASURE_TYPE_UNSPECIFIED",
-      "SQUARED_L2_DISTANCE",
-      "COSINE_DISTANCE",
-      "DOT_PRODUCT_DISTANCE",
-    ]).describe(
-      "Optional. The distance measure used in nearest neighbor search.",
-    ).optional(),
-    embeddingColumn: z.string().describe(
-      "Optional. Column of embedding. This column contains the source data to create index for vector search. embedding_column must be set when using vector search.",
-    ).optional(),
-    embeddingDimension: z.number().int().describe(
-      "Optional. The number of dimensions of the input embedding.",
-    ).optional(),
-    filterColumns: z.array(z.string()).describe(
-      "Optional. Columns of features that're used to filter vector search results.",
-    ).optional(),
-    treeAhConfig: z.object({
-      leafNodeEmbeddingCount: z.string().describe(
-        "Optional. Number of embeddings on each leaf node. The default value is 1000 if not set.",
-      ).optional(),
-    }).describe(
-      "Optional. Configuration options for the tree-AH algorithm (Shallow tree + Asymmetric Hashing). Please refer to this paper for more details: https://arxiv.org/abs/1908.10396",
-    ).optional(),
-  }).describe(
-    "Optional. Configuration for index preparation for vector search. It contains the required configurations to create an index from source data, so that approximate nearest neighbor (a.k.a ANN) algorithms search can be performed during online serving.",
-  ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     'Optional. The labels with user-defined metadata to organize your FeatureViews. Label keys and values can be no longer than 64 characters (Unicode codepoints), can only contain lowercase letters, numeric characters, underscores and dashes. International characters are allowed. See https://goo.gl/xmQnxf for more information on and examples of labels. No more than 64 user labels can be associated with one FeatureOnlineStore(System labels are excluded)." System reserved label keys are prefixed with "aiplatform.googleapis.com/" and are immutable.',
   ).optional(),
   name: z.string().describe(
     "Identifier. Name of the FeatureView. Format: `projects/{project}/locations/{location}/featureOnlineStores/{feature_online_store}/featureViews/{feature_view}`",
-  ).optional(),
-  optimizedConfig: z.object({
-    automaticResources: z.object({
-      maxReplicaCount: z.number().int().describe(
-        "Immutable. The maximum number of replicas that may be deployed on when the traffic against it increases. If the requested value is too large, the deployment will error, but if deployment succeeds then the ability to scale to that many replicas is guaranteed (barring service outages). If traffic increases beyond what its replicas at maximum may handle, a portion of the traffic will be dropped. If this value is not provided, a no upper bound for scaling under heavy traffic will be assume, though Agent Platform may be unable to scale beyond certain replica number.",
-      ).optional(),
-      minReplicaCount: z.number().int().describe(
-        "Immutable. The minimum number of replicas that will be always deployed on. If traffic against it increases, it may dynamically be deployed onto more replicas up to max_replica_count, and as traffic decreases, some of these extra replicas may be freed. If the requested value is too large, the deployment will error.",
-      ).optional(),
-    }).describe(
-      "Optional. A description of resources that the FeatureView uses, which to large degree are decided by Vertex AI, and optionally allows only a modest additional configuration. If min_replica_count is not set, the default value is 2. If max_replica_count is not set, the default value is 6. The max allowed replica count is 1000.",
-    ).optional(),
-  }).describe(
-    "Optional. Configuration for FeatureView created under Optimized FeatureOnlineStore.",
   ).optional(),
   serviceAgentType: z.enum([
     "SERVICE_AGENT_TYPE_UNSPECIFIED",
@@ -260,16 +212,6 @@ const GlobalArgsSchema = z.object({
     ).optional(),
   }).describe(
     "Configures when data is to be synced/updated for this FeatureView. At the end of the sync the latest featureValues for each entityId of this FeatureView are made ready for online serving.",
-  ).optional(),
-  vertexRagSource: z.object({
-    ragCorpusId: z.string().describe(
-      "Optional. The RAG corpus id corresponding to this FeatureView.",
-    ).optional(),
-    uri: z.string().describe(
-      "Required. The BigQuery view/table URI that will be materialized on each manual sync trigger. The table/view is expected to have the following columns and types at least: - `corpus_id` (STRING, NULLABLE/REQUIRED) - `file_id` (STRING, NULLABLE/REQUIRED) - `chunk_id` (STRING, NULLABLE/REQUIRED) - `chunk_data_type` (STRING, NULLABLE/REQUIRED) - `chunk_data` (STRING, NULLABLE/REQUIRED) - `embeddings` (FLOAT, REPEATED) - `file_original_uri` (STRING, NULLABLE/REQUIRED)",
-    ).optional(),
-  }).describe(
-    "Optional. The Vertex RAG Source that the FeatureView is linked to.",
   ).optional(),
   featureViewId: z.string().describe(
     "Required. The ID to use for the FeatureView, which will become the final component of the FeatureView's resource name. This value may be up to 60 characters, and valid characters are `[a-z0-9_]`. The first character cannot be a number. The value must be unique within a FeatureOnlineStore.",
@@ -374,59 +316,11 @@ const InputsSchema = z.object({
   }).describe(
     "Optional. Configures the features from a Feature Registry source that need to be loaded onto the FeatureOnlineStore.",
   ).optional(),
-  indexConfig: z.object({
-    bruteForceConfig: z.object({}).describe(
-      "Optional. Configuration options for using brute force search, which simply implements the standard linear search in the database for each query. It is primarily meant for benchmarking and to generate the ground truth for approximate search.",
-    ).optional(),
-    crowdingColumn: z.string().describe(
-      "Optional. Column of crowding. This column contains crowding attribute which is a constraint on a neighbor list produced by FeatureOnlineStoreService.SearchNearestEntities to diversify search results. If NearestNeighborQuery.per_crowding_attribute_neighbor_count is set to K in SearchNearestEntitiesRequest, it's guaranteed that no more than K entities of the same crowding attribute are returned in the response.",
-    ).optional(),
-    distanceMeasureType: z.enum([
-      "DISTANCE_MEASURE_TYPE_UNSPECIFIED",
-      "SQUARED_L2_DISTANCE",
-      "COSINE_DISTANCE",
-      "DOT_PRODUCT_DISTANCE",
-    ]).describe(
-      "Optional. The distance measure used in nearest neighbor search.",
-    ).optional(),
-    embeddingColumn: z.string().describe(
-      "Optional. Column of embedding. This column contains the source data to create index for vector search. embedding_column must be set when using vector search.",
-    ).optional(),
-    embeddingDimension: z.number().int().describe(
-      "Optional. The number of dimensions of the input embedding.",
-    ).optional(),
-    filterColumns: z.array(z.string()).describe(
-      "Optional. Columns of features that're used to filter vector search results.",
-    ).optional(),
-    treeAhConfig: z.object({
-      leafNodeEmbeddingCount: z.string().describe(
-        "Optional. Number of embeddings on each leaf node. The default value is 1000 if not set.",
-      ).optional(),
-    }).describe(
-      "Optional. Configuration options for the tree-AH algorithm (Shallow tree + Asymmetric Hashing). Please refer to this paper for more details: https://arxiv.org/abs/1908.10396",
-    ).optional(),
-  }).describe(
-    "Optional. Configuration for index preparation for vector search. It contains the required configurations to create an index from source data, so that approximate nearest neighbor (a.k.a ANN) algorithms search can be performed during online serving.",
-  ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     'Optional. The labels with user-defined metadata to organize your FeatureViews. Label keys and values can be no longer than 64 characters (Unicode codepoints), can only contain lowercase letters, numeric characters, underscores and dashes. International characters are allowed. See https://goo.gl/xmQnxf for more information on and examples of labels. No more than 64 user labels can be associated with one FeatureOnlineStore(System labels are excluded)." System reserved label keys are prefixed with "aiplatform.googleapis.com/" and are immutable.',
   ).optional(),
   name: z.string().describe(
     "Identifier. Name of the FeatureView. Format: `projects/{project}/locations/{location}/featureOnlineStores/{feature_online_store}/featureViews/{feature_view}`",
-  ).optional(),
-  optimizedConfig: z.object({
-    automaticResources: z.object({
-      maxReplicaCount: z.number().int().describe(
-        "Immutable. The maximum number of replicas that may be deployed on when the traffic against it increases. If the requested value is too large, the deployment will error, but if deployment succeeds then the ability to scale to that many replicas is guaranteed (barring service outages). If traffic increases beyond what its replicas at maximum may handle, a portion of the traffic will be dropped. If this value is not provided, a no upper bound for scaling under heavy traffic will be assume, though Agent Platform may be unable to scale beyond certain replica number.",
-      ).optional(),
-      minReplicaCount: z.number().int().describe(
-        "Immutable. The minimum number of replicas that will be always deployed on. If traffic against it increases, it may dynamically be deployed onto more replicas up to max_replica_count, and as traffic decreases, some of these extra replicas may be freed. If the requested value is too large, the deployment will error.",
-      ).optional(),
-    }).describe(
-      "Optional. A description of resources that the FeatureView uses, which to large degree are decided by Vertex AI, and optionally allows only a modest additional configuration. If min_replica_count is not set, the default value is 2. If max_replica_count is not set, the default value is 6. The max allowed replica count is 1000.",
-    ).optional(),
-  }).describe(
-    "Optional. Configuration for FeatureView created under Optimized FeatureOnlineStore.",
   ).optional(),
   serviceAgentType: z.enum([
     "SERVICE_AGENT_TYPE_UNSPECIFIED",
@@ -444,16 +338,6 @@ const InputsSchema = z.object({
     ).optional(),
   }).describe(
     "Configures when data is to be synced/updated for this FeatureView. At the end of the sync the latest featureValues for each entityId of this FeatureView are made ready for online serving.",
-  ).optional(),
-  vertexRagSource: z.object({
-    ragCorpusId: z.string().describe(
-      "Optional. The RAG corpus id corresponding to this FeatureView.",
-    ).optional(),
-    uri: z.string().describe(
-      "Required. The BigQuery view/table URI that will be materialized on each manual sync trigger. The table/view is expected to have the following columns and types at least: - `corpus_id` (STRING, NULLABLE/REQUIRED) - `file_id` (STRING, NULLABLE/REQUIRED) - `chunk_id` (STRING, NULLABLE/REQUIRED) - `chunk_data_type` (STRING, NULLABLE/REQUIRED) - `chunk_data` (STRING, NULLABLE/REQUIRED) - `embeddings` (FLOAT, REPEATED) - `file_original_uri` (STRING, NULLABLE/REQUIRED)",
-    ).optional(),
-  }).describe(
-    "Optional. The Vertex RAG Source that the FeatureView is linked to.",
   ).optional(),
   featureViewId: z.string().describe(
     "Required. The ID to use for the FeatureView, which will become the final component of the FeatureView's resource name. This value may be up to 60 characters, and valid characters are `[a-z0-9_]`. The first character cannot be a number. The value must be unique within a FeatureOnlineStore.",
@@ -495,7 +379,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform FeatureOnlineStores.FeatureViews. Registered at `@swamp/gcp/aiplatform/featureonlinestores-featureviews`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/featureonlinestores-featureviews",
-  version: "2026.11.13.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -721,6 +605,19 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Removed: indexConfig, optimizedConfig, vertexRagSource",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const {
+          indexConfig: _indexConfig,
+          optimizedConfig: _optimizedConfig,
+          vertexRagSource: _vertexRagSource,
+          ...rest
+        } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -752,21 +649,12 @@ export const model = {
         if (g["featureRegistrySource"] !== undefined) {
           body["featureRegistrySource"] = g["featureRegistrySource"];
         }
-        if (g["indexConfig"] !== undefined) {
-          body["indexConfig"] = g["indexConfig"];
-        }
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["name"] !== undefined) body["name"] = g["name"];
-        if (g["optimizedConfig"] !== undefined) {
-          body["optimizedConfig"] = g["optimizedConfig"];
-        }
         if (g["serviceAgentType"] !== undefined) {
           body["serviceAgentType"] = g["serviceAgentType"];
         }
         if (g["syncConfig"] !== undefined) body["syncConfig"] = g["syncConfig"];
-        if (g["vertexRagSource"] !== undefined) {
-          body["vertexRagSource"] = g["vertexRagSource"];
-        }
         if (g["featureViewId"] !== undefined) {
           params["featureViewId"] = String(g["featureViewId"]);
         }
@@ -887,19 +775,10 @@ export const model = {
         if (g["featureRegistrySource"] !== undefined) {
           body["featureRegistrySource"] = g["featureRegistrySource"];
         }
-        if (g["indexConfig"] !== undefined) {
-          body["indexConfig"] = g["indexConfig"];
-        }
-        if (g["optimizedConfig"] !== undefined) {
-          body["optimizedConfig"] = g["optimizedConfig"];
-        }
         if (g["serviceAgentType"] !== undefined) {
           body["serviceAgentType"] = g["serviceAgentType"];
         }
         if (g["syncConfig"] !== undefined) body["syncConfig"] = g["syncConfig"];
-        if (g["vertexRagSource"] !== undefined) {
-          body["vertexRagSource"] = g["vertexRagSource"];
-        }
         const updateMaskKeys = Object.keys(body);
         if (updateMaskKeys.length > 0) {
           params["updateMask"] = updateMaskKeys.join(",");

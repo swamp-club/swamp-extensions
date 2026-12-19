@@ -178,6 +178,9 @@ const GlobalArgsSchema = z.object({
     includePatterns: z.array(z.string().min(1).max(500)).optional(),
     includeSubdomains: z.boolean().optional(),
   }).describe("Additional options for the crawler.").optional(),
+  ownedZoneCrawl: z.boolean().describe(
+    "Crawl a site on a Cloudflare zone that your account owns faster: the crawler ignores the robots.txt Crawl-delay and fetches several pages of the site at once, adapting to how the origin responds. Requests to that site identify as `CloudflareBrowserRenderingCrawler/1.0 (owned-zone; ...)`. robots.txt Allow/Disallow rules and Content-Signal still apply. The URL's hostname must be on an active zone owned by your account, or the request fails with 400. Links to sites on other zones are crawled normally. Default: false.",
+  ).optional(),
   pdfOptions: z.object({
     displayHeaderFooter: z.boolean().optional(),
     footerTemplate: z.string().optional(),
@@ -538,6 +541,7 @@ const InputsSchema = z.object({
     includePatterns: z.array(z.string().min(1).max(500)).optional(),
     includeSubdomains: z.boolean().optional(),
   }).optional(),
+  ownedZoneCrawl: z.boolean().optional(),
   pdfOptions: z.object({
     displayHeaderFooter: z.boolean().optional(),
     footerTemplate: z.string().optional(),
@@ -661,7 +665,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Crawl. Registered at `@swamp/cloudflare/browser-rendering/crawl`. */
 export const model = {
   type: "@swamp/cloudflare/browser-rendering/crawl",
-  version: "2026.12.16.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.08.15.1",
@@ -740,6 +744,11 @@ export const model = {
         "Added: elements, interestingOnly, pdfOptions, root, screenshotOptions, scrollPage, selector",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Added: ownedZoneCrawl",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -806,6 +815,9 @@ export const model = {
         if (g.maxAge !== undefined) body.maxAge = g.maxAge;
         if (g.modifiedSince !== undefined) body.modifiedSince = g.modifiedSince;
         if (g.options !== undefined) body.options = g.options;
+        if (g.ownedZoneCrawl !== undefined) {
+          body.ownedZoneCrawl = g.ownedZoneCrawl;
+        }
         if (g.pdfOptions !== undefined) body.pdfOptions = g.pdfOptions;
         if (g.rejectRequestPattern !== undefined) {
           body.rejectRequestPattern = g.rejectRequestPattern;
@@ -912,6 +924,9 @@ export const model = {
         if (g.maxAge !== undefined) filters.push(["maxAge", String(g.maxAge)]);
         if (g.modifiedSince !== undefined) {
           filters.push(["modifiedSince", String(g.modifiedSince)]);
+        }
+        if (g.ownedZoneCrawl !== undefined) {
+          filters.push(["ownedZoneCrawl", String(g.ownedZoneCrawl)]);
         }
         if (g.render !== undefined) filters.push(["render", String(g.render)]);
         if (g.root !== undefined) filters.push(["root", String(g.root)]);

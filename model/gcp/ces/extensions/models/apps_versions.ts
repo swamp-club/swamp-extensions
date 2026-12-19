@@ -566,6 +566,9 @@ const StateSchema = z.object({
           respondImmediately: z.object({
             responses: z.unknown(),
           }).partial(),
+          setVariables: z.object({
+            variables: z.unknown(),
+          }).partial(),
           transferAgent: z.object({
             agent: z.unknown(),
           }).partial(),
@@ -1040,7 +1043,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gemini Enterprise for Customer Experience Apps.Versions. Registered at `@swamp/gcp/ces/apps-versions`. */
 export const model = {
   type: "@swamp/gcp/ces/apps-versions",
-  version: "2026.12.09.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1317,6 +1320,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.09.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

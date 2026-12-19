@@ -192,54 +192,6 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Contains settings for the Cloud Bigtable instance that will be created to serve featureValues for all FeatureViews under this FeatureOnlineStore.",
   ).optional(),
-  dedicatedServingEndpoint: z.object({
-    privateServiceConnectConfig: z.object({
-      enablePrivateServiceConnect: z.boolean().describe(
-        "Required. If true, expose the IndexEndpoint via private service connect.",
-      ).optional(),
-      projectAllowlist: z.array(z.string()).describe(
-        "A list of Projects from which the forwarding rule will target the service attachment.",
-      ).optional(),
-      pscAutomationConfigs: z.array(z.object({
-        errorMessage: z.string().describe(
-          "Output only. Error message if the PSC service automation failed.",
-        ).optional(),
-        forwardingRule: z.string().describe(
-          "Output only. Forwarding rule created by the PSC service automation.",
-        ).optional(),
-        ipAddress: z.string().describe(
-          "Output only. IP address rule created by the PSC service automation.",
-        ).optional(),
-        network: z.string().describe(
-          "Required. The full name of the Google Compute Engine [network](https://cloud.google.com/compute/docs/networks-and-firewalls#networks). [Format](https://cloud.google.com/compute/docs/reference/rest/v1/networks/get): `projects/{project}/global/networks/{network}`.",
-        ).optional(),
-        projectId: z.string().describe(
-          "Required. Project id used to create forwarding rule.",
-        ).optional(),
-        state: z.enum([
-          "PSC_AUTOMATION_STATE_UNSPECIFIED",
-          "PSC_AUTOMATION_STATE_SUCCESSFUL",
-          "PSC_AUTOMATION_STATE_FAILED",
-        ]).describe("Output only. The state of the PSC service automation.")
-          .optional(),
-      })).describe(
-        "Optional. List of projects and networks where the PSC endpoints will be created. This field is used by Online Inference(Prediction) only.",
-      ).optional(),
-      serviceAttachment: z.string().describe(
-        "Output only. The name of the generated service attachment resource. This is only populated if the endpoint is deployed with PrivateServiceConnect.",
-      ).optional(),
-    }).describe(
-      "Optional. Private service connect config. The private service connection is available only for Optimized storage type, not for embedding management now. If PrivateServiceConnectConfig.enable_private_service_connect set to true, customers will use private service connection to send request. Otherwise, the connection will set to public endpoint.",
-    ).optional(),
-    publicEndpointDomainName: z.string().describe(
-      "Output only. This field will be populated with the domain name to use for this FeatureOnlineStore",
-    ).optional(),
-    serviceAttachment: z.string().describe(
-      "Output only. The name of the service attachment resource. Populated if private service connect is enabled and after FeatureViewSync is created.",
-    ).optional(),
-  }).describe(
-    "Optional. The dedicated serving endpoint for this FeatureOnlineStore, which is different from common Vertex service endpoint.",
-  ).optional(),
   encryptionSpec: z.object({
     kmsKeyName: z.string().describe(
       "Required. Resource name of the Cloud KMS key used to protect the resource. The Cloud KMS key must be in the same region as the resource. It must have the format `projects/{project}/locations/{location}/keyRings/{key_ring}/cryptoKeys/{crypto_key}`.",
@@ -252,9 +204,6 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   name: z.string().describe(
     "Identifier. Name of the FeatureOnlineStore. Format: `projects/{project}/locations/{location}/featureOnlineStores/{featureOnlineStore}`",
-  ).optional(),
-  optimized: z.object({}).describe(
-    "Contains settings for the Optimized store that will be created to serve featureValues for all FeatureViews under this FeatureOnlineStore. When choose Optimized storage type, need to set PrivateServiceConnectConfig.enable_private_service_connect to use private endpoint. Otherwise will use public endpoint by default.",
   ).optional(),
   featureOnlineStoreId: z.string().describe(
     "Required. The ID to use for this FeatureOnlineStore, which will become the final component of the FeatureOnlineStore's resource name. This value may be up to 60 characters, and valid characters are `[a-z0-9_]`. The first character cannot be a number. The value must be unique within the project and location.",
@@ -350,54 +299,6 @@ const InputsSchema = z.object({
   }).describe(
     "Contains settings for the Cloud Bigtable instance that will be created to serve featureValues for all FeatureViews under this FeatureOnlineStore.",
   ).optional(),
-  dedicatedServingEndpoint: z.object({
-    privateServiceConnectConfig: z.object({
-      enablePrivateServiceConnect: z.boolean().describe(
-        "Required. If true, expose the IndexEndpoint via private service connect.",
-      ).optional(),
-      projectAllowlist: z.array(z.string()).describe(
-        "A list of Projects from which the forwarding rule will target the service attachment.",
-      ).optional(),
-      pscAutomationConfigs: z.array(z.object({
-        errorMessage: z.string().describe(
-          "Output only. Error message if the PSC service automation failed.",
-        ).optional(),
-        forwardingRule: z.string().describe(
-          "Output only. Forwarding rule created by the PSC service automation.",
-        ).optional(),
-        ipAddress: z.string().describe(
-          "Output only. IP address rule created by the PSC service automation.",
-        ).optional(),
-        network: z.string().describe(
-          "Required. The full name of the Google Compute Engine [network](https://cloud.google.com/compute/docs/networks-and-firewalls#networks). [Format](https://cloud.google.com/compute/docs/reference/rest/v1/networks/get): `projects/{project}/global/networks/{network}`.",
-        ).optional(),
-        projectId: z.string().describe(
-          "Required. Project id used to create forwarding rule.",
-        ).optional(),
-        state: z.enum([
-          "PSC_AUTOMATION_STATE_UNSPECIFIED",
-          "PSC_AUTOMATION_STATE_SUCCESSFUL",
-          "PSC_AUTOMATION_STATE_FAILED",
-        ]).describe("Output only. The state of the PSC service automation.")
-          .optional(),
-      })).describe(
-        "Optional. List of projects and networks where the PSC endpoints will be created. This field is used by Online Inference(Prediction) only.",
-      ).optional(),
-      serviceAttachment: z.string().describe(
-        "Output only. The name of the generated service attachment resource. This is only populated if the endpoint is deployed with PrivateServiceConnect.",
-      ).optional(),
-    }).describe(
-      "Optional. Private service connect config. The private service connection is available only for Optimized storage type, not for embedding management now. If PrivateServiceConnectConfig.enable_private_service_connect set to true, customers will use private service connection to send request. Otherwise, the connection will set to public endpoint.",
-    ).optional(),
-    publicEndpointDomainName: z.string().describe(
-      "Output only. This field will be populated with the domain name to use for this FeatureOnlineStore",
-    ).optional(),
-    serviceAttachment: z.string().describe(
-      "Output only. The name of the service attachment resource. Populated if private service connect is enabled and after FeatureViewSync is created.",
-    ).optional(),
-  }).describe(
-    "Optional. The dedicated serving endpoint for this FeatureOnlineStore, which is different from common Vertex service endpoint.",
-  ).optional(),
   encryptionSpec: z.object({
     kmsKeyName: z.string().describe(
       "Required. Resource name of the Cloud KMS key used to protect the resource. The Cloud KMS key must be in the same region as the resource. It must have the format `projects/{project}/locations/{location}/keyRings/{key_ring}/cryptoKeys/{crypto_key}`.",
@@ -410,9 +311,6 @@ const InputsSchema = z.object({
   ).optional(),
   name: z.string().describe(
     "Identifier. Name of the FeatureOnlineStore. Format: `projects/{project}/locations/{location}/featureOnlineStores/{featureOnlineStore}`",
-  ).optional(),
-  optimized: z.object({}).describe(
-    "Contains settings for the Optimized store that will be created to serve featureValues for all FeatureViews under this FeatureOnlineStore. When choose Optimized storage type, need to set PrivateServiceConnectConfig.enable_private_service_connect to use private endpoint. Otherwise will use public endpoint by default.",
   ).optional(),
   featureOnlineStoreId: z.string().describe(
     "Required. The ID to use for this FeatureOnlineStore, which will become the final component of the FeatureOnlineStore's resource name. This value may be up to 60 characters, and valid characters are `[a-z0-9_]`. The first character cannot be a number. The value must be unique within the project and location.",
@@ -448,7 +346,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform FeatureOnlineStores. Registered at `@swamp/gcp/aiplatform/featureonlinestores`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/featureonlinestores",
-  version: "2026.11.13.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -669,6 +567,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Removed: dedicatedServingEndpoint, optimized",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const {
+          dedicatedServingEndpoint: _dedicatedServingEndpoint,
+          optimized: _optimized,
+          ...rest
+        } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -697,15 +607,11 @@ export const model = {
         }`;
         const body: Record<string, unknown> = {};
         if (g["bigtable"] !== undefined) body["bigtable"] = g["bigtable"];
-        if (g["dedicatedServingEndpoint"] !== undefined) {
-          body["dedicatedServingEndpoint"] = g["dedicatedServingEndpoint"];
-        }
         if (g["encryptionSpec"] !== undefined) {
           body["encryptionSpec"] = g["encryptionSpec"];
         }
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["name"] !== undefined) body["name"] = g["name"];
-        if (g["optimized"] !== undefined) body["optimized"] = g["optimized"];
         if (g["featureOnlineStoreId"] !== undefined) {
           params["featureOnlineStoreId"] = String(g["featureOnlineStoreId"]);
         }
@@ -820,13 +726,9 @@ export const model = {
         }
         const body: Record<string, unknown> = {};
         if (g["bigtable"] !== undefined) body["bigtable"] = g["bigtable"];
-        if (g["dedicatedServingEndpoint"] !== undefined) {
-          body["dedicatedServingEndpoint"] = g["dedicatedServingEndpoint"];
-        }
         if (g["encryptionSpec"] !== undefined) {
           body["encryptionSpec"] = g["encryptionSpec"];
         }
-        if (g["optimized"] !== undefined) body["optimized"] = g["optimized"];
         const updateMaskKeys = Object.keys(body);
         if (updateMaskKeys.length > 0) {
           params["updateMask"] = updateMaskKeys.join(",");

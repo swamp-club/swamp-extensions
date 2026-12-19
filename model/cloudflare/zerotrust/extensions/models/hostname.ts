@@ -44,7 +44,12 @@ const GlobalArgsSchema = z.object({
   ),
   comment: z.string().describe("An optional description of the hostname route.")
     .optional(),
-  hostname: z.string().describe("The hostname of the route.").optional(),
+  hostname: z.string().describe(
+    "The hostname of the route. Exact routes require a canonical lowercase ASCII/Punycode hostname, without a trailing dot or wildcards. Suffix routes normalize the hostname when it is written.",
+  ).optional(),
+  match_type: z.string().describe(
+    "Whether the route matches only its hostname (`exact`) or also all of its subdomains (`suffix`). Routes created before match types were introduced use `suffix`.",
+  ).optional(),
   tunnel_id: z.string().max(36).describe("UUID of the tunnel.").optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -63,6 +68,7 @@ const ResourceSchema = z.object({
   deleted_at: z.string().optional(),
   hostname: z.string().optional(),
   id: z.string(),
+  match_type: z.string().optional(),
   tun_type: z.string().optional(),
   tunnel_id: z.string().optional(),
   tunnel_name: z.string().optional(),
@@ -75,6 +81,7 @@ const InputsSchema = z.object({
   name: z.string().optional(),
   comment: z.string().optional(),
   hostname: z.string().optional(),
+  match_type: z.string().optional(),
   tunnel_id: z.string().max(36).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -84,7 +91,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Hostname. Registered at `@swamp/cloudflare/zerotrust/hostname`. */
 export const model = {
   type: "@swamp/cloudflare/zerotrust/hostname",
-  version: "2026.10.23.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -136,6 +143,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Added: match_type",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -168,6 +180,7 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g.comment !== undefined) body.comment = g.comment;
         if (g.hostname !== undefined) body.hostname = g.hostname;
+        if (g.match_type !== undefined) body.match_type = g.match_type;
         if (g.tunnel_id !== undefined) body.tunnel_id = g.tunnel_id;
         const result = await create(endpoint, body, {
           apiToken: g.apiToken,
@@ -230,6 +243,9 @@ export const model = {
         }
         if (g.hostname !== undefined) {
           filters.push(["hostname", String(g.hostname)]);
+        }
+        if (g.match_type !== undefined) {
+          filters.push(["match_type", String(g.match_type)]);
         }
         if (g.tunnel_id !== undefined) {
           filters.push(["tunnel_id", String(g.tunnel_id)]);
@@ -359,6 +375,7 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g.comment !== undefined) body.comment = g.comment;
         if (g.hostname !== undefined) body.hostname = g.hostname;
+        if (g.match_type !== undefined) body.match_type = g.match_type;
         if (g.tunnel_id !== undefined) body.tunnel_id = g.tunnel_id;
         const result = await update(endpoint, existing.id, body, "PATCH", {
           apiToken: g.apiToken,

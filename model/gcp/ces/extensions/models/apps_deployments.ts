@@ -339,9 +339,7 @@ const GlobalArgsSchema = z.object({
     "MODALITY_TEXT",
     "MODALITY_VOICE",
     "MODALITY_VIDEO",
-  ]).describe(
-    "Optional. The modality of the deployment. Note: Deployment-level modality override is gated behind an allowlist. Contact the CXAS team to enable this field.",
-  ).optional(),
+  ]).describe("Optional. The modality of the deployment.").optional(),
   modelSettings: z.object({
     model: z.string().describe(
       "Optional. The LLM model that the agent should use. If not set, the agent will inherit the model from its parent agent.",
@@ -357,7 +355,7 @@ const GlobalArgsSchema = z.object({
       "HIGH",
     ]).describe("Optional. The thinking level of the model.").optional(),
   }).describe(
-    "Optional. Model settings for the deployment. Overrides model settings configured at the app/agent levels. Note: Deployment-level model settings override is gated behind an allowlist. Contact the CXAS team to enable this field.",
+    "Optional. Model settings for the deployment. Overrides model settings configured at the app/agent levels.",
   ).optional(),
   name: z.string().describe(
     "Identifier. The resource name of the deployment. Format: `projects/{project}/locations/{location}/apps/{app}/deployments/{deployment}`",
@@ -669,9 +667,7 @@ const InputsSchema = z.object({
     "MODALITY_TEXT",
     "MODALITY_VOICE",
     "MODALITY_VIDEO",
-  ]).describe(
-    "Optional. The modality of the deployment. Note: Deployment-level modality override is gated behind an allowlist. Contact the CXAS team to enable this field.",
-  ).optional(),
+  ]).describe("Optional. The modality of the deployment.").optional(),
   modelSettings: z.object({
     model: z.string().describe(
       "Optional. The LLM model that the agent should use. If not set, the agent will inherit the model from its parent agent.",
@@ -687,7 +683,7 @@ const InputsSchema = z.object({
       "HIGH",
     ]).describe("Optional. The thinking level of the model.").optional(),
   }).describe(
-    "Optional. Model settings for the deployment. Overrides model settings configured at the app/agent levels. Note: Deployment-level model settings override is gated behind an allowlist. Contact the CXAS team to enable this field.",
+    "Optional. Model settings for the deployment. Overrides model settings configured at the app/agent levels.",
   ).optional(),
   name: z.string().describe(
     "Identifier. The resource name of the deployment. Format: `projects/{project}/locations/{location}/apps/{app}/deployments/{deployment}`",
@@ -750,7 +746,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gemini Enterprise for Customer Experience Apps.Deployments. Registered at `@swamp/gcp/ces/apps-deployments`. */
 export const model = {
   type: "@swamp/gcp/ces/apps-deployments",
-  version: "2026.12.09.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -931,6 +927,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.09.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

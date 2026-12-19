@@ -170,26 +170,26 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     }).describe("Defines a CertificateAuthorityServiceConfig.").optional(),
   }).describe(
-    "Required. The CA that issues the workload certificate. It includes the CA address, type, authentication to CA service, etc.",
+    "Required. The CA that issues the certificate. It includes the CA address, type, authentication to CA service, etc.",
   ).optional(),
   description: z.string().describe(
     "Optional. One or more paragraphs of text description of a CertificateIssuanceConfig.",
   ).optional(),
   keyAlgorithm: z.enum(["KEY_ALGORITHM_UNSPECIFIED", "RSA_2048", "ECDSA_P256"])
     .describe(
-      "Required. The key algorithm to use when generating the private key.",
+      "Optional. The key algorithm to use when generating the private key. Required when using CertificateAuthorityServiceConfig.",
     ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. Set of labels associated with a CertificateIssuanceConfig.",
   ).optional(),
   lifetime: z.string().describe(
-    "Required. Workload certificate lifetime requested.",
+    "Optional. Certificate lifetime requested from the CA. Required when using CertificateAuthorityServiceConfig.",
   ).optional(),
   name: z.string().describe(
     "Identifier. A user-defined name of the certificate issuance config. CertificateIssuanceConfig names must be unique globally and match pattern `projects/*/locations/*/certificateIssuanceConfigs/*`.",
   ).optional(),
   rotationWindowPercentage: z.number().int().describe(
-    "Required. Specifies the percentage of elapsed time of the certificate lifetime to wait before renewing the certificate. Must be a number between 1-99, inclusive.",
+    "Optional. Specifies the percentage of elapsed time of the certificate lifetime to wait before renewing the certificate. Must be a number between 1-99, inclusive. Required when using CertificateAuthorityServiceConfig.",
   ).optional(),
   tags: z.record(z.string(), z.string()).describe(
     'Optional. Input only. Immutable. Tag keys/values directly bound to this resource. For example: "123/environment": "production", "123/costCenter": "marketing"',
@@ -235,26 +235,26 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe("Defines a CertificateAuthorityServiceConfig.").optional(),
   }).describe(
-    "Required. The CA that issues the workload certificate. It includes the CA address, type, authentication to CA service, etc.",
+    "Required. The CA that issues the certificate. It includes the CA address, type, authentication to CA service, etc.",
   ).optional(),
   description: z.string().describe(
     "Optional. One or more paragraphs of text description of a CertificateIssuanceConfig.",
   ).optional(),
   keyAlgorithm: z.enum(["KEY_ALGORITHM_UNSPECIFIED", "RSA_2048", "ECDSA_P256"])
     .describe(
-      "Required. The key algorithm to use when generating the private key.",
+      "Optional. The key algorithm to use when generating the private key. Required when using CertificateAuthorityServiceConfig.",
     ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. Set of labels associated with a CertificateIssuanceConfig.",
   ).optional(),
   lifetime: z.string().describe(
-    "Required. Workload certificate lifetime requested.",
+    "Optional. Certificate lifetime requested from the CA. Required when using CertificateAuthorityServiceConfig.",
   ).optional(),
   name: z.string().describe(
     "Identifier. A user-defined name of the certificate issuance config. CertificateIssuanceConfig names must be unique globally and match pattern `projects/*/locations/*/certificateIssuanceConfigs/*`.",
   ).optional(),
   rotationWindowPercentage: z.number().int().describe(
-    "Required. Specifies the percentage of elapsed time of the certificate lifetime to wait before renewing the certificate. Must be a number between 1-99, inclusive.",
+    "Optional. Specifies the percentage of elapsed time of the certificate lifetime to wait before renewing the certificate. Must be a number between 1-99, inclusive. Required when using CertificateAuthorityServiceConfig.",
   ).optional(),
   tags: z.record(z.string(), z.string()).describe(
     'Optional. Input only. Immutable. Tag keys/values directly bound to this resource. For example: "123/environment": "production", "123/costCenter": "marketing"',
@@ -293,7 +293,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Certificate Manager CertificateIssuanceConfigs. Registered at `@swamp/gcp/certificatemanager/certificateissuanceconfigs`. */
 export const model = {
   type: "@swamp/gcp/certificatemanager/certificateissuanceconfigs",
-  version: "2026.11.13.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -442,6 +442,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

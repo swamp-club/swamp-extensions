@@ -164,10 +164,10 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   activeVolumeCount: z.number().int().describe(
-    "Optional. The number of active volumes. Default: 100.",
+    "Optional. The number of active volumes in the pool. Must be positive if set. Default: 100. Note: The pool's total provisioned IOPS (`active_volume_count * active_volume_iops`) must be at least 3,000.",
   ).optional(),
   activeVolumeIops: z.number().int().describe(
-    "Optional. The number of IOPs provisioned per active volume.",
+    "Optional. The number of IOPS provisioned per active volume. Must be between 500 and 10,000 if set. Default: 500. Note: The pool's total provisioned IOPS (`active_volume_count * active_volume_iops`) must be at least 3,000.",
   ).optional(),
   autoFreezeDelay: z.string().describe(
     "Optional. How long a volume stays `WARM` after it is deactivated before it is automatically frozen (moved to `COLD`). Must be positive if set. Default: 7 days.",
@@ -219,10 +219,10 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   activeVolumeCount: z.number().int().describe(
-    "Optional. The number of active volumes. Default: 100.",
+    "Optional. The number of active volumes in the pool. Must be positive if set. Default: 100. Note: The pool's total provisioned IOPS (`active_volume_count * active_volume_iops`) must be at least 3,000.",
   ).optional(),
   activeVolumeIops: z.number().int().describe(
-    "Optional. The number of IOPs provisioned per active volume.",
+    "Optional. The number of IOPS provisioned per active volume. Must be between 500 and 10,000 if set. Default: 500. Note: The pool's total provisioned IOPS (`active_volume_count * active_volume_iops`) must be at least 3,000.",
   ).optional(),
   autoFreezeDelay: z.string().describe(
     "Optional. How long a volume stays `WARM` after it is deactivated before it is automatically frozen (moved to `COLD`). Must be positive if set. Default: 7 days.",
@@ -276,7 +276,14 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Filestore VolumePools. Registered at `@swamp/gcp/file/volumepools`. */
 export const model = {
   type: "@swamp/gcp/file/volumepools",
-  version: "2026.11.14.1",
+  version: "2026.12.19.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.19.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

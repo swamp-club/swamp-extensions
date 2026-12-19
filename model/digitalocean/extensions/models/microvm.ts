@@ -106,7 +106,7 @@ const GlobalArgsSchema = z.object({
       secret: z.string().max(8192).meta({ sensitive: true }),
     })).optional(),
   }).describe(
-    "An outbound allow list. A destination that matches any rule is allowed; `default_action` decides every other destination. Only valid with `public` networking, and fixed at create: there is no way to change it later. With a policy set, direct connections out of the MicroVM are dropped; only HTTP and HTTPS through the platform proxy to the allowed destinations works, so clients must honor the injected `HTTP_PROXY` / `HTTPS_PROXY` environment. The registries needed to pull the workload image are allowed automatically. On a MicroVM this is the policy set at create, as supplied, except that credential secrets are never returned. On a checkpoint it is the policy a restored MicroVM inherits; a restore cannot change it. Omitted when egress is unrestricted.",
+    "An outbound allow list. A destination that matches any rule is allowed; `default_action` decides every other destination. Only valid with `public` networking, and fixed at create: there is no way to change it later. With a policy set, direct connections out of the MicroVM are dropped; only HTTP and HTTPS through the platform proxy to the allowed destinations works, so clients must honor the injected `HTTP_PROXY` / `HTTPS_PROXY` environment. The registries needed to pull the workload image and any `image_mounts` are allowed automatically. A mount in the same registry as the workload adds no extra hosts. On a MicroVM this is the policy set at create, as supplied, except that credential secrets are never returned. On a checkpoint it is the policy a restored MicroVM inherits; a restore cannot change it. Omitted when egress is unrestricted.",
   ).optional(),
   project_id: z.string().describe(
     "The project to place the MicroVM in. Omit to use the team's default project. A project that does not belong to the team is rejected.",
@@ -134,6 +134,12 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   command: z.array(z.string().min(1).max(4096)).describe(
     "Replaces the container image's `CMD`, the arguments passed to the entrypoint. Set it alone to keep the image's `ENTRYPOINT`. Follows the same rules and limits as `entrypoint`.",
+  ).optional(),
+  image_mounts: z.array(z.object({
+    oci_ref: z.string().max(1024),
+    target: z.string().max(4096),
+  })).describe(
+    "Read-only OCI images mounted into the workload container before start. At most two. Only valid with `source.oci_ref`. A create from `source.checkpoint_id` that sets `image_mounts` at all, an empty list included, returns 400 `INVALID_IMAGE_MOUNTS`: a restore inherits the origin's mounts and cannot change or clear them. Requires the `image_mounts` feature.\nEach `oci_ref` is a public image or an image in your team's own DigitalOcean Container Registry. An image in another team's registry returns 403. Private images in other registries are not supported.\nWhen `egress_policy` is set, the registry hosts needed to pull each mounted image are allowed automatically, alongside the workload image's registry hosts. A mount in the same registry as the workload adds no extra hosts.",
   ).optional(),
   privileged: z.boolean().describe(
     "Whether the workload runs under the privileged profile, which an image\nthat runs its own container engine, such as Docker, needs. A privileged\nworkload has every Linux capability, access to the MicroVM's devices,\nand a writable `/sys`. Fixed at create.\n\nOmit it to use your team's default: privileged when Docker workloads\nare enabled for your team, and unprivileged otherwise. Set it to\n`false` to run this MicroVM unprivileged on a team that has Docker\nworkloads enabled. `true` is rejected for a team that does not.\n\nOnly valid with `source.oci_ref`. With `source.checkpoint_id`, setting\nit at all is rejected: a MicroVM restored from a checkpoint captured\nfrom a MicroVM keeps its origin's value, and a MicroVM created from a\ncheckpoint prepared from an image is unprivileged.\n",
@@ -182,6 +188,10 @@ const ResourceSchema = z.object({
   }).optional(),
   auto_resume: z.boolean().optional(),
   privileged: z.boolean().optional(),
+  image_mounts: z.array(z.object({
+    oci_ref: z.string().optional(),
+    target: z.string().optional(),
+  })).optional(),
   http_protocol: z.string().nullable().optional(),
   ports: z.array(z.number()).optional(),
   urls: z.array(z.object({
@@ -259,6 +269,10 @@ const InputsSchema = z.object({
   environment: z.record(z.string(), z.unknown()).optional(),
   entrypoint: z.array(z.string().min(1).max(4096)).optional(),
   command: z.array(z.string().min(1).max(4096)).optional(),
+  image_mounts: z.array(z.object({
+    oci_ref: z.string().max(1024),
+    target: z.string().max(4096),
+  })).optional(),
   privileged: z.boolean().optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
@@ -266,7 +280,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean microvm. Registered at `@swamp/digitalocean/microvm`. */
 export const model = {
   type: "@swamp/digitalocean/microvm",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -311,6 +325,11 @@ export const model = {
     {
       toVersion: "2026.12.18.1",
       description: "Added: privileged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Added: image_mounts",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -373,6 +392,7 @@ export const model = {
         if (g.environment !== undefined) body.environment = g.environment;
         if (g.entrypoint !== undefined) body.entrypoint = g.entrypoint;
         if (g.command !== undefined) body.command = g.command;
+        if (g.image_mounts !== undefined) body.image_mounts = g.image_mounts;
         if (g.privileged !== undefined) body.privileged = g.privileged;
         if (g.tags !== undefined) body.tags = g.tags;
         const result = await create(
