@@ -49,6 +49,7 @@ import {
   type NameRecord,
   planNames,
   renderNames,
+  replacementErrors,
   seedNames,
 } from "./modelNames.ts";
 
@@ -434,6 +435,15 @@ export async function generateAzureModels(options: {
     { resource, ir, history, source, folderSlug }: Candidate,
     name: NameEntry,
   ) => {
+    // Removed in favour of another model (modelNames.ts replacedBy): not
+    // generated, so its file is pruned; the record keeps the name.
+    if (name.replacedBy) {
+      skipped.push({
+        resource: `${resource.provider}/${resource.types.join("/")}`,
+        reason: `${name.type} is removed; replaced by ${name.replacedBy}`,
+      });
+      return;
+    }
     let built;
     try {
       built = buildAzureModel({
@@ -575,6 +585,10 @@ export async function generateAzureModels(options: {
       throw new Error(`${namesPath} is not valid JSON: ${e}`);
     }
   }
+  const badReplacements = replacementErrors(record);
+  if (badReplacements.length) {
+    throw new Error(`${namesPath}: ${badReplacements.join("; ")}`);
+  }
   const keyOf = (c: Candidate) =>
     `${c.resource.provider}/${c.resource.types.join("/")}`;
   const plan = planNames(
@@ -635,10 +649,15 @@ export async function generateAzureModels(options: {
       // Method names stay recorded after their operation is gone, so a new
       // operation never takes a removed one's name.
       const methods = { ...prior, ...m.methodNames };
+      // A deprecation is set by hand and kept, also when another spelling
+      // of the resource takes over the entry.
+      const replacedBy = record[m.identity]?.replacedBy ??
+        (owner !== undefined ? record[owner]?.replacedBy : undefined);
       nextRecord[m.identity] = {
         type: m.modelType,
         file: m.fileName,
         ...(Object.keys(methods).length ? { methods } : {}),
+        ...(replacedBy ? { replacedBy } : {}),
       };
       idOfType.set(m.modelType, m.identity);
     }
@@ -672,6 +691,11 @@ export async function generateAzureModels(options: {
     if (!e.retired) newlyRetired.push(e);
     nextRecord[id] = { ...e, retired: true };
   }
+  // A replacement this run retires: reported now, not by the next run's check
+  // of the record (errors fail the run, keeping its output for review).
+  for (const err of replacementErrors(nextRecord)) {
+    errors.push(`${namesPath}: ${err}`);
+  }
   // A filter naming no namespace that exists is a typo, not an empty run.
   const unknown = [...filter ?? []].filter((ns) => !merger.seen.has(ns));
   if (unknown.length) {
@@ -699,6 +723,22 @@ export async function generateAzureModels(options: {
   const placeholder = "VERSION_PLACEHOLDER";
   const libSource = await formatCode(generateAzureLibFile());
 
+  // Models removed in favour of another (replacedBy) whose file is still on
+  // disk, by extension; each extension's loop below reports the ones it
+  // prunes, in its release notes and the report.
+  const removedFrom = new Map<string, NameEntry[]>();
+  for (const e of Object.values(record)) {
+    if (!e.replacedBy || e.retired) continue;
+    const ext = extensionOf(e.type);
+    if (filter && !filter.has(ext)) continue;
+    if (
+      await exists(
+        join(options.outputDir, "azure", ext, "extensions/models", e.file),
+      )
+    ) {
+      removedFrom.set(ext, [...(removedFrom.get(ext) ?? []), e]);
+    }
+  }
   const overLimit = fileLimitError(
     [...byNamespace].map(([ns, m]) => ({
       name: ns,
@@ -713,6 +753,7 @@ export async function generateAzureModels(options: {
     changes: [],
     newModels: [],
     retired: newlyRetired.map((e) => e.type),
+    removed: [],
   };
   for (
     const [ns, modelMap] of [...byNamespace].sort(([a], [b]) =>
@@ -848,6 +889,13 @@ export async function generateAzureModels(options: {
     const notes: string[] = [];
     if (added.length) notes.push(`- Added: ${added.join(", ")}`);
     if (updated.length) notes.push(`- Updated: ${updated.join(", ")}`);
+    // Removed this run: its file is on disk and this run prunes it (a
+    // namespace whose project failed keeps it, so it isn't removed yet).
+    for (const e of removedFrom.get(ns) ?? []) {
+      if (keptModelFileNames.includes(e.file)) continue;
+      notes.push(`- Removed: ${e.type}; use ${e.replacedBy}`);
+      report.removed!.push({ type: e.type, replacedBy: e.replacedBy! });
+    }
 
     const manifestInput = {
       name: extensionName,

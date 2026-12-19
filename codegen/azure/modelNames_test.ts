@@ -1,10 +1,11 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import {
   identity,
   operationKey,
   operationNames,
   planNames,
   renderNames,
+  replacementErrors,
   sameResource,
 } from "./modelNames.ts";
 
@@ -212,5 +213,35 @@ Deno.test("operationNames: a route declared again keeps its name on the first op
   assertEquals(
     operationNames([added, old], { [base]: "listKeys" }).names,
     [undefined, "listKeys"],
+  );
+});
+
+Deno.test("replacementErrors: a replacement must be a current published model", () => {
+  const entry = (type: string, extra: Record<string, unknown> = {}) => ({
+    type,
+    file: "x.ts",
+    ...extra,
+  });
+  const ok = {
+    a: entry("@swamp/azure/x/old", { replacedBy: "@swamp/azure/x/new" }),
+    b: entry("@swamp/azure/x/new"),
+  };
+  assertEquals(replacementErrors(ok), []);
+  assertEquals(
+    replacementErrors({
+      a: entry("@swamp/azure/x/old", { replacedBy: "@swamp/azure/x/typo" }),
+    }).length,
+    1,
+  );
+  assertEquals(
+    replacementErrors({
+      ...ok,
+      b: entry("@swamp/azure/x/new", { retired: true }),
+    })[0].includes("retired"),
+    true,
+  );
+  // And the record keeps the field when written back.
+  assert(
+    renderNames(ok).includes('"replacedBy":"@swamp/azure/x/new"'),
   );
 });

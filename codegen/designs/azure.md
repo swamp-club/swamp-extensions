@@ -428,6 +428,24 @@ call. So every name, once generated, is recorded in
   to be chosen in the record, rather than publish one nobody chose.
 - **Removed models** (a published identity no longer in the specs) are retired:
   their files are kept as published and listed in the run's output.
+- **Removed models** carry `replacedBy`, set by hand, naming the published model
+  that manages the same resource. They are no longer generated (the writer
+  prunes the file), the extension's release notes and the run's report list the
+  removal, and the entry keeps the name from being given to anything else. A
+  replacement must be a current published model (not retired or removed), or
+  generation reports an error.
+
+**Naming convention, and the one model that broke it.** A model is named from
+its ARM type as Azure spells it, kebab-cased at Azure's own capitals; when Azure
+spells one type several ways, the provider's TypeSpec spelling wins. Lowercase
+spellings Azure uses throughout (`portalconfigs`, `metricmetadata`) are kept:
+splitting them into words would be guesswork and would rename about 450
+published models. One model broke the convention:
+`authorization/policydefinition`, a 2015 Swagger file's lowercase spelling of
+`policyDefinitions` at subscription scope (API 2015-11-01 only), published
+before the name record existed beside `authorization/policy-definition`. It is
+removed in favour of `policy-definition`, which manages the same resource on
+current API versions and adds `list`; nobody used it yet.
 
 With no record, generation seeds it from the committed `model/azure` output
 (each model carries its type, ARM type, instance path and operations), which is

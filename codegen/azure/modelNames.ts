@@ -30,6 +30,12 @@ export interface NameEntry {
   methods?: Record<string, string>;
   /** Gone from the specs (kept as published); set the run that retires it. */
   retired?: boolean;
+  /**
+   * Removed in favour of another published model type that manages the same
+   * resource; set by hand. It is no longer generated (its file is pruned), and
+   * the entry keeps the name from being given to anything else.
+   */
+  replacedBy?: string;
 }
 
 /** The key for the default list operation in NameEntry.methods. */
@@ -236,11 +242,38 @@ export function planNames(
   return { names, errors, retired, record: next };
 }
 
+/**
+ * Problems with the record's removals: a replacement must be another
+ * published model that is itself current (not retired, not removed).
+ */
+export function replacementErrors(record: NameRecord): string[] {
+  const byType = new Map(Object.values(record).map((e) => [e.type, e]));
+  const errors: string[] = [];
+  for (const e of Object.values(record)) {
+    if (!e.replacedBy) continue;
+    const to = byType.get(e.replacedBy);
+    if (e.replacedBy === e.type) {
+      errors.push(`${e.type} names itself as its replacement`);
+    } else if (!to) {
+      errors.push(
+        `${e.type} is replaced by ${e.replacedBy}, which isn't published`,
+      );
+    } else if (to.retired || to.replacedBy) {
+      errors.push(
+        `${e.type} is replaced by ${e.replacedBy}, which is ${
+          to.retired ? "retired" : "removed"
+        } itself`,
+      );
+    }
+  }
+  return errors;
+}
+
 /** The record as committed: sorted by identity, one entry per line. */
 export function renderNames(record: NameRecord): string {
   const ids = Object.keys(record).sort();
   const lines = ids.map((id) => {
-    const { type, file, methods, retired } = record[id];
+    const { type, file, methods, retired, replacedBy } = record[id];
     const sorted = methods && Object.keys(methods).length
       ? Object.fromEntries(
         Object.keys(methods).sort().map((k) => [k, methods[k]]),
@@ -252,6 +285,7 @@ export function renderNames(record: NameRecord): string {
         file,
         ...(sorted ? { methods: sorted } : {}),
         ...(retired ? { retired } : {}),
+        ...(replacedBy ? { replacedBy } : {}),
       })
     }`;
   });

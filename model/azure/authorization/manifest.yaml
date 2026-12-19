@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/authorization"
-version: "2026.12.19.1"
+version: "2026.12.19.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Authorization infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: role_assignment
+  - Removed: @swamp/azure/authorization/policydefinition; use @swamp/azure/authorization/policy-definition
 models:
   - access_review_history_definition.ts
   - access_review_schedule_definition.ts
@@ -38,7 +38,6 @@ models:
   - policy_set_definition_version.ts
   - policy_set_definition_version_at_management_group.ts
   - policy_set_definition_version_at_tenant.ts
-  - policydefinition.ts
   - private_link_association.ts
   - privileged_resource_favorite.ts
   - provider_operation.ts

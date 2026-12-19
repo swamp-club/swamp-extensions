@@ -103,7 +103,7 @@ Deno.test("removed methods and arguments and newly required ones are breaking", 
   const report = { changes: [change], newModels: [], retired: [] };
   assert(hasBreaking(report));
   const md = renderChangeReport(report);
-  assertStringIncludes(md, "**Breaking changes in 1 model(s).**");
+  assertStringIncludes(md, "**Breaking changes: 1 changed model(s).**");
   assertStringIncludes(
     md,
     "| `@swamp/azure/widget/widget` | `stop` | `tier` | `sku` |",
@@ -228,5 +228,24 @@ Deno.test("upgradeNote says plainly when no argument, method or version changed"
   assertEquals(
     upgradeNote(same, same.replace('description: "x"', 'description: "y"')),
     "Descriptions or types updated from the specs; stored attributes need no change",
+  );
+});
+
+Deno.test("a removed model is breaking and names its replacement", () => {
+  const r = {
+    changes: [],
+    newModels: [],
+    retired: [],
+    removed: [{
+      type: "@swamp/azure/widget/old",
+      replacedBy: "@swamp/azure/widget/new",
+    }],
+  };
+  assert(hasBreaking(r));
+  const md = renderChangeReport(r);
+  assertStringIncludes(md, "1 removed model(s)");
+  assertStringIncludes(
+    md,
+    "- `@swamp/azure/widget/old`: use `@swamp/azure/widget/new`",
   );
 });

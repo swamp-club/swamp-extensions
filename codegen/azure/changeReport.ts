@@ -28,6 +28,8 @@ export interface ChangeReport {
   changes: ModelChange[];
   newModels: string[];
   retired: string[];
+  /** Models removed this run in favour of another (modelNames.ts replacedBy). */
+  removed?: { type: string; replacedBy: string }[];
 }
 
 /** The model's method names, from its `methods: { ... }` table. */
@@ -150,7 +152,8 @@ export function isBreaking(c: ModelChange): boolean {
 
 /** Whether the report holds anything that can break users. */
 export function hasBreaking(r: ChangeReport): boolean {
-  return r.retired.length > 0 || r.changes.some(isBreaking);
+  return r.retired.length > 0 || (r.removed?.length ?? 0) > 0 ||
+    r.changes.some(isBreaking);
 }
 
 /** The report as Markdown, for a pull request or release notes. */
@@ -162,8 +165,12 @@ export function renderChangeReport(r: ChangeReport): string {
   const out: string[] = ["# Azure regeneration report", ""];
   out.push(
     hasBreaking(r)
-      ? `**Breaking changes in ${breaking.length} model(s)${
-        r.retired.length ? ` and ${r.retired.length} retired model(s)` : ""
+      ? `**Breaking changes: ${
+        [
+          breaking.length && `${breaking.length} changed model(s)`,
+          r.retired.length && `${r.retired.length} retired model(s)`,
+          r.removed?.length && `${r.removed.length} removed model(s)`,
+        ].filter(Boolean).join(", ")
       }.** Review before publishing.`
       : "No breaking changes.",
     "",
@@ -178,6 +185,21 @@ export function renderChangeReport(r: ChangeReport): string {
           code(c.removedArgs)
         } | ${code(c.newlyRequired)} |`,
       );
+    }
+    out.push("");
+  }
+  const removed = [...r.removed ?? []].sort((a, b) =>
+    a.type.localeCompare(b.type)
+  );
+  if (removed.length) {
+    out.push(
+      "## Removed",
+      "",
+      "Replaced by another model for the same resource.",
+      "",
+    );
+    for (const x of removed) {
+      out.push(`- \`${x.type}\`: use \`${x.replacedBy}\``);
     }
     out.push("");
   }

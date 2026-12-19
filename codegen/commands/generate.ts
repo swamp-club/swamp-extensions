@@ -1331,6 +1331,9 @@ async function generateAzureProvider(options: {
     ].filter(Boolean);
     console.log(`    ${c.type}: ${parts.join("; ")}`);
   }
+  for (const x of changeReport.removed ?? []) {
+    console.log(`    ${x.type}: removed; use ${x.replacedBy}`);
+  }
   if (options.reportFile) {
     const dir = options.reportFile.slice(
       0,

@@ -524,3 +524,142 @@ Deno.test("the file limit counts the retired models an extension keeps", () => {
   assert(err?.includes("web (151)"), err ?? "no error");
   assert(err?.includes("a published model keeps its extension"));
 });
+
+Deno.test("a replacement this run retires is reported by this run", async () => {
+  const schemaPath = await fixtureSpecs();
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    // A first run records the fixture's models; one of them is deprecated in
+    // favour of a published widget model the specs no longer have.
+    const first = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+    });
+    const record = JSON.parse(first.names.sourceCode) as Record<
+      string,
+      { type: string; file: string; replacedBy?: string }
+    >;
+    const [id] = Object.keys(record).filter((k) =>
+      record[k].type === "@swamp/azure/gadget/gadget"
+    );
+    record[id].replacedBy = "@swamp/azure/gadget/widget";
+    record[
+      "Microsoft.Gadget/widgets /subscriptions/{}/resourcegroups/{}/providers/microsoft.gadget/widgets/{}"
+    ] = { type: "@swamp/azure/gadget/widget", file: "widget.ts" };
+    await Deno.writeTextFile(namesPath, JSON.stringify(record));
+    const models = join(outputDir, "azure", "gadget", "extensions", "models");
+    await Deno.mkdir(models, { recursive: true });
+    await Deno.writeTextFile(join(models, "widget.ts"), "// published\n");
+    const run = await generateAzureModels({ outputDir, schemaPath, namesPath });
+    assertEquals(run.retired.map((e) => e.type), [
+      "@swamp/azure/gadget/widget",
+    ]);
+    assert(
+      run.errors.some((e) =>
+        e.includes("replaced by @swamp/azure/gadget/widget") &&
+        e.includes("retired")
+      ),
+      run.errors.join("\n"),
+    );
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test("a model replaced by another is removed, reported and keeps its name", async () => {
+  const schemaPath = await fixtureSpecs();
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    // A second resource beside the gadget.
+    const dir = join(
+      schemaPath,
+      "azure-rest-api-specs/specification/gadget/resource-manager/Microsoft.Gadget/stable/2024-01-01",
+    );
+    const WIDGET = GADGET.replace(
+      "/gadgets/{gadgetName}",
+      "/widgets/{widgetName}",
+    );
+    await Deno.writeTextFile(
+      join(dir, "widget.json"),
+      JSON.stringify({
+        swagger: "2.0",
+        paths: {
+          [WIDGET]: {
+            get: {
+              operationId: "Widgets_Get",
+              responses: {
+                "200": { schema: { $ref: "#/definitions/Widget" } },
+              },
+            },
+            put: {
+              operationId: "Widgets_CreateOrUpdate",
+              parameters: [{
+                name: "body",
+                in: "body",
+                schema: { $ref: "#/definitions/Widget" },
+              }],
+              responses: {
+                "200": { schema: { $ref: "#/definitions/Widget" } },
+              },
+            },
+          },
+        },
+        definitions: {
+          Widget: { properties: { id: { type: "string", readOnly: true } } },
+        },
+      }),
+    );
+    const first = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+    });
+    assertEquals(first.errors, []);
+    const record = JSON.parse(first.names.sourceCode) as Record<
+      string,
+      { type: string; file: string; replacedBy?: string }
+    >;
+    const [id] = Object.keys(record).filter((k) =>
+      record[k].type === "@swamp/azure/gadget/gadget"
+    );
+    record[id].replacedBy = "@swamp/azure/gadget/widget";
+    await Deno.writeTextFile(namesPath, JSON.stringify(record));
+    // As published: both files on disk.
+    const models = join(outputDir, "azure", "gadget", "extensions", "models");
+    await Deno.mkdir(models, { recursive: true });
+    for (const m of first.namespaces.get("gadget")!.models) {
+      await Deno.writeTextFile(
+        join(outputDir, "azure", "gadget", m.filePath),
+        m.sourceCode,
+      );
+    }
+    const run = await generateAzureModels({ outputDir, schemaPath, namesPath });
+    assertEquals(run.errors, []);
+    const ns = run.namespaces.get("gadget")!;
+    // Not generated, so the writer prunes its file; not kept either.
+    assertEquals(ns.models.map((m) => m.filePath), [
+      "extensions/models/widget.ts",
+    ]);
+    assertEquals(ns.keptModelFileNames, []);
+    assert(
+      ns.manifest.sourceCode.includes(
+        "Removed: @swamp/azure/gadget/gadget; use @swamp/azure/gadget/widget",
+      ),
+      ns.manifest.sourceCode,
+    );
+    assertEquals(run.changeReport.removed, [{
+      type: "@swamp/azure/gadget/gadget",
+      replacedBy: "@swamp/azure/gadget/widget",
+    }]);
+    // The record keeps the name and the replacement.
+    const next = JSON.parse(run.names.sourceCode) as typeof record;
+    assertEquals(next[id].replacedBy, "@swamp/azure/gadget/widget");
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
