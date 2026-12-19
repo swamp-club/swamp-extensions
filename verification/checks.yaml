@@ -250,6 +250,19 @@ groups:
           fmt: deno task fmt:check
           test: deno task test
           lockfile: deno task lockfile
+      # @swamp/instance-sbom: a collector behavior and an app built like
+      # serve-hub, through its deno.json tasks. check type-checks the
+      # behavior, then installs, builds and diffs dist/ like serve-hub; test
+      # runs the behavior's deno tests, then the app's bun tests in a
+      # temporary copy. The manifest's shares key needs a swamp that knows
+      # federation shares (SWAMP_EXPERIMENTAL_FEDERATION_SHARE).
+      - dir: instance-sbom
+        commands:
+          check: deno task check
+          lint: deno task lint
+          fmt: deno task fmt:check
+          test: deno task test
+          lockfile: deno task lockfile
       # The @swamp/voxtype sample app: built like serve-hub, through its
       # deno.json tasks. Needs a host swamp with app platform 1.7
       # (useAudioRecorder and the microphone capability).

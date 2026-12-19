@@ -1,0 +1,6 @@
+/* scan src only: dist/ is committed, and scanning it would make each build
+   depend on the one before */
+@import "tailwindcss" source("./");
+@import "@swamp-club/app-sdk/theme.css";
+
+@custom-variant dark (&:is(.dark *));

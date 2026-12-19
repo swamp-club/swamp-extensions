@@ -1,0 +1,56 @@
+manifestVersion: 1
+name: "@swamp/instance-sbom"
+version: "2026.12.19.1"
+minSwampVersion: "20261219.032850.0"
+license: "AGPL-3.0-or-later"
+description: |
+  A CycloneDX 1.6 SBOM of every serve instance in a federation, and an app on
+  the hub to read them. Each member serve instance runs the `collect` method
+  itself and shares the result with its hub as `@swamp/instance-sbom/sbom`:
+  the machine (OS, kernel, architecture, CPU count, memory, container or
+  Kubernetes; never the hostname), swamp, the Deno runtime, and every
+  installed extension with its packages and its apps' packages, each with a
+  purl. The document holds no timestamp, so it is uploaded only when what an
+  instance runs changes.
+
+  The `instance-sbom` app lists the instances, shows one instance's
+  components and what introduced each, finds a component across every
+  instance grouped by version, and shows each instance's CycloneDX as text to
+  copy into Dependency-Track, Grype or OSV-Scanner.
+
+  Needs a swamp with federation shares on the hub and on every member (every
+  node of a hub team included). Install the extension on the hub (which then
+  accepts the share) and on each member, and name the share in the member's
+  `serve.yaml`:
+  `federation.share: ["@swamp/instance-sbom/sbom"]`. Nothing is sent without
+  that entry.
+
+  The app asks for `federation:read` (the member list) and `data:read`
+  (shares, stored as `swamp/serve-share` data). It writes nothing.
+repository: "https://github.com/swamp-club/swamp-extensions"
+
+models:
+  - sbom.ts
+
+apps:
+  - instance-sbom
+
+shares:
+  - name: sbom
+    collect:
+      type: "@swamp/instance-sbom"
+      method: collect
+      resource: sbom
+    maxBytes: 8388608
+
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+
+platforms: []
+
+labels:
+  - serve
+  - federation
+  - sbom
+  - cyclonedx
