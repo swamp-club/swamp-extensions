@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/datadog"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Datadog infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: monitor_monitored_subscription, monitor_single_sign_on_configuration, monitor_tag_rule, monitor
+  - Updated: monitor_monitored_subscription, monitor
 models:
   - monitor.ts
   - monitor_monitored_subscription.ts

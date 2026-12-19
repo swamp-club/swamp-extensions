@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
   runAction,
@@ -127,6 +128,20 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-10-12",
       "2017-04-02",
       "2016-10-02",
+      "2016-04-02",
+      "2015-06-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cdn/profiles/{profileName}/endpoints/{endpointName}/customDomains/{customDomainName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
       "2016-04-02",
       "2015-06-01",
     ],
@@ -379,13 +394,11 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const CustomDomainPropertiesParametersInput = z.object({
-  "hostName": z.string().describe(
-    "The host name of the custom domain. Must be a domain name.",
-  ),
+const CustomDomainPropertiesParametersCreate: z.ZodType = z.object({
+  "hostName": z.string().nullish(),
 });
 
-const CustomDomainPropertiesParametersCreate: z.ZodType = z.object({
+const CustomDomainPropertiesParametersUpdate: z.ZodType = z.object({
   "hostName": z.string().nullish(),
 });
 
@@ -464,10 +477,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "properties": CustomDomainPropertiesParametersCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": CustomDomainPropertiesParametersUpdate.nullish(),
+});
+
 const REQUIRED: string[] = [];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -487,7 +507,11 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the profile-endpoint-custom-domain (path parameter customDomainName).",
   ).optional(),
-  "properties": CustomDomainPropertiesParametersInput.describe(
+  "properties": z.object({
+    "hostName": z.string().describe(
+      "The host name of the custom domain. Must be a domain name.",
+    ).nullish(),
+  }).describe(
     "The JSON object that contains the properties of the custom domain to create.",
   ).nullish(),
 });
@@ -495,11 +519,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cdn/profiles/endpoints/customDomains. Registered at `@swamp/azure/cdn/profile-endpoint-custom-domain`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-endpoint-custom-domain",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -553,6 +582,12 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Updates an existing CDN custom domain within an endpoint.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description: "Deletes an existing custom domain within an endpoint.",

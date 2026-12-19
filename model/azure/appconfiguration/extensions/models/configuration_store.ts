@@ -302,6 +302,31 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-02-01-preview",
     ],
   },
+  "listKeyValue": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AppConfiguration/configurationStores/{configStoreName}/listKeyValue",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "key",
+        "wire": "key",
+      },
+      {
+        "arg": "label",
+        "wire": "label",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-06-01",
+      "2019-11-01-preview",
+      "2019-10-01",
+      "2019-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -906,12 +931,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppConfiguration/configurationStores. Registered at `@swamp/azure/appconfiguration/configuration-store`. */
 export const model = {
   type: "@swamp/azure/appconfiguration/configuration-store",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listKeyValue",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1043,6 +1073,22 @@ export const model = {
           args,
           true,
           "secretResult",
+        ),
+    },
+    "listKeyValue": {
+      description: "Lists a configuration store key-value.",
+      arguments: z.object({
+        "key": z.string().describe("The key to retrieve.").nullish(),
+        "label": z.string().describe("The label of the key.").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listKeyValue"],
+          "listKeyValue",
+          args,
+          false,
         ),
     },
   },

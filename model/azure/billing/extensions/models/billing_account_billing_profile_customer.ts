@@ -350,6 +350,24 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-04-01",
     ],
   },
+  "initiate": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/customers/{customerName}/initiateTransfer",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -387,6 +405,15 @@ const CustomerPolicyPropertiesInput = z.object({
   ),
   "policies": z.array(PolicySummaryInput).describe(
     "List of all policies defined at the billing scope.",
+  ).nullish(),
+});
+
+const InitiateTransferPropertiesInput = z.object({
+  "recipientEmailId": z.string().describe(
+    "The email ID of the recipient to whom the transfer request is sent.",
+  ).nullish(),
+  "resellerId": z.string().describe(
+    "Optional MPN ID of the reseller for transfer requests that are sent from a Microsoft Partner Agreement billing account.",
   ).nullish(),
 });
 
@@ -486,11 +513,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/billingProfiles/customers. Registered at `@swamp/azure/billing/billing-account-billing-profile-customer`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-billing-profile-customer",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: billingAccountName, billingProfileName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: initiate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -798,6 +830,17 @@ export const model = {
           args,
           false,
         ),
+    },
+    "initiate": {
+      description:
+        "Sends a request to a user in a customer's billing account to transfer billing ownership of their subscriptions. The operation is supported only for billing accounts with agreement type Microsoft Partner Agreement.",
+      arguments: z.object({
+        "properties": InitiateTransferPropertiesInput.describe(
+          "Request parameters to initiate transfer.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["initiate"], "initiate", args, true),
     },
   },
 };

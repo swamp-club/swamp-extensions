@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
   runAction,
@@ -71,6 +72,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-05-01",
       "2019-10-01-preview",
       "2018-11-01-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
     ],
   },
   "delete": {
@@ -457,6 +471,46 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-04-01",
       "2019-10-01-preview",
       "2018-11-01-preview",
+    ],
+  },
+  "downloadMultipleBillingProfileInvoices": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/downloadDocuments",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": "body",
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+    ],
+  },
+  "paymentMethodsListByBillingProfile": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/paymentMethods",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+      "2018-11-01-preview",
+    ],
+  },
+  "getEligibilityToDetachPaymentMethod": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/validateDetachPaymentMethodEligibility",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
     ],
   },
 };
@@ -857,6 +911,10 @@ const AzurePlanInput = z.object({
   "skuDescription": z.string().describe("The sku description.").nullish(),
 });
 
+const AzurePlanInput2 = z.object({
+  "skuId": z.string().describe("The sku id.").nullish(),
+});
+
 const BillingProfilePropertiesIndirectRelationshipInfoInput = z.object({
   "billingAccountName": z.string().describe(
     "The billing account name of the partner or the customer for an indirect motion.",
@@ -933,38 +991,29 @@ const BillingProfilePropertiesCurrentPaymentTermInput = z.object({
   ).nullish(),
 });
 
-const BillingProfilePropertiesInput = z.object({
-  "billTo": BillingProfilePropertiesBillToInput.describe("Billing address.")
+const AddressDetailsInput = z.object({
+  "firstName": z.string().describe("First name.").nullish(),
+  "lastName": z.string().describe("Last name.").nullish(),
+  "companyName": z.string().describe("Company name.").nullish(),
+  "addressLine1": z.string().describe("Address line 1.").nullish(),
+  "addressLine2": z.string().describe("Address line 2.").nullish(),
+  "addressLine3": z.string().describe("Address line 3.").nullish(),
+  "city": z.string().describe("Address city.").nullish(),
+  "region": z.string().describe("Address region.").nullish(),
+  "country": z.string().describe("Country code uses ISO2, 2-digit format.")
     .nullish(),
-  "displayName": z.string().describe("The name of the billing profile.")
+  "postalCode": z.string().describe("Postal code.").nullish(),
+});
+
+const InvoiceSectionPropertiesInput = z.object({
+  "displayName": z.string().describe("The name of the invoice section.")
     .nullish(),
-  "enabledAzurePlans": z.array(AzurePlanInput).describe(
-    "Information about the enabled azure plans.",
+});
+
+const InvoiceSectionInput = z.object({
+  "properties": InvoiceSectionPropertiesInput.describe(
+    "The properties of an invoice section.",
   ).nullish(),
-  "indirectRelationshipInfo":
-    BillingProfilePropertiesIndirectRelationshipInfoInput.describe(
-      "Identifies the billing profile that is linked to another billing profile in indirect purchase motion.",
-    ).nullish(),
-  "invoiceEmailOptIn": z.boolean().describe(
-    "Flag controlling whether the invoices for the billing profile are sent through email.",
-  ).nullish(),
-  "invoiceRecipients": z.array(z.string()).describe(
-    "The list of email addresses to receive invoices by email for the billing profile.",
-  ).nullish(),
-  "poNumber": z.string().describe(
-    "The default purchase order number that will appear on the invoices generated for the billing profile.",
-  ).nullish(),
-  "shipTo": BillingProfilePropertiesShipToInput.describe(
-    "The default address where the products are shipped, or the services are being used. If a ship to is not specified for a product or a subscription, then this address will be used.",
-  ).nullish(),
-  "soldTo": BillingProfilePropertiesSoldToInput.describe(
-    "The address of the individual or organization that is responsible for the billing account.",
-  ).nullish(),
-  "tags": z.record(z.string(), z.string().nullable()).describe(
-    "Dictionary of metadata associated with the resource. Maximum key/value length supported of 256 characters. Keys/value should not empty value nor null. Keys can not contain < > % & \\ ? /",
-  ).nullish(),
-  "currentPaymentTerm": BillingProfilePropertiesCurrentPaymentTermInput
-    .describe("The current payment term of the billing profile.").nullish(),
 });
 
 const BillingProfilePropertiesBillToCreate: z.ZodType = z.object({
@@ -1054,6 +1103,40 @@ const BillingProfilePropertiesCreate: z.ZodType = z.object({
   "tags": z.record(z.string(), z.string().nullable()).nullish(),
   "currentPaymentTerm": BillingProfilePropertiesCurrentPaymentTermCreate
     .nullish(),
+});
+
+const AddressDetailsUpdate: z.ZodType = z.object({
+  "firstName": z.string().nullish(),
+  "lastName": z.string().nullish(),
+  "companyName": z.string().nullish(),
+  "addressLine1": z.string().nullish(),
+  "addressLine2": z.string().nullish(),
+  "addressLine3": z.string().nullish(),
+  "city": z.string().nullish(),
+  "region": z.string().nullish(),
+  "country": z.string().nullish(),
+  "postalCode": z.string().nullish(),
+});
+
+const AzurePlanUpdate: z.ZodType = z.object({
+  "skuId": z.string().nullish(),
+});
+
+const InvoiceSectionPropertiesUpdate: z.ZodType = z.object({
+  "displayName": z.string().nullish(),
+});
+
+const InvoiceSectionUpdate: z.ZodType = z.object({
+  "properties": InvoiceSectionPropertiesUpdate.nullish(),
+});
+
+const BillingProfilePropertiesUpdate: z.ZodType = z.object({
+  "displayName": z.string().nullish(),
+  "poNumber": z.string().nullish(),
+  "address": AddressDetailsUpdate.nullish(),
+  "invoiceEmailOptIn": z.boolean().nullish(),
+  "enabledAzurePlans": z.array(AzurePlanUpdate).nullish(),
+  "invoiceSections": z.array(InvoiceSectionUpdate).nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -1310,10 +1393,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "tags": z.record(z.string(), z.string().nullable()).nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": BillingProfilePropertiesUpdate.nullish(),
+});
+
 const REQUIRED: string[] = [];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -1328,8 +1418,44 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the billing-account-billing-profile (path parameter billingProfileName).",
   ).optional(),
-  "properties": BillingProfilePropertiesInput.describe("A billing profile.")
-    .nullish(),
+  "properties": z.object({
+    "billTo": BillingProfilePropertiesBillToInput.describe("Billing address.")
+      .nullish(),
+    "displayName": z.string().describe("The name of the billing profile.")
+      .nullish(),
+    "enabledAzurePlans": z.union([
+      z.array(AzurePlanInput),
+      z.array(AzurePlanInput2),
+    ]).describe("Information about the enabled azure plans.").nullish(),
+    "indirectRelationshipInfo":
+      BillingProfilePropertiesIndirectRelationshipInfoInput.describe(
+        "Identifies the billing profile that is linked to another billing profile in indirect purchase motion.",
+      ).nullish(),
+    "invoiceEmailOptIn": z.boolean().describe(
+      "Flag controlling whether the invoices for the billing profile are sent through email.",
+    ).nullish(),
+    "invoiceRecipients": z.array(z.string()).describe(
+      "The list of email addresses to receive invoices by email for the billing profile.",
+    ).nullish(),
+    "poNumber": z.string().describe(
+      "The default purchase order number that will appear on the invoices generated for the billing profile.",
+    ).nullish(),
+    "shipTo": BillingProfilePropertiesShipToInput.describe(
+      "The default address where the products are shipped, or the services are being used. If a ship to is not specified for a product or a subscription, then this address will be used.",
+    ).nullish(),
+    "soldTo": BillingProfilePropertiesSoldToInput.describe(
+      "The address of the individual or organization that is responsible for the billing account.",
+    ).nullish(),
+    "tags": z.record(z.string(), z.string().nullable()).describe(
+      "Dictionary of metadata associated with the resource. Maximum key/value length supported of 256 characters. Keys/value should not empty value nor null. Keys can not contain < > % & \\ ? /",
+    ).nullish(),
+    "currentPaymentTerm": BillingProfilePropertiesCurrentPaymentTermInput
+      .describe("The current payment term of the billing profile.").nullish(),
+    "address": AddressDetailsInput.describe("Billing address.").nullish(),
+    "invoiceSections": z.array(InvoiceSectionInput).describe(
+      "The invoice sections associated to the billing profile.",
+    ).nullish(),
+  }).describe("A billing profile.").nullish(),
   "tags": z.record(z.string(), z.string().nullable()).describe(
     "Dictionary of metadata associated with the resource. It may not be populated for all resource types. Maximum key/value length supported of 256 characters. Keys/value should not empty value nor null. Keys can not contain < > % & \\ ? /",
   ).nullish(),
@@ -1338,11 +1464,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/billingProfiles. Registered at `@swamp/azure/billing/billing-account-billing-profile`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-billing-profile",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: update, downloadMultipleBillingProfileInvoices, paymentMethodsListByBillingProfile, getEligibilityToDetachPaymentMethod",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1397,6 +1529,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Updates the properties of a billing profile. Currently, displayName, poNumber, bill-to address and invoiceEmailOptIn can be updated. The operation is supported for billing accounts with agreement type Microsoft Customer Agreement or Microsoft Partner Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description:
@@ -1724,6 +1863,50 @@ export const model = {
           RESOURCE,
           OPS["transactionsListByBillingProfile"],
           "transactionsListByBillingProfile",
+          args,
+          false,
+        ),
+    },
+    "downloadMultipleBillingProfileInvoices": {
+      description:
+        "Gets a URL to download multiple invoice documents (invoice pdf, tax receipts, credit notes) as a zip file.",
+      arguments: z.object({
+        "body": z.array(z.string()).describe("Request body").optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["downloadMultipleBillingProfileInvoices"],
+          "downloadMultipleBillingProfileInvoices",
+          args,
+          true,
+        ),
+    },
+    "paymentMethodsListByBillingProfile": {
+      description:
+        "Lists the payment Methods for a billing profile. The operation is supported only for billing accounts with agreement type Microsoft Customer Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["paymentMethodsListByBillingProfile"],
+          "paymentMethodsListByBillingProfile",
+          args,
+          false,
+        ),
+    },
+    "getEligibilityToDetachPaymentMethod": {
+      description:
+        "Validates if the default payment method can be detached from the billing profile. The operation is supported for billing accounts with agreement type Microsoft Customer Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getEligibilityToDetachPaymentMethod"],
+          "getEligibilityToDetachPaymentMethod",
           args,
           false,
         ),

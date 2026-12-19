@@ -29,9 +29,11 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  type BodySpec,
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";
@@ -51,6 +53,22 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-11-08",
       "2020-10-05-privatepreview",
     ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBForPostgreSql/serverGroupsv2/{serverGroupName}/configurations/{configurationName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-10-05-privatepreview",
+    ],
+    "pathArgs": {
+      "serverGroupName": "clusterName",
+    },
   },
   "list:listByCluster": {
     "verb": "GET",
@@ -90,6 +108,28 @@ const RESOURCE: ResourceDescriptor = {
   },
   read: OPS.get,
 };
+
+const ServerRoleGroupConfigurationInput = z.object({
+  "role": z.string().describe(
+    "The role of servers in the server role group. Known values: Coordinator, Worker.",
+  ),
+  "value": z.string().describe("Value of the configuration."),
+});
+
+const ServerGroupConfigurationPropertiesInput = z.object({
+  "serverRoleGroupConfigurations": z.array(ServerRoleGroupConfigurationInput)
+    .describe("The list of server role group configuration values."),
+});
+
+const ServerRoleGroupConfigurationUpdate: z.ZodType = z.object({
+  "role": z.string().nullish(),
+  "value": z.string().nullish(),
+});
+
+const ServerGroupConfigurationPropertiesUpdate: z.ZodType = z.object({
+  "serverRoleGroupConfigurations": z.array(ServerRoleGroupConfigurationUpdate)
+    .nullish(),
+});
 
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
@@ -152,6 +192,13 @@ const Configuration = z.looseObject({
   ).nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": ServerGroupConfigurationPropertiesUpdate.nullish(),
+});
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
     "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
@@ -168,17 +215,25 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the server-groupsv2-configuration (path parameter configurationName).",
   ).optional(),
+  "properties": ServerGroupConfigurationPropertiesInput.describe(
+    "The properties of server group configuration.",
+  ).nullish(),
 });
 
 /** Swamp extension model for Microsoft.DBforPostgreSQL/serverGroupsv2/configurations. Registered at `@swamp/azure/dbforpostgresql/server-groupsv2-configuration`. */
 export const model = {
   type: "@swamp/azure/dbforpostgresql/server-groupsv2-configuration",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, clusterName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Added: properties. Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -219,6 +274,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Updates configuration of server role groups in a server group",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     list: {
       description:

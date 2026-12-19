@@ -32,6 +32,7 @@ import {
   type BodySpec,
   createOrReplace,
   deleteResource,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   patchResource,
@@ -155,6 +156,38 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-03-01-preview",
       "2018-01-01-preview",
       "2017-11-01-preview",
+    ],
+    "headers": [
+      {
+        "arg": "Cache-Control",
+        "wire": "Cache-Control",
+      },
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path": "/providers/Microsoft.Management/managementGroups",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$skiptoken",
+        "wire": "$skiptoken",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-02-01-preview",
+      "2021-04-01",
+      "2020-10-01",
+      "2020-05-01",
+      "2020-02-01",
+      "2019-11-01",
+      "2018-03-01-preview",
+      "2018-01-01-preview",
+      "2017-11-01-preview",
+      "2017-08-31-preview",
     ],
     "headers": [
       {
@@ -451,11 +484,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Management/managementGroups. Registered at `@swamp/azure/management/management-group`. */
 export const model = {
   type: "@swamp/azure/management/management-group",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -471,6 +509,12 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A management-group found by list, named from its ARM ID",
+      schema: ManagementGroup,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -552,6 +596,30 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List management-group resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "Cache-Control": z.string().describe(
+          "Indicates whether the request should utilize any caches. Populate the header with 'no-cache' value to bypass existing caches.",
+        ).optional(),
+        "$skiptoken": z.string().describe(
+          "Page continuation token is only used if a previous operation returned a partial result. \nIf a previous response contains a nextLink element, the value of the nextLink element will include a token parameter that specifies a starting point to use for subsequent calls.\n",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
     "getDescendants": {
       description: "List all entities that descend from a management group.",

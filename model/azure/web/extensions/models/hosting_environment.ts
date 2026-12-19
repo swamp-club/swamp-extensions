@@ -1013,6 +1013,58 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-02-01",
     ],
   },
+  "listMetricDefinitions": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/hostingEnvironments/{name}/metricdefinitions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-02-01",
+      "2016-09-01",
+      "2015-08-01",
+    ],
+  },
+  "listMetrics": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/hostingEnvironments/{name}/metrics",
+    "lro": false,
+    "query": [
+      {
+        "arg": "details",
+        "wire": "details",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-02-01",
+      "2016-09-01",
+      "2015-08-01",
+    ],
+  },
+  "getHostingEnvironmentWebHostingPlans": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/hostingEnvironments/{name}/webhostingplans",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-08-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1583,11 +1635,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/hostingEnvironments. Registered at `@swamp/azure/web/hosting-environment`. */
 export const model = {
   type: "@swamp/azure/web/hosting-environment",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: listMetricDefinitions, listMetrics, getHostingEnvironmentWebHostingPlans",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1985,6 +2043,54 @@ export const model = {
           "resetAllFiltersForHostingEnvironment",
           args,
           true,
+        ),
+    },
+    "listMetricDefinitions": {
+      description:
+        "Get global metric definitions of an App Service Environment.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetricDefinitions"],
+          "listMetricDefinitions",
+          args,
+          false,
+        ),
+    },
+    "listMetrics": {
+      description: "Get global metrics of an App Service Environment.",
+      arguments: z.object({
+        "details": z.boolean().describe(
+          "Specify <code>true</code> to include instance details. The default is <code>false</code>.",
+        ).optional(),
+        "$filter": z.string().describe(
+          "Return only usages/metrics specified in the filter. Filter conforms to odata syntax. Example: $filter=(name.value eq 'Metric1' or name.value eq 'Metric2') and startTime eq 2014-01-01T00:00:00Z and endTime eq 2014-12-31T23:59:59Z and timeGrain eq duration'[Hour|Minute|Day]'.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetrics"],
+          "listMetrics",
+          args,
+          false,
+        ),
+    },
+    "getHostingEnvironmentWebHostingPlans": {
+      description:
+        "Get all serverfarms (App Service Plans) on the hostingEnvironment (App Service Environment).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getHostingEnvironmentWebHostingPlans"],
+          "getHostingEnvironmentWebHostingPlans",
+          args,
+          false,
         ),
     },
   },

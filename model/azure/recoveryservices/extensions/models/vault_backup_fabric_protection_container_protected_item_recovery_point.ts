@@ -537,6 +537,38 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-08-01",
     ],
   },
+  "getAccessToken": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.RecoveryServices/vaults/{vaultName}/backupFabrics/{fabricName}/protectionContainers/{containerName}/protectedItems/{protectedItemName}/recoveryPoints/{recoveryPointId}/accessToken",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "location",
+        "wire": "location",
+      },
+      {
+        "arg": "tags",
+        "wire": "tags",
+      },
+      {
+        "arg": "eTag",
+        "wire": "eTag",
+      },
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-15",
+      "2021-11-15",
+      "2018-12-20",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -665,6 +697,14 @@ const AzureFileShareBrowseRecoveryPointRequestInput = z.object({
   ).nullish(),
 });
 
+const AADPropertiesInput = z.object({
+  "servicePrincipalClientId": z.string().nullish(),
+  "tenantId": z.string().nullish(),
+  "authority": z.string().nullish(),
+  "audience": z.string().nullish(),
+  "servicePrincipalObjectId": z.string().nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -767,11 +807,16 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/recoveryservices/vault-backup-fabric-protection-container-protected-item-recovery-point",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: getAccessToken",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -933,6 +978,30 @@ export const model = {
           RESOURCE,
           OPS["listInstantItemRecoveryOperationResult"],
           "listInstantItemRecoveryOperationResult",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "getAccessToken": {
+      description:
+        "Returns the Access token for communication between BMS and Protection service",
+      arguments: z.object({
+        "location": z.string().describe("Resource location.").nullish(),
+        "tags": z.record(z.string(), z.string().nullable()).describe(
+          "Resource tags.",
+        ).nullish(),
+        "eTag": z.string().describe("Optional ETag.").nullish(),
+        "propertiesArg": AADPropertiesInput.describe(
+          "AADPropertiesResource properties",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getAccessToken"],
+          "getAccessToken",
           args,
           false,
           "secretResult",

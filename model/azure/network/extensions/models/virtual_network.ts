@@ -807,6 +807,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-02-01-preview",
     ],
   },
+  "getBastionHosts": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/virtualNetworks/{virtualNetworkName}/bastionHosts",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-05-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -4362,11 +4375,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/virtualNetworks. Registered at `@swamp/azure/network/virtual-network`. */
 export const model = {
   type: "@swamp/azure/network/virtual-network",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: getBastionHosts",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -4561,6 +4579,20 @@ export const model = {
           RESOURCE,
           OPS["listNetworkManagerEffectiveSecurityAdminRules"],
           "listNetworkManagerEffectiveSecurityAdminRules",
+          args,
+          false,
+        ),
+    },
+    "getBastionHosts": {
+      description:
+        "Get a list of bastion hosts accessible from the given network.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getBastionHosts"],
+          "getBastionHosts",
           args,
           false,
         ),

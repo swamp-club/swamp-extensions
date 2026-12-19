@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -243,6 +244,33 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-12-01",
       "2019-01-01",
       "2018-06-01-preview",
+      "2018-01-01",
+      "2017-03-01",
+    ],
+  },
+  "listByService": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/apis/{apiId}/diagnostics/{diagnosticId}/loggers",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+      {
+        "arg": "$skip",
+        "wire": "$skip",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2018-01-01",
       "2017-03-01",
     ],
@@ -1000,11 +1028,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/apis/diagnostics. Registered at `@swamp/azure/apimanagement/service-api-diagnostic`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-api-diagnostic",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listByService",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1108,6 +1141,28 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listByService": {
+      description:
+        "Lists all loggers associated with the specified Diagnostic of an API.",
+      arguments: z.object({
+        "$filter": z.string().describe(
+          "| Field       | Supported operators    | Supported functions               |\n|-------------|------------------------|-----------------------------------|\n| id          | ge, le, eq, ne, gt, lt | substringof, startswith, endswith |\n| type        | eq                     |                                   |",
+        ).optional(),
+        "$top": z.number().int().describe("Number of records to return.")
+          .optional(),
+        "$skip": z.number().int().describe("Number of records to skip.")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByService"],
+          "listByService",
+          args,
+          false,
         ),
     },
   },

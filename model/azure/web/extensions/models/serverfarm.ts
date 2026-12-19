@@ -639,6 +639,45 @@ const OPS: Record<string, OpDescriptor> = {
       "workerName": "workerName",
     },
   },
+  "listMetricDefintions": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/serverfarms/{name}/metricdefinitions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-02-01",
+      "2016-09-01",
+      "2015-08-01",
+    ],
+  },
+  "listMetrics": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/serverfarms/{name}/metrics",
+    "lro": false,
+    "query": [
+      {
+        "arg": "details",
+        "wire": "details",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-02-01",
+      "2016-09-01",
+      "2015-08-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1634,12 +1673,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/serverfarms. Registered at `@swamp/azure/web/serverfarm`. */
 export const model = {
   type: "@swamp/azure/web/serverfarm",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, extendedLocation, kind, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listMetricDefintions, listMetrics",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1921,6 +1965,40 @@ export const model = {
           "rebootWorker",
           args,
           true,
+        ),
+    },
+    "listMetricDefintions": {
+      description:
+        "Get metrics that can be queried for an App Service plan, and their definitions.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetricDefintions"],
+          "listMetricDefintions",
+          args,
+          false,
+        ),
+    },
+    "listMetrics": {
+      description: "Get metrics for an App Service plan.",
+      arguments: z.object({
+        "details": z.boolean().describe(
+          "Specify <code>true</code> to include instance details. The default is <code>false</code>.",
+        ).optional(),
+        "$filter": z.string().describe(
+          "Return only usages/metrics specified in the filter. Filter conforms to odata syntax. Example: $filter=(name.value eq 'Metric1' or name.value eq 'Metric2') and startTime eq 2014-01-01T00:00:00Z and endTime eq 2014-12-31T23:59:59Z and timeGrain eq duration'[Hour|Minute|Day]'.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetrics"],
+          "listMetrics",
+          args,
+          false,
         ),
     },
   },

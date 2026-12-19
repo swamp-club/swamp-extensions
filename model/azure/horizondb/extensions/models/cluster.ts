@@ -145,6 +145,45 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-10-01-preview",
     ],
   },
+  "restart": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HorizonDb/clusters/{clusterName}/restart",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01-preview",
+    ],
+  },
+  "start": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HorizonDb/clusters/{clusterName}/start",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01-preview",
+    ],
+  },
+  "stop": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HorizonDb/clusters/{clusterName}/stop",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -583,12 +622,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/clusters. Registered at `@swamp/azure/horizondb/cluster`. */
 export const model = {
   type: "@swamp/azure/horizondb/cluster",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: restart, start, stop",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -609,6 +653,14 @@ export const model = {
     item: {
       description: "A cluster found by list, named from its ARM ID",
       schema: Cluster,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -679,6 +731,48 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["failover"], "failover", args, true),
+    },
+    "restart": {
+      description: "Restarts a HorizonDB cluster.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["restart"],
+          "restart",
+          args,
+          true,
+          "secretResult",
+        ),
+    },
+    "start": {
+      description: "Starts a stopped HorizonDB cluster.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["start"],
+          "start",
+          args,
+          true,
+          "secretResult",
+        ),
+    },
+    "stop": {
+      description: "Stops a running HorizonDB cluster.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["stop"],
+          "stop",
+          args,
+          true,
+          "secretResult",
+        ),
     },
   },
 };

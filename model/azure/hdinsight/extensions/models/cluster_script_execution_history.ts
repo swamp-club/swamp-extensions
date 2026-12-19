@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -48,6 +49,24 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2025-01-15-preview",
+      "2024-08-01-preview",
+      "2023-08-15-preview",
+      "2023-04-15-preview",
+      "2021-06-01",
+      "2018-06-01-preview",
+      "2015-03-01-preview",
+    ],
+  },
+  "list:listByCluster": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HDInsight/clusters/{clusterName}/scriptExecutionHistory",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2024-08-01-preview",
       "2023-08-15-preview",
       "2023-04-15-preview",
@@ -639,12 +658,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HDInsight/clusters/scriptExecutionHistory. Registered at `@swamp/azure/hdinsight/cluster-script-execution-history`. */
 export const model = {
   type: "@swamp/azure/hdinsight/cluster-script-execution-history",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, clusterName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -663,6 +687,13 @@ export const model = {
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
+    item: {
+      description:
+        "A cluster-script-execution-history found by list, named from its ARM ID",
+      schema: Cluster,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
   },
   methods: {
     get: {
@@ -678,6 +709,24 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List cluster-script-execution-history resources; each is stored as an item named from its ARM ID. Operations: listByCluster.",
+      arguments: z.object({
+        listOperation: z.enum(["listByCluster"]).default("listByCluster")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
     "promote": {
       description:

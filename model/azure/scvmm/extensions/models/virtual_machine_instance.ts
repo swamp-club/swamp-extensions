@@ -250,6 +250,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-04-01-preview",
     ],
   },
+  "listByVirtualMachineInstance": {
+    "verb": "GET",
+    "path":
+      "/{resourceUri}/providers/Microsoft.ScVmm/virtualMachineInstances/default/hybridIdentityMetadata",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-04-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1183,11 +1196,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ScVmm/virtualMachineInstances. Registered at `@swamp/azure/scvmm/virtual-machine-instance`. */
 export const model = {
   type: "@swamp/azure/scvmm/virtual-machine-instance",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: resourceUri, properties, extendedLocation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listByVirtualMachineInstance",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1349,6 +1367,20 @@ export const model = {
           "restoreCheckpoint",
           args,
           true,
+        ),
+    },
+    "listByVirtualMachineInstance": {
+      description:
+        "Returns the list of HybridIdentityMetadata of the given VM.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByVirtualMachineInstance"],
+          "listByVirtualMachineInstance",
+          args,
+          false,
         ),
     },
   },

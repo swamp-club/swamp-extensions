@@ -320,6 +320,37 @@ const OPS: Record<string, OpDescriptor> = {
       "name": "nameArg",
     },
   },
+  "galleryImagesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DevTestLab/labs/{labName}/galleryimages",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+      {
+        "arg": "$orderby",
+        "wire": "$orderby",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-05-15",
+      "2015-05-21-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -941,11 +972,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevTestLab/labs. Registered at `@swamp/azure/devtestlab/lab`. */
 export const model = {
   type: "@swamp/azure/devtestlab/lab",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: galleryImagesList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1171,6 +1207,32 @@ export const model = {
           "evaluatePolicies",
           args,
           true,
+        ),
+    },
+    "galleryImagesList": {
+      description: "List gallery images in a given lab.",
+      arguments: z.object({
+        "$expand": z.string().describe(
+          "Specify the $expand query. Example: 'properties($select=displayName)'",
+        ).optional(),
+        "$filter": z.string().describe(
+          "The filter to apply to the operation. Example: '$filter=contains(name,'myName')",
+        ).optional(),
+        "$top": z.number().int().describe(
+          "The maximum number of resources to return from the operation. Example: '$top=10'",
+        ).optional(),
+        "$orderby": z.string().describe(
+          "The ordering expression for the results, using OData notation. Example: '$orderby=name desc'",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["galleryImagesList"],
+          "galleryImagesList",
+          args,
+          false,
         ),
     },
   },

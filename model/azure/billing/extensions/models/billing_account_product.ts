@@ -147,6 +147,24 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-05-01",
     ],
   },
+  "updateAutoRenewByBillingAccountName": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/products/{productName}/updateAutoRenew",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "autoRenew",
+        "wire": "autoRenew",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -332,11 +350,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/products. Registered at `@swamp/azure/billing/billing-account-product`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-product",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: updateAutoRenewByBillingAccountName",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -448,6 +471,24 @@ export const model = {
           RESOURCE,
           OPS["validateMoveEligibility"],
           "validateMoveEligibility",
+          args,
+          true,
+        ),
+    },
+    "updateAutoRenewByBillingAccountName": {
+      description:
+        "Cancel auto renew for product by product id and billing account name",
+      arguments: z.object({
+        "autoRenew": z.string().describe(
+          "Request parameters to update auto renew policy a product. Known values: true, false.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateAutoRenewByBillingAccountName"],
+          "updateAutoRenewByBillingAccountName",
           args,
           true,
         ),

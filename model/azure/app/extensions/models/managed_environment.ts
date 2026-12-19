@@ -382,6 +382,28 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-02-02-preview",
     ],
   },
+  "managedEnvironmentUsagesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.App/managedEnvironments/{environmentName}/usages",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-07-01",
+      "2025-02-02-preview",
+      "2025-01-01",
+      "2024-10-02-preview",
+      "2024-08-02-preview",
+      "2024-03-01",
+      "2024-02-02-preview",
+      "2023-11-02-preview",
+      "2023-08-01-preview",
+      "2023-05-02-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1928,11 +1950,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.App/managedEnvironments. Registered at `@swamp/azure/app/managed-environment`. */
 export const model = {
   type: "@swamp/azure/app/managed-environment",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: managedEnvironmentUsagesList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2099,6 +2126,20 @@ export const model = {
           RESOURCE,
           OPS["managedEnvironmentsList"],
           "managedEnvironmentsList",
+          args,
+          false,
+        ),
+    },
+    "managedEnvironmentUsagesList": {
+      description:
+        "Gets the current usage information as well as the limits for environment.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["managedEnvironmentUsagesList"],
+          "managedEnvironmentUsagesList",
           args,
           false,
         ),

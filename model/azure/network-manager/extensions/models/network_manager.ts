@@ -532,6 +532,65 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-02-01-preview",
     ],
   },
+  "listActiveSecurityUserRules": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/listActiveSecurityUserRules",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "regions",
+        "wire": "regions",
+      },
+      {
+        "arg": "skipToken",
+        "wire": "skipToken",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-04-01-preview",
+      "2022-02-01-preview",
+      "2021-05-01-preview",
+      "2021-02-01-preview",
+    ],
+  },
+  "listByNetworkManager": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/listEffectiveVirtualNetworks",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+      {
+        "arg": "$skipToken",
+        "wire": "$skipToken",
+      },
+    ],
+    "bodyFields": [
+      {
+        "arg": "conditionalMembers",
+        "wire": "conditionalMembers",
+      },
+      {
+        "arg": "skipToken",
+        "wire": "skipToken",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-04-01-preview",
+      "2022-02-01-preview",
+      "2021-05-01-preview",
+      "2021-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -776,7 +835,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/networkManagers. Registered at `@swamp/azure/network-manager/network-manager`. */
 export const model = {
   type: "@swamp/azure/network-manager/network-manager",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: listActiveSecurityUserRules, listByNetworkManager",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {
@@ -947,6 +1014,49 @@ export const model = {
           "networkManagerDeploymentStatusList",
           args,
           true,
+        ),
+    },
+    "listActiveSecurityUserRules": {
+      description: "Lists Active Security User Rules in a network manager.",
+      arguments: z.object({
+        "regions": z.array(z.string()).describe("List of regions.").nullish(),
+        "skipToken": z.string().describe(
+          "When present, the value can be passed to a subsequent query call (together with the same query and scopes used in the current request) to retrieve the next page of data.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listActiveSecurityUserRules"],
+          "listActiveSecurityUserRules",
+          args,
+          false,
+        ),
+    },
+    "listByNetworkManager": {
+      description: "List effective virtual networks in a network manager.",
+      arguments: z.object({
+        "$top": z.number().int().describe(
+          "An optional query parameter which specifies the maximum number of records to be returned by the server.",
+        ).optional(),
+        "$skipToken": z.string().describe(
+          "SkipToken is only used if a previous operation returned a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skipToken parameter that specifies a starting point to use for subsequent calls.",
+        ).optional(),
+        "conditionalMembers": z.string().describe("Conditional Members.")
+          .nullish(),
+        "skipToken": z.string().describe(
+          "Continuation token for pagination, capturing the next page size and offset, as well as the context of the query.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByNetworkManager"],
+          "listByNetworkManager",
+          args,
+          false,
         ),
     },
   },

@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
   runAction,
@@ -78,6 +79,27 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-12-26-preview",
       "2025-11-03-preview",
       "2025-06-11",
+      "2025-01-07",
+      "2024-03-01",
+      "2023-10-20",
+      "2023-07-07",
+      "2023-01-01",
+      "2022-08-01",
+      "2022-06-01",
+      "2021-03-01",
+      "2020-02-01-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Datadog/monitors/{monitorName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2025-01-07",
       "2024-03-01",
       "2023-10-20",
@@ -711,31 +733,6 @@ const MarketplaceOfferDetailsInput = z.object({
   ).nullish(),
 });
 
-const MonitorPropertiesInput = z.object({
-  "monitoringStatus": z.string().describe(
-    "Flag specifying if the resource monitoring is enabled or disabled. Known values: Enabled, Disabled.",
-  ).nullish(),
-  "datadogOrganizationProperties": DatadogOrganizationPropertiesInput.describe(
-    "Specify the Datadog organization name. In the case of linking to existing organizations, Id, ApiKey, and Applicationkey is required as well.",
-  ).nullish(),
-  "userInfo": UserInfoInput.describe(
-    "Includes name, email and optionally, phone number. User Information can't be null.",
-  ).nullish(),
-  "saaSData": SaaSDataInput.describe("SaaS details").nullish(),
-  "sreAgentConfiguration": z.array(SreAgentConfigurationInput).describe(
-    "SRE Agent configuration to connect to MCP server of Datadog for given organization.",
-  ).nullish(),
-  "marketplaceOfferDetails": MarketplaceOfferDetailsInput.describe(
-    "Details about the marketplace offer associated with the resource.\nRequired for API version 2025-11 and later.\nFor earlier API versions, defaults to the legacy offer.",
-  ).nullish(),
-});
-
-const ResourceSkuInput = z.object({
-  "name": z.string().describe(
-    "Name of the SKU in {PlanId} format. For Terraform, the only allowed value is 'Linked'.",
-  ),
-});
-
 const IdentityPropertiesInput = z.object({
   "type": z.string().describe(
     "Specifies the identity type of the Datadog Monitor. At this time the only allowed value is 'SystemAssigned'. Known values: SystemAssigned, UserAssigned.",
@@ -790,6 +787,22 @@ const ResourceSkuCreate: z.ZodType = z.object({
 
 const IdentityPropertiesCreate: z.ZodType = z.object({
   "type": z.string().nullish(),
+});
+
+const MonitorUpdatePropertiesUpdate: z.ZodType = z.object({
+  "monitoringStatus": z.string().nullish(),
+  "cspm": z.boolean().nullish(),
+  "resourceCollection": z.boolean().nullish(),
+});
+
+const ResourceSkuUpdate: z.ZodType = z.object({
+  "name": z.string().nullish(),
+});
+
+const ResourceSkuInput = z.object({
+  "name": z.string().describe(
+    "Name of the SKU in {PlanId} format. For Terraform, the only allowed value is 'Linked'.",
+  ),
 });
 
 const SystemData = z.looseObject({
@@ -938,10 +951,19 @@ const CreateBodySchema: z.ZodType = z.object({
   "identity": IdentityPropertiesCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": MonitorUpdatePropertiesUpdate.nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "sku": ResourceSkuUpdate.nullish(),
+});
+
 const REQUIRED: string[] = ["location"];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -963,21 +985,52 @@ const GlobalArgsSchema = z.object({
   "location": z.string().describe(
     "The geo-location where the resource lives Set at create; cannot change.",
   ).nullish(),
-  "properties": MonitorPropertiesInput.describe(
-    "Properties specific to the monitor resource.",
-  ).nullish(),
-  "sku": ResourceSkuInput.nullish(),
+  "properties": z.object({
+    "monitoringStatus": z.string().describe(
+      "Flag specifying if the resource monitoring is enabled or disabled. Known values: Enabled, Disabled.",
+    ).nullish(),
+    "datadogOrganizationProperties": DatadogOrganizationPropertiesInput
+      .describe(
+        "Specify the Datadog organization name. In the case of linking to existing organizations, Id, ApiKey, and Applicationkey is required as well.",
+      ).nullish(),
+    "userInfo": UserInfoInput.describe(
+      "Includes name, email and optionally, phone number. User Information can't be null.",
+    ).nullish(),
+    "saaSData": SaaSDataInput.describe("SaaS details").nullish(),
+    "sreAgentConfiguration": z.array(SreAgentConfigurationInput).describe(
+      "SRE Agent configuration to connect to MCP server of Datadog for given organization.",
+    ).nullish(),
+    "marketplaceOfferDetails": MarketplaceOfferDetailsInput.describe(
+      "Details about the marketplace offer associated with the resource.\nRequired for API version 2025-11 and later.\nFor earlier API versions, defaults to the legacy offer.",
+    ).nullish(),
+    "cspm": z.boolean().describe(
+      "The new cloud security posture management value of the monitor resource. This collects configuration information for all resources in a subscription and track conformance to industry benchmarks.",
+    ).nullish(),
+    "resourceCollection": z.boolean().describe(
+      "The new resource collection value of the monitor resource. This collects configuration information for all resources in a subscription.",
+    ).nullish(),
+  }).describe("Properties specific to the monitor resource.").nullish(),
+  "sku": z.object({
+    "name": z.string().describe(
+      "Name of the SKU in {PlanId} format. For Terraform, the only allowed value is 'Linked'.",
+    ).nullish(),
+  }).nullish(),
   "identity": IdentityPropertiesInput.nullish(),
 });
 
 /** Swamp extension model for Microsoft.Datadog/monitors. Registered at `@swamp/azure/datadog/monitor`. */
 export const model = {
   type: "@swamp/azure/datadog/monitor",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1037,6 +1090,12 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Update a monitor resource.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description: "Delete a monitor resource.",

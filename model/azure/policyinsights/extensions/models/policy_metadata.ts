@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -46,6 +47,23 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2024-10-01",
+      "2019-10-01",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path": "/providers/Microsoft.PolicyInsights/policyMetadata",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2019-10-01",
     ],
   },
@@ -138,11 +156,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.PolicyInsights/policyMetadata. Registered at `@swamp/azure/policyinsights/policy-metadata`. */
 export const model = {
   type: "@swamp/azure/policyinsights/policy-metadata",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -161,6 +184,12 @@ export const model = {
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
+    item: {
+      description: "A policy-metadata found by list, named from its ARM ID",
+      schema: PolicyMetadata,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
   },
   methods: {
     get: {
@@ -175,6 +204,27 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List policy-metadata resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$top": z.number().int().describe(
+          "Maximum number of records to return.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

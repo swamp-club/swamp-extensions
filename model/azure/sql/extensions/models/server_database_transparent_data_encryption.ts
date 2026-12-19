@@ -183,6 +183,22 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-11-01-preview",
     ],
   },
+  "listByConfiguration": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/databases/{databaseName}/transparentDataEncryption/{transparentDataEncryptionName}/operationResults",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-04-01",
+    ],
+    "pathArgs": {
+      "transparentDataEncryptionName": "name",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -340,11 +356,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Sql/servers/databases/transparentDataEncryption. Registered at `@swamp/azure/sql/server-database-transparent-data-encryption`. */
 export const model = {
   type: "@swamp/azure/sql/server-database-transparent-data-encryption",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listByConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -430,6 +451,20 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["suspend"], "suspend", args, true),
+    },
+    "listByConfiguration": {
+      description:
+        "Returns a database's transparent data encryption operation result.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByConfiguration"],
+          "listByConfiguration",
+          args,
+          false,
+        ),
     },
   },
 };

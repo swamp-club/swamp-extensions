@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -152,6 +153,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-11-01",
       "2018-01-01-preview",
       "2017-04-01",
+      "2016-07-01",
+    ],
+  },
+  "listPostAuthorizationRules": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Relay/namespaces/{namespaceName}/AuthorizationRules",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2016-07-01",
     ],
   },
@@ -528,11 +542,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Relay/namespaces. Registered at `@swamp/azure/relay/namespace`. */
 export const model = {
   type: "@swamp/azure/relay/namespace",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listPostAuthorizationRules",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -617,6 +636,19 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listPostAuthorizationRules": {
+      description: "Authorization rules for a namespace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listPostAuthorizationRules"],
+          "listPostAuthorizationRules",
+          args,
+          false,
         ),
     },
   },

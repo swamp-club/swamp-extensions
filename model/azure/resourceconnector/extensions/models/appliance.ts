@@ -191,6 +191,19 @@ const OPS: Record<string, OpDescriptor> = {
       "upgradeGraph": "upgradeGraph",
     },
   },
+  "listClusterCustomerUserCredential": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ResourceConnector/appliances/{resourceName}/listClusterCustomerUserCredential",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-04-15-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -566,11 +579,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ResourceConnector/appliances. Registered at `@swamp/azure/resourceconnector/appliance`. */
 export const model = {
   type: "@swamp/azure/resourceconnector/appliance",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listClusterCustomerUserCredential",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -714,6 +732,21 @@ export const model = {
           "getUpgradeGraph",
           args,
           false,
+        ),
+    },
+    "listClusterCustomerUserCredential": {
+      description:
+        "Returns the cluster customer user credentials for the dedicated appliance.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listClusterCustomerUserCredential"],
+          "listClusterCustomerUserCredential",
+          args,
+          false,
+          "secretResult",
         ),
     },
   },

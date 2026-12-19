@@ -32,6 +32,7 @@ import {
   type BodySpec,
   createOrReplace,
   deleteResource,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -119,6 +120,35 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-03-02-preview",
       "2026-01-01",
       "2025-10-02-preview",
+      "2025-07-01",
+      "2025-02-02-preview",
+      "2025-01-01",
+      "2024-10-02-preview",
+      "2024-08-02-preview",
+      "2024-03-01",
+      "2024-02-02-preview",
+      "2023-11-02-preview",
+      "2023-08-01-preview",
+      "2023-05-02-preview",
+      "2023-05-01",
+      "2023-04-01-preview",
+      "2022-11-01-preview",
+      "2022-10-01",
+      "2022-06-01-preview",
+      "2022-03-01",
+      "2022-01-01-preview",
+    ],
+  },
+  "list:listByContainerApp": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.App/containerApps/{containerAppName}/authConfigs",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2025-07-01",
       "2025-02-02-preview",
       "2025-01-01",
@@ -1903,11 +1933,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.App/containerApps/authConfigs. Registered at `@swamp/azure/app/container-app-auth-config`. */
 export const model = {
   type: "@swamp/azure/app/container-app-auth-config",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1923,6 +1958,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A container-app-auth-config found by list, named from its ARM ID",
+      schema: AuthConfig,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -1960,6 +2002,26 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List container-app-auth-config resources; each is stored as an item named from its ARM ID. Operations: listByContainerApp.",
+      arguments: z.object({
+        listOperation: z.enum(["listByContainerApp"]).default(
+          "listByContainerApp",
+        )
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

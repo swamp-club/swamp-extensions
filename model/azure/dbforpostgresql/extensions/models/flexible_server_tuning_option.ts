@@ -103,6 +103,106 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-11-01-preview",
     ],
   },
+  "disable": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/tuningOptions/{tuningOption}/disable",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-01-01-preview",
+    ],
+  },
+  "enable": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/tuningOptions/{tuningOption}/enable",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-01-01-preview",
+    ],
+  },
+  "listSessionDetails": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/tuningOptions/{tuningOption}/sessionDetails",
+    "lro": false,
+    "query": [
+      {
+        "arg": "sessionId",
+        "wire": "sessionId",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-01-01-preview",
+    ],
+  },
+  "listSessions": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/tuningOptions/{tuningOption}/sessions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-01-01-preview",
+    ],
+  },
+  "startSession": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/tuningOptions/{tuningOption}/startSession",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "serverNameArg",
+        "wire": "serverName",
+      },
+      {
+        "arg": "allowServerRestarts",
+        "wire": "allowServerRestarts",
+      },
+      {
+        "arg": "targetImprovementMetric",
+        "wire": "targetImprovementMetric",
+      },
+      {
+        "arg": "configTuningUsageMode",
+        "wire": "configTuningUsageMode",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-01-01-preview",
+    ],
+  },
+  "stopSession": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/tuningOptions/{tuningOption}/stopSession",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-01-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -192,11 +292,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforPostgreSQL/flexibleServers/tuningOptions. Registered at `@swamp/azure/dbforpostgresql/flexible-server-tuning-option`. */
 export const model = {
   type: "@swamp/azure/dbforpostgresql/flexible-server-tuning-option",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: subscriptionId, resourceGroupName, serverName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: disable, enable, listSessionDetails, listSessions, startSession, stopSession",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -270,6 +376,85 @@ export const model = {
           "listRecommendations",
           args,
           false,
+        ),
+    },
+    "disable": {
+      description: "Disables the config tuning.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["disable"], "disable", args, true),
+    },
+    "enable": {
+      description: "Enables the config tuning.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["enable"], "enable", args, true),
+    },
+    "listSessionDetails": {
+      description: "Gets the session details of a config tuning session.",
+      arguments: z.object({
+        "sessionId": z.string().describe(
+          "Guid of the objectId for the session.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listSessionDetails"],
+          "listSessionDetails",
+          args,
+          false,
+        ),
+    },
+    "listSessions": {
+      description: "Gets up the config tuning session status.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listSessions"],
+          "listSessions",
+          args,
+          false,
+        ),
+    },
+    "startSession": {
+      description: "Starts up the config tuning session.",
+      arguments: z.object({
+        "serverNameArg": z.string().describe("The name of server.").nullish(),
+        "allowServerRestarts": z.boolean().describe(
+          "Indicates whether PG should be restarted during a tuning session.",
+        ).nullish(),
+        "targetImprovementMetric": z.string().describe(
+          "The target metric the tuning session is trying to improve.",
+        ).nullish(),
+        "configTuningUsageMode": z.boolean().describe(
+          "The mode with which the feature will be enabled.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["startSession"],
+          "startSession",
+          args,
+          true,
+        ),
+    },
+    "stopSession": {
+      description: "Stops the config tuning session.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["stopSession"],
+          "stopSession",
+          args,
+          true,
         ),
     },
   },

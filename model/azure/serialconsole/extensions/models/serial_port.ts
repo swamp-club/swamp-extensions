@@ -31,6 +31,7 @@ import { z } from "npm:zod@4.6.7";
 import {
   type BodySpec,
   createOrReplace,
+  deleteResource,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -67,6 +68,19 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2024-07-01",
       "2023-01-01",
+      "2018-05-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{parentResourceType}/{parentResource}/providers/Microsoft.SerialConsole/serialPorts/{serialPort}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
       "2018-05-01",
     ],
   },
@@ -236,11 +250,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SerialConsole/serialPorts. Registered at `@swamp/azure/serialconsole/serial-port`. */
 export const model = {
   type: "@swamp/azure/serialconsole/serial-port",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: delete",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -301,6 +320,12 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description: "Deletes a serial port",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
     },
     list: {
       description:

@@ -32,6 +32,7 @@ import {
   type BodySpec,
   createOrReplace,
   deleteResource,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -95,6 +96,28 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2025-10-01-preview",
       "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/{providerName}/{resourceType}/{resourceName}/providers/Microsoft.Maintenance/configurationAssignments",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2023-09-01-preview",
       "2023-04-01",
       "2022-11-01-preview",
@@ -367,11 +390,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Maintenance/configurationAssignments. Registered at `@swamp/azure/maintenance/configuration-assignment-at-resource`. */
 export const model = {
   type: "@swamp/azure/maintenance/configuration-assignment-at-resource",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -387,6 +415,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A configuration-assignment-at-resource found by list, named from its ARM ID",
+      schema: ConfigurationAssignment,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -424,6 +459,24 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List configuration-assignment-at-resource resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

@@ -21,7 +21,7 @@ import {
   upperFirst,
 } from "./naming.ts";
 import type { SwaggerHistory } from "./swagger.ts";
-import { DEFAULT_LIST, identity, operationKeys } from "./modelNames.ts";
+import { DEFAULT_LIST, identity, operationNames } from "./modelNames.ts";
 import { isWritable, writableFieldPaths, ZodEmitter } from "./zodEmitter.ts";
 
 /** Lifecycle method names; an action with one of these names is renamed. */
@@ -638,10 +638,11 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
     // One list method; its query arguments are the union across operations.
     const taken = new Set(["listOperation"]);
     const reserved = publishedNames("list");
-    const listKeys = operationKeys(
-      lists.map((o) => ({ kind: "list" as const, verb: o.verb, path: o.path })),
+    const { keys: listKeys, names: listNames } = operationNames(
+      lists.map((o) => ({ ...o, kind: "list" as const })),
+      published,
     );
-    const fixed = new Map(lists.map((o, i) => [o, published[listKeys[i]]]));
+    const fixed = new Map(lists.map((o, i) => [o, listNames[i]]));
     const names: string[] = [];
     const fields: string[] = [];
     const seenArgs = new Set<string>();
@@ -701,16 +702,11 @@ ${fields.join("\n")}
   const actionClashes = (n: string) =>
     RESERVED.has(n) || !!ops[n] || reservedActions.has(n);
   // Published names first, so a rule-named operation never takes one.
-  const actionKeys = operationKeys(
-    actions.map((op) => ({
-      kind: "action" as const,
-      verb: op.verb,
-      path: op.path,
-    })),
+  const { keys: actionKeys, names: actionNames } = operationNames(
+    actions.map((op) => ({ ...op, kind: "action" as const })),
+    published,
   );
-  const fixedAction = new Map(
-    actions.map((op, i) => [op, published[actionKeys[i]]]),
-  );
+  const fixedAction = new Map(actions.map((op, i) => [op, actionNames[i]]));
   for (const op of actions) {
     // Reserved names, and names another operation group already used on this
     // resource, get their operation group as a prefix.

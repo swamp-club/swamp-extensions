@@ -570,6 +570,50 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-04-01-preview",
     ],
   },
+  "reset": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/resetQueryPerformanceInsightData",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+    ],
+  },
+  "topQueryStatisticsListByServer": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/topQueryStatistics",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+    ],
+  },
+  "waitStatisticsListByServer": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{serverName}/waitStatistics",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1244,6 +1288,14 @@ const BackupStoreDetailsInput = z.object({
   ),
 });
 
+const WaitStatisticsInputPropertiesInput = z.object({
+  "observationStartTime": z.string().describe("Observation start time."),
+  "observationEndTime": z.string().describe("Observation end time."),
+  "aggregationWindow": z.string().describe(
+    "Aggregation interval type in ISO 8601 format.",
+  ),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -1712,12 +1764,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforPostgreSQL/flexibleServers. Registered at `@swamp/azure/dbforpostgresql/flexible-server`. */
 export const model = {
   type: "@swamp/azure/dbforpostgresql/flexible-server",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: reset, topQueryStatisticsListByServer, waitStatisticsListByServer",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1960,6 +2018,43 @@ export const model = {
           "startMajorVersionUpgradePrecheck",
           args,
           true,
+        ),
+    },
+    "reset": {
+      description: "Reset data for Query Performance Insight.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["reset"], "reset", args, true),
+    },
+    "topQueryStatisticsListByServer": {
+      description:
+        "Retrieve the Query-Store top queries for specified metric and aggregation.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["topQueryStatisticsListByServer"],
+          "topQueryStatisticsListByServer",
+          args,
+          false,
+        ),
+    },
+    "waitStatisticsListByServer": {
+      description: "Retrieve wait statistics for specified aggregation window.",
+      arguments: z.object({
+        "propertiesArg": WaitStatisticsInputPropertiesInput.describe(
+          "The properties of a wait statistics input.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["waitStatisticsListByServer"],
+          "waitStatisticsListByServer",
+          args,
+          false,
         ),
     },
   },

@@ -29,14 +29,33 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  type BodySpec,
+  createOrReplace,
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/subscriptions/{subscriptionId}/providers/Microsoft.Quota/groupQuotas/{groupQuotaName}/resourceProviders/{resourceProviderName}/quotaAllocationRequests/{resourceName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
+    ],
+    "pathArgs": {
+      "resourceName": "name",
+    },
+  },
   "get": {
     "verb": "GET",
     "path":
@@ -56,6 +75,22 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-12-18-preview",
       "2024-10-15-preview",
     ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/subscriptions/{subscriptionId}/providers/Microsoft.Quota/groupQuotas/{groupQuotaName}/resourceProviders/{resourceProviderName}/quotaAllocationRequests/{resourceName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
+    ],
+    "pathArgs": {
+      "resourceName": "name",
+    },
   },
   "list:list": {
     "verb": "GET",
@@ -112,6 +147,31 @@ const RESOURCE: ResourceDescriptor = {
   },
   read: OPS.get,
 };
+
+const QuotaAllocationRequestBaseInput = z.object({
+  "properties": z.object({
+    "limit": z.number().int().describe(
+      "The new quota limit for the subscription. The incremental quota will be allocated from pre-approved group quota.",
+    ).nullish(),
+    "region": z.string().describe(
+      "The location for which the subscription is allocated",
+    ).nullish(),
+  }).nullish(),
+});
+
+const QuotaAllocationRequestBaseCreate: z.ZodType = z.object({
+  "properties": z.object({
+    "limit": z.number().int().nullish(),
+    "region": z.string().nullish(),
+  }).nullish(),
+});
+
+const QuotaAllocationRequestBaseUpdate: z.ZodType = z.object({
+  "properties": z.object({
+    "limit": z.number().int().nullish(),
+    "region": z.string().nullish(),
+  }).nullish(),
+});
 
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
@@ -178,6 +238,26 @@ const QuotaAllocationRequestStatus = z.looseObject({
   "properties": QuotaAllocationRequestStatusProperties.nullish(),
 });
 
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": z.object({
+    "requestedResource": QuotaAllocationRequestBaseCreate.nullish(),
+  }).nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": z.object({
+    "requestedResource": QuotaAllocationRequestBaseUpdate.nullish(),
+  }).nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
     "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
@@ -198,13 +278,18 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the group-quota-resource-provider-quota-allocation-request (path parameter allocationId).",
   ).optional(),
+  "properties": z.object({
+    "requestedResource": QuotaAllocationRequestBaseInput.describe(
+      "The new quota request allocated to subscription.",
+    ).nullish(),
+  }).nullish(),
 });
 
 /** Swamp extension model for Microsoft.Quota/groupQuotas/resourceProviders/quotaAllocationRequests. Registered at `@swamp/azure/quota/group-quota-resource-provider-quota-allocation-request`. */
 export const model = {
   type:
     "@swamp/azure/quota/group-quota-resource-provider-quota-allocation-request",
-  version: "2026.12.18.2",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -215,6 +300,11 @@ export const model = {
     {
       toVersion: "2026.12.18.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Added: properties. Methods added: create, update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -242,6 +332,20 @@ export const model = {
     },
   },
   methods: {
+    create: {
+      description:
+        "Create the group-quota-resource-provider-quota-allocation-request, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
     get: {
       description:
         "Get the quota allocation request status for the subscriptionId by allocationId.",
@@ -255,6 +359,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Request to assign quota from group quota to a specific Subscription. The assign GroupQuota to subscriptions or reduce the quota allocated to subscription to give back the unused quota ( quota >= usages) to the groupQuota. So, this API can be used to assign Quota to subscriptions and assign back unused quota to group quota, which can be assigned to another subscriptions in the GroupQuota. User can collect unused quotas from multiple subscriptions within the groupQuota and assign the groupQuota to the subscription, where it's needed.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     list: {
       description:

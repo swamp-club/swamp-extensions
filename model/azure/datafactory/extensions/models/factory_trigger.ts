@@ -209,6 +209,28 @@ const OPS: Record<string, OpDescriptor> = {
       "runId": "runId",
     },
   },
+  "listRuns": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataFactory/factories/{factoryName}/triggers/{triggerName}/triggerruns",
+    "lro": false,
+    "query": [
+      {
+        "arg": "startTime",
+        "wire": "startTime",
+      },
+      {
+        "arg": "endTime",
+        "wire": "endTime",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-09-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -573,11 +595,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataFactory/factories/triggers. Registered at `@swamp/azure/datafactory/factory-trigger`. */
 export const model = {
   type: "@swamp/azure/datafactory/factory-trigger",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listRuns",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -733,6 +760,15 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["cancel"], "cancel", args, true),
+    },
+    "listRuns": {
+      description: "List trigger runs.",
+      arguments: z.object({
+        "startTime": z.string().describe("Start time for trigger runs."),
+        "endTime": z.string().describe("End time for trigger runs."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["listRuns"], "listRuns", args, false),
     },
   },
 };

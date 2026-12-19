@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";
@@ -105,6 +106,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-11-01-preview",
       "2022-05-01-preview",
       "2021-06-01",
+      "2020-09-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cdn/profiles/{profileName}/secrets/{secretName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2020-09-01",
     ],
   },
@@ -237,6 +251,12 @@ const SecretPropertiesInput = z.object({
   ).nullish(),
 });
 
+const SecretParametersInput2 = z.looseObject({
+  "type": z.string().describe(
+    "The type of the Secret to create. Known values: UrlSigningKey, CustomerCertificate, ManagedCertificate.",
+  ),
+});
+
 const ResourceReferenceCreate: z.ZodType = z.object({
   "id": z.string().nullish(),
 });
@@ -284,6 +304,39 @@ const SecretParametersCreate: z.ZodType = z.union([
 const SecretPropertiesCreate: z.ZodType = z.object({
   "parameters": SecretParametersCreate.nullish(),
 });
+
+const ResourceReferenceUpdate: z.ZodType = z.object({
+  "id": z.string().nullish(),
+});
+
+const UrlSigningKeyParametersUpdate: z.ZodType = z.looseObject({
+  "type": z.literal("UrlSigningKey"),
+  "keyId": z.string().nullish(),
+  "secretSource": ResourceReferenceUpdate.nullish(),
+  "secretVersion": z.string().nullish(),
+});
+
+const ManagedCertificateParametersUpdate: z.ZodType = z.looseObject({
+  "type": z.literal("ManagedCertificate"),
+});
+
+const CustomerCertificateParametersUpdate: z.ZodType = z.looseObject({
+  "type": z.literal("CustomerCertificate"),
+  "secretSource": ResourceReferenceUpdate.nullish(),
+  "secretVersion": z.string().nullish(),
+  "certificateAuthority": z.string().nullish(),
+  "useLatestVersion": z.boolean().nullish(),
+  "subjectAlternativeNames": z.array(z.string()).nullish(),
+});
+
+const SecretParametersUpdate: z.ZodType = z.union([
+  UrlSigningKeyParametersUpdate,
+  ManagedCertificateParametersUpdate,
+  CustomerCertificateParametersUpdate,
+  z.object({
+    "type": z.string().nullish(),
+  }),
+]);
 
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
@@ -340,10 +393,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "properties": SecretPropertiesCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "parameters": SecretParametersUpdate.nullish(),
+});
+
 const REQUIRED: string[] = [];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -364,16 +424,24 @@ const GlobalArgsSchema = z.object({
   "properties": SecretPropertiesInput.describe(
     "The JSON object that contains the properties of the Secret to create.",
   ).nullish(),
+  "parameters": SecretParametersInput2.describe(
+    "object which contains secret parameters",
+  ).nullish(),
 });
 
 /** Swamp extension model for Microsoft.Cdn/profiles/secrets. Registered at `@swamp/azure/cdn/profile-secret`. */
 export const model = {
   type: "@swamp/azure/cdn/profile-secret",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Added: parameters. Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -425,6 +493,12 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Updates an existing Secret within a profile.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description: "Deletes an existing Secret within profile.",

@@ -31,6 +31,7 @@ import { z } from "npm:zod@4.6.7";
 import {
   type BodySpec,
   createOrReplace,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   patchResource,
@@ -90,6 +91,22 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
+      "2025-07-15",
+      "2025-03-15-preview",
+      "2024-10-15-preview",
+      "2023-06-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.Quota/groupQuotas/{groupQuotaName}/resourceProviders/{resourceProviderName}/locationSettings",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2025-07-15",
       "2025-03-15-preview",
       "2024-10-15-preview",
@@ -237,7 +254,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Quota/groupQuotas/resourceProviders/locationSettings. Registered at `@swamp/azure/quota/group-quota-resource-provider-location-setting`. */
 export const model = {
   type: "@swamp/azure/quota/group-quota-resource-provider-location-setting",
-  version: "2026.12.18.2",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -247,6 +264,11 @@ export const model = {
     {
       toVersion: "2026.12.18.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -262,6 +284,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A group-quota-resource-provider-location-setting found by list, named from its ARM ID",
+      schema: GroupQuotasEnforcementStatus,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -301,6 +330,24 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    list: {
+      description:
+        "List group-quota-resource-provider-location-setting resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

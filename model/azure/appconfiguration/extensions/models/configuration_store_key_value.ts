@@ -32,6 +32,7 @@ import {
   type BodySpec,
   createOrReplace,
   deleteResource,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -111,6 +112,27 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-08-01-preview",
       "2023-03-01",
       "2022-05-01",
+      "2022-03-01-preview",
+      "2021-10-01-preview",
+      "2021-03-01-preview",
+      "2020-07-01-preview",
+    ],
+  },
+  "list:listByConfigurationStore": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AppConfiguration/configurationStores/{configStoreName}/keyValues",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$skipToken",
+        "wire": "$skipToken",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2022-03-01-preview",
       "2021-10-01-preview",
       "2021-03-01-preview",
@@ -288,11 +310,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppConfiguration/configurationStores/keyValues. Registered at `@swamp/azure/appconfiguration/configuration-store-key-value`. */
 export const model = {
   type: "@swamp/azure/appconfiguration/configuration-store-key-value",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -308,6 +335,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A configuration-store-key-value found by list, named from its ARM ID",
+      schema: KeyValue,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -347,6 +381,29 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List configuration-store-key-value resources; each is stored as an item named from its ARM ID. Operations: listByConfigurationStore.",
+      arguments: z.object({
+        listOperation: z.enum(["listByConfigurationStore"]).default(
+          "listByConfigurationStore",
+        )
+          .describe("Which list operation to call"),
+        "$skipToken": z.string().describe(
+          "A skip token is used to continue retrieving items after an operation returns a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skipToken parameter that specifies a starting point to use for subsequent calls.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

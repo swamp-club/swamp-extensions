@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/maintenance"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Maintenance infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: apply_update_by_resource_group, public_maintenance_configuration
+  - Updated: configuration_assignment_at_resource, configuration_assignment
 models:
   - apply_update.ts
   - apply_update_by_resource_group.ts

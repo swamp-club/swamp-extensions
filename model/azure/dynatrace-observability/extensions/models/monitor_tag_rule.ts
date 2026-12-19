@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";
@@ -68,6 +69,20 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2024-04-24",
       "2023-04-27",
+      "2021-09-01-preview",
+      "2021-09-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Dynatrace.Observability/monitors/{monitorName}/tagRules/{ruleSetName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2021-09-01-preview",
       "2021-09-01",
     ],
@@ -182,6 +197,36 @@ const MonitoringTagRulesPropertiesInput = z.object({
   ).nullish(),
 });
 
+const FilteringTagInput2 = z.object({
+  "name": z.string().describe("The name (also known as the key) of the tag.")
+    .nullish(),
+  "value": z.string().describe("The value of the tag.").nullish(),
+  "action": z.string().describe(
+    "Valid actions for a filtering tag. Exclusion takes priority over inclusion. Known values: Include, Exclude.",
+  ).nullish(),
+});
+
+const LogRulesInput2 = z.object({
+  "sendAadLogs": z.string().describe(
+    "Flag specifying if AAD logs should be sent for the Monitor resource. Known values: Enabled, Disabled.",
+  ).nullish(),
+  "sendSubscriptionLogs": z.string().describe(
+    "Flag specifying if subscription logs should be sent for the Monitor resource. Known values: Enabled, Disabled.",
+  ).nullish(),
+  "sendActivityLogs": z.string().describe(
+    "Flag specifying if activity logs from Azure resources should be sent for the Monitor resource. Known values: Enabled, Disabled.",
+  ).nullish(),
+  "filteringTags": z.array(FilteringTagInput2).describe(
+    "List of filtering tags to be used for capturing logs. This only takes effect if SendActivityLogs flag is enabled. If empty, all resources will be captured.\nIf only Exclude action is specified, the rules will apply to the list of all available resources. If Include actions are specified, the rules will only include resources with the associated tags.",
+  ).nullish(),
+});
+
+const MetricRulesInput2 = z.object({
+  "filteringTags": z.array(FilteringTagInput2).describe(
+    "List of filtering tags to be used for capturing metrics. If empty, all resources will be captured. If only Exclude action is specified, the rules will apply to the list of all available resources. If Include actions are specified, the rules will only include resources with the associated tags.",
+  ).nullish(),
+});
+
 const FilteringTagCreate: z.ZodType = z.object({
   "name": z.string().nullish(),
   "value": z.string().nullish(),
@@ -203,6 +248,23 @@ const MetricRulesCreate: z.ZodType = z.object({
 const MonitoringTagRulesPropertiesCreate: z.ZodType = z.object({
   "logRules": LogRulesCreate.nullish(),
   "metricRules": MetricRulesCreate.nullish(),
+});
+
+const FilteringTagUpdate: z.ZodType = z.object({
+  "name": z.string().nullish(),
+  "value": z.string().nullish(),
+  "action": z.string().nullish(),
+});
+
+const LogRulesUpdate: z.ZodType = z.object({
+  "sendAadLogs": z.string().nullish(),
+  "sendSubscriptionLogs": z.string().nullish(),
+  "sendActivityLogs": z.string().nullish(),
+  "filteringTags": z.array(FilteringTagUpdate).nullish(),
+});
+
+const MetricRulesUpdate: z.ZodType = z.object({
+  "filteringTags": z.array(FilteringTagUpdate).nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -289,10 +351,18 @@ const CreateBodySchema: z.ZodType = z.object({
   "properties": MonitoringTagRulesPropertiesCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "logRules": LogRulesUpdate.nullish(),
+  "metricRules": MetricRulesUpdate.nullish(),
+});
+
 const REQUIRED: string[] = ["properties"];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -313,16 +383,27 @@ const GlobalArgsSchema = z.object({
   "properties": MonitoringTagRulesPropertiesInput.describe(
     "The resource-specific properties for this resource.",
   ).nullish(),
+  "logRules": LogRulesInput2.describe(
+    "Set of rules for sending logs for the Monitor resource.",
+  ).nullish(),
+  "metricRules": MetricRulesInput2.describe(
+    "Set of rules for sending metrics for the Monitor resource.",
+  ).nullish(),
 });
 
 /** Swamp extension model for Dynatrace.Observability/monitors/tagRules. Registered at `@swamp/azure/dynatrace-observability/monitor-tag-rule`. */
 export const model = {
   type: "@swamp/azure/dynatrace-observability/monitor-tag-rule",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Added: logRules, metricRules. Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -375,6 +456,12 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Update a TagRule",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description: "Delete a TagRule",

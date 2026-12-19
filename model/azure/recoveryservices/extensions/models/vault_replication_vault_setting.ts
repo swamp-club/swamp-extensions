@@ -31,6 +31,7 @@ import { z } from "npm:zod@4.6.7";
 import {
   type BodySpec,
   createOrReplace,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -109,6 +110,47 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-02-01",
       "2026-01-01",
       "2025-08-01",
+      "2025-02-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-04-01",
+      "2024-02-01",
+      "2024-01-01",
+      "2023-08-01",
+      "2023-06-01",
+      "2023-04-01",
+      "2023-02-01",
+      "2023-01-01",
+      "2022-10-01",
+      "2022-09-10",
+      "2022-08-01",
+      "2022-05-01",
+      "2022-04-01",
+      "2022-03-01",
+      "2022-02-01",
+      "2022-01-01",
+      "2021-12-01",
+      "2021-11-01",
+      "2021-10-01",
+      "2021-08-01",
+      "2021-07-01",
+      "2021-06-01",
+      "2021-04-01",
+      "2021-03-01",
+      "2021-02-10",
+      "2018-07-10",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.RecoveryServices/vaults/{resourceName}/replicationVaultSettings",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2025-02-01",
       "2025-01-01",
       "2024-10-01",
@@ -308,11 +350,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.RecoveryServices/vaults/replicationVaultSettings. Registered at `@swamp/azure/recoveryservices/vault-replication-vault-setting`. */
 export const model = {
   type: "@swamp/azure/recoveryservices/vault-replication-vault-setting",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -328,6 +375,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A vault-replication-vault-setting found by list, named from its ARM ID",
+      schema: VaultSetting,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -360,6 +414,24 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List vault-replication-vault-setting resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

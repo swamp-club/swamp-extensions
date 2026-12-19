@@ -409,6 +409,36 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-02-01",
     ],
   },
+  "listKeys": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/Microsoft.OperationalInsights/workspaces/{workspaceName}/listKeys",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-03-20",
+    ],
+  },
+  "schemaGet": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OperationalInsights/workspaces/{workspaceName}/schema",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-02-01",
+      "2023-09-01",
+      "2020-08-01",
+      "2020-03-01-preview",
+      "2015-03-20",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1037,11 +1067,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OperationalInsights/workspaces. Registered at `@swamp/azure/operationalinsights/workspace`. */
 export const model = {
   type: "@swamp/azure/operationalinsights/workspace",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listKeys, schemaGet",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1281,6 +1316,34 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["failback"], "failback", args, true),
+    },
+    "listKeys": {
+      description:
+        "Gets the shared keys for a Log Analytics Workspace. These keys are used to connect Microsoft Operational Insights agents to the workspace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listKeys"],
+          "listKeys",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "schemaGet": {
+      description: "Gets the schema for a given workspace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["schemaGet"],
+          "schemaGet",
+          args,
+          false,
+        ),
     },
   },
 };

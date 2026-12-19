@@ -315,6 +315,78 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-02-01-preview",
     ],
   },
+  "getFeature": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/featuresets/{name}/versions/{version}/getFeature",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "featureName",
+        "wire": "featureName",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "listFeatures": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/featuresets/{name}/versions/{version}/listFeatures",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$skip",
+        "wire": "$skip",
+      },
+      {
+        "arg": "$tags",
+        "wire": "$tags",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "listMaterializationJobs": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/featuresets/{name}/versions/{version}/listMaterializationJobs",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$skip",
+        "wire": "$skip",
+      },
+      {
+        "arg": "filters",
+        "wire": "filters",
+      },
+      {
+        "arg": "featureWindowStart",
+        "wire": "featureWindowStart",
+      },
+      {
+        "arg": "featureWindowEnd",
+        "wire": "featureWindowEnd",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
+      "2023-04-01-preview",
+      "2023-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -791,11 +863,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces/featuresets/versions. Registered at `@swamp/azure/machinelearningservices/workspace-featureset-version`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace-featureset-version",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: getFeature, listFeatures, listMaterializationJobs",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -921,6 +999,66 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["backfill"], "backfill", args, true),
+    },
+    "getFeature": {
+      description: "Get feature.",
+      arguments: z.object({
+        "featureName": z.string().describe("Specifies name of the feature.")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getFeature"],
+          "getFeature",
+          args,
+          false,
+        ),
+    },
+    "listFeatures": {
+      description: "List Features.",
+      arguments: z.object({
+        "$skip": z.string().describe("Continuation token for pagination.")
+          .optional(),
+        "$tags": z.string().describe(
+          "Comma-separated list of tag names (and optionally values). Example: tag1,tag2=value2",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listFeatures"],
+          "listFeatures",
+          args,
+          false,
+        ),
+    },
+    "listMaterializationJobs": {
+      description: "List materialization Jobs.",
+      arguments: z.object({
+        "$skip": z.string().describe("Continuation token for pagination.")
+          .optional(),
+        "filters": z.string().describe(
+          "Comma-separated list of tag names (and optionally values). Example: tag1,tag2=value2",
+        ).optional(),
+        "featureWindowStart": z.string().describe(
+          "Start time of the feature window to filter materialization jobs.",
+        ).optional(),
+        "featureWindowEnd": z.string().describe(
+          "End time of the feature window to filter materialization jobs.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMaterializationJobs"],
+          "listMaterializationJobs",
+          args,
+          false,
+        ),
     },
   },
 };

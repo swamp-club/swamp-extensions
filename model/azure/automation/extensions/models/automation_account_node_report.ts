@@ -29,10 +29,12 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -47,6 +49,45 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2024-10-23",
+      "2023-05-15-preview",
+      "2020-01-13-preview",
+      "2019-06-01",
+      "2018-01-15",
+      "2015-10-31",
+    ],
+  },
+  "list:listByNode": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Automation/automationAccounts/{automationAccountName}/nodes/{nodeId}/reports",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-05-15-preview",
+      "2020-01-13-preview",
+      "2019-06-01",
+      "2018-01-15",
+      "2015-10-31",
+    ],
+  },
+  "getContent": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Automation/automationAccounts/{automationAccountName}/nodes/{nodeId}/reports/{reportId}/content",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2023-05-15-preview",
       "2020-01-13-preview",
       "2019-06-01",
@@ -180,12 +221,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/nodes/reports. Registered at `@swamp/azure/automation/automation-account-node-report`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-node-report",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, automationAccountName, nodeId, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list, getContent",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -204,6 +250,13 @@ export const model = {
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
+    item: {
+      description:
+        "A automation-account-node-report found by list, named from its ARM ID",
+      schema: DscNode,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
   },
   methods: {
     get: {
@@ -219,6 +272,39 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List automation-account-node-report resources; each is stored as an item named from its ARM ID. Operations: listByNode.",
+      arguments: z.object({
+        listOperation: z.enum(["listByNode"]).default("listByNode")
+          .describe("Which list operation to call"),
+        "$filter": z.string().describe("The filter to apply on the operation.")
+          .optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+    "getContent": {
+      description: "Retrieve the Dsc node reports by node id and report id.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getContent"],
+          "getContent",
+          args,
+          false,
+        ),
     },
   },
 };

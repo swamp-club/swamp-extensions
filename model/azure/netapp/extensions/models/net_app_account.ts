@@ -912,6 +912,59 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-04-15-preview",
     ],
   },
+  "migrateEncryptionKey": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/migrateEncryption",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "virtualNetworkId",
+        "wire": "virtualNetworkId",
+      },
+      {
+        "arg": "privateEndpointId",
+        "wire": "privateEndpointId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2024-03-01-preview",
+      "2023-11-01-preview",
+      "2023-07-01-preview",
+      "2023-05-01-preview",
+    ],
+  },
+  "vaultsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/vaults",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-05-01",
+      "2022-03-01",
+      "2022-01-01",
+      "2021-10-01",
+      "2021-08-01",
+      "2021-06-01",
+      "2021-04-01-preview",
+      "2021-04-01",
+      "2021-02-01",
+      "2020-12-01",
+      "2020-11-01",
+      "2020-09-01",
+      "2020-08-01",
+      "2020-07-01",
+      "2020-06-01",
+      "2020-05-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -2114,12 +2167,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts. Registered at `@swamp/azure/netapp/net-app-account`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: migrateEncryptionKey, vaultsList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2321,6 +2379,40 @@ export const model = {
           "refreshLdapBindPassword",
           args,
           true,
+        ),
+    },
+    "migrateEncryptionKey": {
+      description:
+        "Migrates all volumes in a VNet to a different encryption key source (Microsoft-managed key or Azure Key Vault). Operation fails if targeted volumes share encryption sibling set with volumes from another account.",
+      arguments: z.object({
+        "virtualNetworkId": z.string().describe(
+          "Identifier for the virtual network",
+        ).nullish(),
+        "privateEndpointId": z.string().describe(
+          "Identifier of the private endpoint to reach the Azure Key Vault",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["migrateEncryptionKey"],
+          "migrateEncryptionKey",
+          args,
+          true,
+        ),
+    },
+    "vaultsList": {
+      description: "List vaults for a Netapp Account",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["vaultsList"],
+          "vaultsList",
+          args,
+          false,
         ),
     },
   },

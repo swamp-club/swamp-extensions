@@ -1155,6 +1155,37 @@ const OPS: Record<string, OpDescriptor> = {
       "topQueryName": "topQueryName",
     },
   },
+  "listMetricDefinitions": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/databases/{databaseName}/metricDefinitions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-04-01",
+    ],
+  },
+  "listMetrics": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/databases/{databaseName}/metrics",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-04-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1959,12 +1990,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Sql/servers/databases. Registered at `@swamp/azure/sql/server-database`. */
 export const model = {
   type: "@swamp/azure/sql/server-database",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, serverName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listMetricDefinitions, listMetrics",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2443,6 +2479,36 @@ export const model = {
           RESOURCE,
           OPS["topQueriesQueryTextListByQuery"],
           "topQueriesQueryTextListByQuery",
+          args,
+          false,
+        ),
+    },
+    "listMetricDefinitions": {
+      description: "Returns database metric definitions.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetricDefinitions"],
+          "listMetricDefinitions",
+          args,
+          false,
+        ),
+    },
+    "listMetrics": {
+      description: "Returns database metrics.",
+      arguments: z.object({
+        "$filter": z.string().describe(
+          "An OData filter expression that describes a subset of metrics to return.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetrics"],
+          "listMetrics",
           args,
           false,
         ),

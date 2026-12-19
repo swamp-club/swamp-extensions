@@ -900,6 +900,47 @@ const OPS: Record<string, OpDescriptor> = {
       "iotHubName": "name",
     },
   },
+  "getStats": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Devices/IotHubs/{resourceName}/IotHubStats",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-08-01-preview",
+      "2023-06-30-preview",
+      "2023-06-30",
+      "2022-11-15-preview",
+      "2022-04-30-preview",
+      "2021-07-02-preview",
+      "2021-07-02",
+      "2021-07-01-preview",
+      "2021-07-01",
+      "2021-03-31",
+      "2021-03-03-preview",
+      "2021-02-01-preview",
+      "2020-08-31-preview",
+      "2020-08-31",
+      "2020-08-01",
+      "2020-07-10-preview",
+      "2020-06-15",
+      "2020-04-01",
+      "2020-03-01",
+      "2019-11-04",
+      "2019-07-01-preview",
+      "2019-03-22-preview",
+      "2019-03-22",
+      "2018-12-01-preview",
+      "2018-04-01",
+      "2018-01-22",
+      "2017-07-01",
+      "2017-01-19",
+      "2016-02-03",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -3335,11 +3376,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Devices/IotHubs. Registered at `@swamp/azure/devices/iot-hub`. */
 export const model = {
   type: "@swamp/azure/devices/iot-hub",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: getStats",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -3635,6 +3681,12 @@ export const model = {
           args,
           true,
         ),
+    },
+    "getStats": {
+      description: "Get the statistics from an IoT hub.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["getStats"], "getStats", args, false),
     },
   },
 };

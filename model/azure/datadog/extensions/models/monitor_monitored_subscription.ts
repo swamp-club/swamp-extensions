@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";
@@ -73,6 +74,23 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-12-26-preview",
       "2025-11-03-preview",
       "2025-06-11",
+      "2025-01-07",
+      "2024-03-01",
+      "2023-10-20",
+      "2023-07-07",
+      "2023-01-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Datadog/monitors/{monitorName}/monitoredSubscriptions/{configurationName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2025-01-07",
       "2024-03-01",
       "2023-10-20",
@@ -260,12 +278,73 @@ const MonitoredSubscriptionInput = z.object({
   ).nullish(),
 });
 
-const SubscriptionListInput = z.object({
-  "operation": z.string().describe(
-    "The operation for the patch on the resource. Known values: AddBegin, AddComplete, DeleteBegin, DeleteComplete, Active.",
+const FilteringTagInput2 = z.object({
+  "name": z.string().describe("The name (also known as the key) of the tag.")
+    .nullish(),
+  "value": z.string().describe("The value of the tag.").nullish(),
+  "action": z.string().describe(
+    "Valid actions for a filtering tag. Exclusion takes priority over inclusion. Known values: Include, Exclude.",
   ).nullish(),
-  "monitoredSubscriptionList": z.array(MonitoredSubscriptionInput).describe(
-    "List of subscriptions and the state of the monitoring.",
+});
+
+const LogRulesInput2 = z.object({
+  "sendAadLogs": z.boolean().describe(
+    "Flag specifying if AAD logs should be sent for the Monitor resource.",
+  ).nullish(),
+  "sendSubscriptionLogs": z.boolean().describe(
+    "Flag specifying if Azure subscription logs should be sent for the Monitor resource.",
+  ).nullish(),
+  "sendResourceLogs": z.boolean().describe(
+    "Flag specifying if Azure resource logs should be sent for the Monitor resource.",
+  ).nullish(),
+  "filteringTags": z.array(FilteringTagInput2).describe(
+    "List of filtering tags to be used for capturing logs. This only takes effect if SendResourceLogs flag is enabled. If empty, all resources will be captured. If only Exclude action is specified, the rules will apply to the list of all available resources. If Include actions are specified, the rules will only include resources with the associated tags.",
+  ).nullish(),
+});
+
+const MetricRulesInput2 = z.object({
+  "filteringTags": z.array(FilteringTagInput2).describe(
+    "List of filtering tags to be used for capturing metrics. If empty, all resources will be captured. If only Exclude action is specified, the rules will apply to the list of all available resources. If Include actions are specified, the rules will only include resources with the associated tags.",
+  ).nullish(),
+});
+
+const AgentRulesInput2 = z.object({
+  "enableAgentMonitoring": z.boolean().describe(
+    "Flag specifying if agent monitoring should be enabled for the Monitor resource.",
+  ).nullish(),
+  "filteringTags": z.array(FilteringTagInput2).describe(
+    "List of filtering tags to be used for capturing metrics. If empty, all resources will be captured. If only Exclude action is specified, the rules will apply to the list of all available resources. If Include actions are specified, the rules will only include resources with the associated tags.",
+  ).nullish(),
+});
+
+const MonitoringTagRulesPropertiesInput2 = z.object({
+  "logRules": LogRulesInput2.describe(
+    "Set of rules for sending logs for the Monitor resource.",
+  ).nullish(),
+  "metricRules": MetricRulesInput2.describe(
+    "Set of rules for sending metrics for the Monitor resource.",
+  ).nullish(),
+  "agentRules": AgentRulesInput2.describe(
+    "Set of rules for managing agents for the Monitor resource.",
+  ).nullish(),
+  "automuting": z.boolean().describe(
+    "Configuration to enable/disable auto-muting flag",
+  ).nullish(),
+  "customMetrics": z.boolean().describe(
+    "Configuration to enable/disable custom metrics. If enabled, custom metrics from app insights will be sent.",
+  ).nullish(),
+});
+
+const MonitoredSubscriptionInput2 = z.object({
+  "subscriptionId": z.string().describe("The subscriptionId to be monitored.")
+    .nullish(),
+  "status": z.string().describe(
+    "The state of monitoring. Known values: InProgress, Active, Failed, Deleting.",
+  ).nullish(),
+  "error": z.string().describe("The reason of not monitoring the subscription.")
+    .nullish(),
+  "tagRules": MonitoringTagRulesPropertiesInput2.describe(
+    "Definition of the properties for a TagRules resource.",
   ).nullish(),
 });
 
@@ -309,6 +388,48 @@ const MonitoredSubscriptionCreate: z.ZodType = z.object({
 const SubscriptionListCreate: z.ZodType = z.object({
   "operation": z.string().nullish(),
   "monitoredSubscriptionList": z.array(MonitoredSubscriptionCreate).nullish(),
+});
+
+const FilteringTagUpdate: z.ZodType = z.object({
+  "name": z.string().nullish(),
+  "value": z.string().nullish(),
+  "action": z.string().nullish(),
+});
+
+const LogRulesUpdate: z.ZodType = z.object({
+  "sendAadLogs": z.boolean().nullish(),
+  "sendSubscriptionLogs": z.boolean().nullish(),
+  "sendResourceLogs": z.boolean().nullish(),
+  "filteringTags": z.array(FilteringTagUpdate).nullish(),
+});
+
+const MetricRulesUpdate: z.ZodType = z.object({
+  "filteringTags": z.array(FilteringTagUpdate).nullish(),
+});
+
+const AgentRulesUpdate: z.ZodType = z.object({
+  "enableAgentMonitoring": z.boolean().nullish(),
+  "filteringTags": z.array(FilteringTagUpdate).nullish(),
+});
+
+const MonitoringTagRulesPropertiesUpdate: z.ZodType = z.object({
+  "logRules": LogRulesUpdate.nullish(),
+  "metricRules": MetricRulesUpdate.nullish(),
+  "agentRules": AgentRulesUpdate.nullish(),
+  "automuting": z.boolean().nullish(),
+  "customMetrics": z.boolean().nullish(),
+});
+
+const MonitoredSubscriptionUpdate: z.ZodType = z.object({
+  "subscriptionId": z.string().nullish(),
+  "status": z.string().nullish(),
+  "error": z.string().nullish(),
+  "tagRules": MonitoringTagRulesPropertiesUpdate.nullish(),
+});
+
+const SubscriptionListUpdate: z.ZodType = z.object({
+  "operation": z.string().nullish(),
+  "monitoredSubscriptionList": z.array(MonitoredSubscriptionUpdate).nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -430,10 +551,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "properties": SubscriptionListCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": SubscriptionListUpdate.nullish(),
+});
+
 const REQUIRED: string[] = [];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -451,7 +579,16 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the monitor-monitored-subscription (path parameter configurationName).",
   ).optional(),
-  "properties": SubscriptionListInput.describe(
+  "properties": z.object({
+    "operation": z.string().describe(
+      "The operation for the patch on the resource. Known values: AddBegin, AddComplete, DeleteBegin, DeleteComplete, Active.",
+    ).nullish(),
+    "monitoredSubscriptionList": z.union([
+      z.array(MonitoredSubscriptionInput),
+      z.array(MonitoredSubscriptionInput2),
+    ]).describe("List of subscriptions and the state of the monitoring.")
+      .nullish(),
+  }).describe(
     "The request to update subscriptions needed to be monitored by the Datadog monitor resource.",
   ).nullish(),
 });
@@ -459,11 +596,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Datadog/monitors/monitoredSubscriptions. Registered at `@swamp/azure/datadog/monitor-monitored-subscription`. */
 export const model = {
   type: "@swamp/azure/datadog/monitor-monitored-subscription",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -518,6 +660,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Updates the subscriptions that are being monitored by the Datadog monitor resource",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description:

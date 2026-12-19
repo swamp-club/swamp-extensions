@@ -325,6 +325,22 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-04-01-preview",
     ],
   },
+  "listByVirtualMachineInstance": {
+    "verb": "GET",
+    "path":
+      "/{resourceUri}/providers/Microsoft.AzureStackHCI/virtualMachineInstances/default/hybridIdentityMetadata",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-07-15-preview",
+      "2024-01-01",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1702,11 +1718,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AzureStackHCI/virtualMachineInstances. Registered at `@swamp/azure/azurestackhci/virtual-machine-instance`. */
 export const model = {
   type: "@swamp/azure/azurestackhci/virtual-machine-instance",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: resourceUri, properties, extendedLocation, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listByVirtualMachineInstance",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1830,6 +1851,20 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["powerOff"], "powerOff", args, true),
+    },
+    "listByVirtualMachineInstance": {
+      description:
+        "Returns the list of HybridIdentityMetadata of the given vm.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByVirtualMachineInstance"],
+          "listByVirtualMachineInstance",
+          args,
+          false,
+        ),
     },
   },
 };

@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
   runAction,
@@ -68,6 +69,19 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2024-04-01",
       "2020-05-01",
+      "2019-10-01-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/invoiceSections/{invoiceSectionName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2019-10-01-preview",
     ],
   },
@@ -417,6 +431,37 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-10-01-preview",
     ],
   },
+  "elevateToBillingProfile": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/invoiceSections/{invoiceSectionName}/elevate",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2019-10-01-preview",
+    ],
+  },
+  "initiate": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/invoiceSections/{invoiceSectionName}/initiateTransfer",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -481,29 +526,25 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const InvoiceSectionPropertiesInput = z.object({
-  "displayName": z.string().describe("The name of the invoice section.")
-    .nullish(),
-  "state": z.string().describe(
-    "Identifies the status of an invoice section. Known values: Other, Active, Deleted, Disabled, UnderReview, Warned, Restricted.",
-  ).nullish(),
-  "reasonCode": z.string().describe(
-    "Reason for the specified invoice section status. Known values: Other, PastDue, UnusualActivity, SpendingLimitReached, SpendingLimitExpired.",
-  ).nullish(),
-  "targetCloud": z.string().describe(
-    "Identifies the cloud environments that are associated with an invoice section. This is a system managed optional field and gets updated as the invoice section gets associated with accounts in various clouds.",
-  ).nullish(),
-  "tags": z.record(z.string(), z.string().nullable()).describe(
-    "Dictionary of metadata associated with the resource. Maximum key/value length supported of 256 characters. Keys/value should not empty value nor null. Keys can not contain < > % & \\ ? /",
-  ).nullish(),
-});
-
 const InvoiceSectionPropertiesCreate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
   "state": z.string().nullish(),
   "reasonCode": z.string().nullish(),
   "targetCloud": z.string().nullish(),
   "tags": z.record(z.string(), z.string().nullable()).nullish(),
+});
+
+const InvoiceSectionPropertiesUpdate: z.ZodType = z.object({
+  "displayName": z.string().nullish(),
+});
+
+const InitiateTransferPropertiesInput = z.object({
+  "recipientEmailId": z.string().describe(
+    "The email ID of the recipient to whom the transfer request is sent.",
+  ).nullish(),
+  "resellerId": z.string().describe(
+    "Optional MPN ID of the reseller for transfer requests that are sent from a Microsoft Partner Agreement billing account.",
+  ).nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -572,10 +613,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "tags": z.record(z.string(), z.string().nullable()).nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": InvoiceSectionPropertiesUpdate.nullish(),
+});
+
 const REQUIRED: string[] = [];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -593,8 +641,22 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the billing-account-billing-profile-invoice-section (path parameter invoiceSectionName).",
   ).optional(),
-  "properties": InvoiceSectionPropertiesInput.describe("An invoice section.")
-    .nullish(),
+  "properties": z.object({
+    "displayName": z.string().describe("The name of the invoice section.")
+      .nullish(),
+    "state": z.string().describe(
+      "Identifies the status of an invoice section. Known values: Other, Active, Deleted, Disabled, UnderReview, Warned, Restricted.",
+    ).nullish(),
+    "reasonCode": z.string().describe(
+      "Reason for the specified invoice section status. Known values: Other, PastDue, UnusualActivity, SpendingLimitReached, SpendingLimitExpired.",
+    ).nullish(),
+    "targetCloud": z.string().describe(
+      "Identifies the cloud environments that are associated with an invoice section. This is a system managed optional field and gets updated as the invoice section gets associated with accounts in various clouds.",
+    ).nullish(),
+    "tags": z.record(z.string(), z.string().nullable()).describe(
+      "Dictionary of metadata associated with the resource. Maximum key/value length supported of 256 characters. Keys/value should not empty value nor null. Keys can not contain < > % & \\ ? /",
+    ).nullish(),
+  }).describe("An invoice section.").nullish(),
   "tags": z.record(z.string(), z.string().nullable()).describe(
     "Dictionary of metadata associated with the resource. It may not be populated for all resource types. Maximum key/value length supported of 256 characters. Keys/value should not empty value nor null. Keys can not contain < > % & \\ ? /",
   ).nullish(),
@@ -603,11 +665,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/billingProfiles/invoiceSections. Registered at `@swamp/azure/billing/billing-account-billing-profile-invoice-section`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-billing-profile-invoice-section",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: update, elevateToBillingProfile, initiate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -662,6 +729,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Updates an invoice section. Currently, only displayName can be updated. The operation is supported only for billing accounts with agreement type Microsoft Customer Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description:
@@ -960,6 +1034,31 @@ export const model = {
           args,
           false,
         ),
+    },
+    "elevateToBillingProfile": {
+      description:
+        "Gives the caller permissions on an invoice section based on their billing profile access.  The operation is supported only for billing accounts with agreement type Microsoft Customer Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["elevateToBillingProfile"],
+          "elevateToBillingProfile",
+          args,
+          true,
+        ),
+    },
+    "initiate": {
+      description:
+        "Sends a request to a user in another billing account to transfer billing ownership of their subscriptions. The operation is supported only for billing accounts with agreement type Microsoft Customer Agreement.",
+      arguments: z.object({
+        "propertiesArg": InitiateTransferPropertiesInput.describe(
+          "Request parameters to initiate transfer.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["initiate"], "initiate", args, true),
     },
   },
 };

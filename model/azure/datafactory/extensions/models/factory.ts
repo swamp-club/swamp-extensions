@@ -549,6 +549,40 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-06-01",
     ],
   },
+  "pipelineRunsQueryByFactory": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataFactory/factories/{factoryName}/pipelineruns",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "continuationToken",
+        "wire": "continuationToken",
+      },
+      {
+        "arg": "lastUpdatedAfter",
+        "wire": "lastUpdatedAfter",
+      },
+      {
+        "arg": "lastUpdatedBefore",
+        "wire": "lastUpdatedBefore",
+      },
+      {
+        "arg": "filters",
+        "wire": "filters",
+      },
+      {
+        "arg": "orderBy",
+        "wire": "orderBy",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-09-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1015,6 +1049,25 @@ const DataFlowDebugCommandPayloadInput = z.object({
     .nullish(),
 });
 
+const PipelineRunQueryFilterInput = z.object({
+  "operand": z.string().describe(
+    "Parameter name to be used for filter. Known values: PipelineName, Status, RunStart, RunEnd.",
+  ),
+  "operator": z.string().describe(
+    "Operator to be used for filter. Known values: Equals, NotEquals, In, NotIn.",
+  ),
+  "values": z.array(z.string()).describe("List of filter values."),
+});
+
+const PipelineRunQueryOrderByInput = z.object({
+  "orderBy": z.string().describe(
+    "Parameter name to be used for order by. Known values: RunStart, RunEnd.",
+  ),
+  "order": z.string().describe(
+    "Sorting order of the parameter. Known values: ASC, DESC.",
+  ),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -1228,12 +1281,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataFactory/factories. Registered at `@swamp/azure/datafactory/factory`. */
 export const model = {
   type: "@swamp/azure/datafactory/factory",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, properties, identity, location, tags",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: pipelineRunsQueryByFactory",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1678,6 +1736,36 @@ export const model = {
           "privateLinkResourcesGet",
           args,
           false,
+        ),
+    },
+    "pipelineRunsQueryByFactory": {
+      description:
+        "Query pipeline runs in the factory based on input filter conditions.",
+      arguments: z.object({
+        "continuationToken": z.string().describe(
+          "The continuation token for getting the next page of results. Null for first page.",
+        ).nullish(),
+        "lastUpdatedAfter": z.string().describe(
+          "The time at or after which the pipeline run event was updated in 'ISO 8601' format.",
+        ).nullish(),
+        "lastUpdatedBefore": z.string().describe(
+          "The time at or before which the pipeline run event was updated in 'ISO 8601' format.",
+        ).nullish(),
+        "filters": z.array(PipelineRunQueryFilterInput).describe(
+          "List of filters.",
+        ).nullish(),
+        "orderBy": z.array(PipelineRunQueryOrderByInput).describe(
+          "List of OrderBy option.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["pipelineRunsQueryByFactory"],
+          "pipelineRunsQueryByFactory",
+          args,
+          true,
         ),
     },
   },

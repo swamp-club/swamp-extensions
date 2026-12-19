@@ -37,6 +37,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -227,6 +228,25 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-10-01-preview",
       "2022-10-01",
       "2022-06-01-preview",
+    ],
+  },
+  "trigger": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/schedules/{name}/trigger",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "scheduleTime",
+        "wire": "scheduleTime",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01-preview",
+      "2024-01-01-preview",
     ],
   },
 };
@@ -2105,11 +2125,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces/schedules. Registered at `@swamp/azure/machinelearningservices/workspace-schedule`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace-schedule",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: trigger",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2191,6 +2216,16 @@ export const model = {
           OPS["list:" + args.listOperation],
           args,
         ),
+    },
+    "trigger": {
+      description: "Trigger run.",
+      arguments: z.object({
+        "scheduleTime": z.string().describe(
+          "[Required] Specify the schedule time for trigger once",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["trigger"], "trigger", args, true),
     },
   },
 };

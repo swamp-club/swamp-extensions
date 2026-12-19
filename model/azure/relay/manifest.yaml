@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/relay"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Relay infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: cluster, namespace_private_endpoint_connection_operation_status, namespace_private_link_resource
+  - Updated: namespace_hybrid_connection, namespace_wcf_relay, namespace
 models:
   - cluster.ts
   - namespace.ts

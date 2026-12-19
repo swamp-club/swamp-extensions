@@ -35,8 +35,13 @@ import {
 import { SwaggerHistory } from "./swagger.ts";
 import { swaggerToIr } from "./swaggerIr.ts";
 import { ModelMerger } from "./merge.ts";
+import { carryOlderOperations, resourceKey } from "./carry.ts";
 import { assignVariants } from "./variants.ts";
-import { type ChangeReport, compareModel } from "./changeReport.ts";
+import {
+  type ChangeReport,
+  compareModel,
+  upgradeNote,
+} from "./changeReport.ts";
 import {
   extensionOf,
   identity,
@@ -327,6 +332,24 @@ export interface AzureGenerationResult {
   changeReport: ChangeReport;
 }
 
+/**
+ * The registry refuses an extension of more than 150 files. Each has its
+ * models, the retired models it keeps, and six more (lib, manifest, README,
+ * license, deno.json, lock). Null when every extension fits.
+ */
+export function fileLimitError(
+  extensions: { name: string; models: number; retired: number }[],
+): string | null {
+  const files = (e: (typeof extensions)[number]) => e.models + e.retired + 6;
+  const tooBig = extensions.filter((e) => files(e) > REGISTRY_MAX_FILES);
+  if (!tooBig.length) return null;
+  return `Extensions over the registry's ${REGISTRY_MAX_FILES}-file limit: ${
+    tooBig.map((e) => `${e.name} (${files(e)})`).join(", ")
+  }. A split in naming.ts extensionSlug moves only models not yet ` +
+    `published; a published model keeps its extension (model-names.json), ` +
+    `and moving one renames its type, which breaks its users`;
+}
+
 export async function generateAzureModels(options: {
   services?: string[];
   outputDir: string;
@@ -495,6 +518,35 @@ export async function generateAzureModels(options: {
       );
     }
   }
+  // Operations dropped from a TypeSpec project that older API versions still
+  // serve stay on its models (carry.ts).
+  // Only from the older versions in the project's own folder, and only to a
+  // resource the project serves (it has a read): a project that refers to
+  // another service's type (Data Migration's SQL virtual machines) must not
+  // gain that service's API.
+  const olderByKey = new Map<string, Candidate>();
+  for (const c of candidates) {
+    if (c.source !== "swagger") continue;
+    const k = `${c.folderSlug} ${resourceKey(c.resource)}`;
+    if (!olderByKey.has(k)) olderByKey.set(k, c);
+  }
+  let carriedOps = 0;
+  for (const c of candidates) {
+    if (c.source !== "typespec") continue;
+    if (!c.resource.operations.some((o) => o.kind === "read")) continue;
+    const older = olderByKey.get(`${c.folderSlug} ${resourceKey(c.resource)}`);
+    if (!older) continue;
+    const kept = carryOlderOperations(
+      c,
+      older,
+      new Set(c.ir.namespaceVersions),
+    );
+    if (!kept) continue;
+    c.resource = kept.resource;
+    c.ir = kept.ir;
+    carriedOps += kept.carried.length;
+  }
+  console.log(`Operations kept from older API versions: ${carriedOps}`);
   const suffixes = assignVariants(
     candidates.map((c) => ({
       key: `${c.resource.provider}/${c.resource.types.join("/")}`,
@@ -647,18 +699,14 @@ export async function generateAzureModels(options: {
   const placeholder = "VERSION_PLACEHOLDER";
   const libSource = await formatCode(generateAzureLibFile());
 
-  // The registry refuses an extension of more than 150 files; each has its
-  // models plus six more (lib, manifest, README, license, deno.json, lock).
-  const tooBig = [...byNamespace].filter(([, m]) =>
-    m.size + 6 > REGISTRY_MAX_FILES
+  const overLimit = fileLimitError(
+    [...byNamespace].map(([ns, m]) => ({
+      name: ns,
+      models: m.size,
+      retired: retiredFiles.get(ns)?.length ?? 0,
+    })),
   );
-  if (tooBig.length) {
-    throw new Error(
-      `Extensions over the registry's ${REGISTRY_MAX_FILES}-file limit: ${
-        tooBig.map(([ns, m]) => `${ns} (${m.size + 6})`).join(", ")
-      }; split them in naming.ts extensionSlug`,
-    );
-  }
+  if (overLimit) throw new Error(overLimit);
   const namespaces = new Map<string, AzureNamespaceResult>();
   const reports: AzureModelReport[] = [];
   const report: ChangeReport = {
@@ -705,11 +753,20 @@ export async function generateAzureModels(options: {
           : `${datePrefix}.1`;
         status = "changed";
       }
+      // What changed, said in the upgrade entry: the shared entry lists
+      // top-level arguments only, which says nothing of a new method or a
+      // nested field.
+      const note = status !== "changed" || !result.existingContent
+        ? undefined
+        : result.status === "unchanged"
+        ? "The shared library changed; the model itself is unchanged"
+        : upgradeNote(result.existingContent, m.render(version));
       const upgrades = computeUpgradesBlock(
         status,
         version,
         result.existingContent,
         m.globalArgNames,
+        note,
       );
       const sourceCode = m.render(version, upgrades);
       models.push({ filePath, sourceCode });

@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";
@@ -67,6 +68,19 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2026-04-01-preview",
       "2024-01-01",
+      "2023-11-15-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/{connectedClusterResourceUri}/providers/Microsoft.HybridContainerService/provisionedClusterInstances/default/agentPools/{agentPoolName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2023-11-15-preview",
     ],
   },
@@ -467,10 +481,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "extendedLocation": ExtendedLocationCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+});
+
 const REQUIRED: string[] = [];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -491,17 +512,24 @@ const GlobalArgsSchema = z.object({
   "extendedLocation": ExtendedLocationInput.describe(
     "Extended location pointing to the underlying infrastructure",
   ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags")
+    .nullish(),
 });
 
 /** Swamp extension model for Microsoft.HybridContainerService/provisionedClusterInstances/agentPools. Registered at `@swamp/azure/hybridcontainerservice/provisioned-cluster-instance-agent-pool`. */
 export const model = {
   type:
     "@swamp/azure/hybridcontainerservice/provisioned-cluster-instance-agent-pool",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Added: tags. Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -555,6 +583,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Updates the agent pool in the Hybrid AKS provisioned cluster instance",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description:

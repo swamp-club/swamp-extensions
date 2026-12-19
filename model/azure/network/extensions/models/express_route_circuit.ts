@@ -677,6 +677,45 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-07-01",
     ],
   },
+  "expressRouteCircuitsGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/expressRouteCircuits/{circuitName}/",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-05-01-preview",
+    ],
+  },
+  "listArpTable": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/expressRouteCircuits/{circuitName}/arpTable",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-06-15",
+    ],
+  },
+  "listRoutesTable": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/expressRouteCircuits/{circuitName}/routesTable",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-06-15",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1764,11 +1803,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/expressRouteCircuits. Registered at `@swamp/azure/network/express-route-circuit`. */
 export const model = {
   type: "@swamp/azure/network/express-route-circuit",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: expressRouteCircuitsGet, listArpTable, listRoutesTable",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1791,6 +1836,14 @@ export const model = {
       description:
         "A express-route-circuit found by list, named from its ARM ID",
       schema: ExpressRouteCircuit,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -1943,6 +1996,49 @@ export const model = {
           "stopCircuitLinkFailoverTest",
           args,
           true,
+        ),
+    },
+    "expressRouteCircuitsGet": {
+      description:
+        "The Get ExpressRouteCircuit operation retrieves information about the specified ExpressRouteCircuit.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["expressRouteCircuitsGet"],
+          "expressRouteCircuitsGet",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "listArpTable": {
+      description:
+        "The ListArpTable from ExpressRouteCircuit operation retrieves the currently advertised arp table associated with the ExpressRouteCircuits in a resource group.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listArpTable"],
+          "listArpTable",
+          args,
+          false,
+        ),
+    },
+    "listRoutesTable": {
+      description:
+        "The ListRoutesTable from ExpressRouteCircuit operation retrieves the currently advertised routes table associated with the ExpressRouteCircuits in a resource group.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listRoutesTable"],
+          "listRoutesTable",
+          args,
+          false,
         ),
     },
   },

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/databoxedge"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DataBoxEdge infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: data_box_edge_device_alert, data_box_edge_device_device_capacity_info, data_box_edge_device_job, data_box_edge_device_network_setting, data_box_edge_device_operations_status, data_box_edge_device_publisher_offer_sku_version, data_box_edge_device_role_addon, data_box_edge_device_role, data_box_edge_device_trigger, data_box_edge_device_update_summary, data_box_edge_device
+  - Updated: data_box_edge_device
 models:
   - data_box_edge_device.ts
   - data_box_edge_device_alert.ts

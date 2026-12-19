@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/sql"
-version: "2026.12.18.2"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Sql infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: location_long_term_retention_managed_instance_database_managed_insta_08f1e0f8, location_long_term_retention_managed_instance_database_managed_insta_ac6f6f44, location_restorable_dropped_managed_instance_database_backup_short_t_939cdba4
+  - Updated: server_advisor, server_database_advisor, server_database_replication_link, server_database_transparent_data_encryption, server_database, server_elastic_pool
 models:
   - instance_pool.ts
   - instance_pool_operation.ts

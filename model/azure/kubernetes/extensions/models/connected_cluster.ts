@@ -251,6 +251,29 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-10-01",
     ],
   },
+  "listClusterUserCredentials": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/Microsoft.Kubernetes/connectedClusters/{clusterName}/listClusterUserCredentials",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "authenticationMethod",
+        "wire": "authenticationMethod",
+      },
+      {
+        "arg": "clientProxy",
+        "wire": "clientProxy",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-04-01-preview",
+      "2020-01-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -957,12 +980,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Kubernetes/connectedClusters. Registered at `@swamp/azure/kubernetes/connected-cluster`. */
 export const model = {
   type: "@swamp/azure/kubernetes/connected-cluster",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listClusterUserCredentials",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1075,6 +1103,28 @@ export const model = {
           RESOURCE,
           OPS["listClusterUserCredential"],
           "listClusterUserCredential",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "listClusterUserCredentials": {
+      description:
+        "Gets cluster user credentials of the connected cluster with a specified resource group and name.",
+      arguments: z.object({
+        "authenticationMethod": z.string().describe(
+          "The mode of client authentication. Known values: Token, AAD.",
+        ).nullish(),
+        "clientProxy": z.boolean().describe(
+          "Boolean value to indicate whether the request is for client side proxy or not",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listClusterUserCredentials"],
+          "listClusterUserCredentials",
           args,
           false,
           "secretResult",

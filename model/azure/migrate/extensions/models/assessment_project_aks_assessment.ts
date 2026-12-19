@@ -131,6 +131,23 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-04-01-preview",
     ],
   },
+  "listByParent": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Migrate/assessmentProjects/{projectName}/aksAssessments/{assessmentName}/costDetails",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-15",
+      "2024-01-01-preview",
+      "2023-09-09-preview",
+      "2023-05-01-preview",
+      "2023-04-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -602,11 +619,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Migrate/assessmentProjects/aksAssessments. Registered at `@swamp/azure/migrate/assessment-project-aks-assessment`. */
 export const model = {
   type: "@swamp/azure/migrate/assessment-project-aks-assessment",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listByParent",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -698,6 +720,19 @@ export const model = {
           "downloadUrl",
           args,
           true,
+        ),
+    },
+    "listByParent": {
+      description: "List AKSCostDetail resources by AKSAssessment",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByParent"],
+          "listByParent",
+          args,
+          false,
         ),
     },
   },

@@ -12,6 +12,7 @@ import { join } from "@std/path";
 import type { AzureModel } from "./extensionModelGenerator.ts";
 import { ModelMerger } from "./merge.ts";
 import {
+  fileLimitError,
   findProjects,
   generateAzureModels,
   SPARSE_PATTERNS,
@@ -511,4 +512,15 @@ Deno.test("the sparse patterns check out specs and leave example files out", asy
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+Deno.test("the file limit counts the retired models an extension keeps", () => {
+  // 140 models and 6 more files fit; 5 kept retired models take it to 151.
+  assertEquals(
+    fileLimitError([{ name: "web", models: 140, retired: 0 }]),
+    null,
+  );
+  const err = fileLimitError([{ name: "web", models: 140, retired: 5 }]);
+  assert(err?.includes("web (151)"), err ?? "no error");
+  assert(err?.includes("a published model keeps its extension"));
 });

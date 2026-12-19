@@ -147,6 +147,25 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-01-20-preview",
     ],
   },
+  "listVersions": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HorizonDb/parameterGroups/{parameterGroupName}/versions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "version",
+        "wire": "version",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01-preview",
+      "2026-01-20-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -346,12 +365,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HorizonDb/parameterGroups. Registered at `@swamp/azure/horizondb/parameter-group`. */
 export const model = {
   type: "@swamp/azure/horizondb/parameter-group",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listVersions",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -447,6 +471,22 @@ export const model = {
           RESOURCE,
           OPS["listConnections"],
           "listConnections",
+          args,
+          false,
+        ),
+    },
+    "listVersions": {
+      description: "Lists parameter groups filtered by version number.",
+      arguments: z.object({
+        "version": z.number().int().describe("The version number to filter by.")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listVersions"],
+          "listVersions",
           args,
           false,
         ),

@@ -37,6 +37,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -183,6 +184,21 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-09-01",
       "2020-06-01",
       "2019-08-01",
+      "2018-11-01",
+      "2018-02-01",
+      "2016-08-01",
+    ],
+  },
+  "listHybridConnectionKeys": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/hybridConnectionNamespaces/{namespaceName}/relays/{relayName}/listKeys",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2018-11-01",
       "2018-02-01",
       "2016-08-01",
@@ -385,7 +401,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/sites/hybridConnectionNamespaces/relays. Registered at `@swamp/azure/web-site/site-hybrid-connection-namespace-relay`. */
 export const model = {
   type: "@swamp/azure/web-site/site-hybrid-connection-namespace-relay",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listHybridConnectionKeys",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {
@@ -398,6 +421,14 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -444,6 +475,20 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    "listHybridConnectionKeys": {
+      description: "Gets the send key name and value for a Hybrid Connection.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listHybridConnectionKeys"],
+          "listHybridConnectionKeys",
+          args,
+          false,
+          "secretResult",
+        ),
     },
   },
 };

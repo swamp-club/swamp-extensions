@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -165,6 +166,20 @@ const OPS: Record<string, OpDescriptor> = {
         "arg": "x-ms-access-soft-deleted-resources",
         "wire": "x-ms-access-soft-deleted-resources",
       },
+    ],
+  },
+  "restoreVolume": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ElasticSan/elasticSans/{elasticSanName}/volumegroups/{volumeGroupName}/volumes/{volumeName}/restore",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-04-01-preview",
+      "2024-07-01-preview",
     ],
   },
 };
@@ -433,12 +448,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ElasticSan/elasticSans/volumegroups/volumes. Registered at `@swamp/azure/elasticsan/elastic-san-volumegroup-volume`. */
 export const model = {
   type: "@swamp/azure/elasticsan/elastic-san-volumegroup-volume",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, elasticSanName, volumeGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: restoreVolume",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -536,6 +556,20 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "restoreVolume": {
+      description:
+        "Restore Soft Deleted Volumes. The volume name is obtained by using the API to list soft deleted volumes by volume group",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["restoreVolume"],
+          "restoreVolume",
+          args,
+          true,
         ),
     },
   },

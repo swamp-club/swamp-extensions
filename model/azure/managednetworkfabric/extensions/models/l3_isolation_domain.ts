@@ -255,6 +255,64 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-06-15",
     ],
   },
+  "clearArpTable": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l3IsolationDomains/{l3IsolationDomainName}/clearArpTable",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "clearNeighborTable": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l3IsolationDomains/{l3IsolationDomainName}/clearNeighborTable",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "updateOptionBAdministrativeState": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l3IsolationDomains/{l3IsolationDomainName}/updateOptionBAdministrativeState",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+      {
+        "arg": "state",
+        "wire": "state",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -893,12 +951,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/l3IsolationDomains. Registered at `@swamp/azure/managednetworkfabric/l3-isolation-domain`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/l3-isolation-domain",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: clearArpTable, clearNeighborTable, updateOptionBAdministrativeState",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1061,6 +1125,60 @@ export const model = {
           RESOURCE,
           OPS["commitConfiguration"],
           "commitConfiguration",
+          args,
+          true,
+        ),
+    },
+    "clearArpTable": {
+      description: "Clears ARP tables for this Isolation Domain.",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["clearArpTable"],
+          "clearArpTable",
+          args,
+          true,
+        ),
+    },
+    "clearNeighborTable": {
+      description: "Clears IPv6 neighbor tables for this Isolation Domain.",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["clearNeighborTable"],
+          "clearNeighborTable",
+          args,
+          true,
+        ),
+    },
+    "updateOptionBAdministrativeState": {
+      description: "Update administrative state of option B on CE devices",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+        "state": z.string().describe(
+          "Administrative state. Known values: Enable, Disable.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateOptionBAdministrativeState"],
+          "updateOptionBAdministrativeState",
           args,
           true,
         ),

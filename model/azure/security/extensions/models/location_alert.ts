@@ -137,6 +137,20 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-01-01",
     ],
   },
+  "updateResourceGroupLevelAlertStateToReactivate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Security/locations/{ascLocation}/alerts/{alertName}/reactivate",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2019-01-01",
+      "2015-06-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -311,12 +325,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Security/locations/alerts. Registered at `@swamp/azure/security/location-alert`. */
 export const model = {
   type: "@swamp/azure/security/location-alert",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, ascLocation, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: updateResourceGroupLevelAlertStateToReactivate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -425,6 +445,19 @@ export const model = {
           RESOURCE,
           OPS["updateResourceGroupLevelStateToInProgress"],
           "updateResourceGroupLevelStateToInProgress",
+          args,
+          true,
+        ),
+    },
+    "updateResourceGroupLevelAlertStateToReactivate": {
+      description: "Update the alert's state",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateResourceGroupLevelAlertStateToReactivate"],
+          "updateResourceGroupLevelAlertStateToReactivate",
           args,
           true,
         ),

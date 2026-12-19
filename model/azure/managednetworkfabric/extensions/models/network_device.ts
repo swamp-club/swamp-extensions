@@ -450,6 +450,111 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-07-15",
     ],
   },
+  "generateSupportPackage": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkDevices/{networkDeviceName}/generateSupportPackage",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "getDynamicInterfaceMaps": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkDevices/{networkDeviceName}/getDynamicInterfaceMaps",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "getStaticInterfaceMaps": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkDevices/{networkDeviceName}/getStaticInterfaceMaps",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "getStatus": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkDevices/{networkDeviceName}/getStatus",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "restoreConfig": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkDevices/{networkDeviceName}/restoreConfig",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "updatePowerCycle": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkDevices/{networkDeviceName}/updatePowerCycle",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "powerEnd",
+        "wire": "powerEnd",
+      },
+      {
+        "arg": "state",
+        "wire": "state",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "updateVersion": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkDevices/{networkDeviceName}/updateVersion",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "skuVersion",
+        "wire": "skuVersion",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -866,12 +971,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkDevices. Registered at `@swamp/azure/managednetworkfabric/network-device`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-device",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: generateSupportPackage, getDynamicInterfaceMaps, getStaticInterfaceMaps, getStatus, restoreConfig, updatePowerCycle, updateVersion",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1165,6 +1276,111 @@ export const model = {
           RESOURCE,
           OPS["resyncCertificates"],
           "resyncCertificates",
+          args,
+          true,
+        ),
+    },
+    "generateSupportPackage": {
+      description: "Generate Support Package for the given Network Device.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateSupportPackage"],
+          "generateSupportPackage",
+          args,
+          true,
+        ),
+    },
+    "getDynamicInterfaceMaps": {
+      description:
+        "Get the dynamic interface maps for the given Network Device.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getDynamicInterfaceMaps"],
+          "getDynamicInterfaceMaps",
+          args,
+          false,
+        ),
+    },
+    "getStaticInterfaceMaps": {
+      description:
+        "Get the static interface maps for the given Network Device.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getStaticInterfaceMaps"],
+          "getStaticInterfaceMaps",
+          args,
+          false,
+        ),
+    },
+    "getStatus": {
+      description: "Get the running status of the Network Device.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getStatus"],
+          "getStatus",
+          args,
+          false,
+        ),
+    },
+    "restoreConfig": {
+      description:
+        "Restore the configuration of the Network Device resource to last known good configuration.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["restoreConfig"],
+          "restoreConfig",
+          args,
+          true,
+        ),
+    },
+    "updatePowerCycle": {
+      description: "Update PDU power cycle of the Network Device.",
+      arguments: z.object({
+        "powerEnd": z.string().describe(
+          "Primary or Secondary power end. Known values: Primary, Secondary.",
+        ).nullish(),
+        "state": z.string().describe(
+          "On or Off toggle state. Known values: On, Off.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updatePowerCycle"],
+          "updatePowerCycle",
+          args,
+          true,
+        ),
+    },
+    "updateVersion": {
+      description: "Update the SKU version of the Network Device resource.",
+      arguments: z.object({
+        "skuVersion": z.string().describe(
+          "The supported version defined in network device SKU.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateVersion"],
+          "updateVersion",
           args,
           true,
         ),

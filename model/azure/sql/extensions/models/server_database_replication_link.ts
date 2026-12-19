@@ -253,6 +253,25 @@ const OPS: Record<string, OpDescriptor> = {
       "2014-04-01",
     ],
   },
+  "unlink": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/databases/{databaseName}/replicationLinks/{linkId}/unlink",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "forcedTermination",
+        "wire": "forcedTermination",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2014-04-01-legacy",
+      "2014-04-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -428,12 +447,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Sql/servers/databases/replicationLinks. Registered at `@swamp/azure/sql/server-database-replication-link`. */
 export const model = {
   type: "@swamp/azure/sql/server-database-replication-link",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, serverName, databaseName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: unlink",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -537,6 +561,17 @@ export const model = {
           args,
           true,
         ),
+    },
+    "unlink": {
+      description:
+        "Deletes a database replication link in forced or friendly way.",
+      arguments: z.object({
+        "forcedTermination": z.boolean().describe(
+          "Determines whether link will be terminated in a forced or a friendly way.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["unlink"], "unlink", args, true),
     },
   },
 };

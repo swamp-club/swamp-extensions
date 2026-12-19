@@ -600,3 +600,22 @@ Deno.test("extractGlobalArgsFieldNames - a quoted key whose value the formatter 
 });`;
   assertEquals(extractGlobalArgsFieldNames(content), ["aVeryLongArgumentName"]);
 });
+
+Deno.test("computeUpgradesBlock - a quoted field name on disk and in the new names is no change", () => {
+  // Cloudflare passes every emitted name; the reader sees quoted ones too.
+  const existing = `const GlobalArgsSchema = z.object({
+  account_id: z.string(),
+  "rule-id": z.string().optional(),
+});
+export const model = {
+  upgrades: [],
+};`;
+  const block = computeUpgradesBlock(
+    "changed",
+    "2026.12.19.1",
+    existing,
+    ["account_id", "rule-id", "zone_id"],
+  );
+  assertEquals(block?.includes(`description: "Added: zone_id"`), true);
+  assertEquals(block?.includes("Removed"), false);
+});

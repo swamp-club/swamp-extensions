@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/app"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.App infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: agent, builder, container_app_build, container_app_detector_property_revision, container_app_detector_property, container_app_detector, container_app_function, container_app_label_history, container_app_patch, container_app_private_link_resource, container_app_revision_function, container_app_revision_replica, container_app_revision, job_detector_property, job_detector, job_execution, job, logic_app_workflow, managed_environment_detector_property, managed_environment_detector, managed_environment_private_link_resource, sandbox_group, session_pool
+  - Updated: container_app_auth_config, managed_environment
 models:
   - agent.ts
   - agent_connector.ts

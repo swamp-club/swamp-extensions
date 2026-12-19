@@ -78,6 +78,70 @@ export function compareModel(
   return any ? change : null;
 }
 
+/** The resource descriptor's API versions (`"knownApiVersions": [...]`). */
+export function knownVersionsOf(src: string): string[] {
+  const m = /"knownApiVersions": \[([^\]]*)\]/.exec(src);
+  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+}
+
+/** The descriptor's body-field table: [field path, added in, removed in]. */
+export function fieldVersionsOf(
+  src: string,
+): [string, string | null, string | null][] {
+  const start = src.indexOf('"fieldVersions": [');
+  if (start < 0) return [];
+  // To its closing bracket, however the file is indented.
+  let depth = 0;
+  let end = start + '"fieldVersions": '.length;
+  for (; end < src.length; end++) {
+    if (src[end] === "[") depth++;
+    else if (src[end] === "]" && --depth === 0) break;
+  }
+  const table = src.slice(start, end + 1);
+  return [
+    ...table.matchAll(
+      /\[\s*"([^"]+)",\s*(null|"[^"]*"),\s*(null|"[^"]*"),?\s*\]/g,
+    ),
+  ].map((m) => [
+    m[1],
+    m[2] === "null" ? null : m[2].slice(1, -1),
+    m[3] === "null" ? null : m[3].slice(1, -1),
+  ]);
+}
+
+/**
+ * What an upgrade entry says about a model that changed: the API versions,
+ * methods and body fields the new version adds or removes. Top-level global
+ * arguments are listed by the entry itself (upgradesGenerator.ts), so body
+ * fields here are nested ones, which only a new API version brings.
+ */
+export function upgradeNote(before: string, after: string): string {
+  const diff = (a: string[], b: string[]) => a.filter((x) => !b.includes(x));
+  const newVersions = diff(knownVersionsOf(after), knownVersionsOf(before));
+  const change = compareModel("", before, after);
+  const fieldsBefore = new Set(fieldVersionsOf(before).map((f) => f[0]));
+  const isNew = (v: string | null) => v !== null && newVersions.includes(v);
+  const nested = fieldVersionsOf(after).filter(([p]) => p.includes("."));
+  const fieldsAdded = nested.filter(([p, added]) =>
+    isNew(added) && !fieldsBefore.has(p)
+  ).map(([p]) => p);
+  const fieldsRemoved = nested.filter(([, , removed]) => isNew(removed))
+    .map(([p]) => p);
+  const parts: string[] = [];
+  const say = (label: string, xs: string[]) => {
+    if (xs.length) parts.push(`${label}: ${xs.join(", ")}`);
+  };
+  say("API versions added", newVersions);
+  say("Methods added", change?.addedMethods ?? []);
+  say("Methods removed", change?.removedMethods ?? []);
+  say("Nested fields added", fieldsAdded);
+  say("Nested fields removed in the new API versions", fieldsRemoved);
+  say("Now required on create", change?.newlyRequired ?? []);
+  return parts.length
+    ? parts.join(". ")
+    : "Descriptions or types updated from the specs; stored attributes need no change";
+}
+
 /** True when a change can break an existing definition or workflow. */
 export function isBreaking(c: ModelChange): boolean {
   return c.removedMethods.length > 0 || c.removedArgs.length > 0 ||

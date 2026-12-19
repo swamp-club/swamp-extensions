@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/recoveryservices"
-version: "2026.12.18.2"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.RecoveryServices infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: vault_backup_cross_tenant_vault_mapping_backup_fabric_protection_con_48d702cc, vault_backup_cross_tenant_vault_mapping_backup_fabric_protection_con_8f83a19e, vault_backup_cross_tenant_vault_mapping_backup_fabric_protection_con_da585566, vault_backup_cross_tenant_vault_mapping_backup_fabric_protection_con_ff5913a7, vault_backup_cross_tenant_vault_mapping_backup_fabric_recovery_point_42303e70, vault_backup_cross_tenant_vault_mapping_backup_fabric_validate_bulk__ac63984e, vault_replication_fabric_replication_protection_container_cluster_op_7ab4b8d4, vault_replication_fabric_replication_protection_container_cluster_re_9e6296d1, vault_replication_fabric_replication_protection_container_replicatio_5bde1e03, vault_replication_fabric_replication_protection_container_replicatio_76ca37b4, vault_replication_fabric_replication_protection_container_replicatio_915f2a11, vault_replication_fabric_replication_protection_container_replicatio_95ec89f2, vault_replication_fabric_replication_protection_container_replicatio_a0724127
-  - Updated: vault_operation_status
+  - Updated: vault_backup_fabric_protection_container_protected_item_recovery_point, vault_replication_vault_setting
 models:
   - location_backup_crr_operations_status.ts
   - location_deleted_vault.ts

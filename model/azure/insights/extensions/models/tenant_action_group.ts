@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -133,6 +134,50 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2023-05-01-preview",
       "2023-03-01-preview",
+    ],
+    "headers": [
+      {
+        "arg": "x-ms-client-tenant-id",
+        "wire": "x-ms-client-tenant-id",
+      },
+    ],
+  },
+  "createNotificationsAtTenantActionGroupResourceLevel": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.Insights/tenantActionGroups/{tenantActionGroupName}/createNotifications",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "alertType",
+        "wire": "alertType",
+      },
+      {
+        "arg": "emailReceivers",
+        "wire": "emailReceivers",
+      },
+      {
+        "arg": "smsReceivers",
+        "wire": "smsReceivers",
+      },
+      {
+        "arg": "webhookReceivers",
+        "wire": "webhookReceivers",
+      },
+      {
+        "arg": "azureAppPushReceivers",
+        "wire": "azureAppPushReceivers",
+      },
+      {
+        "arg": "voiceReceivers",
+        "wire": "voiceReceivers",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-05-01-preview",
     ],
     "headers": [
       {
@@ -411,6 +456,62 @@ const ActionGroupPatchUpdate: z.ZodType = z.object({
   "enabled": z.boolean().nullish(),
 });
 
+const MicrosoftCommonEmailReceiverInput = z.object({
+  "name": z.string().describe(
+    "The name of the email receiver. Names must be unique across all receivers within an action group.",
+  ),
+  "emailAddress": z.string().describe("The email address of this receiver."),
+  "useCommonAlertSchema": z.boolean().describe(
+    "Indicates whether to use common alert schema.",
+  ).nullish(),
+});
+
+const MicrosoftCommonSmsReceiverInput = z.object({
+  "name": z.string().describe(
+    "The name of the SMS receiver. Names must be unique across all receivers within an action group.",
+  ),
+  "countryCode": z.string().describe("The country code of the SMS receiver."),
+  "phoneNumber": z.string().describe("The phone number of the SMS receiver."),
+});
+
+const WebhookReceiverInput2 = z.object({
+  "name": z.string().describe(
+    "The name of the webhook receiver. Names must be unique across all receivers within a tenant action group.",
+  ),
+  "serviceUri": z.string().describe("The URI where webhooks should be sent."),
+  "useCommonAlertSchema": z.boolean().describe(
+    "Indicates whether to use common alert schema.",
+  ).nullish(),
+  "useAadAuth": z.boolean().describe(
+    "Indicates whether or not use AAD authentication.",
+  ).nullish(),
+  "objectId": z.string().describe(
+    "Indicates the webhook app object Id for aad auth.",
+  ).nullish(),
+  "identifierUri": z.string().describe(
+    "Indicates the identifier uri for aad auth.",
+  ).nullish(),
+  "tenantId": z.string().describe("Indicates the tenant id for aad auth.")
+    .nullish(),
+});
+
+const MicrosoftCommonAzureAppPushReceiverInput = z.object({
+  "name": z.string().describe(
+    "The name of the Azure mobile app push receiver. Names must be unique across all receivers within an action group.",
+  ),
+  "emailAddress": z.string().describe(
+    "The email address registered for the Azure mobile app.",
+  ),
+});
+
+const MicrosoftCommonVoiceReceiverInput = z.object({
+  "name": z.string().describe(
+    "The name of the voice receiver. Names must be unique across all receivers within an action group.",
+  ),
+  "countryCode": z.string().describe("The country code of the voice receiver."),
+  "phoneNumber": z.string().describe("The phone number of the voice receiver."),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -602,11 +703,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/tenantActionGroups. Registered at `@swamp/azure/insights/tenant-action-group`. */
 export const model = {
   type: "@swamp/azure/insights/tenant-action-group",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: managementGroupId, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: createNotificationsAtTenantActionGroupResourceLevel",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -714,6 +821,43 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "createNotificationsAtTenantActionGroupResourceLevel": {
+      description: "Send test notifications to a set of provided receivers",
+      arguments: z.object({
+        "x-ms-client-tenant-id": z.string().describe(
+          "The tenant ID of the client making the request.",
+        ),
+        "alertType": z.string().describe(
+          "The value of the supported alert type. Supported alert type value is: servicehealth",
+        ).nullish(),
+        "emailReceivers": z.array(MicrosoftCommonEmailReceiverInput).describe(
+          "The list of email receivers that are part of this action group.",
+        ).nullish(),
+        "smsReceivers": z.array(MicrosoftCommonSmsReceiverInput).describe(
+          "The list of SMS receivers that are part of this action group.",
+        ).nullish(),
+        "webhookReceivers": z.array(WebhookReceiverInput2).describe(
+          "The list of webhook receivers that are part of this action group.",
+        ).nullish(),
+        "azureAppPushReceivers": z.array(
+          MicrosoftCommonAzureAppPushReceiverInput,
+        ).describe(
+          "The list of AzureAppPush receivers that are part of this action group.",
+        ).nullish(),
+        "voiceReceivers": z.array(MicrosoftCommonVoiceReceiverInput).describe(
+          "The list of voice receivers that are part of this action group.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["createNotificationsAtTenantActionGroupResourceLevel"],
+          "createNotificationsAtTenantActionGroupResourceLevel",
+          args,
+          true,
         ),
     },
   },

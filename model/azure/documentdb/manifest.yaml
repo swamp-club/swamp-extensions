@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/documentdb"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DocumentDB infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: cassandra_cluster_backup, cassandra_cluster_command, database_account_network_security_perimeter_configuration, database_account_private_link_resource, database_account, garnet_cluster, location_restorable_database_account, location_soft_deleted_database_account_sql_database_container, location_soft_deleted_database_account_sql_database, location_soft_deleted_database_account, location, mongo_cluster
+  - Updated: cassandra_cluster_backup, cassandra_cluster_command, cassandra_cluster, location
 models:
   - cassandra_cluster.ts
   - cassandra_cluster_backup.ts

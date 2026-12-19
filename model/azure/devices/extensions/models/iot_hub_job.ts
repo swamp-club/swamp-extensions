@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -50,6 +51,47 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-10-01-preview",
       "2026-05-01-preview",
       "2026-03-01-preview",
+      "2025-08-01-preview",
+      "2023-06-30-preview",
+      "2023-06-30",
+      "2022-11-15-preview",
+      "2022-04-30-preview",
+      "2021-07-02-preview",
+      "2021-07-02",
+      "2021-07-01-preview",
+      "2021-07-01",
+      "2021-03-31",
+      "2021-03-03-preview",
+      "2021-02-01-preview",
+      "2020-08-31-preview",
+      "2020-08-31",
+      "2020-08-01",
+      "2020-07-10-preview",
+      "2020-06-15",
+      "2020-04-01",
+      "2020-03-01",
+      "2019-11-04",
+      "2019-07-01-preview",
+      "2019-03-22-preview",
+      "2019-03-22",
+      "2018-12-01-preview",
+      "2018-04-01",
+      "2018-01-22",
+      "2017-07-01",
+      "2017-01-19",
+      "2016-02-03",
+    ],
+  },
+  "list:listJobs": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Devices/IotHubs/{resourceName}/jobs",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2025-08-01-preview",
       "2023-06-30-preview",
       "2023-06-30",
@@ -875,12 +917,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Devices/IotHubs/jobs. Registered at `@swamp/azure/devices/iot-hub-job`. */
 export const model = {
   type: "@swamp/azure/devices/iot-hub-job",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, resourceName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -895,6 +942,12 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A iot-hub-job found by list, named from its ARM ID",
+      schema: IotHubDescription,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -913,6 +966,24 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List iot-hub-job resources; each is stored as an item named from its ARM ID. Operations: listJobs.",
+      arguments: z.object({
+        listOperation: z.enum(["listJobs"]).default("listJobs")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

@@ -31,6 +31,7 @@ import { z } from "npm:zod@4.6.7";
 import {
   type BodySpec,
   createOrReplace,
+  deleteResource,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -64,6 +65,19 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2024-04-01",
+      "2019-10-01-preview",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/invoiceSections/{invoiceSectionName}/transfers/{transferName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2019-10-01-preview",
     ],
   },
@@ -244,11 +258,16 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/billing/billing-account-billing-profile-invoice-section-transfer",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: delete",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -303,6 +322,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description:
+        "Cancels a transfer request. The operation is supported only for billing accounts with agreement type Microsoft Customer Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
     },
     list: {
       description:

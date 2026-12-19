@@ -32,9 +32,11 @@ import {
   type BodySpec,
   createOrReplace,
   deleteResource,
+  dropKeys,
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
   runAction,
@@ -135,6 +137,23 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-05-01",
       "2022-02-01-preview",
       "2021-03-01-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/jobs/{id}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01-preview",
+      "2024-01-01-preview",
+      "2023-08-01-preview",
+      "2023-06-01-preview",
+      "2023-04-01-preview",
     ],
   },
   "delete": {
@@ -463,6 +482,21 @@ const NotificationSettingInput = z.object({
     ).nullish(),
 });
 
+const WebhookInput2 = z.looseObject({
+  "eventType": z.string().describe(
+    "Send callback on a specified notification event Set at create; cannot change.",
+  ).nullish(),
+  "webhookType": z.string().describe(
+    "[Required] Specifies the type of service to send a callback Known values: AzureDevOps. Set at create; cannot change.",
+  ),
+});
+
+const PartialNotificationSettingInput = z.object({
+  "webhooks": z.record(z.string(), WebhookInput2.nullable()).describe(
+    "Send webhook callback to a service. Key is a user-provided name for the webhook.",
+  ).nullish(),
+});
+
 const NodesInput = z.looseObject({
   "nodesValueType": z.string().describe(
     "[Required] Type of the Nodes value Known values: All. Set at create; cannot change.",
@@ -487,41 +521,934 @@ const JobServiceInput = z.object({
     .nullish(),
 });
 
-const JobBasePropertiesInput = z.looseObject({
-  "description": z.string().nullable().describe("The asset description text.")
-    .nullish(),
-  "properties": z.record(z.string(), z.string().nullable().nullable())
-    .nullable().describe("The asset property dictionary.").nullish(),
-  "tags": z.record(z.string(), z.string().nullable().nullable()).nullable()
-    .describe("Tag dictionary. Tags can be added, removed, and updated.")
-    .nullish(),
-  "componentId": z.string().nullable().describe(
-    "ARM resource ID of the component resource. Set at create; cannot change.",
+const JobOutputInput = z.looseObject({
+  "description": z.string().nullable().describe(
+    "Description for the output. Set at create; cannot change.",
   ).nullish(),
-  "computeId": z.string().nullable().describe(
-    "ARM resource ID of the compute resource. Set at create; cannot change.",
-  ).nullish(),
-  "displayName": z.string().nullable().describe(
-    "Display name of job. Set at create; cannot change.",
-  ).nullish(),
-  "experimentName": z.string().describe(
-    'The name of the experiment the job belongs to. If not set, the job is placed in the "Default" experiment. Set at create; cannot change.',
-  ).nullish(),
-  "identity": IdentityConfigurationInput.nullable().describe(
-    "Identity configuration. If set, this should be one of AmlToken, ManagedIdentity, UserIdentity or null.\nDefaults to AmlToken if null. Set at create; cannot change.",
-  ).nullish(),
-  "isArchived": z.boolean().describe("Is the asset archived?").nullish(),
-  "jobType": z.string().describe(
-    "[Required] Specifies the type of job. Known values: AutoML, Command, Sweep, Pipeline, Spark, FineTuning, Distillation. Set at create; cannot change.",
+  "jobOutputType": z.string().describe(
+    "[Required] Specifies the type of job. Known values: uri_file, uri_folder, mltable, custom_model, mlflow_model, triton_model. Set at create; cannot change.",
   ),
-  "notificationSetting": NotificationSettingInput.nullable().describe(
-    "Notification setting for the job",
+});
+
+const QueueSettingsInput = z.object({
+  "jobTier": z.string().describe(
+    "Enum to determine the job tier. Known values: Null, Spot, Basic, Standard, Premium. Set at create; cannot change.",
   ).nullish(),
-  "parentJobName": z.string().nullable().describe("Parent job name.").nullish(),
-  "services": z.record(z.string(), JobServiceInput.nullable().nullable())
+});
+
+const JobResourceConfigurationInput = z.object({
+  "instanceCount": z.number().int().describe(
+    "Optional number of instances or nodes used by the compute target. Set at create; cannot change.",
+  ).nullish(),
+  "instanceType": z.string().nullable().describe(
+    "Optional type of VM used as supported by the compute target. Set at create; cannot change.",
+  ).nullish(),
+  "properties": z.record(z.string(), z.unknown().nullable().nullable())
     .nullable().describe(
-      "List of JobEndpoints.\nFor local jobs, a job endpoint will have an endpoint value of FileStreamObject.",
+      "Additional properties bag. Set at create; cannot change.",
     ).nullish(),
+  "dockerArgs": z.string().nullable().describe(
+    "Extra arguments to pass to the Docker run command. This would override any parameters that have already been set by the system, or in this section. This parameter is only supported for Azure ML compute types. Set at create; cannot change.",
+  ).nullish(),
+  "dockerArgsList": z.array(z.string()).nullable().describe(
+    "Extra arguments to pass to the Docker run command, as a collection. This would override any parameters that have already been set by the system, or in this section. This parameter is only supported for Azure ML compute types. Set at create; cannot change.",
+  ).nullish(),
+  "shmSize": z.string().describe(
+    "Size of the docker container's shared memory block. This should be in the format of (number)(unit) where number as to be greater than 0 and the unit can be one of b(bytes), k(kilobytes), m(megabytes), or g(gigabytes). Set at create; cannot change.",
+  ).nullish(),
+});
+
+const JobResourcesInput = z.object({
+  "instanceTypes": z.array(z.string()).describe(
+    "List of instance types to choose from. Set at create; cannot change.",
+  ).nullish(),
+});
+
+const SparkResourceConfigurationInput = z.object({
+  "instanceType": z.string().nullable().describe(
+    "Optional type of VM used as supported by the compute target. Set at create; cannot change.",
+  ).nullish(),
+  "runtimeVersion": z.string().describe(
+    "Version of spark runtime used for the job. Set at create; cannot change.",
+  ).nullish(),
+});
+
+const MLTableJobInputInput = z.object({
+  "description": z.string().nullable().describe(
+    "Description for the input. Set at create; cannot change.",
+  ).nullish(),
+  "jobInputType": z.literal("mltable").describe(
+    "[Required] Specifies the type of job.",
+  ),
+  "mode": z.string().describe(
+    "Enum to determine the input data delivery mode. Known values: ReadOnlyMount, ReadWriteMount, Download, Direct, EvalMount, EvalDownload. Set at create; cannot change.",
+  ).nullish(),
+  "uri": z.string().describe("[Required] Input Asset URI."),
+});
+
+const ColumnTransformerInput = z.object({
+  "fields": z.array(z.string()).nullable().describe(
+    "Fields to apply transformer logic on.",
+  ).nullish(),
+  "parameters": z.unknown().nullable().describe(
+    "Different properties to be passed to transformer.\nInput expected is dictionary of key,value pairs in JSON format.",
+  ).nullish(),
+});
+
+const TableVerticalFeaturizationSettingsInput = z.object({
+  "datasetLanguage": z.string().nullable().describe(
+    "Dataset language, useful for the text data.",
+  ).nullish(),
+  "blockedTransformers": z.array(z.string()).nullable().describe(
+    "These transformers shall not be used in featurization.",
+  ).nullish(),
+  "columnNameAndTypes": z.record(z.string(), z.string().nullable().nullable())
+    .nullable().describe(
+      "Dictionary of column name and its type (int, float, string, datetime etc).",
+    ).nullish(),
+  "enableDnnFeaturization": z.boolean().describe(
+    "Determines whether to use Dnn based featurizers for data featurization.",
+  ).nullish(),
+  "mode": z.string().describe(
+    "Featurization mode - User can keep the default 'Auto' mode and AutoML will take care of necessary transformation of the data in featurization phase.\nIf 'Off' is selected then no featurization is done.\nIf 'Custom' is selected then user can specify additional inputs to customize how featurization is done. Known values: Auto, Custom, Off.",
+  ).nullish(),
+  "transformerParams": z.record(
+    z.string(),
+    z.array(ColumnTransformerInput).nullable().nullable(),
+  ).nullable().describe(
+    "User can specify additional transformers to be used along with the columns to which it would be applied and parameters for the transformer constructor.",
+  ).nullish(),
+});
+
+const NlpVerticalFeaturizationSettingsInput = z.object({
+  "datasetLanguage": z.string().nullable().describe(
+    "Dataset language, useful for the text data.",
+  ).nullish(),
+});
+
+const TableVerticalLimitSettingsInput = z.object({
+  "enableEarlyTermination": z.boolean().describe(
+    "Enable early termination, determines whether or not if AutoMLJob will terminate early if there is no score improvement in last 20 iterations.",
+  ).nullish(),
+  "exitScore": z.number().nullable().describe("Exit score for the AutoML job.")
+    .nullish(),
+  "maxConcurrentTrials": z.number().int().describe(
+    "Maximum Concurrent iterations.",
+  ).nullish(),
+  "maxCoresPerTrial": z.number().int().describe("Max cores per iteration.")
+    .nullish(),
+  "maxTrials": z.number().int().describe("Number of iterations.").nullish(),
+  "timeout": z.string().describe("AutoML job timeout.").nullish(),
+  "trialTimeout": z.string().describe("Iteration timeout.").nullish(),
+});
+
+const ImageLimitSettingsInput = z.object({
+  "maxConcurrentTrials": z.number().int().describe(
+    "Maximum number of concurrent AutoML iterations.",
+  ).nullish(),
+  "maxTrials": z.number().int().describe("Maximum number of AutoML iterations.")
+    .nullish(),
+  "timeout": z.string().describe("AutoML job timeout.").nullish(),
+});
+
+const NlpVerticalLimitSettingsInput = z.object({
+  "maxConcurrentTrials": z.number().int().describe(
+    "Maximum Concurrent AutoML iterations.",
+  ).nullish(),
+  "maxTrials": z.number().int().describe("Number of AutoML iterations.")
+    .nullish(),
+  "timeout": z.string().describe("AutoML job timeout.").nullish(),
+});
+
+const NCrossValidationsInput = z.looseObject({
+  "mode": z.string().describe(
+    "[Required] Mode for determining N-Cross validations. Known values: Auto, Custom. Set at create; cannot change.",
+  ),
+});
+
+const StackEnsembleSettingsInput = z.object({
+  "stackMetaLearnerKWargs": z.unknown().nullable().describe(
+    "Optional parameters to pass to the initializer of the meta-learner.",
+  ).nullish(),
+  "stackMetaLearnerTrainPercentage": z.number().describe(
+    "Specifies the proportion of the training set (when choosing train and validation type of training) to be reserved for training the meta-learner. Default value is 0.2.",
+  ).nullish(),
+  "stackMetaLearnerType": z.string().describe(
+    "The meta-learner is a model trained on the output of the individual heterogeneous models.\\r\\nDefault meta-learners are LogisticRegression for classification tasks (or LogisticRegressionCV if cross-validation is enabled) and ElasticNet for regression/forecasting tasks (or ElasticNetCV if cross-validation is enabled).\\r\\nThis parameter can be one of the following strings: LogisticRegression, LogisticRegressionCV, LightGBMClassifier, ElasticNet, ElasticNetCV, LightGBMRegressor, or LinearRegression Known values: None, LogisticRegression, LogisticRegressionCV, LightGBMClassifier, ElasticNet, ElasticNetCV, LightGBMRegressor, LinearRegression.",
+  ).nullish(),
+});
+
+const ClassificationTrainingSettingsInput = z.object({
+  "enableDnnTraining": z.boolean().describe(
+    "Enable recommendation of DNN models.",
+  ).nullish(),
+  "enableModelExplainability": z.boolean().describe(
+    "Flag to turn on explainability on best model.",
+  ).nullish(),
+  "enableOnnxCompatibleModels": z.boolean().describe(
+    "Flag for enabling onnx compatible models.",
+  ).nullish(),
+  "enableStackEnsemble": z.boolean().describe("Enable stack ensemble run.")
+    .nullish(),
+  "enableVoteEnsemble": z.boolean().describe("Enable voting ensemble run.")
+    .nullish(),
+  "ensembleModelDownloadTimeout": z.string().describe(
+    "During VotingEnsemble and StackEnsemble model generation, multiple fitted models from the previous child runs are downloaded.\nConfigure this parameter with a higher value than 300 secs, if more time is needed.",
+  ).nullish(),
+  "stackEnsembleSettings": StackEnsembleSettingsInput.nullable().describe(
+    "Stack ensemble settings for stack ensemble run.",
+  ).nullish(),
+  "allowedTrainingAlgorithms": z.array(z.string()).nullable().describe(
+    "Allowed models for classification task.",
+  ).nullish(),
+  "blockedTrainingAlgorithms": z.array(z.string()).nullable().describe(
+    "Blocked models for classification task.",
+  ).nullish(),
+});
+
+const ForecastingTrainingSettingsInput = z.object({
+  "enableDnnTraining": z.boolean().describe(
+    "Enable recommendation of DNN models.",
+  ).nullish(),
+  "enableModelExplainability": z.boolean().describe(
+    "Flag to turn on explainability on best model.",
+  ).nullish(),
+  "enableOnnxCompatibleModels": z.boolean().describe(
+    "Flag for enabling onnx compatible models.",
+  ).nullish(),
+  "enableStackEnsemble": z.boolean().describe("Enable stack ensemble run.")
+    .nullish(),
+  "enableVoteEnsemble": z.boolean().describe("Enable voting ensemble run.")
+    .nullish(),
+  "ensembleModelDownloadTimeout": z.string().describe(
+    "During VotingEnsemble and StackEnsemble model generation, multiple fitted models from the previous child runs are downloaded.\nConfigure this parameter with a higher value than 300 secs, if more time is needed.",
+  ).nullish(),
+  "stackEnsembleSettings": StackEnsembleSettingsInput.nullable().describe(
+    "Stack ensemble settings for stack ensemble run.",
+  ).nullish(),
+  "allowedTrainingAlgorithms": z.array(z.string()).nullable().describe(
+    "Allowed models for forecasting task.",
+  ).nullish(),
+  "blockedTrainingAlgorithms": z.array(z.string()).nullable().describe(
+    "Blocked models for forecasting task.",
+  ).nullish(),
+});
+
+const RegressionTrainingSettingsInput = z.object({
+  "enableDnnTraining": z.boolean().describe(
+    "Enable recommendation of DNN models.",
+  ).nullish(),
+  "enableModelExplainability": z.boolean().describe(
+    "Flag to turn on explainability on best model.",
+  ).nullish(),
+  "enableOnnxCompatibleModels": z.boolean().describe(
+    "Flag for enabling onnx compatible models.",
+  ).nullish(),
+  "enableStackEnsemble": z.boolean().describe("Enable stack ensemble run.")
+    .nullish(),
+  "enableVoteEnsemble": z.boolean().describe("Enable voting ensemble run.")
+    .nullish(),
+  "ensembleModelDownloadTimeout": z.string().describe(
+    "During VotingEnsemble and StackEnsemble model generation, multiple fitted models from the previous child runs are downloaded.\nConfigure this parameter with a higher value than 300 secs, if more time is needed.",
+  ).nullish(),
+  "stackEnsembleSettings": StackEnsembleSettingsInput.nullable().describe(
+    "Stack ensemble settings for stack ensemble run.",
+  ).nullish(),
+  "allowedTrainingAlgorithms": z.array(z.string()).nullable().describe(
+    "Allowed models for regression task.",
+  ).nullish(),
+  "blockedTrainingAlgorithms": z.array(z.string()).nullable().describe(
+    "Blocked models for regression task.",
+  ).nullish(),
+});
+
+const ForecastHorizonInput = z.looseObject({
+  "mode": z.string().describe(
+    "[Required] Set forecast horizon value selection mode. Known values: Auto, Custom. Set at create; cannot change.",
+  ),
+});
+
+const SeasonalityInput = z.looseObject({
+  "mode": z.string().describe(
+    "[Required] Seasonality mode. Known values: Auto, Custom. Set at create; cannot change.",
+  ),
+});
+
+const TargetLagsInput = z.looseObject({
+  "mode": z.string().describe(
+    "[Required] Set target lags mode - Auto/Custom Known values: Auto, Custom. Set at create; cannot change.",
+  ),
+});
+
+const TargetRollingWindowSizeInput = z.looseObject({
+  "mode": z.string().describe(
+    "[Required] TargetRollingWindowSiz detection mode. Known values: Auto, Custom. Set at create; cannot change.",
+  ),
+});
+
+const ForecastingSettingsInput = z.object({
+  "countryOrRegionForHolidays": z.string().nullable().describe(
+    "Country or region for holidays for forecasting tasks.\nThese should be ISO 3166 two-letter country/region codes, for example 'US' or 'GB'.",
+  ).nullish(),
+  "cvStepSize": z.number().int().nullable().describe(
+    "Number of periods between the origin time of one CV fold and the next fold. For\nexample, if `CVStepSize` = 3 for daily data, the origin time for each fold will be\nthree days apart.",
+  ).nullish(),
+  "featureLags": z.string().describe(
+    "Flag for generating lags for the numeric features. Known values: None, Auto.",
+  ).nullish(),
+  "forecastHorizon": ForecastHorizonInput.describe(
+    "The desired maximum forecast horizon in units of time-series frequency.",
+  ).nullish(),
+  "frequency": z.string().nullable().describe(
+    "When forecasting, this parameter represents the period with which the forecast is desired, for example daily, weekly, yearly, etc. The forecast frequency is dataset frequency by default.",
+  ).nullish(),
+  "seasonality": SeasonalityInput.describe(
+    "Set time series seasonality as an integer multiple of the series frequency.\nIf seasonality is set to 'auto', it will be inferred.",
+  ).nullish(),
+  "shortSeriesHandlingConfig": z.string().describe(
+    "The parameter defining how if AutoML should handle short time series. Known values: None, Auto, Pad, Drop.",
+  ).nullish(),
+  "targetAggregateFunction": z.string().describe(
+    "Target aggregate function. Known values: None, Sum, Max, Min, Mean.",
+  ).nullish(),
+  "targetLags": TargetLagsInput.nullable().describe(
+    "The number of past periods to lag from the target column.",
+  ).nullish(),
+  "targetRollingWindowSize": TargetRollingWindowSizeInput.nullable().describe(
+    "The number of past periods used to create a rolling window average of the target column.",
+  ).nullish(),
+  "timeColumnName": z.string().nullable().describe(
+    "The name of the time column. This parameter is required when forecasting to specify the datetime column in the input data used for building the time series and inferring its frequency.",
+  ).nullish(),
+  "timeSeriesIdColumnNames": z.array(z.string()).nullable().describe(
+    "The names of columns used to group a timeseries. It can be used to create multiple series.\nIf grain is not defined, the data set is assumed to be one time-series. This parameter is used with task type forecasting.",
+  ).nullish(),
+  "useStl": z.string().describe(
+    "Configure STL Decomposition of the time-series target column. Known values: None, Season, SeasonTrend.",
+  ).nullish(),
+});
+
+const MLFlowModelJobInputInput = z.object({
+  "description": z.string().nullable().describe(
+    "Description for the input. Set at create; cannot change.",
+  ).nullish(),
+  "jobInputType": z.literal("mlflow_model").describe(
+    "[Required] Specifies the type of job.",
+  ),
+  "mode": z.string().describe(
+    "Enum to determine the input data delivery mode. Known values: ReadOnlyMount, ReadWriteMount, Download, Direct, EvalMount, EvalDownload. Set at create; cannot change.",
+  ).nullish(),
+  "uri": z.string().describe("[Required] Input Asset URI."),
+});
+
+const ImageModelSettingsClassificationInput = z.object({
+  "advancedSettings": z.string().nullable().describe(
+    "Settings for advanced scenarios.",
+  ).nullish(),
+  "amsGradient": z.boolean().nullable().describe(
+    "Enable AMSGrad when optimizer is 'adam' or 'adamw'.",
+  ).nullish(),
+  "augmentations": z.string().nullable().describe(
+    "Settings for using Augmentations.",
+  ).nullish(),
+  "beta1": z.number().nullable().describe(
+    "Value of 'beta1' when optimizer is 'adam' or 'adamw'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "beta2": z.number().nullable().describe(
+    "Value of 'beta2' when optimizer is 'adam' or 'adamw'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "checkpointFrequency": z.number().int().nullable().describe(
+    "Frequency to store model checkpoints. Must be a positive integer.",
+  ).nullish(),
+  "checkpointModel": MLFlowModelJobInputInput.nullable().describe(
+    "The pretrained checkpoint model for incremental training.",
+  ).nullish(),
+  "checkpointRunId": z.string().nullable().describe(
+    "The id of a previous run that has a pretrained checkpoint for incremental training.",
+  ).nullish(),
+  "distributed": z.boolean().nullable().describe(
+    "Whether to use distributed training.",
+  ).nullish(),
+  "earlyStopping": z.boolean().nullable().describe(
+    "Enable early stopping logic during training.",
+  ).nullish(),
+  "earlyStoppingDelay": z.number().int().nullable().describe(
+    "Minimum number of epochs or validation evaluations to wait before primary metric improvement\nis tracked for early stopping. Must be a positive integer.",
+  ).nullish(),
+  "earlyStoppingPatience": z.number().int().nullable().describe(
+    "Minimum number of epochs or validation evaluations with no primary metric improvement before\nthe run is stopped. Must be a positive integer.",
+  ).nullish(),
+  "enableOnnxNormalization": z.boolean().nullable().describe(
+    "Enable normalization when exporting ONNX model.",
+  ).nullish(),
+  "evaluationFrequency": z.number().int().nullable().describe(
+    "Frequency to evaluate validation dataset to get metric scores. Must be a positive integer.",
+  ).nullish(),
+  "gradientAccumulationStep": z.number().int().nullable().describe(
+    'Gradient accumulation means running a configured number of "GradAccumulationStep" steps without\nupdating the model weights while accumulating the gradients of those steps, and then using\nthe accumulated gradients to compute the weight updates. Must be a positive integer.',
+  ).nullish(),
+  "layersToFreeze": z.number().int().nullable().describe(
+    "Number of layers to freeze for the model. Must be a positive integer.\nFor instance, passing 2 as value for 'seresnext' means\nfreezing layer0 and layer1. For a full list of models supported and details on layer freeze, please\nsee: https://docs.microsoft.com/en-us/azure/machine-learning/how-to-auto-train-image-models.",
+  ).nullish(),
+  "learningRate": z.number().nullable().describe(
+    "Initial learning rate. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "learningRateScheduler": z.string().describe(
+    "Learning rate scheduler enum. Known values: None, WarmupCosine, Step.",
+  ).nullish(),
+  "modelName": z.string().nullable().describe(
+    "Name of the model to use for training.\nFor more information on the available models please visit the official documentation:\nhttps://docs.microsoft.com/en-us/azure/machine-learning/how-to-auto-train-image-models.",
+  ).nullish(),
+  "momentum": z.number().nullable().describe(
+    "Value of momentum when optimizer is 'sgd'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "nesterov": z.boolean().nullable().describe(
+    "Enable nesterov when optimizer is 'sgd'.",
+  ).nullish(),
+  "numberOfEpochs": z.number().int().nullable().describe(
+    "Number of training epochs. Must be a positive integer.",
+  ).nullish(),
+  "numberOfWorkers": z.number().int().nullable().describe(
+    "Number of data loader workers. Must be a non-negative integer.",
+  ).nullish(),
+  "optimizer": z.string().describe(
+    "Stochastic optimizer for image models. Known values: None, Sgd, Adam, Adamw.",
+  ).nullish(),
+  "randomSeed": z.number().int().nullable().describe(
+    "Random seed to be used when using deterministic training.",
+  ).nullish(),
+  "stepLRGamma": z.number().nullable().describe(
+    "Value of gamma when learning rate scheduler is 'step'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "stepLRStepSize": z.number().int().nullable().describe(
+    "Value of step size when learning rate scheduler is 'step'. Must be a positive integer.",
+  ).nullish(),
+  "trainingBatchSize": z.number().int().nullable().describe(
+    "Training batch size. Must be a positive integer.",
+  ).nullish(),
+  "validationBatchSize": z.number().int().nullable().describe(
+    "Validation batch size. Must be a positive integer.",
+  ).nullish(),
+  "warmupCosineLRCycles": z.number().nullable().describe(
+    "Value of cosine cycle when learning rate scheduler is 'warmup_cosine'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "warmupCosineLRWarmupEpochs": z.number().int().nullable().describe(
+    "Value of warmup epochs when learning rate scheduler is 'warmup_cosine'. Must be a positive integer.",
+  ).nullish(),
+  "weightDecay": z.number().nullable().describe(
+    "Value of weight decay when optimizer is 'sgd', 'adam', or 'adamw'. Must be a float in the range[0, 1].",
+  ).nullish(),
+  "trainingCropSize": z.number().int().nullable().describe(
+    "Image crop size that is input to the neural network for the training dataset. Must be a positive integer.",
+  ).nullish(),
+  "validationCropSize": z.number().int().nullable().describe(
+    "Image crop size that is input to the neural network for the validation dataset. Must be a positive integer.",
+  ).nullish(),
+  "validationResizeSize": z.number().int().nullable().describe(
+    "Image size to which to resize before cropping for validation dataset. Must be a positive integer.",
+  ).nullish(),
+  "weightedLoss": z.number().int().nullable().describe(
+    "Weighted loss. The accepted values are 0 for no weighted loss.\n1 for weighted loss with sqrt.(class_weights). 2 for weighted loss with class_weights. Must be 0 or 1 or 2.",
+  ).nullish(),
+});
+
+const ImageModelSettingsObjectDetectionInput = z.object({
+  "advancedSettings": z.string().nullable().describe(
+    "Settings for advanced scenarios.",
+  ).nullish(),
+  "amsGradient": z.boolean().nullable().describe(
+    "Enable AMSGrad when optimizer is 'adam' or 'adamw'.",
+  ).nullish(),
+  "augmentations": z.string().nullable().describe(
+    "Settings for using Augmentations.",
+  ).nullish(),
+  "beta1": z.number().nullable().describe(
+    "Value of 'beta1' when optimizer is 'adam' or 'adamw'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "beta2": z.number().nullable().describe(
+    "Value of 'beta2' when optimizer is 'adam' or 'adamw'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "checkpointFrequency": z.number().int().nullable().describe(
+    "Frequency to store model checkpoints. Must be a positive integer.",
+  ).nullish(),
+  "checkpointModel": MLFlowModelJobInputInput.nullable().describe(
+    "The pretrained checkpoint model for incremental training.",
+  ).nullish(),
+  "checkpointRunId": z.string().nullable().describe(
+    "The id of a previous run that has a pretrained checkpoint for incremental training.",
+  ).nullish(),
+  "distributed": z.boolean().nullable().describe(
+    "Whether to use distributed training.",
+  ).nullish(),
+  "earlyStopping": z.boolean().nullable().describe(
+    "Enable early stopping logic during training.",
+  ).nullish(),
+  "earlyStoppingDelay": z.number().int().nullable().describe(
+    "Minimum number of epochs or validation evaluations to wait before primary metric improvement\nis tracked for early stopping. Must be a positive integer.",
+  ).nullish(),
+  "earlyStoppingPatience": z.number().int().nullable().describe(
+    "Minimum number of epochs or validation evaluations with no primary metric improvement before\nthe run is stopped. Must be a positive integer.",
+  ).nullish(),
+  "enableOnnxNormalization": z.boolean().nullable().describe(
+    "Enable normalization when exporting ONNX model.",
+  ).nullish(),
+  "evaluationFrequency": z.number().int().nullable().describe(
+    "Frequency to evaluate validation dataset to get metric scores. Must be a positive integer.",
+  ).nullish(),
+  "gradientAccumulationStep": z.number().int().nullable().describe(
+    'Gradient accumulation means running a configured number of "GradAccumulationStep" steps without\nupdating the model weights while accumulating the gradients of those steps, and then using\nthe accumulated gradients to compute the weight updates. Must be a positive integer.',
+  ).nullish(),
+  "layersToFreeze": z.number().int().nullable().describe(
+    "Number of layers to freeze for the model. Must be a positive integer.\nFor instance, passing 2 as value for 'seresnext' means\nfreezing layer0 and layer1. For a full list of models supported and details on layer freeze, please\nsee: https://docs.microsoft.com/en-us/azure/machine-learning/how-to-auto-train-image-models.",
+  ).nullish(),
+  "learningRate": z.number().nullable().describe(
+    "Initial learning rate. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "learningRateScheduler": z.string().describe(
+    "Learning rate scheduler enum. Known values: None, WarmupCosine, Step.",
+  ).nullish(),
+  "modelName": z.string().nullable().describe(
+    "Name of the model to use for training.\nFor more information on the available models please visit the official documentation:\nhttps://docs.microsoft.com/en-us/azure/machine-learning/how-to-auto-train-image-models.",
+  ).nullish(),
+  "momentum": z.number().nullable().describe(
+    "Value of momentum when optimizer is 'sgd'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "nesterov": z.boolean().nullable().describe(
+    "Enable nesterov when optimizer is 'sgd'.",
+  ).nullish(),
+  "numberOfEpochs": z.number().int().nullable().describe(
+    "Number of training epochs. Must be a positive integer.",
+  ).nullish(),
+  "numberOfWorkers": z.number().int().nullable().describe(
+    "Number of data loader workers. Must be a non-negative integer.",
+  ).nullish(),
+  "optimizer": z.string().describe(
+    "Stochastic optimizer for image models. Known values: None, Sgd, Adam, Adamw.",
+  ).nullish(),
+  "randomSeed": z.number().int().nullable().describe(
+    "Random seed to be used when using deterministic training.",
+  ).nullish(),
+  "stepLRGamma": z.number().nullable().describe(
+    "Value of gamma when learning rate scheduler is 'step'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "stepLRStepSize": z.number().int().nullable().describe(
+    "Value of step size when learning rate scheduler is 'step'. Must be a positive integer.",
+  ).nullish(),
+  "trainingBatchSize": z.number().int().nullable().describe(
+    "Training batch size. Must be a positive integer.",
+  ).nullish(),
+  "validationBatchSize": z.number().int().nullable().describe(
+    "Validation batch size. Must be a positive integer.",
+  ).nullish(),
+  "warmupCosineLRCycles": z.number().nullable().describe(
+    "Value of cosine cycle when learning rate scheduler is 'warmup_cosine'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "warmupCosineLRWarmupEpochs": z.number().int().nullable().describe(
+    "Value of warmup epochs when learning rate scheduler is 'warmup_cosine'. Must be a positive integer.",
+  ).nullish(),
+  "weightDecay": z.number().nullable().describe(
+    "Value of weight decay when optimizer is 'sgd', 'adam', or 'adamw'. Must be a float in the range[0, 1].",
+  ).nullish(),
+  "boxDetectionsPerImage": z.number().int().nullable().describe(
+    "Maximum number of detections per image, for all classes. Must be a positive integer.\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "boxScoreThreshold": z.number().nullable().describe(
+    "During inference, only return proposals with a classification score greater than\nBoxScoreThreshold. Must be a float in the range[0, 1].",
+  ).nullish(),
+  "imageSize": z.number().int().nullable().describe(
+    "Image size for train and validation. Must be a positive integer.\nNote: The training run may get into CUDA OOM if the size is too big.\nNote: This settings is only supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "maxSize": z.number().int().nullable().describe(
+    "Maximum size of the image to be rescaled before feeding it to the backbone.\nMust be a positive integer. Note: training run may get into CUDA OOM if the size is too big.\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "minSize": z.number().int().nullable().describe(
+    "Minimum size of the image to be rescaled before feeding it to the backbone.\nMust be a positive integer. Note: training run may get into CUDA OOM if the size is too big.\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "modelSize": z.string().describe(
+    "Image model size. Known values: None, Small, Medium, Large, ExtraLarge.",
+  ).nullish(),
+  "multiScale": z.boolean().nullable().describe(
+    "Enable multi-scale image by varying image size by +/- 50%.\nNote: training run may get into CUDA OOM if no sufficient GPU memory.\nNote: This settings is only supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "nmsIouThreshold": z.number().nullable().describe(
+    "IOU threshold used during inference in NMS post processing. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "tileGridSize": z.string().nullable().describe(
+    "The grid size to use for tiling each image. Note: TileGridSize must not be\nNone to enable small object detection logic. A string containing two integers in mxn format.\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "tileOverlapRatio": z.number().nullable().describe(
+    "Overlap ratio between adjacent tiles in each dimension. Must be float in the range [0, 1).\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "tilePredictionsNmsThreshold": z.number().nullable().describe(
+    "The IOU threshold to use to perform NMS while merging predictions from tiles and image.\nUsed in validation/ inference. Must be float in the range [0, 1].\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "validationIouThreshold": z.number().nullable().describe(
+    "IOU threshold to use when computing validation metric. Must be float in the range [0, 1].",
+  ).nullish(),
+  "validationMetricType": z.string().describe(
+    "Metric computation method to use for validation metrics in image tasks. Known values: None, Coco, Voc, CocoVoc.",
+  ).nullish(),
+});
+
+const ImageModelDistributionSettingsClassificationInput = z.object({
+  "amsGradient": z.string().nullable().describe(
+    "Enable AMSGrad when optimizer is 'adam' or 'adamw'.",
+  ).nullish(),
+  "augmentations": z.string().nullable().describe(
+    "Settings for using Augmentations.",
+  ).nullish(),
+  "beta1": z.string().nullable().describe(
+    "Value of 'beta1' when optimizer is 'adam' or 'adamw'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "beta2": z.string().nullable().describe(
+    "Value of 'beta2' when optimizer is 'adam' or 'adamw'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "distributed": z.string().nullable().describe(
+    "Whether to use distributer training.",
+  ).nullish(),
+  "earlyStopping": z.string().nullable().describe(
+    "Enable early stopping logic during training.",
+  ).nullish(),
+  "earlyStoppingDelay": z.string().nullable().describe(
+    "Minimum number of epochs or validation evaluations to wait before primary metric improvement\nis tracked for early stopping. Must be a positive integer.",
+  ).nullish(),
+  "earlyStoppingPatience": z.string().nullable().describe(
+    "Minimum number of epochs or validation evaluations with no primary metric improvement before\nthe run is stopped. Must be a positive integer.",
+  ).nullish(),
+  "enableOnnxNormalization": z.string().nullable().describe(
+    "Enable normalization when exporting ONNX model.",
+  ).nullish(),
+  "evaluationFrequency": z.string().nullable().describe(
+    "Frequency to evaluate validation dataset to get metric scores. Must be a positive integer.",
+  ).nullish(),
+  "gradientAccumulationStep": z.string().nullable().describe(
+    'Gradient accumulation means running a configured number of "GradAccumulationStep" steps without\nupdating the model weights while accumulating the gradients of those steps, and then using\nthe accumulated gradients to compute the weight updates. Must be a positive integer.',
+  ).nullish(),
+  "layersToFreeze": z.string().nullable().describe(
+    "Number of layers to freeze for the model. Must be a positive integer.\nFor instance, passing 2 as value for 'seresnext' means\nfreezing layer0 and layer1. For a full list of models supported and details on layer freeze, please\nsee: https://docs.microsoft.com/en-us/azure/machine-learning/how-to-auto-train-image-models.",
+  ).nullish(),
+  "learningRate": z.string().nullable().describe(
+    "Initial learning rate. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "learningRateScheduler": z.string().nullable().describe(
+    "Type of learning rate scheduler. Must be 'warmup_cosine' or 'step'.",
+  ).nullish(),
+  "modelName": z.string().nullable().describe(
+    "Name of the model to use for training.\nFor more information on the available models please visit the official documentation:\nhttps://docs.microsoft.com/en-us/azure/machine-learning/how-to-auto-train-image-models.",
+  ).nullish(),
+  "momentum": z.string().nullable().describe(
+    "Value of momentum when optimizer is 'sgd'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "nesterov": z.string().nullable().describe(
+    "Enable nesterov when optimizer is 'sgd'.",
+  ).nullish(),
+  "numberOfEpochs": z.string().nullable().describe(
+    "Number of training epochs. Must be a positive integer.",
+  ).nullish(),
+  "numberOfWorkers": z.string().nullable().describe(
+    "Number of data loader workers. Must be a non-negative integer.",
+  ).nullish(),
+  "optimizer": z.string().nullable().describe(
+    "Type of optimizer. Must be either 'sgd', 'adam', or 'adamw'.",
+  ).nullish(),
+  "randomSeed": z.string().nullable().describe(
+    "Random seed to be used when using deterministic training.",
+  ).nullish(),
+  "stepLRGamma": z.string().nullable().describe(
+    "Value of gamma when learning rate scheduler is 'step'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "stepLRStepSize": z.string().nullable().describe(
+    "Value of step size when learning rate scheduler is 'step'. Must be a positive integer.",
+  ).nullish(),
+  "trainingBatchSize": z.string().nullable().describe(
+    "Training batch size. Must be a positive integer.",
+  ).nullish(),
+  "validationBatchSize": z.string().nullable().describe(
+    "Validation batch size. Must be a positive integer.",
+  ).nullish(),
+  "warmupCosineLRCycles": z.string().nullable().describe(
+    "Value of cosine cycle when learning rate scheduler is 'warmup_cosine'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "warmupCosineLRWarmupEpochs": z.string().nullable().describe(
+    "Value of warmup epochs when learning rate scheduler is 'warmup_cosine'. Must be a positive integer.",
+  ).nullish(),
+  "weightDecay": z.string().nullable().describe(
+    "Value of weight decay when optimizer is 'sgd', 'adam', or 'adamw'. Must be a float in the range[0, 1].",
+  ).nullish(),
+  "trainingCropSize": z.string().nullable().describe(
+    "Image crop size that is input to the neural network for the training dataset. Must be a positive integer.",
+  ).nullish(),
+  "validationCropSize": z.string().nullable().describe(
+    "Image crop size that is input to the neural network for the validation dataset. Must be a positive integer.",
+  ).nullish(),
+  "validationResizeSize": z.string().nullable().describe(
+    "Image size to which to resize before cropping for validation dataset. Must be a positive integer.",
+  ).nullish(),
+  "weightedLoss": z.string().nullable().describe(
+    "Weighted loss. The accepted values are 0 for no weighted loss.\n1 for weighted loss with sqrt.(class_weights). 2 for weighted loss with class_weights. Must be 0 or 1 or 2.",
+  ).nullish(),
+});
+
+const ImageModelDistributionSettingsObjectDetectionInput = z.object({
+  "amsGradient": z.string().nullable().describe(
+    "Enable AMSGrad when optimizer is 'adam' or 'adamw'.",
+  ).nullish(),
+  "augmentations": z.string().nullable().describe(
+    "Settings for using Augmentations.",
+  ).nullish(),
+  "beta1": z.string().nullable().describe(
+    "Value of 'beta1' when optimizer is 'adam' or 'adamw'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "beta2": z.string().nullable().describe(
+    "Value of 'beta2' when optimizer is 'adam' or 'adamw'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "distributed": z.string().nullable().describe(
+    "Whether to use distributer training.",
+  ).nullish(),
+  "earlyStopping": z.string().nullable().describe(
+    "Enable early stopping logic during training.",
+  ).nullish(),
+  "earlyStoppingDelay": z.string().nullable().describe(
+    "Minimum number of epochs or validation evaluations to wait before primary metric improvement\nis tracked for early stopping. Must be a positive integer.",
+  ).nullish(),
+  "earlyStoppingPatience": z.string().nullable().describe(
+    "Minimum number of epochs or validation evaluations with no primary metric improvement before\nthe run is stopped. Must be a positive integer.",
+  ).nullish(),
+  "enableOnnxNormalization": z.string().nullable().describe(
+    "Enable normalization when exporting ONNX model.",
+  ).nullish(),
+  "evaluationFrequency": z.string().nullable().describe(
+    "Frequency to evaluate validation dataset to get metric scores. Must be a positive integer.",
+  ).nullish(),
+  "gradientAccumulationStep": z.string().nullable().describe(
+    'Gradient accumulation means running a configured number of "GradAccumulationStep" steps without\nupdating the model weights while accumulating the gradients of those steps, and then using\nthe accumulated gradients to compute the weight updates. Must be a positive integer.',
+  ).nullish(),
+  "layersToFreeze": z.string().nullable().describe(
+    "Number of layers to freeze for the model. Must be a positive integer.\nFor instance, passing 2 as value for 'seresnext' means\nfreezing layer0 and layer1. For a full list of models supported and details on layer freeze, please\nsee: https://docs.microsoft.com/en-us/azure/machine-learning/how-to-auto-train-image-models.",
+  ).nullish(),
+  "learningRate": z.string().nullable().describe(
+    "Initial learning rate. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "learningRateScheduler": z.string().nullable().describe(
+    "Type of learning rate scheduler. Must be 'warmup_cosine' or 'step'.",
+  ).nullish(),
+  "modelName": z.string().nullable().describe(
+    "Name of the model to use for training.\nFor more information on the available models please visit the official documentation:\nhttps://docs.microsoft.com/en-us/azure/machine-learning/how-to-auto-train-image-models.",
+  ).nullish(),
+  "momentum": z.string().nullable().describe(
+    "Value of momentum when optimizer is 'sgd'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "nesterov": z.string().nullable().describe(
+    "Enable nesterov when optimizer is 'sgd'.",
+  ).nullish(),
+  "numberOfEpochs": z.string().nullable().describe(
+    "Number of training epochs. Must be a positive integer.",
+  ).nullish(),
+  "numberOfWorkers": z.string().nullable().describe(
+    "Number of data loader workers. Must be a non-negative integer.",
+  ).nullish(),
+  "optimizer": z.string().nullable().describe(
+    "Type of optimizer. Must be either 'sgd', 'adam', or 'adamw'.",
+  ).nullish(),
+  "randomSeed": z.string().nullable().describe(
+    "Random seed to be used when using deterministic training.",
+  ).nullish(),
+  "stepLRGamma": z.string().nullable().describe(
+    "Value of gamma when learning rate scheduler is 'step'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "stepLRStepSize": z.string().nullable().describe(
+    "Value of step size when learning rate scheduler is 'step'. Must be a positive integer.",
+  ).nullish(),
+  "trainingBatchSize": z.string().nullable().describe(
+    "Training batch size. Must be a positive integer.",
+  ).nullish(),
+  "validationBatchSize": z.string().nullable().describe(
+    "Validation batch size. Must be a positive integer.",
+  ).nullish(),
+  "warmupCosineLRCycles": z.string().nullable().describe(
+    "Value of cosine cycle when learning rate scheduler is 'warmup_cosine'. Must be a float in the range [0, 1].",
+  ).nullish(),
+  "warmupCosineLRWarmupEpochs": z.string().nullable().describe(
+    "Value of warmup epochs when learning rate scheduler is 'warmup_cosine'. Must be a positive integer.",
+  ).nullish(),
+  "weightDecay": z.string().nullable().describe(
+    "Value of weight decay when optimizer is 'sgd', 'adam', or 'adamw'. Must be a float in the range[0, 1].",
+  ).nullish(),
+  "boxDetectionsPerImage": z.string().nullable().describe(
+    "Maximum number of detections per image, for all classes. Must be a positive integer.\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "boxScoreThreshold": z.string().nullable().describe(
+    "During inference, only return proposals with a classification score greater than\nBoxScoreThreshold. Must be a float in the range[0, 1].",
+  ).nullish(),
+  "imageSize": z.string().nullable().describe(
+    "Image size for train and validation. Must be a positive integer.\nNote: The training run may get into CUDA OOM if the size is too big.\nNote: This settings is only supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "maxSize": z.string().nullable().describe(
+    "Maximum size of the image to be rescaled before feeding it to the backbone.\nMust be a positive integer. Note: training run may get into CUDA OOM if the size is too big.\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "minSize": z.string().nullable().describe(
+    "Minimum size of the image to be rescaled before feeding it to the backbone.\nMust be a positive integer. Note: training run may get into CUDA OOM if the size is too big.\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "modelSize": z.string().nullable().describe(
+    "Model size. Must be 'small', 'medium', 'large', or 'xlarge'.\nNote: training run may get into CUDA OOM if the model size is too big.\nNote: This settings is only supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "multiScale": z.string().nullable().describe(
+    "Enable multi-scale image by varying image size by +/- 50%.\nNote: training run may get into CUDA OOM if no sufficient GPU memory.\nNote: This settings is only supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "nmsIouThreshold": z.string().nullable().describe(
+    "IOU threshold used during inference in NMS post processing. Must be float in the range [0, 1].",
+  ).nullish(),
+  "tileGridSize": z.string().nullable().describe(
+    "The grid size to use for tiling each image. Note: TileGridSize must not be\nNone to enable small object detection logic. A string containing two integers in mxn format.\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "tileOverlapRatio": z.string().nullable().describe(
+    "Overlap ratio between adjacent tiles in each dimension. Must be float in the range [0, 1).\nNote: This settings is not supported for the 'yolov5' algorithm.",
+  ).nullish(),
+  "tilePredictionsNmsThreshold": z.string().nullable().describe(
+    "The IOU threshold to use to perform NMS while merging predictions from tiles and image.\nUsed in validation/ inference. Must be float in the range [0, 1].\nNote: This settings is not supported for the 'yolov5' algorithm.\nNMS: Non-maximum suppression",
+  ).nullish(),
+  "validationIouThreshold": z.string().nullable().describe(
+    "IOU threshold to use when computing validation metric. Must be float in the range [0, 1].",
+  ).nullish(),
+  "validationMetricType": z.string().nullable().describe(
+    "Metric computation method to use for validation metrics. Must be 'none', 'coco', 'voc', or 'coco_voc'.",
+  ).nullish(),
+});
+
+const EarlyTerminationPolicyInput = z.looseObject({
+  "delayEvaluation": z.number().int().describe(
+    "Number of intervals by which to delay the first evaluation.",
+  ).nullish(),
+  "evaluationInterval": z.number().int().describe(
+    "Interval (number of runs) between policy evaluations.",
+  ).nullish(),
+  "policyType": z.string().describe(
+    "[Required] Name of policy configuration Known values: Bandit, MedianStopping, TruncationSelection.",
+  ),
+});
+
+const ImageSweepSettingsInput = z.object({
+  "earlyTermination": EarlyTerminationPolicyInput.nullable().describe(
+    "Type of early termination policy.",
+  ).nullish(),
+  "samplingAlgorithm": z.string().describe(
+    "[Required] Type of the hyperparameter sampling algorithms. Known values: Grid, Random, Bayesian.",
+  ),
+});
+
+const DistributionConfigurationInput = z.looseObject({
+  "distributionType": z.string().describe(
+    "[Required] Specifies the type of distribution framework. Known values: PyTorch, TensorFlow, Mpi, Ray. Set at create; cannot change.",
+  ),
+});
+
+const JobInputInput = z.looseObject({
+  "description": z.string().nullable().describe(
+    "Description for the input. Set at create; cannot change.",
+  ).nullish(),
+  "jobInputType": z.string().describe(
+    "[Required] Specifies the type of job. Known values: literal, uri_file, uri_folder, mltable, custom_model, mlflow_model, triton_model. Set at create; cannot change.",
+  ),
+});
+
+const CommandJobLimitsInput = z.object({
+  "jobLimitsType": z.literal("Command").describe("[Required] JobLimit type."),
+  "timeout": z.string().nullable().describe(
+    "The max run duration in ISO 8601 format, after which the job will be cancelled. Only supports duration with precision as low as Seconds.",
+  ).nullish(),
+});
+
+const SweepJobLimitsInput = z.object({
+  "jobLimitsType": z.literal("Sweep").describe("[Required] JobLimit type."),
+  "timeout": z.string().nullable().describe(
+    "The max run duration in ISO 8601 format, after which the job will be cancelled. Only supports duration with precision as low as Seconds.",
+  ).nullish(),
+  "maxConcurrentTrials": z.number().int().nullable().describe(
+    "Sweep Job max concurrent trials.",
+  ).nullish(),
+  "maxTotalTrials": z.number().int().nullable().describe(
+    "Sweep Job max total trials.",
+  ).nullish(),
+  "trialTimeout": z.string().nullable().describe(
+    "Sweep Job Trial timeout value.",
+  ).nullish(),
+});
+
+const PromptSettingsInput = z.object({
+  "enableChainOfDensity": z.boolean().nullish(),
+  "enableChainOfThought": z.boolean().nullish(),
+  "maxLenSummary": z.number().int().nullish(),
+});
+
+const TeacherModelEndpointInput = z.object({
+  "endpointName": z.string().nullable().nullish(),
+});
+
+const TeacherModelEndpointRequestSettingsInput = z.object({
+  "minEndpointSuccessRatio": z.number().nullish(),
+  "requestBatchSize": z.number().int().nullish(),
+});
+
+const TeacherModelSettingsInput = z.object({
+  "teacherModelEndpointRequestSettings":
+    TeacherModelEndpointRequestSettingsInput.nullable().describe(
+      "Teacher Model Request Settings.",
+    ).nullish(),
+  "teacherModelInferenceParameters": z.record(
+    z.string(),
+    z.string().nullable().nullable(),
+  ).nullable().describe("Teacher Model Inference Settings.").nullish(),
+});
+
+const FinetuningDetailsInput = z.object({
+  "hyperParameters": z.record(z.string(), z.string().nullable().nullable())
+    .nullable().describe("Finetuning Hyperparameters").nullish(),
+  "studentModel": JobInputInput.describe(
+    "[Required] Student model for fine tuning.",
+  ),
+});
+
+const AzureOpenAiHyperParametersInput = z.object({
+  "batchSize": z.number().int().nullable().describe(
+    "Number of examples in each batch. A larger batch size means that model parameters are updated less frequently, but with lower variance.",
+  ).nullish(),
+  "learningRateMultiplier": z.number().nullable().describe(
+    "Scaling factor for the learning rate. A smaller learning rate may be useful to avoid over fitting.",
+  ).nullish(),
+  "nEpochs": z.number().int().nullable().describe(
+    "The number of epochs to train the model for. An epoch refers to one full cycle through the training dataset.",
+  ).nullish(),
+});
+
+const ObjectiveInput = z.object({
+  "goal": z.string().describe(
+    "[Required] Defines supported metric goals for hyperparameter tuning Known values: Minimize, Maximize.",
+  ),
+  "primaryMetric": z.string().describe(
+    "[Required] Name of the metric to optimize.",
+  ),
+});
+
+const TrialComponentInput = z.object({
+  "codeId": z.string().nullable().describe(
+    "ARM resource ID of the code asset. Set at create; cannot change.",
+  ).nullish(),
+  "command": z.string().describe(
+    '[Required] The command to execute on startup of the job. eg. "python train.py" Set at create; cannot change.',
+  ),
+  "distribution": DistributionConfigurationInput.nullable().describe(
+    "Distribution configuration of the job. If set, this should be one of Mpi, Tensorflow, PyTorch, or null. Set at create; cannot change.",
+  ).nullish(),
+  "environmentId": z.string().describe(
+    "[Required] The ARM resource ID of the Environment specification for the job.",
+  ),
+  "environmentVariables": z.record(z.string(), z.string().nullable().nullable())
+    .nullable().describe(
+      "Environment variables included in the job. Set at create; cannot change.",
+    ).nullish(),
+  "resources": JobResourceConfigurationInput.describe(
+    "Compute Resource configuration for the job. Set at create; cannot change.",
+  ).nullish(),
 });
 
 const AmlTokenCreate: z.ZodType = z.object({
@@ -1748,6 +2675,26 @@ const JobBasePropertiesCreate: z.ZodType = z.union([
   }),
 ]);
 
+const AzureDevOpsWebhookUpdate: z.ZodType = z.preprocess(
+  dropKeys(["eventType"]),
+  z.looseObject({
+    "webhookType": z.literal("AzureDevOps"),
+  }),
+);
+
+const WebhookUpdate: z.ZodType = z.union([
+  AzureDevOpsWebhookUpdate,
+  z.object({}),
+]);
+
+const PartialNotificationSettingUpdate: z.ZodType = z.object({
+  "webhooks": z.record(z.string(), WebhookUpdate.nullable()).nullish(),
+});
+
+const PartialJobBaseUpdate: z.ZodType = z.object({
+  "notificationSetting": PartialNotificationSettingUpdate.nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -1873,10 +2820,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "properties": JobBasePropertiesCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": PartialJobBaseUpdate.nullish(),
+});
+
 const REQUIRED: string[] = ["properties"];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -1894,19 +2848,354 @@ const GlobalArgsSchema = z.object({
     .optional(),
   "name": z.string().describe("Name of the workspace-job (path parameter id).")
     .optional(),
-  "properties": JobBasePropertiesInput.describe(
-    "[Required] Additional attributes of the entity.",
-  ).nullish(),
+  "properties": z.looseObject({
+    "description": z.string().nullable().describe("The asset description text.")
+      .nullish(),
+    "properties": z.record(z.string(), z.string().nullable().nullable())
+      .nullable().describe("The asset property dictionary.").nullish(),
+    "tags": z.record(z.string(), z.string().nullable().nullable()).nullable()
+      .describe("Tag dictionary. Tags can be added, removed, and updated.")
+      .nullish(),
+    "componentId": z.string().nullable().describe(
+      "ARM resource ID of the component resource. Set at create; cannot change.",
+    ).nullish(),
+    "computeId": z.string().nullable().describe(
+      "ARM resource ID of the compute resource. Set at create; cannot change.",
+    ).nullish(),
+    "displayName": z.string().nullable().describe(
+      "Display name of job. Set at create; cannot change.",
+    ).nullish(),
+    "experimentName": z.string().describe(
+      'The name of the experiment the job belongs to. If not set, the job is placed in the "Default" experiment. Set at create; cannot change.',
+    ).nullish(),
+    "identity": IdentityConfigurationInput.nullable().describe(
+      "Identity configuration. If set, this should be one of AmlToken, ManagedIdentity, UserIdentity or null.\nDefaults to AmlToken if null. Set at create; cannot change.",
+    ).nullish(),
+    "isArchived": z.boolean().describe("Is the asset archived?").nullish(),
+    "jobType": z.union([
+      z.string(),
+      z.literal("AutoML"),
+      z.literal("Command"),
+      z.literal("Distillation"),
+      z.literal("FineTuning"),
+      z.literal("Pipeline"),
+      z.literal("Spark"),
+      z.literal("Sweep"),
+    ]).describe(
+      "[Required] Specifies the type of job. Known values: AutoML, Command, Sweep, Pipeline, Spark, FineTuning, Distillation. Set at create; cannot change.",
+    ).nullish(),
+    "notificationSetting": z.union([
+      NotificationSettingInput.nullable(),
+      PartialNotificationSettingInput,
+    ]).describe("Notification setting for the job").nullish(),
+    "parentJobName": z.string().nullable().describe("Parent job name.")
+      .nullish(),
+    "services": z.record(z.string(), JobServiceInput.nullable().nullable())
+      .nullable().describe(
+        "List of JobEndpoints.\nFor local jobs, a job endpoint will have an endpoint value of FileStreamObject.",
+      ).nullish(),
+    "environmentId": z.union([z.string().nullable(), z.string()]).describe(
+      "The ARM resource ID of the Environment specification for the job.\nThis is optional value to provide, if not provided, AutoML will default this to Production AutoML curated environment version when running the job. Set at create; cannot change.",
+    ).nullish(),
+    "environmentVariables": z.record(
+      z.string(),
+      z.string().nullable().nullable(),
+    ).nullable().describe(
+      "Environment variables included in the job. Set at create; cannot change.",
+    ).nullish(),
+    "outputs": z.union([
+      z.record(z.string(), JobOutputInput.nullable().nullable()).nullable(),
+      z.record(z.string(), JobOutputInput.nullable().nullable()),
+    ]).describe(
+      "Mapping of output data bindings used in the job. Set at create; cannot change.",
+    ).nullish(),
+    "queueSettings": QueueSettingsInput.nullable().describe(
+      "Queue settings for the job Set at create; cannot change.",
+    ).nullish(),
+    "resources": z.union([
+      JobResourceConfigurationInput,
+      JobResourcesInput,
+      SparkResourceConfigurationInput.nullable(),
+    ]).describe(
+      "Compute Resource configuration for the job. Set at create; cannot change.",
+    ).nullish(),
+    "taskDetails": z.looseObject({
+      "logVerbosity": z.string().describe(
+        "Enum for setting log verbosity. Known values: NotSet, Debug, Info, Warning, Error, Critical.",
+      ).nullish(),
+      "targetColumnName": z.string().nullable().describe(
+        "Target column name: This is prediction values column.\nAlso known as label column name in context of classification tasks.",
+      ).nullish(),
+      "taskType": z.union([
+        z.string(),
+        z.literal("Classification"),
+        z.literal("Forecasting"),
+        z.literal("ImageClassification"),
+        z.literal("ImageClassificationMultilabel"),
+        z.literal("ImageInstanceSegmentation"),
+        z.literal("ImageObjectDetection"),
+        z.literal("Regression"),
+        z.literal("TextClassification"),
+        z.literal("TextClassificationMultilabel"),
+        z.literal("TextNER"),
+      ]).describe(
+        "[Required] Task type for AutoMLJob. Known values: Classification, Regression, Forecasting, ImageClassification, ImageClassificationMultilabel, ImageObjectDetection, ImageInstanceSegmentation, TextClassification, TextClassificationMultilabel, TextNER. Set at create; cannot change.",
+      ).nullish(),
+      "trainingData": MLTableJobInputInput.describe(
+        "[Required] Training data input.",
+      ).nullish(),
+      "cvSplitColumnNames": z.array(z.string()).nullable().describe(
+        "Columns to use for CVSplit data.",
+      ).nullish(),
+      "featurizationSettings": z.union([
+        TableVerticalFeaturizationSettingsInput.nullable(),
+        NlpVerticalFeaturizationSettingsInput.nullable(),
+      ]).describe("Featurization inputs needed for AutoML job.").nullish(),
+      "limitSettings": z.union([
+        TableVerticalLimitSettingsInput.nullable(),
+        ImageLimitSettingsInput,
+        NlpVerticalLimitSettingsInput.nullable(),
+      ]).describe("Execution constraints for AutoMLJob.").nullish(),
+      "nCrossValidations": NCrossValidationsInput.nullable().describe(
+        "Number of cross validation folds to be applied on training dataset\nwhen validation dataset is not provided.",
+      ).nullish(),
+      "testData": MLTableJobInputInput.nullable().describe("Test data input.")
+        .nullish(),
+      "testDataSize": z.number().nullable().describe(
+        "The fraction of test dataset that needs to be set aside for validation purpose.\nValues between (0.0 , 1.0)\nApplied when validation dataset is not provided.",
+      ).nullish(),
+      "validationData": MLTableJobInputInput.nullable().describe(
+        "Validation data inputs.",
+      ).nullish(),
+      "validationDataSize": z.number().nullable().describe(
+        "The fraction of training dataset that needs to be set aside for validation purpose.\nValues between (0.0 , 1.0)\nApplied when validation dataset is not provided.",
+      ).nullish(),
+      "weightColumnName": z.string().nullable().describe(
+        "The name of the sample weight column. Automated ML supports a weighted column as an input, causing rows in the data to be weighted up or down.",
+      ).nullish(),
+      "positiveLabel": z.string().nullable().describe(
+        "Positive label for binary metrics calculation.",
+      ).nullish(),
+      "primaryMetric": z.string().describe(
+        "Primary metrics for classification tasks. Known values: AUCWeighted, Accuracy, NormMacroRecall, AveragePrecisionScoreWeighted, PrecisionScoreWeighted.",
+      ).nullish(),
+      "trainingSettings": z.union([
+        ClassificationTrainingSettingsInput.nullable(),
+        ForecastingTrainingSettingsInput.nullable(),
+        RegressionTrainingSettingsInput.nullable(),
+      ]).describe("Inputs for training phase for an AutoML Job.").nullish(),
+      "forecastingSettings": ForecastingSettingsInput.nullable().describe(
+        "Forecasting task specific inputs.",
+      ).nullish(),
+      "modelSettings": z.union([
+        ImageModelSettingsClassificationInput.nullable(),
+        ImageModelSettingsObjectDetectionInput.nullable(),
+      ]).describe("Settings used for training the model.").nullish(),
+      "searchSpace": z.union([
+        z.array(ImageModelDistributionSettingsClassificationInput).nullable(),
+        z.array(ImageModelDistributionSettingsObjectDetectionInput).nullable(),
+      ]).describe(
+        "Search space for sampling different combinations of models and their hyperparameters.",
+      ).nullish(),
+      "sweepSettings": ImageSweepSettingsInput.nullable().describe(
+        "Model sweeping and hyperparameter sweeping related settings.",
+      ).nullish(),
+    }).describe(
+      "[Required] This represents scenario which can be one of Tables/NLP/Image",
+    ).nullish(),
+    "codeId": z.union([z.string().nullable(), z.string()]).describe(
+      "ARM resource ID of the code asset. Set at create; cannot change.",
+    ).nullish(),
+    "command": z.string().describe(
+      '[Required] The command to execute on startup of the job. eg. "python train.py" Set at create; cannot change.',
+    ).nullish(),
+    "distribution": DistributionConfigurationInput.nullable().describe(
+      "Distribution configuration of the job. If set, this should be one of Mpi, Tensorflow, PyTorch, or null. Set at create; cannot change.",
+    ).nullish(),
+    "inputs": z.record(z.string(), JobInputInput.nullable().nullable())
+      .nullable().describe(
+        "Mapping of input data bindings used in the job. Set at create; cannot change.",
+      ).nullish(),
+    "limits": z.union([CommandJobLimitsInput.nullable(), SweepJobLimitsInput])
+      .describe("Command Job limit. Set at create; cannot change.").nullish(),
+    "dataGenerationDetails": z.looseObject({
+      "dataGenerationTaskType": z.string().describe(
+        "[Required] DataGeneration Task type. Known values: Conversation, Math, Nli, NluQa, Summarization. Set at create; cannot change.",
+      ).nullish(),
+      "dataGenerationType": z.union([z.string(), z.literal("LabelGeneration")])
+        .describe(
+          "[Required] Enum to determine the type of Data Generation. Known values: LabelGeneration, DataGeneration. Set at create; cannot change.",
+        ).nullish(),
+      "promptSettings": PromptSettingsInput.nullable().describe(
+        "Prompt Settings.",
+      ).nullish(),
+      "teacherModelEndpoint": TeacherModelEndpointInput.describe(
+        "[Required] Teacher Model Endpoint Details. Set at create; cannot change.",
+      ).nullish(),
+      "teacherModelSettings": TeacherModelSettingsInput.nullable().nullish(),
+      "trainingData": JobInputInput.nullable().describe(
+        "Training data for fine tuning.",
+      ).nullish(),
+      "validationData": JobInputInput.nullable().describe(
+        "Validation data for fine tuning.",
+      ).nullish(),
+    }).describe("[Required]").nullish(),
+    "finetuningDetails": FinetuningDetailsInput.describe("[Required]")
+      .nullish(),
+    "fineTuningDetails": z.looseObject({
+      "model": z.looseObject({
+        "description": z.string().nullable().describe(
+          "Description for the input. Set at create; cannot change.",
+        ).nullish(),
+        "jobInputType": z.union([
+          z.string(),
+          z.literal("mltable"),
+          z.literal("custom_model"),
+          z.literal("mlflow_model"),
+          z.literal("literal"),
+          z.literal("triton_model"),
+          z.literal("uri_file"),
+          z.literal("uri_folder"),
+        ]).describe(
+          "[Required] Specifies the type of job. Known values: literal, uri_file, uri_folder, mltable, custom_model, mlflow_model, triton_model. Set at create; cannot change.",
+        ).nullish(),
+        "mode": z.string().describe(
+          "Enum to determine the input data delivery mode. Known values: ReadOnlyMount, ReadWriteMount, Download, Direct, EvalMount, EvalDownload. Set at create; cannot change.",
+        ).nullish(),
+        "uri": z.string().describe("[Required] Input Asset URI.").nullish(),
+        "value": z.string().describe("[Required] Literal value for the input.")
+          .nullish(),
+      }).describe("[Required] Input model for fine tuning.").nullish(),
+      "modelProvider": z.union([
+        z.string(),
+        z.literal("AzureOpenAI"),
+        z.literal("Custom"),
+      ]).describe(
+        "[Required] Enum to determine the type of fine tuning. Known values: AzureOpenAI, Custom. Set at create; cannot change.",
+      ).nullish(),
+      "taskType": z.string().describe(
+        "[Required] Fine tuning task type. Known values: ChatCompletion, TextCompletion, TextClassification, QuestionAnswering, TextSummarization, TokenClassification, TextTranslation, ImageClassification, ImageInstanceSegmentation, ImageObjectDetection, VideoMultiObjectTracking. Set at create; cannot change.",
+      ).nullish(),
+      "trainingData": z.looseObject({
+        "description": z.string().nullable().describe(
+          "Description for the input. Set at create; cannot change.",
+        ).nullish(),
+        "jobInputType": z.union([
+          z.string(),
+          z.literal("mltable"),
+          z.literal("custom_model"),
+          z.literal("mlflow_model"),
+          z.literal("literal"),
+          z.literal("triton_model"),
+          z.literal("uri_file"),
+          z.literal("uri_folder"),
+        ]).describe(
+          "[Required] Specifies the type of job. Known values: literal, uri_file, uri_folder, mltable, custom_model, mlflow_model, triton_model. Set at create; cannot change.",
+        ).nullish(),
+        "mode": z.string().describe(
+          "Enum to determine the input data delivery mode. Known values: ReadOnlyMount, ReadWriteMount, Download, Direct, EvalMount, EvalDownload. Set at create; cannot change.",
+        ).nullish(),
+        "uri": z.string().describe("[Required] Input Asset URI.").nullish(),
+        "value": z.string().describe("[Required] Literal value for the input.")
+          .nullish(),
+      }).describe("[Required] Training data for fine tuning.").nullish(),
+      "validationData": JobInputInput.nullable().describe(
+        "Validation data for fine tuning.",
+      ).nullish(),
+      "hyperParameters": z.union([
+        AzureOpenAiHyperParametersInput.nullable(),
+        z.record(z.string(), z.string().nullable().nullable()).nullable(),
+      ]).describe("HyperParameters for fine tuning Azure Open AI model.")
+        .nullish(),
+    }).describe("[Required]").nullish(),
+    "jobs": z.record(z.string(), z.unknown().nullable().nullable()).nullable()
+      .describe(
+        "Jobs construct the Pipeline Job. Set at create; cannot change.",
+      ).nullish(),
+    "settings": z.unknown().nullable().describe(
+      "Pipeline settings, for things like ContinueRunOnStepFailure etc. Set at create; cannot change.",
+    ).nullish(),
+    "sourceJobId": z.string().nullable().describe(
+      "ARM resource ID of source job. Set at create; cannot change.",
+    ).nullish(),
+    "archives": z.array(z.string()).nullable().describe(
+      "Archive files used in the job. Set at create; cannot change.",
+    ).nullish(),
+    "args": z.string().nullable().describe(
+      "Arguments for the job. Set at create; cannot change.",
+    ).nullish(),
+    "conf": z.record(z.string(), z.string().nullable().nullable()).nullable()
+      .describe("Spark configured properties. Set at create; cannot change.")
+      .nullish(),
+    "entry": z.looseObject({
+      "sparkJobEntryType": z.union([
+        z.string(),
+        z.literal("SparkJobPythonEntry"),
+        z.literal("SparkJobScalaEntry"),
+      ]).describe(
+        "[Required] Type of the job's entry point. Known values: SparkJobPythonEntry, SparkJobScalaEntry. Set at create; cannot change.",
+      ).nullish(),
+      "file": z.string().describe(
+        "[Required] Relative python file path for job entry point. Set at create; cannot change.",
+      ).nullish(),
+      "className": z.string().describe(
+        "[Required] Scala class name used as entry point. Set at create; cannot change.",
+      ).nullish(),
+    }).describe(
+      "[Required] The entry to execute on startup of the job. Set at create; cannot change.",
+    ).nullish(),
+    "files": z.array(z.string()).nullable().describe(
+      "Files used in the job. Set at create; cannot change.",
+    ).nullish(),
+    "jars": z.array(z.string()).nullable().describe(
+      "Jar files used in the job. Set at create; cannot change.",
+    ).nullish(),
+    "pyFiles": z.array(z.string()).nullable().describe(
+      "Python files used in the job. Set at create; cannot change.",
+    ).nullish(),
+    "earlyTermination": EarlyTerminationPolicyInput.nullable().describe(
+      "Early termination policies enable canceling poor-performing runs before they complete",
+    ).nullish(),
+    "objective": ObjectiveInput.describe("[Required] Optimization objective.")
+      .nullish(),
+    "samplingAlgorithm": z.looseObject({
+      "samplingAlgorithmType": z.union([
+        z.string(),
+        z.literal("Bayesian"),
+        z.literal("Grid"),
+        z.literal("Random"),
+      ]).describe(
+        "[Required] The algorithm used for generating hyperparameter values, along with configuration properties Known values: Grid, Random, Bayesian.",
+      ).nullish(),
+      "rule": z.string().describe(
+        "The specific type of random algorithm Known values: Random, Sobol.",
+      ).nullish(),
+      "seed": z.number().int().nullable().describe(
+        "An optional integer to use as the seed for random number generation",
+      ).nullish(),
+    }).describe("[Required] The hyperparameter sampling algorithm").nullish(),
+    "searchSpace": z.unknown().describe(
+      "[Required] A dictionary containing each parameter and its distribution. The dictionary key is the name of the parameter",
+    ).nullish(),
+    "trial": TrialComponentInput.describe(
+      "[Required] Trial component definition.",
+    ).nullish(),
+  }).describe("[Required] Additional attributes of the entity.").nullish(),
 });
 
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces/jobs. Registered at `@swamp/azure/machinelearningservices/workspace-job`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace-job",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1959,6 +3248,12 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Updates a Job.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description: "Deletes a Job (asynchronous).",

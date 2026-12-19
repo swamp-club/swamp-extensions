@@ -2244,6 +2244,124 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-03-01-preview",
     ],
   },
+  "getStatus": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/capacityPools/{poolName}/volumes/{volumeName}/backupStatus",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-11-01",
+      "2022-09-01",
+      "2022-05-01",
+      "2022-03-01",
+      "2022-01-01",
+      "2021-10-01",
+      "2021-08-01",
+      "2021-06-01",
+      "2021-04-01-preview",
+      "2021-04-01",
+      "2021-02-01",
+      "2020-12-01",
+    ],
+  },
+  "createOnPremMigrationReplication": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/capacityPools/{poolName}/volumes/{volumeName}/createOnPremMigrationReplication",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-11-01-preview",
+      "2023-07-01-preview",
+    ],
+  },
+  "finalizeOnPremMigration": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/capacityPools/{poolName}/volumes/{volumeName}/finalizeOnPremMigration",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-11-01-preview",
+      "2023-07-01-preview",
+    ],
+  },
+  "mountTargetsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/capacityPools/{poolName}/volumes/{volumeName}/mountTargets",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01",
+      "2019-08-01",
+      "2019-07-01",
+      "2019-06-01",
+      "2019-05-01",
+      "2017-08-15",
+    ],
+  },
+  "peerClusterForOnPremMigration": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/capacityPools/{poolName}/volumes/{volumeName}/peerClusterForOnPremMigration",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "peerAddresses",
+        "wire": "peerAddresses",
+      },
+      {
+        "arg": "remotePath",
+        "wire": "remotePath",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-11-01-preview",
+      "2023-07-01-preview",
+    ],
+  },
+  "getVolumeRestoreStatus": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/capacityPools/{poolName}/volumes/{volumeName}/restoreStatus",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-07-01",
+      "2023-05-01-preview",
+      "2023-05-01",
+      "2022-11-01-preview",
+      "2022-11-01",
+      "2022-09-01",
+      "2022-05-01",
+      "2022-03-01",
+      "2022-01-01",
+      "2021-10-01",
+      "2021-08-01",
+      "2021-06-01",
+      "2021-04-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -3031,6 +3149,12 @@ const VolumePatchPropertiesUpdate: z.ZodType = z.object({
   "geoNamespaceProperties": VolumePatchNamespacePropertiesUpdate.nullish(),
 });
 
+const RemotePathInput2 = z.object({
+  "externalHostName": z.string().describe("The Path to a ONTAP Host"),
+  "serverName": z.string().describe("The name of a server on the ONTAP Host"),
+  "volumeName": z.string().describe("The name of a volume on the server"),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -3662,12 +3786,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/capacityPools/volumes. Registered at `@swamp/azure/netapp/net-app-account-capacity-pool-volume`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-capacity-pool-volume",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, accountName, poolName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: getStatus, createOnPremMigrationReplication, finalizeOnPremMigration, mountTargetsList, peerClusterForOnPremMigration, getVolumeRestoreStatus",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -4170,6 +4300,93 @@ export const model = {
           RESOURCE,
           OPS["listQuotaReport"],
           "listQuotaReport",
+          args,
+          false,
+        ),
+    },
+    "getStatus": {
+      description: "Get the status of the backup for a volume",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getStatus"],
+          "getStatus",
+          args,
+          false,
+        ),
+    },
+    "createOnPremMigrationReplication": {
+      description:
+        "Starts SVM peering and returns a command to be run on the external ONTAP to accept it.  Once the SVMs have been peered a SnapMirror will be created",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["createOnPremMigrationReplication"],
+          "createOnPremMigrationReplication",
+          args,
+          true,
+        ),
+    },
+    "finalizeOnPremMigration": {
+      description:
+        "Finalizes the migration of a volume by performing a final sync on the replication, breaking and releasing the replication, and breaking the cluster peering if no other migration is active.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["finalizeOnPremMigration"],
+          "finalizeOnPremMigration",
+          args,
+          true,
+        ),
+    },
+    "mountTargetsList": {
+      description: "List all mount targets associated with the volume",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["mountTargetsList"],
+          "mountTargetsList",
+          args,
+          false,
+        ),
+    },
+    "peerClusterForOnPremMigration": {
+      description: "Starts peering the cluster for this migration volume",
+      arguments: z.object({
+        "peerAddresses": z.array(z.string()).describe(
+          "A list of IC-LIF IPs that can be used to connect to the on-prem cluster",
+        ).nullish(),
+        "remotePath": RemotePathInput2.describe(
+          "The full path to a volume that is to be migrated into ANF. Required for Migration volumes Set at create; cannot change.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["peerClusterForOnPremMigration"],
+          "peerClusterForOnPremMigration",
+          args,
+          true,
+        ),
+    },
+    "getVolumeRestoreStatus": {
+      description: "Get the status of the restore for a volume",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getVolumeRestoreStatus"],
+          "getVolumeRestoreStatus",
           args,
           false,
         ),

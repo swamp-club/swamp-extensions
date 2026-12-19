@@ -620,6 +620,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-03-01",
     ],
   },
+  "publicIpAddressesGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/publicIPAddresses/{publicIpAddressName}/",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-05-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -2877,11 +2890,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/publicIPAddresses. Registered at `@swamp/azure/network/public-ip-address`. */
 export const model = {
   type: "@swamp/azure/network/public-ip-address",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: publicIpAddressesGet",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -3026,6 +3044,20 @@ export const model = {
           "disassociateCloudServiceReservedPublicIp",
           args,
           true,
+        ),
+    },
+    "publicIpAddressesGet": {
+      description:
+        "The Get publicIpAddress operation retrieves information about the specified pubicIpAddress",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["publicIpAddressesGet"],
+          "publicIpAddressesGet",
+          args,
+          false,
         ),
     },
   },

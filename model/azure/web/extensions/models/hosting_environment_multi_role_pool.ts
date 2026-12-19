@@ -339,6 +339,42 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-08-01",
     ],
   },
+  "listMultiRoleMetrics": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/hostingEnvironments/{name}/multiRolePools/default/metrics",
+    "lro": false,
+    "query": [
+      {
+        "arg": "startTime",
+        "wire": "startTime",
+      },
+      {
+        "arg": "endTime",
+        "wire": "endTime",
+      },
+      {
+        "arg": "timeGrain",
+        "wire": "timeGrain",
+      },
+      {
+        "arg": "details",
+        "wire": "details",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-02-01",
+      "2016-09-01",
+      "2015-08-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -701,11 +737,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/hostingEnvironments/multiRolePools. Registered at `@swamp/azure/web/hosting-environment-multi-role-pool`. */
 export const model = {
   type: "@swamp/azure/web/hosting-environment-multi-role-pool",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listMultiRoleMetrics",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -840,6 +881,34 @@ export const model = {
           RESOURCE,
           OPS["listMultiRoleUsages"],
           "listMultiRoleUsages",
+          args,
+          false,
+        ),
+    },
+    "listMultiRoleMetrics": {
+      description:
+        "Get metrics for a multi-role pool of an App Service Environment.",
+      arguments: z.object({
+        "startTime": z.string().describe("Beginning time of the metrics query.")
+          .optional(),
+        "endTime": z.string().describe("End time of the metrics query.")
+          .optional(),
+        "timeGrain": z.string().describe(
+          "Time granularity of the metrics query.",
+        ).optional(),
+        "details": z.boolean().describe(
+          "Specify <code>true</code> to include instance details. The default is <code>false</code>.",
+        ).optional(),
+        "$filter": z.string().describe(
+          "Return only usages/metrics specified in the filter. Filter conforms to odata syntax. Example: $filter=(name.value eq 'Metric1' or name.value eq 'Metric2') and startTime eq 2014-01-01T00:00:00Z and endTime eq 2014-12-31T23:59:59Z and timeGrain eq duration'[Hour|Minute|Day]'.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMultiRoleMetrics"],
+          "listMultiRoleMetrics",
           args,
           false,
         ),

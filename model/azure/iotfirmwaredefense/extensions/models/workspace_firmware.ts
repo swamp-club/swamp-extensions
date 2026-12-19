@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -134,6 +135,281 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-04-01-preview",
       "2024-01-10",
       "2023-02-08-preview",
+    ],
+  },
+  "listByFirmware": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/binaryHardeningResults",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-10",
+    ],
+  },
+  "cryptoCertificatesListByFirmware": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/cryptoCertificates",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-10",
+    ],
+  },
+  "cryptoKeysListByFirmware": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/cryptoKeys",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-10",
+    ],
+  },
+  "cvesListByFirmware": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/cves",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-10",
+    ],
+  },
+  "generateBinaryHardeningDetails": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateBinaryHardeningDetails",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "listGenerateBinaryHardeningList": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateBinaryHardeningList",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "generateBinaryHardeningSummary": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateBinaryHardeningSummary",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "generateComponentDetails": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateComponentDetails",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "listGenerateComponentList": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateComponentList",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "listGenerateCryptoCertificateList": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateCryptoCertificateList",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "generateCryptoCertificateSummary": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateCryptoCertificateSummary",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "listGenerateCryptoKeyList": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateCryptoKeyList",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "generateCryptoKeySummary": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateCryptoKeySummary",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "listGenerateCveList": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateCveList",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "generateCveSummary": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateCveSummary",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "generateDownloadUrl": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateDownloadUrl",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-10",
+      "2023-02-08-preview",
+    ],
+  },
+  "generateFilesystemDownloadUrl": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateFilesystemDownloadUrl",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-10",
+      "2023-02-08-preview",
+    ],
+  },
+  "listGeneratePasswordHashList": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generatePasswordHashList",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "generateSummary": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/generateSummary",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-08-preview",
+    ],
+  },
+  "passwordHashesListByFirmware": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/passwordHashes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-10",
+    ],
+  },
+  "sbomComponentsListByFirmware": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.IoTFirmwareDefense/workspaces/{workspaceName}/firmwares/{firmwareId}/sbomComponents",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-01-10",
     ],
   },
 };
@@ -386,11 +662,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTFirmwareDefense/workspaces/firmwares. Registered at `@swamp/azure/iotfirmwaredefense/workspace-firmware`. */
 export const model = {
   type: "@swamp/azure/iotfirmwaredefense/workspace-firmware",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: listByFirmware, cryptoCertificatesListByFirmware, cryptoKeysListByFirmware, cvesListByFirmware, generateBinaryHardeningDetails, listGenerateBinaryHardeningList, generateBinaryHardeningSummary, generateComponentDetails, listGenerateComponentList, listGenerateCryptoCertificateList, generateCryptoCertificateSummary, listGenerateCryptoKeyList, generateCryptoKeySummary, listGenerateCveList, generateCveSummary, generateDownloadUrl, generateFilesystemDownloadUrl, listGeneratePasswordHashList, generateSummary, passwordHashesListByFirmware, sbomComponentsListByFirmware",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -472,6 +754,287 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listByFirmware": {
+      description: "Lists binary hardening analysis results of a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByFirmware"],
+          "listByFirmware",
+          args,
+          false,
+        ),
+    },
+    "cryptoCertificatesListByFirmware": {
+      description: "Lists crypto certificate analysis results of a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["cryptoCertificatesListByFirmware"],
+          "cryptoCertificatesListByFirmware",
+          args,
+          false,
+        ),
+    },
+    "cryptoKeysListByFirmware": {
+      description: "Lists crypto key analysis results of a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["cryptoKeysListByFirmware"],
+          "cryptoKeysListByFirmware",
+          args,
+          false,
+        ),
+    },
+    "cvesListByFirmware": {
+      description: "Lists CVE analysis results of a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["cvesListByFirmware"],
+          "cvesListByFirmware",
+          args,
+          false,
+        ),
+    },
+    "generateBinaryHardeningDetails": {
+      description:
+        "The operation to get binary hardening details for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateBinaryHardeningDetails"],
+          "generateBinaryHardeningDetails",
+          args,
+          true,
+        ),
+    },
+    "listGenerateBinaryHardeningList": {
+      description:
+        "The operation to list all binary hardening result for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listGenerateBinaryHardeningList"],
+          "listGenerateBinaryHardeningList",
+          args,
+          false,
+        ),
+    },
+    "generateBinaryHardeningSummary": {
+      description:
+        "The operation to list the binary hardening summary percentages for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateBinaryHardeningSummary"],
+          "generateBinaryHardeningSummary",
+          args,
+          true,
+        ),
+    },
+    "generateComponentDetails": {
+      description: "The operation to get component details for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateComponentDetails"],
+          "generateComponentDetails",
+          args,
+          true,
+        ),
+    },
+    "listGenerateComponentList": {
+      description:
+        "The operation to list all components result for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listGenerateComponentList"],
+          "listGenerateComponentList",
+          args,
+          false,
+        ),
+    },
+    "listGenerateCryptoCertificateList": {
+      description:
+        "The operation to list all crypto certificates for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listGenerateCryptoCertificateList"],
+          "listGenerateCryptoCertificateList",
+          args,
+          false,
+        ),
+    },
+    "generateCryptoCertificateSummary": {
+      description:
+        "The operation to provide a high level summary of the discovered cryptographic certificates reported for the firmware image.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateCryptoCertificateSummary"],
+          "generateCryptoCertificateSummary",
+          args,
+          true,
+        ),
+    },
+    "listGenerateCryptoKeyList": {
+      description: "The operation to list all crypto keys for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listGenerateCryptoKeyList"],
+          "listGenerateCryptoKeyList",
+          args,
+          false,
+        ),
+    },
+    "generateCryptoKeySummary": {
+      description:
+        "The operation to provide a high level summary of the discovered cryptographic keys reported for the firmware image.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateCryptoKeySummary"],
+          "generateCryptoKeySummary",
+          args,
+          true,
+        ),
+    },
+    "listGenerateCveList": {
+      description: "The operation to list all cve results for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listGenerateCveList"],
+          "listGenerateCveList",
+          args,
+          false,
+        ),
+    },
+    "generateCveSummary": {
+      description:
+        "The operation to provide a high level summary of the CVEs reported for the firmware image.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateCveSummary"],
+          "generateCveSummary",
+          args,
+          true,
+        ),
+    },
+    "generateDownloadUrl": {
+      description: "The operation to a url for file download.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateDownloadUrl"],
+          "generateDownloadUrl",
+          args,
+          true,
+        ),
+    },
+    "generateFilesystemDownloadUrl": {
+      description: "The operation to a url for tar file download.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateFilesystemDownloadUrl"],
+          "generateFilesystemDownloadUrl",
+          args,
+          true,
+        ),
+    },
+    "listGeneratePasswordHashList": {
+      description: "The operation to list all password hashes for a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listGeneratePasswordHashList"],
+          "listGeneratePasswordHashList",
+          args,
+          false,
+        ),
+    },
+    "generateSummary": {
+      description: "The operation to get a scan summary.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateSummary"],
+          "generateSummary",
+          args,
+          true,
+        ),
+    },
+    "passwordHashesListByFirmware": {
+      description: "Lists password hash analysis results of a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["passwordHashesListByFirmware"],
+          "passwordHashesListByFirmware",
+          args,
+          false,
+        ),
+    },
+    "sbomComponentsListByFirmware": {
+      description: "Lists sbom analysis results of a firmware.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["sbomComponentsListByFirmware"],
+          "sbomComponentsListByFirmware",
+          args,
+          false,
         ),
     },
   },

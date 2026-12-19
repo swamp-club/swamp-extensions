@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  deleteResource,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -48,6 +49,19 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2024-04-01",
+      "2021-10-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/paymentMethodLinks/{paymentMethodName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
       "2021-10-01",
     ],
   },
@@ -201,11 +215,16 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/billing/billing-account-billing-profile-payment-method-link",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: billingAccountName, billingProfileName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: delete",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -246,6 +265,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description:
+        "Deletes a payment method link and removes the payment method from a billing profile. The operation is supported only for billing accounts with agreement type Microsoft Customer Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
     },
     list: {
       description:

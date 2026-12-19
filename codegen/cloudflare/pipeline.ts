@@ -540,18 +540,14 @@ export async function generateCloudflareModels(options: {
         if (!mergedPropNames.has("apiKey") && !mergedPropNames.has("email")) {
           emittedFields.push("apiKey", "email");
         }
-        // extractGlobalArgsFieldNames (the on-disk side of the diff) only sees
-        // unquoted, valid-identifier field names; mirror that filter so quoted
-        // property names don't show up as phantom Added/Removed entries.
-        const validFieldName = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
-        const newFieldNames = emittedFields.filter((n) =>
-          validFieldName.test(n)
-        );
+        // extractGlobalArgsFieldNames (the on-disk side of the diff) reads
+        // quoted field names too, so every emitted name is compared: a quoted
+        // one left out here would show up as a phantom "Removed" entry.
         const upgradesBlock = computeUpgradesBlock(
           status,
           version,
           existingContent,
-          newFieldNames,
+          emittedFields,
           existingContent
             ? sensitiveUpgradeNote(existingContent, resource)
             : undefined,

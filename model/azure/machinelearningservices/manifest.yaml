@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/machinelearningservices"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.MachineLearningServices infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: capacity_reserveration_group, registry, workspace_batch_endpoint_deployment, workspace_batch_endpoint, workspace_compute, workspace_featureset_version_feature, workspace_inference_pool_group, workspace_inference_pool, workspace_online_endpoint_deployment, workspace_online_endpoint, workspace_serverless_endpoint, workspace
+  - Updated: registry_model_version, workspace_compute, workspace_featureset_version, workspace_inference_pool, workspace_job, workspace_model_version, workspace_schedule, workspace_serverless_endpoint
 models:
   - capacity_reserveration_group.ts
   - registry.ts

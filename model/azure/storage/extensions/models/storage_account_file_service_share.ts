@@ -32,6 +32,7 @@ import {
   type BodySpec,
   createOrReplace,
   deleteResource,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   patchResource,
@@ -198,6 +199,47 @@ const OPS: Record<string, OpDescriptor> = {
         "arg": "x-ms-snapshot",
         "wire": "x-ms-snapshot",
       },
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Storage/storageAccounts/{accountName}/fileServices/default/shares",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$maxpagesize",
+        "wire": "$maxpagesize",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-01-01",
+      "2024-01-01",
+      "2023-05-01",
+      "2023-04-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-05-01",
+      "2021-09-01",
+      "2021-08-01",
+      "2021-06-01",
+      "2021-04-01",
+      "2021-02-01",
+      "2021-01-01",
+      "2020-08-01-preview",
+      "2019-06-01",
+      "2019-04-01",
     ],
   },
   "restore": {
@@ -711,11 +753,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Storage/storageAccounts/fileServices/shares. Registered at `@swamp/azure/storage/storage-account-file-service-share`. */
 export const model = {
   type: "@swamp/azure/storage/storage-account-file-service-share",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -731,6 +778,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A storage-account-file-service-share found by list, named from its ARM ID",
+      schema: FileShare,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -800,6 +854,33 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List storage-account-file-service-share resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$maxpagesize": z.string().describe(
+          "Optional. Specified maximum number of shares that can be included in the list.",
+        ).optional(),
+        "$filter": z.string().describe(
+          "Optional. When specified, only share names starting with the filter will be listed.",
+        ).optional(),
+        "$expand": z.string().describe(
+          "Optional, used to expand the properties within share's properties. Valid values are: deleted, snapshots. Should be passed as a string with delimiter ','",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
     "restore": {
       description:

@@ -33,6 +33,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -80,6 +81,22 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2025-05-01",
     ],
+  },
+  "checkUserHasReview": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Marketplace/products/{uniqueProductId}/checkUserHasReview",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-01-preview",
+    ],
+    "pathArgs": {
+      "uniqueProductId": "name",
+    },
   },
 };
 
@@ -783,11 +800,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Marketplace/products. Registered at `@swamp/azure/marketplace/product-at-tenant`. */
 export const model = {
   type: "@swamp/azure/marketplace/product-at-tenant",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: checkUserHasReview",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -869,6 +891,23 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    "checkUserHasReview": {
+      description: "Check user has review.",
+      arguments: z.object({
+        "market": z.string().describe(
+          "Product market value that will be used to fetch the product and affect the returning result.Possible values can be found at https://docs.microsoft.com/en-us/azure/marketplace/marketplace-geo-availability-currencies. Example: 'US'",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["checkUserHasReview"],
+          "checkUserHasReview",
+          args,
+          true,
+        ),
     },
   },
 };

@@ -373,6 +373,86 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-06-15-preview",
     ],
   },
+  "clearArpEntries": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l3IsolationDomains/{l3IsolationDomainName}/internalNetworks/{internalNetworkName}/clearArpEntries",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "clearIpv6Neighbors": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l3IsolationDomains/{l3IsolationDomainName}/internalNetworks/{internalNetworkName}/clearIpv6Neighbors",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "updateBfdForBgpAdministrativeState": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l3IsolationDomains/{l3IsolationDomainName}/internalNetworks/{internalNetworkName}/updateBfdForBgpAdministrativeState",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+      {
+        "arg": "state",
+        "wire": "state",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "updateBfdForStaticRouteAdministrativeState": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l3IsolationDomains/{l3IsolationDomainName}/internalNetworks/{internalNetworkName}/updateBfdForStaticRouteAdministrativeState",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+      {
+        "arg": "state",
+        "wire": "state",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1405,12 +1485,18 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/managednetworkfabric/l3-isolation-domain-internal-network",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, l3IsolationDomainName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: clearArpEntries, clearIpv6Neighbors, updateBfdForBgpAdministrativeState, updateBfdForStaticRouteAdministrativeState",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1688,6 +1774,80 @@ export const model = {
           RESOURCE,
           OPS["updateBfdAdministrativeState"],
           "updateBfdAdministrativeState",
+          args,
+          true,
+        ),
+    },
+    "clearArpEntries": {
+      description: "clearArpEntries for internalNetwork.",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["clearArpEntries"],
+          "clearArpEntries",
+          args,
+          true,
+        ),
+    },
+    "clearIpv6Neighbors": {
+      description: "clearIpv6Neighbors for internalNetwork.",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["clearIpv6Neighbors"],
+          "clearIpv6Neighbors",
+          args,
+          true,
+        ),
+    },
+    "updateBfdForBgpAdministrativeState": {
+      description: "Update BfdForBgp for internalNetwork.",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+        "state": z.string().describe(
+          "Administrative state. Known values: Enable, Disable.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateBfdForBgpAdministrativeState"],
+          "updateBfdForBgpAdministrativeState",
+          args,
+          true,
+        ),
+    },
+    "updateBfdForStaticRouteAdministrativeState": {
+      description: "Update BfdForStaticRoutes for internalNetwork.",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+        "state": z.string().describe(
+          "Administrative state. Known values: Enable, Disable.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateBfdForStaticRouteAdministrativeState"],
+          "updateBfdForStaticRouteAdministrativeState",
           args,
           true,
         ),

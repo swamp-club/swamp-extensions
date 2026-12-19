@@ -633,6 +633,45 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-10-15",
     ],
   },
+  "fetchNodeStatus": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/cassandraClusters/{clusterName}/fetchNodeStatus",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-07-01-preview",
+      "2021-04-01-preview",
+      "2021-03-01-preview",
+    ],
+  },
+  "requestRepair": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/cassandraClusters/{clusterName}/repair",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "keyspace",
+        "wire": "keyspace",
+      },
+      {
+        "arg": "tables",
+        "wire": "tables",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2021-07-01-preview",
+      "2021-04-01-preview",
+      "2021-03-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1312,11 +1351,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DocumentDB/cassandraClusters. Registered at `@swamp/azure/documentdb/cassandra-cluster`. */
 export const model = {
   type: "@swamp/azure/documentdb/cassandra-cluster",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: fetchNodeStatus, requestRepair",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1517,6 +1561,41 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["status"], "status", args, false),
+    },
+    "fetchNodeStatus": {
+      description:
+        "Request the status of all nodes in the cluster (as returned by 'nodetool status').",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["fetchNodeStatus"],
+          "fetchNodeStatus",
+          args,
+          true,
+        ),
+    },
+    "requestRepair": {
+      description:
+        "Request that repair begin on this cluster as soon as possible.",
+      arguments: z.object({
+        "keyspace": z.string().describe(
+          "The name of the keyspace that repair should be run on.",
+        ).nullish(),
+        "tables": z.array(z.string()).describe(
+          "List of tables in the keyspace to repair. If omitted, repair all tables in the keyspace.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["requestRepair"],
+          "requestRepair",
+          args,
+          true,
+        ),
     },
   },
 };

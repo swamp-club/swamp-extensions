@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -48,6 +49,37 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2026-09-01-preview",
       "2026-04-01-preview",
+      "2025-11-01-preview",
+      "2025-05-01-preview",
+      "2024-12-01-preview",
+      "2024-09-01-preview",
+      "2024-05-15-preview",
+      "2024-02-15-preview",
+      "2023-11-15-preview",
+      "2023-09-15-preview",
+      "2023-03-15-preview",
+      "2023-03-01-preview",
+      "2022-11-15-preview",
+      "2022-08-15-preview",
+      "2022-05-15-preview",
+      "2022-02-15-preview",
+      "2021-11-15-preview",
+      "2021-10-15-preview",
+      "2021-07-01-preview",
+      "2021-04-01-preview",
+      "2021-03-01-preview",
+    ],
+  },
+  "list:listBackups": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/cassandraClusters/{clusterName}/backups",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2025-11-01-preview",
       "2025-05-01-preview",
       "2024-12-01-preview",
@@ -294,12 +326,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DocumentDB/cassandraClusters/backups. Registered at `@swamp/azure/documentdb/cassandra-cluster-backup`. */
 export const model = {
   type: "@swamp/azure/documentdb/cassandra-cluster-backup",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, clusterName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -318,6 +355,13 @@ export const model = {
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
+    item: {
+      description:
+        "A cassandra-cluster-backup found by list, named from its ARM ID",
+      schema: ClusterResource,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
   },
   methods: {
     get: {
@@ -333,6 +377,24 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List cassandra-cluster-backup resources; each is stored as an item named from its ARM ID. Operations: listBackups.",
+      arguments: z.object({
+        listOperation: z.enum(["listBackups"]).default("listBackups")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

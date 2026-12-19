@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -48,6 +49,29 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2024-10-23",
+      "2023-11-01",
+      "2023-05-15-preview",
+      "2022-08-08",
+      "2020-01-13-preview",
+      "2019-06-01",
+      "2017-05-15-preview",
+    ],
+  },
+  "list:listByAutomationAccount": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Automation/automationAccounts/{automationAccountName}/sourceControls/{sourceControlName}/sourceControlSyncJobs",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2023-11-01",
       "2023-05-15-preview",
       "2022-08-08",
@@ -191,12 +215,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/sourceControls/sourceControlSyncJobs. Registered at `@swamp/azure/automation/automation-account-source-control-sync-job`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-source-control-sync-job",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, automationAccountName, sourceControlName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -215,6 +244,13 @@ export const model = {
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
+    item: {
+      description:
+        "A automation-account-source-control-sync-job found by list, named from its ARM ID",
+      schema: SourceControl,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
   },
   methods: {
     get: {
@@ -229,6 +265,28 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List automation-account-source-control-sync-job resources; each is stored as an item named from its ARM ID. Operations: listByAutomationAccount.",
+      arguments: z.object({
+        listOperation: z.enum(["listByAutomationAccount"]).default(
+          "listByAutomationAccount",
+        )
+          .describe("Which list operation to call"),
+        "$filter": z.string().describe("The filter to apply on the operation.")
+          .optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
     "listBySyncJob": {
       description:

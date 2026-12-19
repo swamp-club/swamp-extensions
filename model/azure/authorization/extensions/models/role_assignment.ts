@@ -37,6 +37,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -146,6 +147,25 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-07-01",
     ],
   },
+  "validate": {
+    "verb": "POST",
+    "path":
+      "/{scope}/providers/Microsoft.Authorization/roleAssignments/{roleAssignmentName}/validate",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-10-01-preview",
+      "2020-08-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -227,6 +247,25 @@ const RoleAssignmentPropertiesCreate: z.ZodType = z.object({
   "condition": z.string().nullish(),
   "conditionVersion": z.string().nullish(),
   "delegatedManagedIdentityResourceId": z.string().nullish(),
+});
+
+const RoleAssignmentPropertiesInput2 = z.object({
+  "roleDefinitionId": z.string().describe("The role definition ID."),
+  "principalId": z.string().describe("The principal ID."),
+  "principalType": z.string().describe(
+    "The principal type of the assigned principal ID. Known values: User, Group, ServicePrincipal, ForeignGroup, Device.",
+  ).nullish(),
+  "description": z.string().describe("Description of role assignment")
+    .nullish(),
+  "condition": z.string().describe(
+    "The conditions on the role assignment. This limits the resources it can be assigned to. e.g.: @Resource[Microsoft.Storage/storageAccounts/blobServices/containers:ContainerName] StringEqualsIgnoreCase 'foo_storage_container'",
+  ).nullish(),
+  "conditionVersion": z.string().describe(
+    "Version of the condition. Currently accepted value is '2.0'",
+  ).nullish(),
+  "delegatedManagedIdentityResourceId": z.string().describe(
+    "Id of the delegated managed identity resource",
+  ).nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -319,11 +358,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization/roleAssignments. Registered at `@swamp/azure/authorization/role-assignment`. */
 export const model = {
   type: "@swamp/azure/authorization/role-assignment",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: validate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -417,6 +461,17 @@ export const model = {
           OPS["list:" + args.listOperation],
           args,
         ),
+    },
+    "validate": {
+      description:
+        "Validate a role assignment create or update operation by scope and name.",
+      arguments: z.object({
+        "propertiesArg": RoleAssignmentPropertiesInput2.describe(
+          "Role assignment properties.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["validate"], "validate", args, true),
     },
   },
 };

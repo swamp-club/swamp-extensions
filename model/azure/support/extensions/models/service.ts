@@ -34,6 +34,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -70,6 +71,31 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-04-01",
       "2019-05-01-preview",
     ],
+  },
+  "classifyProblems": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Support/services/{problemServiceName}/classifyProblems",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "issueSummary",
+        "wire": "issueSummary",
+      },
+      {
+        "arg": "resourceId",
+        "wire": "resourceId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
+    ],
+    "pathArgs": {
+      "problemServiceName": "name",
+    },
   },
 };
 
@@ -150,11 +176,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Support/services. Registered at `@swamp/azure/support/service`. */
 export const model = {
   type: "@swamp/azure/support/service",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: classifyProblems",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -209,6 +240,27 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "classifyProblems": {
+      description:
+        "Classify the right problem classifications (categories) available for a specific Azure service.",
+      arguments: z.object({
+        "issueSummary": z.string().describe(
+          "Natural language description of the customer’s issue.",
+        ).nullish(),
+        "resourceId": z.string().describe(
+          "ARM resource Id of the resource that is having the issue.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["classifyProblems"],
+          "classifyProblems",
+          args,
+          true,
         ),
     },
   },

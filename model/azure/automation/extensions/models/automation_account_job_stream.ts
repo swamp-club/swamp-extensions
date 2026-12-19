@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -47,6 +48,35 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2024-10-23",
+      "2023-11-01",
+      "2023-05-15-preview",
+      "2022-08-08",
+      "2019-06-01",
+      "2017-05-15-preview",
+      "2015-10-31",
+    ],
+    "headers": [
+      {
+        "arg": "clientRequestId",
+        "wire": "clientRequestId",
+      },
+    ],
+  },
+  "list:listByJob": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Automation/automationAccounts/{automationAccountName}/jobs/{jobName}/streams",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2023-11-01",
       "2023-05-15-preview",
       "2022-08-08",
@@ -199,12 +229,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/jobs/streams. Registered at `@swamp/azure/automation/automation-account-job-stream`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-job-stream",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, automationAccountName, jobName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -220,6 +255,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A automation-account-job-stream found by list, named from its ARM ID",
+      schema: Job,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -245,6 +287,29 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List automation-account-job-stream resources; each is stored as an item named from its ARM ID. Operations: listByJob.",
+      arguments: z.object({
+        listOperation: z.enum(["listByJob"]).default("listByJob")
+          .describe("Which list operation to call"),
+        "clientRequestId": z.string().describe(
+          "Identifies this specific client request.",
+        ).optional(),
+        "$filter": z.string().describe("The filter to apply on the operation.")
+          .optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

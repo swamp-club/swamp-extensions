@@ -30,6 +30,7 @@
 import { z } from "npm:zod@4.6.7";
 import {
   type BodySpec,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   patchResource,
@@ -77,6 +78,24 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-03-01",
       "2024-12-18-preview",
       "2024-10-15-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.Quota/groupQuotas/{groupQuotaName}/resourceProviders/{resourceProviderName}/groupQuotaLimits",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
     ],
   },
 };
@@ -264,7 +283,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Quota/groupQuotas/resourceProviders/groupQuotaLimits. Registered at `@swamp/azure/quota/group-quota-resource-provider-group-quota-limit`. */
 export const model = {
   type: "@swamp/azure/quota/group-quota-resource-provider-group-quota-limit",
-  version: "2026.12.18.2",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -274,6 +293,11 @@ export const model = {
     {
       toVersion: "2026.12.18.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -289,6 +313,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A group-quota-resource-provider-group-quota-limit found by list, named from its ARM ID",
+      schema: GroupQuotaLimitList,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -314,6 +345,27 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    list: {
+      description:
+        "List group-quota-resource-provider-group-quota-limit resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$filter": z.string().describe(
+          "| Field | Supported operators  \r\n|---------------------|------------------------\n\r\n location eq {location}\n Example: $filter=location eq eastus",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

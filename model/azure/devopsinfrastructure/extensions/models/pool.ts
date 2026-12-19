@@ -195,6 +195,21 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-09-20",
     ],
   },
+  "listByPool": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DevOpsInfrastructure/pools/{poolName}/resources",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-10-19",
+      "2024-04-04-preview",
+      "2024-03-26-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1062,12 +1077,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevOpsInfrastructure/pools. Registered at `@swamp/azure/devopsinfrastructure/pool`. */
 export const model = {
   type: "@swamp/azure/devopsinfrastructure/pool",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listByPool",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1167,6 +1187,19 @@ export const model = {
           "deleteResources",
           args,
           true,
+        ),
+    },
+    "listByPool": {
+      description: "List ResourceDetailsObject resources by Pool",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByPool"],
+          "listByPool",
+          args,
+          false,
         ),
     },
   },

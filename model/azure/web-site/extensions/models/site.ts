@@ -6093,6 +6093,124 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-08-01",
     ],
   },
+  "listMetricDefinitions": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/metricdefinitions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01",
+      "2018-02-01",
+      "2016-08-01",
+      "2015-08-01",
+    ],
+  },
+  "listMetrics": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/metrics",
+    "lro": false,
+    "query": [
+      {
+        "arg": "details",
+        "wire": "details",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01",
+      "2018-02-01",
+      "2016-08-01",
+      "2015-08-01",
+    ],
+  },
+  "recover": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/recover",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "kindArg",
+        "wire": "kind",
+      },
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-08-01",
+      "2015-08-01",
+    ],
+  },
+  "listBySite": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/resourceHealthMetadata",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-11-01",
+      "2024-04-01",
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+      "2021-02-01",
+      "2021-01-15",
+      "2021-01-01",
+      "2020-12-01",
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+      "2018-02-01",
+      "2016-03-01",
+    ],
+  },
+  "copyProductionSlot": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/slotcopy",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "targetSlot",
+        "wire": "targetSlot",
+      },
+      {
+        "arg": "siteConfig",
+        "wire": "siteConfig",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -9286,6 +9404,380 @@ const WorkflowPropertiesInput = z.object({
   ).nullish(),
 });
 
+const SnapshotRecoveryTargetInput = z.object({
+  "location": z.string().describe(
+    "Geographical location of the target web app, e.g. SouthEastAsia, SouthCentralUS",
+  ).nullish(),
+  "id": z.string().describe(
+    "ARM resource ID of the target app. \n/subscriptions/{subId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{siteName} for production slots and \n/subscriptions/{subId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{siteName}/slots/{slotName} for other slots.",
+  ).nullish(),
+});
+
+const NameValuePairInput2 = z.object({
+  "name": z.string().describe("Pair name.").nullish(),
+  "value": z.string().describe("Pair value.").nullish(),
+});
+
+const ConnStringInfoInput2 = z.object({
+  "name": z.string().describe("Name of connection string.").nullish(),
+  "connectionString": z.string().meta({ sensitive: true }).describe(
+    "Connection string value.",
+  ).nullish(),
+  "type": z.enum([
+    "MySql",
+    "SQLServer",
+    "SQLAzure",
+    "Custom",
+    "NotificationHub",
+    "ServiceBus",
+    "EventHub",
+    "ApiHub",
+    "DocDb",
+    "RedisCache",
+    "PostgreSQL",
+  ]).describe("Type of database.").nullish(),
+});
+
+const HandlerMappingInput2 = z.object({
+  "extension": z.string().describe(
+    "Requests with this extension will be handled using the specified FastCGI application.",
+  ).nullish(),
+  "scriptProcessor": z.string().describe(
+    "The absolute path to the FastCGI application.",
+  ).nullish(),
+  "arguments": z.string().describe(
+    "Command-line arguments to be passed to the script processor.",
+  ).nullish(),
+});
+
+const VirtualDirectoryInput2 = z.object({
+  "virtualPath": z.string().describe("Path to virtual application.").nullish(),
+  "physicalPath": z.string().describe("Physical path.").nullish(),
+});
+
+const VirtualApplicationInput2 = z.object({
+  "virtualPath": z.string().describe("Virtual path.").nullish(),
+  "physicalPath": z.string().describe("Physical path.").nullish(),
+  "preloadEnabled": z.boolean().describe(
+    "<code>true</code> if preloading is enabled; otherwise, <code>false</code>.",
+  ).nullish(),
+  "virtualDirectories": z.array(VirtualDirectoryInput2).describe(
+    "Virtual directories for virtual application.",
+  ).nullish(),
+});
+
+const RampUpRuleInput2 = z.object({
+  "actionHostName": z.string().describe(
+    "Hostname of a slot to which the traffic will be redirected if decided to. E.g. myapp-stage.azurewebsites.net.",
+  ).nullish(),
+  "reroutePercentage": z.number().describe(
+    "Percentage of the traffic which will be redirected to <code>ActionHostName</code>.",
+  ).nullish(),
+  "changeStep": z.number().describe(
+    "In auto ramp up scenario this is the step to add/remove from <code>ReroutePercentage</code> until it reaches \\n<code>MinReroutePercentage</code> or \n<code>MaxReroutePercentage</code>. Site metrics are checked every N minutes specified in <code>ChangeIntervalInMinutes</code>.\\nCustom decision algorithm \ncan be provided in TiPCallback site extension which URL can be specified in <code>ChangeDecisionCallbackUrl</code>.",
+  ).nullish(),
+  "changeIntervalInMinutes": z.number().int().describe(
+    "Specifies interval in minutes to reevaluate ReroutePercentage.",
+  ).nullish(),
+  "minReroutePercentage": z.number().describe(
+    "Specifies lower boundary above which ReroutePercentage will stay.",
+  ).nullish(),
+  "maxReroutePercentage": z.number().describe(
+    "Specifies upper boundary below which ReroutePercentage will stay.",
+  ).nullish(),
+  "changeDecisionCallbackUrl": z.string().describe(
+    "Custom decision algorithm can be provided in TiPCallback site extension which URL can be specified.",
+  ).nullish(),
+  "name": z.string().describe(
+    "Name of the routing rule. The recommended name would be to point to the slot which will receive the traffic in the experiment.",
+  ).nullish(),
+});
+
+const ExperimentsInput2 = z.object({
+  "rampUpRules": z.array(RampUpRuleInput2).describe("List of ramp-up rules.")
+    .nullish(),
+});
+
+const SiteLimitsInput2 = z.object({
+  "maxPercentageCpu": z.number().describe(
+    "Maximum allowed CPU usage percentage.",
+  ).nullish(),
+  "maxMemoryInMb": z.number().int().describe(
+    "Maximum allowed memory usage in MB.",
+  ).nullish(),
+  "maxDiskSizeInMb": z.number().int().describe(
+    "Maximum allowed disk size usage in MB.",
+  ).nullish(),
+});
+
+const RequestsBasedTriggerInput2 = z.object({
+  "count": z.number().int().describe("Request Count.").nullish(),
+  "timeInterval": z.string().describe("Time interval.").nullish(),
+});
+
+const StatusCodesBasedTriggerInput2 = z.object({
+  "status": z.number().int().describe("HTTP status code.").nullish(),
+  "subStatus": z.number().int().describe("Request Sub Status.").nullish(),
+  "win32Status": z.number().int().describe("Win32 error code.").nullish(),
+  "count": z.number().int().describe("Request Count.").nullish(),
+  "timeInterval": z.string().describe("Time interval.").nullish(),
+});
+
+const SlowRequestsBasedTriggerInput2 = z.object({
+  "timeTaken": z.string().describe("Time taken.").nullish(),
+  "count": z.number().int().describe("Request Count.").nullish(),
+  "timeInterval": z.string().describe("Time interval.").nullish(),
+});
+
+const AutoHealTriggersInput2 = z.object({
+  "requests": RequestsBasedTriggerInput2.describe(
+    "A rule based on total requests.",
+  ).nullish(),
+  "privateBytesInKB": z.number().int().describe(
+    "A rule based on private bytes.",
+  ).nullish(),
+  "statusCodes": z.array(StatusCodesBasedTriggerInput2).describe(
+    "A rule based on status codes.",
+  ).nullish(),
+  "slowRequests": SlowRequestsBasedTriggerInput2.describe(
+    "A rule based on request execution time.",
+  ).nullish(),
+});
+
+const AutoHealCustomActionInput2 = z.object({
+  "exe": z.string().describe("Executable to be run.").nullish(),
+  "parameters": z.string().describe("Parameters for the executable.").nullish(),
+});
+
+const AutoHealActionsInput2 = z.object({
+  "actionType": z.enum(["Recycle", "LogEvent", "CustomAction"]).describe(
+    "Predefined action to be taken.",
+  ).nullish(),
+  "customAction": AutoHealCustomActionInput2.describe(
+    "Custom action to be taken.",
+  ).nullish(),
+  "minProcessExecutionTime": z.string().describe(
+    "Minimum time the process must execute\nbefore taking the action",
+  ).nullish(),
+});
+
+const AutoHealRulesInput2 = z.object({
+  "triggers": AutoHealTriggersInput2.describe(
+    "Conditions that describe when to execute the auto-heal actions.",
+  ).nullish(),
+  "actions": AutoHealActionsInput2.describe(
+    "Actions to be executed when a rule is triggered.",
+  ).nullish(),
+});
+
+const CorsSettingsInput2 = z.object({
+  "allowedOrigins": z.array(z.string()).describe(
+    'Gets or sets the list of origins that should be allowed to make cross-origin\ncalls (for example: http://example.com:12345). Use "*" to allow all.',
+  ).nullish(),
+  "supportCredentials": z.boolean().describe(
+    "Gets or sets whether CORS requests with credentials are allowed. See \nhttps://developer.mozilla.org/en-US/docs/Web/HTTP/CORS#Requests_with_credentials\nfor more details.",
+  ).nullish(),
+});
+
+const PushSettingsInput2 = z.object({
+  "kind": z.string().describe("Kind of resource.").nullish(),
+  "properties": z.object({
+    "isPushEnabled": z.boolean().describe(
+      "Gets or sets a flag indicating whether the Push endpoint is enabled.",
+    ),
+    "tagWhitelistJson": z.string().describe(
+      "Gets or sets a JSON string containing a list of tags that are in the allowed list for use by the push registration endpoint.",
+    ).nullish(),
+    "tagsRequiringAuth": z.string().describe(
+      "Gets or sets a JSON string containing a list of tags that require user authentication to be used in the push registration endpoint.\nTags can consist of alphanumeric characters and the following:\n'_', '@', '#', '.', ':', '-'. \nValidation should be performed at the PushRequestHandler.",
+    ).nullish(),
+    "dynamicTagsJson": z.string().describe(
+      "Gets or sets a JSON string containing a list of dynamic tags that will be evaluated from user claims in the push registration endpoint.",
+    ).nullish(),
+  }).describe("PushSettings resource specific properties").nullish(),
+});
+
+const ApiDefinitionInfoInput2 = z.object({
+  "url": z.string().describe("The URL of the API definition.").nullish(),
+});
+
+const ApiManagementConfigInput2 = z.object({
+  "id": z.string().describe("APIM-Api Identifier.").nullish(),
+});
+
+const IpSecurityRestrictionInput2 = z.object({
+  "ipAddress": z.string().describe(
+    "IP address the security restriction is valid for.\nIt can be in form of pure ipv4 address (required SubnetMask property) or\nCIDR notation such as ipv4/mask (leading bit match). For CIDR,\nSubnetMask property must not be specified.",
+  ).nullish(),
+  "subnetMask": z.string().describe(
+    "Subnet mask for the range of IP addresses the restriction is valid for.",
+  ).nullish(),
+  "vnetSubnetResourceId": z.string().describe("Virtual network resource id")
+    .nullish(),
+  "vnetTrafficTag": z.number().int().describe("(internal) Vnet traffic tag")
+    .nullish(),
+  "subnetTrafficTag": z.number().int().describe("(internal) Subnet traffic tag")
+    .nullish(),
+  "action": z.string().describe("Allow or Deny access for this IP range.")
+    .nullish(),
+  "tag": z.string().describe(
+    "Defines what this IP filter will be used for. This is to support IP filtering on proxies. Known values: Default, XffProxy, ServiceTag.",
+  ).nullish(),
+  "priority": z.number().int().describe("Priority of IP restriction rule.")
+    .nullish(),
+  "name": z.string().describe("IP restriction rule name.").nullish(),
+  "description": z.string().describe("IP restriction rule description.")
+    .nullish(),
+  "headers": z.record(z.string(), z.array(z.string()).nullable()).describe(
+    "IP restriction rule headers.\nX-Forwarded-Host (https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-Host#Examples). \nThe matching logic is ..\n- If the property is null or empty (default), all hosts(or lack of) are allowed.\n- A value is compared using ordinal-ignore-case (excluding port number).\n- Subdomain wildcards are permitted but don't match the root domain. For example, *.contoso.com matches the subdomain foo.contoso.com\n but not the root domain contoso.com or multi-level foo.bar.contoso.com\n- Unicode host names are allowed but are converted to Punycode for matching.\n\nX-Forwarded-For (https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-For#Examples).\nThe matching logic is ..\n- If the property is null or empty (default), any forwarded-for chains (or lack of) are allowed.\n- If any address (excluding port number) in the chain (comma separated) matches the CIDR defined by the property.\n\nX-Azure-FDID and X-FD-HealthProbe.\nThe matching logic is exact match.",
+  ).nullish(),
+});
+
+const SiteConfigInput2 = z.object({
+  "numberOfWorkers": z.number().int().describe("Number of workers.").nullish(),
+  "defaultDocuments": z.array(z.string()).describe("Default documents.")
+    .nullish(),
+  "netFrameworkVersion": z.string().describe(".NET Framework version.")
+    .nullish(),
+  "phpVersion": z.string().describe("Version of PHP.").nullish(),
+  "pythonVersion": z.string().describe("Version of Python.").nullish(),
+  "nodeVersion": z.string().describe("Version of Node.js.").nullish(),
+  "powerShellVersion": z.string().describe("Version of PowerShell.").nullish(),
+  "linuxFxVersion": z.string().describe("Linux App Framework and version")
+    .nullish(),
+  "windowsFxVersion": z.string().describe("Xenon App Framework and version")
+    .nullish(),
+  "requestTracingEnabled": z.boolean().describe(
+    "<code>true</code> if request tracing is enabled; otherwise, <code>false</code>.",
+  ).nullish(),
+  "requestTracingExpirationTime": z.string().describe(
+    "Request tracing expiration time.",
+  ).nullish(),
+  "remoteDebuggingEnabled": z.boolean().describe(
+    "<code>true</code> if remote debugging is enabled; otherwise, <code>false</code>.",
+  ).nullish(),
+  "remoteDebuggingVersion": z.string().describe("Remote debugging version.")
+    .nullish(),
+  "httpLoggingEnabled": z.boolean().describe(
+    "<code>true</code> if HTTP logging is enabled; otherwise, <code>false</code>.",
+  ).nullish(),
+  "acrUseManagedIdentityCreds": z.boolean().describe(
+    "Flag to use Managed Identity Creds for ACR pull",
+  ).nullish(),
+  "acrUserManagedIdentityID": z.string().describe(
+    "If using user managed identity, the user managed identity ClientId",
+  ).nullish(),
+  "logsDirectorySizeLimit": z.number().int().describe(
+    "HTTP logs directory size limit.",
+  ).nullish(),
+  "detailedErrorLoggingEnabled": z.boolean().describe(
+    "<code>true</code> if detailed error logging is enabled; otherwise, <code>false</code>.",
+  ).nullish(),
+  "publishingUsername": z.string().describe("Publishing user name.").nullish(),
+  "appSettings": z.array(NameValuePairInput2).describe("Application settings.")
+    .nullish(),
+  "connectionStrings": z.array(ConnStringInfoInput2).describe(
+    "Connection strings.",
+  ).nullish(),
+  "handlerMappings": z.array(HandlerMappingInput2).describe("Handler mappings.")
+    .nullish(),
+  "documentRoot": z.string().describe("Document root.").nullish(),
+  "scmType": z.string().describe(
+    "SCM type. Known values: None, Dropbox, Tfs, LocalGit, GitHub, CodePlexGit, CodePlexHg, BitbucketGit, BitbucketHg, ExternalGit, ExternalHg, OneDrive, VSO, VSTSRM.",
+  ).nullish(),
+  "use32BitWorkerProcess": z.boolean().describe(
+    "<code>true</code> to use 32-bit worker process; otherwise, <code>false</code>.",
+  ).nullish(),
+  "webSocketsEnabled": z.boolean().describe(
+    "<code>true</code> if WebSocket is enabled; otherwise, <code>false</code>.",
+  ).nullish(),
+  "alwaysOn": z.boolean().describe(
+    "<code>true</code> if Always On is enabled; otherwise, <code>false</code>.",
+  ).nullish(),
+  "javaVersion": z.string().describe("Java version.").nullish(),
+  "javaContainer": z.string().describe("Java container.").nullish(),
+  "javaContainerVersion": z.string().describe("Java container version.")
+    .nullish(),
+  "appCommandLine": z.string().describe("App command line to launch.")
+    .nullish(),
+  "managedPipelineMode": z.enum(["Integrated", "Classic"]).describe(
+    "Managed pipeline mode.",
+  ).nullish(),
+  "virtualApplications": z.array(VirtualApplicationInput2).describe(
+    "Virtual applications.",
+  ).nullish(),
+  "loadBalancing": z.enum([
+    "WeightedRoundRobin",
+    "LeastRequests",
+    "LeastResponseTime",
+    "WeightedTotalTraffic",
+    "RequestHash",
+  ]).describe("Site load balancing.").nullish(),
+  "experiments": ExperimentsInput2.describe(
+    "This is work around for polymorphic types.",
+  ).nullish(),
+  "limits": SiteLimitsInput2.describe("Site limits.").nullish(),
+  "autoHealEnabled": z.boolean().describe(
+    "<code>true</code> if Auto Heal is enabled; otherwise, <code>false</code>.",
+  ).nullish(),
+  "autoHealRules": AutoHealRulesInput2.describe("Auto Heal rules.").nullish(),
+  "tracingOptions": z.string().describe("Tracing options.").nullish(),
+  "vnetName": z.string().describe(
+    "Virtual Network name. Set at create; cannot change.",
+  ).nullish(),
+  "vnetRouteAllEnabled": z.boolean().describe(
+    "Virtual Network Route All enabled. This causes all outbound traffic to have Virtual Network Security Groups and User Defined Routes applied.",
+  ).nullish(),
+  "vnetPrivatePortsCount": z.number().int().describe(
+    "The number of private ports assigned to this app. These will be assigned dynamically on runtime.",
+  ).nullish(),
+  "cors": CorsSettingsInput2.describe(
+    "Cross-Origin Resource Sharing (CORS) settings.",
+  ).nullish(),
+  "push": PushSettingsInput2.describe("Push endpoint settings.").nullish(),
+  "apiDefinition": ApiDefinitionInfoInput2.describe(
+    "Information about the formal API definition for the app.",
+  ).nullish(),
+  "apiManagementConfig": ApiManagementConfigInput2.describe(
+    "Azure API management settings linked to the app.",
+  ).nullish(),
+  "autoSwapSlotName": z.string().describe("Auto-swap slot name.").nullish(),
+  "localMySqlEnabled": z.boolean().describe(
+    "<code>true</code> to enable local MySQL; otherwise, <code>false</code>.",
+  ).nullish(),
+  "managedServiceIdentityId": z.number().int().describe(
+    "Managed Service Identity Id",
+  ).nullish(),
+  "xManagedServiceIdentityId": z.number().int().describe(
+    "Explicit Managed Service Identity Id",
+  ).nullish(),
+  "ipSecurityRestrictions": z.array(IpSecurityRestrictionInput2).describe(
+    "IP security restrictions for main.",
+  ).nullish(),
+  "scmIpSecurityRestrictions": z.array(IpSecurityRestrictionInput2).describe(
+    "IP security restrictions for scm.",
+  ).nullish(),
+  "scmIpSecurityRestrictionsUseMain": z.boolean().describe(
+    "IP security restrictions for scm to use main.",
+  ).nullish(),
+  "http20Enabled": z.boolean().describe(
+    "Http20Enabled: configures a web site to allow clients to connect over http2.0",
+  ).nullish(),
+  "minTlsVersion": z.string().describe(
+    "MinTlsVersion: configures the minimum version of TLS required for SSL requests Known values: 1.0, 1.1, 1.2.",
+  ).nullish(),
+  "scmMinTlsVersion": z.string().describe(
+    "ScmMinTlsVersion: configures the minimum version of TLS required for SSL requests for SCM site Known values: 1.0, 1.1, 1.2.",
+  ).nullish(),
+  "ftpsState": z.string().describe(
+    "State of FTP / FTPS service Known values: AllAllowed, FtpsOnly, Disabled.",
+  ).nullish(),
+  "preWarmedInstanceCount": z.number().int().describe(
+    "Number of preWarmed instances.\nThis setting only applies to the Consumption and Elastic Plans",
+  ).nullish(),
+  "healthCheckPath": z.string().describe("Health check path").nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -10416,7 +10908,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/sites. Registered at `@swamp/azure/web-site/site`. */
 export const model = {
   type: "@swamp/azure/web-site/site",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: listMetricDefinitions, listMetrics, recover, listBySite, copyProductionSlot",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {
@@ -12912,6 +13412,102 @@ export const model = {
           RESOURCE,
           OPS["refreshSiteSilos"],
           "refreshSiteSilos",
+          args,
+          true,
+        ),
+    },
+    "listMetricDefinitions": {
+      description:
+        "Gets all metric definitions of an app (or deployment slot, if specified).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetricDefinitions"],
+          "listMetricDefinitions",
+          args,
+          false,
+        ),
+    },
+    "listMetrics": {
+      description:
+        "Gets performance metrics of an app (or deployment slot, if specified).",
+      arguments: z.object({
+        "details": z.boolean().describe(
+          'Specify "true" to include metric details in the response. It is "false" by default.',
+        ).optional(),
+        "$filter": z.string().describe(
+          "Return only metrics specified in the filter (using OData syntax). For example: $filter=(name.value eq 'Metric1' or name.value eq 'Metric2') and startTime eq 2014-01-01T00:00:00Z and endTime eq 2014-12-31T23:59:59Z and timeGrain eq duration'[Hour|Minute|Day]'.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetrics"],
+          "listMetrics",
+          args,
+          false,
+        ),
+    },
+    "recover": {
+      description: "Recovers a web app to a previous snapshot.",
+      arguments: z.object({
+        "kindArg": z.string().describe("Kind of resource.").nullish(),
+        "propertiesArg": z.object({
+          "snapshotTime": z.string().describe(
+            "Point in time in which the app recovery should be attempted, formatted as a DateTime string.",
+          ).nullish(),
+          "recoveryTarget": SnapshotRecoveryTargetInput.describe(
+            "Specifies the web app that snapshot contents will be written to.",
+          ).nullish(),
+          "overwrite": z.boolean().describe(
+            "If <code>true</code> the recovery operation can overwrite source app; otherwise, <code>false</code>.",
+          ),
+          "recoverConfiguration": z.boolean().describe(
+            "If true, site configuration, in addition to content, will be reverted.",
+          ).nullish(),
+          "ignoreConflictingHostNames": z.boolean().describe(
+            "If true, custom hostname conflicts will be ignored when recovering to a target web app.\nThis setting is only necessary when RecoverConfiguration is enabled.",
+          ).nullish(),
+        }).describe("SnapshotRecoveryRequest resource specific properties")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["recover"], "recover", args, true),
+    },
+    "listBySite": {
+      description:
+        "Description for Gets the category of ResourceHealthMetadata to use for the given site as a collection",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listBySite"],
+          "listBySite",
+          args,
+          false,
+        ),
+    },
+    "copyProductionSlot": {
+      description:
+        "Copies a deployment slot to another deployment slot of an app.",
+      arguments: z.object({
+        "targetSlot": z.string().describe(
+          "Destination deployment slot during copy operation.",
+        ).nullish(),
+        "siteConfig": SiteConfigInput2.describe(
+          "The site object which will be merged with the source slot site\nto produce new destination slot site object.\n<code>null</code> to just copy source slot content. Otherwise a <code>Site</code>\nobject with properties to override source slot site.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["copyProductionSlot"],
+          "copyProductionSlot",
           args,
           true,
         ),

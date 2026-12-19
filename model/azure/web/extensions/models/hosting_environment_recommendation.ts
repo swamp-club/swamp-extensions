@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -63,6 +64,43 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-03-01-preview",
       "2025-05-01",
       "2025-03-01",
+      "2024-11-01",
+      "2024-04-01",
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+      "2021-02-01",
+      "2021-01-15",
+      "2021-01-01",
+      "2020-12-01",
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+      "2018-02-01",
+    ],
+  },
+  "list:listRecommendedRulesForHostingEnvironment": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/hostingEnvironments/{hostingEnvironmentName}/recommendations",
+    "lro": false,
+    "query": [
+      {
+        "arg": "featured",
+        "wire": "featured",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2024-11-01",
       "2024-04-01",
       "2023-12-01",
@@ -262,12 +300,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/hostingEnvironments/recommendations. Registered at `@swamp/azure/web/hosting-environment-recommendation`. */
 export const model = {
   type: "@swamp/azure/web/hosting-environment-recommendation",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, hostingEnvironmentName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -283,6 +326,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A hosting-environment-recommendation found by list, named from its ARM ID",
+      schema: RecommendationRule,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -314,6 +364,31 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List hosting-environment-recommendation resources; each is stored as an item named from its ARM ID. Operations: listRecommendedRulesForHostingEnvironment.",
+      arguments: z.object({
+        listOperation: z.enum(["listRecommendedRulesForHostingEnvironment"])
+          .default("listRecommendedRulesForHostingEnvironment")
+          .describe("Which list operation to call"),
+        "featured": z.boolean().describe(
+          "Specify <code>true</code> to return only the most critical recommendations. The default is <code>false</code>, which returns all recommendations.",
+        ).optional(),
+        "$filter": z.string().describe(
+          "Return only channels specified in the filter. Filter is specified by using OData syntax. Example: $filter=channel eq 'Api' or channel eq 'Notification'",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
     "disableRecommendationForHostingEnvironment": {
       description:

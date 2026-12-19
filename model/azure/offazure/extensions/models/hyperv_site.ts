@@ -473,6 +473,34 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-06-06",
     ],
   },
+  "getSiteHealthSummary": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OffAzure/HyperVSites/{siteName}/healthSummary",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-07-07",
+      "2020-01-01",
+    ],
+  },
+  "refreshSite": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OffAzure/HyperVSites/{siteName}/refresh",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2020-07-07",
+      "2020-01-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -899,12 +927,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OffAzure/hypervSites. Registered at `@swamp/azure/offazure/hyperv-site`. */
 export const model = {
   type: "@swamp/azure/offazure/hyperv-site",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: getSiteHealthSummary, refreshSite",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1193,6 +1226,32 @@ export const model = {
           RESOURCE,
           OPS["updateProperties"],
           "updateProperties",
+          args,
+          true,
+        ),
+    },
+    "getSiteHealthSummary": {
+      description: "Method to get site health summary.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getSiteHealthSummary"],
+          "getSiteHealthSummary",
+          args,
+          false,
+        ),
+    },
+    "refreshSite": {
+      description: "Method to refresh a site.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["refreshSite"],
+          "refreshSite",
           args,
           true,
         ),

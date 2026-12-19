@@ -255,6 +255,55 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-06-15",
     ],
   },
+  "clearArpTable": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l2IsolationDomains/{l2IsolationDomainName}/clearArpTable",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "clearNeighborTable": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l2IsolationDomains/{l2IsolationDomainName}/clearNeighborTable",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resourceIds",
+        "wire": "resourceIds",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "getArpEntries": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/l2IsolationDomains/{l2IsolationDomainName}/getArpEntries",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -565,12 +614,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/l2IsolationDomains. Registered at `@swamp/azure/managednetworkfabric/l2-isolation-domain`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/l2-isolation-domain",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: clearArpTable, clearNeighborTable, getArpEntries",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -736,6 +791,53 @@ export const model = {
           "commitConfiguration",
           args,
           true,
+        ),
+    },
+    "clearArpTable": {
+      description: "Clears ARP tables for this Isolation Domain.",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["clearArpTable"],
+          "clearArpTable",
+          args,
+          true,
+        ),
+    },
+    "clearNeighborTable": {
+      description: "Clears IPv6 neighbors for this Isolation Domain.",
+      arguments: z.object({
+        "resourceIds": z.array(z.string()).describe(
+          "Network Fabrics or Network Rack resource Id.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["clearNeighborTable"],
+          "clearNeighborTable",
+          args,
+          true,
+        ),
+    },
+    "getArpEntries": {
+      description: "Clears IPv6 neighbors for this Isolation Domain.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getArpEntries"],
+          "getArpEntries",
+          args,
+          false,
         ),
     },
   },

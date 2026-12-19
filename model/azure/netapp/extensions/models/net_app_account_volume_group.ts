@@ -32,6 +32,7 @@ import {
   type BodySpec,
   createOrReplace,
   deleteResource,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -205,6 +206,48 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-08-01",
       "2025-07-01-preview",
       "2025-06-01",
+      "2025-03-01-preview",
+      "2025-03-01",
+      "2025-01-01-preview",
+      "2025-01-01",
+      "2024-09-01-preview",
+      "2024-09-01",
+      "2024-07-01-preview",
+      "2024-07-01",
+      "2024-05-01-preview",
+      "2024-05-01",
+      "2024-03-01-preview",
+      "2024-03-01",
+      "2024-01-01",
+      "2023-11-01-preview",
+      "2023-11-01",
+      "2023-07-01-preview",
+      "2023-07-01",
+      "2023-05-01-preview",
+      "2023-05-01",
+      "2022-11-01-preview",
+      "2022-11-01",
+      "2022-09-01",
+      "2022-05-01",
+      "2022-03-01",
+      "2022-01-01",
+      "2021-10-01",
+      "2021-08-01",
+    ],
+  },
+  "list:listByNetAppAccount": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/volumeGroups",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-08-01-preview",
+      "2025-07-01-preview",
       "2025-03-01-preview",
       "2025-03-01",
       "2025-01-01-preview",
@@ -1404,11 +1447,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/volumeGroups. Registered at `@swamp/azure/netapp/net-app-account-volume-group`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-volume-group",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1424,6 +1472,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A net-app-account-volume-group found by list, named from its ARM ID",
+      schema: VolumeGroupDetails,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -1462,6 +1517,26 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List net-app-account-volume-group resources; each is stored as an item named from its ARM ID. Operations: listByNetAppAccount.",
+      arguments: z.object({
+        listOperation: z.enum(["listByNetAppAccount"]).default(
+          "listByNetAppAccount",
+        )
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

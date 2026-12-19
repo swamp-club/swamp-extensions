@@ -34,6 +34,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -131,6 +132,32 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-07-01-preview",
       "2021-04-01-preview",
       "2021-03-01-preview",
+    ],
+  },
+  "checkNameAvailability": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.DocumentDB/locations/{location}/checkMongoClusterNameAvailability",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "nameArg",
+        "wire": "name",
+      },
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-02-15-preview",
+      "2023-11-15-preview",
+      "2023-09-15-preview",
+      "2023-03-15-preview",
+      "2023-03-01-preview",
     ],
   },
 };
@@ -262,11 +289,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DocumentDB/locations. Registered at `@swamp/azure/documentdb/location`. */
 export const model = {
   type: "@swamp/azure/documentdb/location",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: subscriptionId, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: checkNameAvailability",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -321,6 +353,24 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "checkNameAvailability": {
+      description: "Check the availability of name for resource",
+      arguments: z.object({
+        "nameArg": z.string().describe(
+          "The name of the resource for which availability needs to be checked.",
+        ).nullish(),
+        "type": z.string().describe("The resource type.").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["checkNameAvailability"],
+          "checkNameAvailability",
+          args,
+          true,
         ),
     },
   },

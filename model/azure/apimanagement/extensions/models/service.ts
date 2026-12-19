@@ -1570,6 +1570,175 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-03-01",
     ],
   },
+  "apiManagementServicesGetSsoToken": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/getssotoken",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-07-07",
+    ],
+  },
+  "getIdentity": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/identity",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-01-01",
+    ],
+  },
+  "manageDeployments": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/managedeployments",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "locationArg",
+        "wire": "location",
+      },
+      {
+        "arg": "skuType",
+        "wire": "skuType",
+      },
+      {
+        "arg": "skuUnitCount",
+        "wire": "skuUnitCount",
+      },
+      {
+        "arg": "additionalLocations",
+        "wire": "additionalLocations",
+      },
+      {
+        "arg": "vpnConfiguration",
+        "wire": "vpnConfiguration",
+      },
+      {
+        "arg": "vpnType",
+        "wire": "vpnType",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "policySnippetListByService": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/policySnippets",
+    "lro": false,
+    "query": [
+      {
+        "arg": "scope",
+        "wire": "scope",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-01-01",
+      "2018-06-01-preview",
+      "2018-01-01",
+      "2017-03-01",
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "uploadCertificate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/updatecertificate",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "certificate",
+        "wire": "certificate",
+      },
+      {
+        "arg": "certificate_password",
+        "wire": "certificate_password",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-06-01-preview",
+      "2018-01-01",
+      "2016-07-07",
+    ],
+  },
+  "updateHostname": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/updatehostname",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "update",
+        "wire": "update",
+      },
+      {
+        "arg": "delete",
+        "wire": "delete",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-06-01-preview",
+      "2018-01-01",
+      "2017-03-01",
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "apiManagementServiceUploadCertificate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/uploadcertificate",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "certificate",
+        "wire": "certificate",
+      },
+      {
+        "arg": "certificate_password",
+        "wire": "certificate_password",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-03-01",
+      "2016-10-10",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -2351,6 +2520,47 @@ const QuotaCounterValueContractPropertiesInput = z.object({
     .nullish(),
 });
 
+const VirtualNetworkConfigurationInput2 = z.object({
+  "subnetResourceId": z.string().describe(
+    "The full resource ID of a subnet in a virtual network to deploy the API Management service in.",
+  ).nullish(),
+  "location": z.string().describe("The location of the virtual network.")
+    .nullish(),
+});
+
+const AdditionalRegionInput = z.object({
+  "location": z.string().describe(
+    "The location name of the additional region among Azure Data center regions.",
+  ),
+  "skuType": z.enum(["Developer", "Standard", "Premium"]).describe(
+    "The SKU type in the location.",
+  ),
+  "skuUnitCount": z.number().int().describe(
+    "The SKU Unit count at the location. The maximum SKU Unit count depends on the SkuType. Maximum allowed for Developer SKU is 1, for Standard SKU is 4, and for Premium SKU is 10, at a location.",
+  ).nullish(),
+  "vpnconfiguration": VirtualNetworkConfigurationInput2.describe(
+    "Virtual network configuration for the location.",
+  ).nullish(),
+});
+
+const CertificateInformationInput2 = z.object({
+  "expiry": z.string().describe(
+    "Expiration date of the certificate. The date conforms to the following format: `yyyy-MM-ddTHH:mm:ssZ` as specified by the ISO 8601 standard.",
+  ),
+  "thumbprint": z.string().describe("Thumbprint of the certificate."),
+  "subject": z.string().describe("Subject of the certificate."),
+});
+
+const HostnameConfigurationOldInput = z.object({
+  "type": z.enum(["Proxy", "Portal", "Management", "Scm"]).describe(
+    "Hostname type.",
+  ),
+  "hostname": z.string().describe("Hostname to configure."),
+  "certificate": CertificateInformationInput2.describe(
+    "Certificate information.",
+  ),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -2806,12 +3016,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service. Registered at `@swamp/azure/apimanagement/service`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: apiManagementServicesGetSsoToken, getIdentity, manageDeployments, policySnippetListByService, uploadCertificate, updateHostname, apiManagementServiceUploadCertificate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -3523,6 +3739,150 @@ export const model = {
           "tagResourceListByService",
           args,
           false,
+        ),
+    },
+    "apiManagementServicesGetSsoToken": {
+      description:
+        "Gets the Single-Sign-On token for the API Management Service which is valid for 5 Minutes.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["apiManagementServicesGetSsoToken"],
+          "apiManagementServicesGetSsoToken",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "getIdentity": {
+      description: "Returns calling user identity information.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getIdentity"],
+          "getIdentity",
+          args,
+          false,
+        ),
+    },
+    "manageDeployments": {
+      description:
+        "Manages deployments of an API Management service. This operation can be used to do the following: Change SKU, Change SKU Units, Change Service Tier (Developer/Standard/Premium) and Manage VPN Configuration. This is a long running operation and can take several minutes to complete.",
+      arguments: z.object({
+        "locationArg": z.string().describe(
+          "Location of the API Management service Azure data center.",
+        ).nullish(),
+        "skuType": z.enum(["Developer", "Standard", "Premium"]).describe(
+          "SKU type of the API Management service.",
+        ).nullish(),
+        "skuUnitCount": z.number().int().describe(
+          "SKU Unit count of the API Management service. Default value is 1.",
+        ).nullish(),
+        "additionalLocations": z.array(AdditionalRegionInput).describe(
+          "Additional data center locations for the API Management service.",
+        ).nullish(),
+        "vpnConfiguration": VirtualNetworkConfigurationInput2.describe(
+          "Virtual network configuration.",
+        ).nullish(),
+        "vpnType": z.enum(["None", "External", "Internal"]).describe(
+          "The type of VPN in which API Management service needs to be configured in. None (Default Value) means the API Management service is not part of any Virtual Network, External means the API Management deployment is set up inside a Virtual Network having an Internet Facing Endpoint, and Internal means that the API Management service deployment is set up inside a Virtual Network having an Intranet Facing Endpoint only. When vpnConfiguration is specified, vpnType must be specified.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["manageDeployments"],
+          "manageDeployments",
+          args,
+          true,
+        ),
+    },
+    "policySnippetListByService": {
+      description: "Lists all policy snippets.",
+      arguments: z.object({
+        "scope": z.enum(["Tenant", "Product", "Api", "Operation", "All"])
+          .describe("Policy scope.").optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["policySnippetListByService"],
+          "policySnippetListByService",
+          args,
+          false,
+        ),
+    },
+    "uploadCertificate": {
+      description:
+        "Upload Custom Domain SSL certificate for an API Management service. This operation will be deprecated in future releases.",
+      arguments: z.object({
+        "type": z.enum(["Proxy", "Portal", "Management", "Scm"]).describe(
+          "Hostname type.",
+        ).nullish(),
+        "certificate": z.string().describe("Base64 Encoded certificate.")
+          .nullish(),
+        "certificate_password": z.string().meta({ sensitive: true }).describe(
+          "Certificate password.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["uploadCertificate"],
+          "uploadCertificate",
+          args,
+          true,
+        ),
+    },
+    "updateHostname": {
+      description:
+        "Creates, updates, or deletes the custom hostnames for an API Management service. The custom hostname can be applied to the Proxy and Portal endpoint. This is a long running operation and could take several minutes to complete. This operation will be deprecated in the next version update.",
+      arguments: z.object({
+        "update": z.array(HostnameConfigurationOldInput).describe(
+          "Hostnames to create or update.",
+        ).nullish(),
+        "delete": z.array(z.enum(["Proxy", "Portal", "Management", "Scm"]))
+          .describe("Hostnames types to delete.").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateHostname"],
+          "updateHostname",
+          args,
+          true,
+          "secretResult",
+        ),
+    },
+    "apiManagementServiceUploadCertificate": {
+      description:
+        "Upload Custom Domain SSL certificate for an API Management service. This operation will be deprecated in future releases.",
+      arguments: z.object({
+        "type": z.enum(["Proxy", "Portal", "Management", "Scm"]).describe(
+          "Hostname type.",
+        ).nullish(),
+        "certificate": z.string().describe("Base64 Encoded certificate.")
+          .nullish(),
+        "certificate_password": z.string().meta({ sensitive: true }).describe(
+          "Certificate password.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["apiManagementServiceUploadCertificate"],
+          "apiManagementServiceUploadCertificate",
+          args,
+          true,
         ),
     },
   },

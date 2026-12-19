@@ -5,6 +5,7 @@ import {
   methodNamesOf,
   renderChangeReport,
   requiredOf,
+  upgradeNote,
 } from "./changeReport.ts";
 import { buildAzureModel } from "./extensionModelGenerator.ts";
 import type { IrOperation, IrProp, IrType } from "./ir.ts";
@@ -171,4 +172,61 @@ const GlobalArgsSchema = z.object({
   },
 `;
   assertEquals(compareModel("@swamp/azure/w/w", before, after), null);
+});
+
+const withDescriptor = (
+  versions: string[],
+  fields: [string, string | null, string | null][],
+  methods: string[],
+) =>
+  `const OPS = {};
+const RESOURCE = {
+    "knownApiVersions": ${JSON.stringify(versions)},
+    "fieldVersions": [
+${
+    fields.map(([p, a, r]) =>
+      `      [\n        "${p}",\n        ${a ? `"${a}"` : "null"},\n        ${
+        r ? `"${r}"` : "null"
+      },\n      ],`
+    ).join("\n")
+  }
+    ],
+};
+const GlobalArgsSchema = z.object({
+  "name": z.string(),
+});
+export const model = {
+  methods: {
+${methods.map((m) => `    ${m}: {\n      description: "x",`).join("\n")}
+  },
+};`;
+
+Deno.test("upgradeNote names new API versions, methods and nested fields", () => {
+  const before = withDescriptor(
+    ["2025-01-01"],
+    [["properties.size", "2025-01-01", null]],
+    ["create", "get"],
+  );
+  const after = withDescriptor(
+    ["2026-01-01", "2025-01-01"],
+    [
+      ["properties.size", "2025-01-01", "2026-01-01"],
+      ["properties.comment", "2026-01-01", null],
+    ],
+    ["create", "get", "restart"],
+  );
+  assertEquals(
+    upgradeNote(before, after),
+    "API versions added: 2026-01-01. Methods added: restart. " +
+      "Nested fields added: properties.comment. " +
+      "Nested fields removed in the new API versions: properties.size",
+  );
+});
+
+Deno.test("upgradeNote says plainly when no argument, method or version changed", () => {
+  const same = withDescriptor(["2025-01-01"], [], ["get"]);
+  assertEquals(
+    upgradeNote(same, same.replace('description: "x"', 'description: "y"')),
+    "Descriptions or types updated from the specs; stored attributes need no change",
+  );
 });

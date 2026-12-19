@@ -34,6 +34,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -54,6 +55,19 @@ const OPS: Record<string, OpDescriptor> = {
     "verb": "GET",
     "path":
       "/subscriptions/{subscriptionId}/providers/Microsoft.ResourceGraph/offerings/{offeringName}/dataOnboardings/{dataOnboardingName}/locations",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01-preview",
+    ],
+  },
+  "listByLocation": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.ResourceGraph/offerings/{offeringName}/dataOnboardings/{dataOnboardingName}/locations/{location}/activation",
     "lro": false,
     "query": [],
     "bodyFields": null,
@@ -153,12 +167,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ResourceGraph/offerings/dataOnboardings/locations. Registered at `@swamp/azure/resourcegraph/offering-data-onboarding-location`. */
 export const model = {
   type: "@swamp/azure/resourcegraph/offering-data-onboarding-location",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, offeringName, dataOnboardingName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listByLocation",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -218,6 +237,20 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listByLocation": {
+      description:
+        "Lists the data onboarding activations in a single Azure region.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByLocation"],
+          "listByLocation",
+          args,
+          false,
         ),
     },
   },

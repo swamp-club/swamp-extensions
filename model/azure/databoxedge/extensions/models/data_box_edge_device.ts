@@ -563,6 +563,20 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-02-01",
     ],
   },
+  "listOffers": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataBoxEdge/dataBoxEdgeDevices/{deviceName}/offers",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-01-preview",
+      "2022-12-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -963,12 +977,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBoxEdge/dataBoxEdgeDevices. Registered at `@swamp/azure/databoxedge/data-box-edge-device`. */
 export const model = {
   type: "@swamp/azure/databoxedge/data-box-edge-device",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, etag, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listOffers",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1251,6 +1270,19 @@ export const model = {
           "triggerSupportPackage",
           args,
           true,
+        ),
+    },
+    "listOffers": {
+      description: "Returns list of all offers",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listOffers"],
+          "listOffers",
+          args,
+          false,
         ),
     },
   },

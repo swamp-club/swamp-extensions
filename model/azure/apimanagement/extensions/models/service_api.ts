@@ -421,6 +421,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-03-01",
     ],
   },
+  "apiPolicyGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/apis/{apiId}/policy",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1329,12 +1342,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/apis. Registered at `@swamp/azure/apimanagement/service-api`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-api",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, serviceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: apiPolicyGet",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1508,6 +1526,19 @@ export const model = {
           RESOURCE,
           OPS["listByTags"],
           "listByTags",
+          args,
+          false,
+        ),
+    },
+    "apiPolicyGet": {
+      description: "Get the policy configuration at the API level.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["apiPolicyGet"],
+          "apiPolicyGet",
           args,
           false,
         ),

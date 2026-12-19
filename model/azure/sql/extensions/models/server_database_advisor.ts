@@ -30,6 +30,7 @@
 import { z } from "npm:zod@4.6.7";
 import {
   type BodySpec,
+  createOrReplace,
   listResources,
   type ModelContext,
   type OpDescriptor,
@@ -39,6 +40,19 @@ import {
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/databases/{databaseName}/advisors/{advisorName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-04-01",
+    ],
+  },
   "get": {
     "verb": "GET",
     "path":
@@ -201,10 +215,8 @@ const RESOURCE: ResourceDescriptor = {
   read: OPS.get,
 };
 
-const AdvisorPropertiesInput = z.object({
-  "autoExecuteStatus": z.enum(["Enabled", "Disabled", "Default"]).describe(
-    "Gets the auto-execute status (whether to let the system execute the recommendations) of this advisor. Possible values are 'Enabled' and 'Disabled'",
-  ),
+const AdvisorPropertiesCreate: z.ZodType = z.object({
+  "autoExecuteValue": z.string().nullish(),
 });
 
 const AdvisorPropertiesUpdate: z.ZodType = z.object({
@@ -423,9 +435,18 @@ const Advisor = z.looseObject({
   "location": z.string().describe("Resource location.").nullish(),
 });
 
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": AdvisorPropertiesCreate.nullish(),
+});
+
 const UpdateBodySchema: z.ZodType = z.object({
   "properties": AdvisorPropertiesUpdate.nullish(),
 });
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
 
 /** The PATCH body: the Update-visible fields of the global arguments. */
 const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
@@ -448,18 +469,29 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the server-database-advisor (path parameter advisorName).",
   ).optional(),
-  "properties": AdvisorPropertiesInput.describe("Resource properties.")
-    .nullish(),
+  "properties": z.object({
+    "autoExecuteValue": z.enum(["Enabled", "Disabled", "Default"]).describe(
+      "Gets the auto-execute status (whether to let the system execute the recommendations) of this advisor. Possible values are 'Enabled' and 'Disabled'",
+    ).nullish(),
+    "autoExecuteStatus": z.enum(["Enabled", "Disabled", "Default"]).describe(
+      "Gets the auto-execute status (whether to let the system execute the recommendations) of this advisor. Possible values are 'Enabled' and 'Disabled'",
+    ).nullish(),
+  }).describe("Resource properties.").nullish(),
 });
 
 /** Swamp extension model for Microsoft.Sql/servers/databases/advisors. Registered at `@swamp/azure/sql/server-database-advisor`. */
 export const model = {
   type: "@swamp/azure/sql/server-database-advisor",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: create",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -487,6 +519,20 @@ export const model = {
     },
   },
   methods: {
+    create: {
+      description:
+        "Create the server-database-advisor, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
     get: {
       description: "Gets a database advisor.",
       arguments: z.object({}),

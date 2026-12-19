@@ -434,6 +434,107 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-05-01",
     ],
   },
+  "billingProfilesCreate": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "displayName",
+        "wire": "displayName",
+      },
+      {
+        "arg": "poNumber",
+        "wire": "poNumber",
+      },
+      {
+        "arg": "address",
+        "wire": "address",
+      },
+      {
+        "arg": "invoiceEmailOptIn",
+        "wire": "invoiceEmailOptIn",
+      },
+      {
+        "arg": "enableAzureSKUs",
+        "wire": "enableAzureSKUs",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "invoiceSectionsCreate": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/invoiceSections",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "displayName",
+        "wire": "displayName",
+      },
+      {
+        "arg": "billingProfileId",
+        "wire": "billingProfileId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "listByCreateSubscriptionPermission": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/listInvoiceSectionsWithCreateSubscriptionPermission",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "transactionsListByBillingAccount": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/transactions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "periodStartDate",
+        "wire": "periodStartDate",
+      },
+      {
+        "arg": "periodEndDate",
+        "wire": "periodEndDate",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+      "2018-11-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -632,6 +733,24 @@ const DocumentDownloadRequestInput = z.object({
   "invoiceName": z.string().describe(
     "The ID that uniquely identifies an invoice.",
   ).nullish(),
+});
+
+const AddressInput = z.object({
+  "firstName": z.string().describe("First Name.").nullish(),
+  "lastName": z.string().describe("Last Name.").nullish(),
+  "companyName": z.string().describe("Company Name.").nullish(),
+  "addressLine1": z.string().describe("Address Line1.").nullish(),
+  "addressLine2": z.string().describe("Address Line2.").nullish(),
+  "addressLine3": z.string().describe("Address Line3.").nullish(),
+  "city": z.string().describe("Address City.").nullish(),
+  "region": z.string().describe("Address Region.").nullish(),
+  "country": z.string().describe("Country code uses ISO2, 2-digit format.")
+    .nullish(),
+  "postalCode": z.string().describe("Address Postal Code.").nullish(),
+});
+
+const EnabledAzureSKUsInput = z.object({
+  "skuId": z.string().describe("The sku id.").nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -843,11 +962,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts. Registered at `@swamp/azure/billing/billing-account`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: billingProfilesCreate, invoiceSectionsCreate, listByCreateSubscriptionPermission, transactionsListByBillingAccount",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1224,6 +1349,90 @@ export const model = {
           RESOURCE,
           OPS["reservationsListByBillingAccount"],
           "reservationsListByBillingAccount",
+          args,
+          false,
+        ),
+    },
+    "billingProfilesCreate": {
+      description: "The operation to create a BillingProfile.",
+      arguments: z.object({
+        "displayName": z.string().describe("The billing profile name.")
+          .nullish(),
+        "poNumber": z.string().describe("Purchase order number.").nullish(),
+        "address": AddressInput.describe("Billing address.").nullish(),
+        "invoiceEmailOptIn": z.boolean().describe(
+          "If the billing profile is opted in to receive invoices via email.",
+        ).nullish(),
+        "enableAzureSKUs": z.array(EnabledAzureSKUsInput).describe(
+          "Azure skus to enable for this billing profile..",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["billingProfilesCreate"],
+          "billingProfilesCreate",
+          args,
+          true,
+        ),
+    },
+    "invoiceSectionsCreate": {
+      description: "The operation to create a InvoiceSection.",
+      arguments: z.object({
+        "displayName": z.string().describe("The name of the InvoiceSection.")
+          .nullish(),
+        "billingProfileId": z.string().describe("The billing profile id.")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["invoiceSectionsCreate"],
+          "invoiceSectionsCreate",
+          args,
+          true,
+        ),
+    },
+    "listByCreateSubscriptionPermission": {
+      description:
+        "Lists all invoiceSections with create subscription permission for a user.",
+      arguments: z.object({
+        "$expand": z.string().describe(
+          "May be used to expand the billingProfiles.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByCreateSubscriptionPermission"],
+          "listByCreateSubscriptionPermission",
+          args,
+          false,
+        ),
+    },
+    "transactionsListByBillingAccount": {
+      description:
+        "Lists the billed and unbilled transactions by billing account name for given start and end date. Transactions include purchases, refunds and Azure usage charges. Unbilled transactions are listed under pending invoice ID and do not include tax. Tax is added to the amount once an invoice is generated.",
+      arguments: z.object({
+        "periodStartDate": z.string().describe(
+          "The start date to fetch the transactions. The date should be specified in MM-DD-YYYY format.",
+        ),
+        "periodEndDate": z.string().describe(
+          "The end date to fetch the transactions. The date should be specified in MM-DD-YYYY format.",
+        ),
+        "$filter": z.string().describe(
+          "May be used to filter by transaction type. The filter supports 'eq', 'lt', 'gt', 'le', 'ge', and 'and'. It does not currently support 'ne', 'or', or 'not'. Tag filter is a key value pair string where key and value are separated by a colon (:).",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["transactionsListByBillingAccount"],
+          "transactionsListByBillingAccount",
           args,
           false,
         ),

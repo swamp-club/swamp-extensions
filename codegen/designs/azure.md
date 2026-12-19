@@ -229,6 +229,35 @@ gaps in TypeSpec namespaces; 222 of those have no API version newer than 2021.
 They are kept: older API versions usually remain served, and the goal is to
 cover every resource ARM exposes.
 
+### 2b. Operations older API versions still have
+
+A TypeSpec project describes only the API versions it declares. An operation
+dropped from all of them (HorizonDB clusters' `start`, `stop` and `restart`, API
+Management's certificate and SSO operations, Web Apps' metrics) is gone from the
+TypeSpec resource, though the older API versions its folder's Swagger describes
+still serve it. `carry.ts` carries each such operation into the TypeSpec model
+from the Swagger model of the same resource (same ARM type and instance path
+shape), so a published method stays while any API version has it:
+
+- **Only the older versions.** A carried operation lists the Swagger versions
+  that have it and TypeSpec doesn't declare; TypeSpec has the last word on its
+  own. The runtime picks among those the versions the subscription's provider
+  registration lists (§5), so a version Azure no longer serves is never called.
+- **Only from the project's own folder, only to a resource it serves.** A
+  project that refers to another service's type (Data Migration's SQL virtual
+  machines) has no read for it and gains nothing; the owner's model does.
+- **No list for a fixed-name resource.** Older Swagger gives every
+  `sites/{name}/config/*` type the shared `config` collection's list, which
+  returns the site's web config, not `logs` or `egress`; a resource with a fixed
+  name isn't listed.
+- **With its types.** The Swagger schemas the operation uses come along, renamed
+  (`older:` prefix) so they can't collide with the project's own.
+
+Over the specs at 2026-12-18 it keeps 272 operations on 153 TypeSpec models. Run
+against a fake ARM, HorizonDB `start`, API Management `uploadCertificate` and
+storage containers' `list` each call the newest registered version that has the
+operation (2026-05-01-preview, 2018-01-01, 2023-05-01).
+
 ## 3. Versions and Field History
 
 Within a namespace each API version can have a different schema, usually
@@ -351,8 +380,10 @@ Precedence between TypeSpec and Swagger (§2a) applies per variant, so TypeSpec
 at one scope doesn't hide Swagger at another.
 
 **Extensions over the registry's limit.** The registry refuses an extension of
-more than 150 files, and the build fails if any namespace would exceed it. Four
-namespaces are split (`naming.ts` `extensionSlug`):
+more than 150 files, and the build fails if any namespace would exceed it,
+counting the retired models it keeps. A split moves only models not yet
+published: a published model keeps its extension (below), and moving one renames
+its type. Four namespaces are split (`naming.ts` `extensionSlug`):
 
 - `Microsoft.Network` by the spec folder each type comes from: `network`,
   `network-dns` (DNS and private DNS zones), `network-dns-resolver`,
@@ -380,10 +411,15 @@ call. So every name, once generated, is recorded in
   identity keeps its type and file, whatever the rules now say, and is generated
   even where the rules would leave it out.
 - **Methods** are recorded per model, keyed by operation (an action's verb and
-  path; a list operation's path; repeats of one route numbered): action names,
-  list-operation names and the default list operation. A published operation
-  keeps its name; a new one is named by the rules without taking any recorded
-  name, even one whose operation Azure has removed.
+  path; a list operation's path): action names, list-operation names and the
+  default list operation. A published operation keeps its name; a new one is
+  named by the rules without taking any recorded name, even one whose operation
+  Azure has removed. A route a spec declares twice (`listWithSecretsByAgent` and
+  `...V1`, or one action in two operation groups) is keyed by route, operation
+  group and name, so removing or reordering one can't hand its name to the
+  other. Names first recorded under numbered keys (`route`, `route#2`) are found
+  by the name the rules give each operation, group-prefixed first; never by
+  position, which could hand a removed operation's name to a new one.
 - **Spellings** of one resource (`iotHubs`/`IotHubs`, `labelHistory`/
   `labelHistories`, `apiVersionSets`/`api-version-sets`, in path and type) keep
   the published name whichever a run sees.
@@ -417,6 +453,13 @@ still reshaping and spec rewrites that change a generated model without changing
 the API (an operation's paging marker, a service moving to TypeSpec as a tracked
 resource). Whether a breaking report fails a run or goes to review belongs to
 the nightly workflow, not to generation.
+
+**Upgrade entries.** Each changed model gets an upgrade entry. The shared entry
+names the top-level global arguments added or removed; for Azure it also says
+what else changed: API versions added, methods added or removed, nested body
+fields a new API version adds or removes, and arguments create now requires. A
+model whose only change is the shared library says so; one with no such change
+says its descriptions or types were updated.
 
 ## 5. API Version Selection
 

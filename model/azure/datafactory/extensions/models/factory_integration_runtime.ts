@@ -451,6 +451,24 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-06-01",
     ],
   },
+  "removeNode": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataFactory/factories/{factoryName}/integrationRuntimes/{integrationRuntimeName}/removeNode",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "nodeName",
+        "wire": "nodeName",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2017-09-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -836,11 +854,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataFactory/factories/integrationRuntimes. Registered at `@swamp/azure/datafactory/factory-integration-runtime`. */
 export const model = {
   type: "@swamp/azure/datafactory/factory-integration-runtime",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: removeNode",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1227,6 +1250,22 @@ export const model = {
           RESOURCE,
           OPS["disableInteractiveQuery"],
           "disableInteractiveQuery",
+          args,
+          true,
+        ),
+    },
+    "removeNode": {
+      description: "Remove a node from integration runtime.",
+      arguments: z.object({
+        "nodeName": z.string().describe("The name of the node to be removed.")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["removeNode"],
+          "removeNode",
           args,
           true,
         ),

@@ -376,6 +376,28 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-08-29",
     ],
   },
+  "listByFirewalls": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/PaloAltoNetworks.Cloudngfw/firewalls/{firewallName}/statuses",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-07-07-preview",
+      "2025-05-23",
+      "2025-02-06-preview",
+      "2024-02-07-preview",
+      "2024-01-19-preview",
+      "2023-10-10-preview",
+      "2023-09-01-preview",
+      "2023-09-01",
+      "2022-08-29-preview",
+      "2022-08-29",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1330,12 +1352,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PaloAltoNetworks.Cloudngfw/firewalls. Registered at `@swamp/azure/paloaltonetworks-cloudngfw/firewall`. */
 export const model = {
   type: "@swamp/azure/paloaltonetworks-cloudngfw/firewall",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listByFirewalls",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1505,6 +1532,19 @@ export const model = {
           "saveLogProfile",
           args,
           true,
+        ),
+    },
+    "listByFirewalls": {
+      description: "List FirewallStatusResource resources by Firewalls",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByFirewalls"],
+          "listByFirewalls",
+          args,
+          false,
         ),
     },
   },

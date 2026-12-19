@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -146,6 +147,32 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-06-15-preview",
       "2024-02-15-preview",
       "2023-06-15",
+      "2023-02-01-preview",
+    ],
+  },
+  "disableWorkloadManagementNetwork": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkFabricControllers/{networkFabricControllerName}/disableWorkloadManagementNetwork",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
+  "enableWorkloadManagementNetwork": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkFabricControllers/{networkFabricControllerName}/enableWorkloadManagementNetwork",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
       "2023-02-01-preview",
     ],
   },
@@ -626,12 +653,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkFabricControllers. Registered at `@swamp/azure/managednetworkfabric/network-fabric-controller`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-fabric-controller",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: disableWorkloadManagementNetwork, enableWorkloadManagementNetwork",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -717,6 +750,32 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "disableWorkloadManagementNetwork": {
+      description: "Disables the workloadManagementNetwork (Tenant Network).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["disableWorkloadManagementNetwork"],
+          "disableWorkloadManagementNetwork",
+          args,
+          true,
+        ),
+    },
+    "enableWorkloadManagementNetwork": {
+      description: "Enables the workloadManagementNetwork (Tenant Network).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["enableWorkloadManagementNetwork"],
+          "enableWorkloadManagementNetwork",
+          args,
+          true,
         ),
     },
   },

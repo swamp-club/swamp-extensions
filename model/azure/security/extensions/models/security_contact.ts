@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";
@@ -67,6 +68,19 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2023-12-01-preview",
       "2020-01-01-preview",
+      "2017-08-01-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Security/securityContacts/{securityContactName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2017-08-01-preview",
     ],
   },
@@ -178,23 +192,6 @@ const SecurityContactPropertiesNotificationsByRoleInput = z.object({
   ).nullish(),
 });
 
-const SecurityContactPropertiesInput = z.object({
-  "emails": z.string().describe(
-    "List of email addresses which will get notifications from Microsoft Defender for Cloud by the configurations defined in this security contact.",
-  ).nullish(),
-  "phone": z.string().describe("The security contact's phone number").nullish(),
-  "isEnabled": z.boolean().describe(
-    "Indicates whether the security contact is enabled.",
-  ).nullish(),
-  "notificationsSources": z.array(NotificationsSourceInput).describe(
-    "A collection of sources types which evaluate the email notification.",
-  ).nullish(),
-  "notificationsByRole": SecurityContactPropertiesNotificationsByRoleInput
-    .describe(
-      "Defines whether to send email notifications from Microsoft Defender for Cloud to persons with specific RBAC roles on the subscription.",
-    ).nullish(),
-});
-
 const NotificationsSourceAlertCreate: z.ZodType = z.object({
   "sourceType": z.literal("Alert"),
   "minimalSeverity": z.string().nullish(),
@@ -225,6 +222,13 @@ const SecurityContactPropertiesCreate: z.ZodType = z.object({
   "notificationsSources": z.array(NotificationsSourceCreate).nullish(),
   "notificationsByRole": SecurityContactPropertiesNotificationsByRoleCreate
     .nullish(),
+});
+
+const SecurityContactPropertiesUpdate: z.ZodType = z.object({
+  "email": z.string().nullish(),
+  "phone": z.string().nullish(),
+  "alertNotifications": z.string().nullish(),
+  "alertsToAdmins": z.string().nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -296,10 +300,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "properties": SecurityContactPropertiesCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": SecurityContactPropertiesUpdate.nullish(),
+});
+
 const REQUIRED: string[] = [];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -314,18 +325,46 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the security-contact (path parameter securityContactName).",
   ).optional(),
-  "properties": SecurityContactPropertiesInput.describe("Security contact data")
-    .nullish(),
+  "properties": z.object({
+    "emails": z.string().describe(
+      "List of email addresses which will get notifications from Microsoft Defender for Cloud by the configurations defined in this security contact.",
+    ).nullish(),
+    "phone": z.string().describe("The security contact's phone number")
+      .nullish(),
+    "isEnabled": z.boolean().describe(
+      "Indicates whether the security contact is enabled.",
+    ).nullish(),
+    "notificationsSources": z.array(NotificationsSourceInput).describe(
+      "A collection of sources types which evaluate the email notification.",
+    ).nullish(),
+    "notificationsByRole": SecurityContactPropertiesNotificationsByRoleInput
+      .describe(
+        "Defines whether to send email notifications from Microsoft Defender for Cloud to persons with specific RBAC roles on the subscription.",
+      ).nullish(),
+    "email": z.string().describe("The email of this security contact")
+      .nullish(),
+    "alertNotifications": z.string().describe(
+      "Whether to send security alerts notifications to the security contact Known values: On, Off.",
+    ).nullish(),
+    "alertsToAdmins": z.string().describe(
+      "Whether to send security alerts notifications to subscription admins Known values: On, Off.",
+    ).nullish(),
+  }).describe("Security contact data").nullish(),
 });
 
 /** Swamp extension model for Microsoft.Security/securityContacts. Registered at `@swamp/azure/security/security-contact`. */
 export const model = {
   type: "@swamp/azure/security/security-contact",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -379,6 +418,12 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Security contact configurations for the subscription",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description:

@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
 } from "./_lib/azure.ts";
@@ -84,6 +85,28 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-06-04-preview",
       "2026-02-12-preview",
       "2025-09-16-preview",
+      "2025-08-21-preview",
+      "2025-06-01",
+      "2025-02-19-preview",
+      "2025-01-13",
+      "2024-11-10-preview",
+      "2024-09-10-preview",
+      "2024-07-31-preview",
+      "2024-05-20-preview",
+      "2024-03-31-preview",
+      "2023-10-03-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridCompute/machines/{machineName}/runCommands/{runCommandName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2025-08-21-preview",
       "2025-06-01",
       "2025-02-19-preview",
@@ -581,10 +604,17 @@ const CreateBodySchema: z.ZodType = z.object({
   "properties": MachineRunCommandPropertiesCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+});
+
 const REQUIRED: string[] = ["location"];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -615,11 +645,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute/machines/runCommands. Registered at `@swamp/azure/hybridcompute/machine-run-command`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/machine-run-command",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -672,6 +707,12 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "The operation to update the run command.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description: "The operation to delete a run command.",

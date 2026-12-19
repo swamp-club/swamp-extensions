@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -259,6 +260,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-03-01",
       "2016-10-10",
       "2016-07-07",
+    ],
+  },
+  "apiOperationsPolicyGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/apis/{apiId}/operations/{operationId}/policy",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
     ],
   },
 };
@@ -1085,12 +1099,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/apis/operations. Registered at `@swamp/azure/apimanagement/service-api-operation`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-api-operation",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, serviceName, apiId, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: apiOperationsPolicyGet",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1195,6 +1214,19 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "apiOperationsPolicyGet": {
+      description: "Get the policy configuration at the API Operation level.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["apiOperationsPolicyGet"],
+          "apiOperationsPolicyGet",
+          args,
+          false,
         ),
     },
   },

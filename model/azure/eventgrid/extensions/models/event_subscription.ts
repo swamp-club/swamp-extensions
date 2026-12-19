@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -340,6 +341,65 @@ const OPS: Record<string, OpDescriptor> = {
       "resourceTypeName": "resourceTypeName",
       "resourceName": "resourceName",
     },
+  },
+  "getDeliveryAttributes": {
+    "verb": "POST",
+    "path":
+      "/{scope}/providers/Microsoft.EventGrid/eventSubscriptions/{eventSubscriptionName}/getDeliveryAttributes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-07-15-preview",
+      "2025-04-01-preview",
+      "2025-02-15",
+      "2024-12-15-preview",
+      "2024-06-01-preview",
+      "2023-12-15-preview",
+      "2023-06-01-preview",
+      "2022-06-15",
+      "2021-12-01",
+      "2021-10-15-preview",
+      "2021-06-01-preview",
+      "2020-10-15-preview",
+    ],
+  },
+  "getFullUrl": {
+    "verb": "POST",
+    "path":
+      "/{scope}/providers/Microsoft.EventGrid/eventSubscriptions/{eventSubscriptionName}/getFullUrl",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-07-15-preview",
+      "2025-04-01-preview",
+      "2025-02-15",
+      "2024-12-15-preview",
+      "2024-06-01-preview",
+      "2023-12-15-preview",
+      "2023-06-01-preview",
+      "2022-06-15",
+      "2021-12-01",
+      "2021-10-15-preview",
+      "2021-06-01-preview",
+      "2020-10-15-preview",
+      "2020-06-01",
+      "2020-04-01-preview",
+      "2020-01-01-preview",
+      "2019-06-01",
+      "2019-02-01-preview",
+      "2019-01-01",
+      "2018-09-15-preview",
+      "2018-05-01-preview",
+      "2018-01-01",
+      "2017-09-15-preview",
+      "2017-06-15-preview",
+    ],
   },
 };
 
@@ -1668,11 +1728,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/eventSubscriptions. Registered at `@swamp/azure/eventgrid/event-subscription`. */
 export const model = {
   type: "@swamp/azure/eventgrid/event-subscription",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: getDeliveryAttributes, getFullUrl",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1777,6 +1842,32 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "getDeliveryAttributes": {
+      description: "Get all delivery attributes for an event subscription.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getDeliveryAttributes"],
+          "getDeliveryAttributes",
+          args,
+          false,
+        ),
+    },
+    "getFullUrl": {
+      description: "Get the full endpoint URL for an event subscription.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getFullUrl"],
+          "getFullUrl",
+          args,
+          false,
         ),
     },
   },

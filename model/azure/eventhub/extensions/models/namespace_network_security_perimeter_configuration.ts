@@ -34,6 +34,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -66,6 +67,23 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-07-01-preview",
       "2026-01-01",
       "2025-05-01-preview",
+      "2024-05-01-preview",
+      "2024-01-01",
+      "2023-01-01-preview",
+      "2022-10-01-preview",
+      "2022-01-01-preview",
+    ],
+  },
+  "createOrUpdate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.EventHub/namespaces/{namespaceName}/networkSecurityPerimeterConfigurations/{resourceAssociationName}/reconcile",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
       "2024-05-01-preview",
       "2024-01-01",
       "2023-01-01-preview",
@@ -252,12 +270,17 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/eventhub/namespace-network-security-perimeter-configuration",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, namespaceName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: createOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -315,6 +338,19 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "createOrUpdate": {
+      description: "Refreshes any information about the association.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["createOrUpdate"],
+          "createOrUpdate",
+          args,
+          true,
         ),
     },
   },

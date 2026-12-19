@@ -379,6 +379,40 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-08-01-preview",
     ],
   },
+  "mitigate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataBox/jobs/{jobName}/mitigate",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "customerResolutionCode",
+        "wire": "customerResolutionCode",
+      },
+      {
+        "arg": "serialNumberCustomerResolutionMap",
+        "wire": "serialNumberCustomerResolutionMap",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-02-01",
+      "2024-03-01-preview",
+      "2024-02-01-preview",
+      "2023-12-01",
+      "2023-03-01",
+      "2022-12-01",
+      "2022-10-01",
+      "2022-09-01",
+      "2022-02-01",
+      "2021-12-01",
+      "2021-08-01-preview",
+      "2021-05-01",
+      "2021-03-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -2096,12 +2130,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBox/jobs. Registered at `@swamp/azure/databox/job`. */
 export const model = {
   type: "@swamp/azure/databox/job",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: mitigate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2271,6 +2310,32 @@ export const model = {
           args,
           true,
         ),
+    },
+    "mitigate": {
+      description: "Request to mitigate for a given job",
+      arguments: z.object({
+        "customerResolutionCode": z.enum([
+          "None",
+          "MoveToCleanUpDevice",
+          "Resume",
+          "Restart",
+          "ReachOutToOperation",
+        ]).describe("Resolution code for the job").nullish(),
+        "serialNumberCustomerResolutionMap": z.record(
+          z.string(),
+          z.enum([
+            "None",
+            "MoveToCleanUpDevice",
+            "Resume",
+            "Restart",
+            "ReachOutToOperation",
+          ]).nullable(),
+        ).describe(
+          "Serial number and the customer resolution code corresponding to each serial number",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["mitigate"], "mitigate", args, true),
     },
   },
 };

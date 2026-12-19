@@ -31,10 +31,12 @@ import { z } from "npm:zod@4.6.7";
 import {
   type BodySpec,
   createOrReplace,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -71,6 +73,48 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-05-15",
       "2015-05-21-preview",
     ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DevTestLab/labs/{labName}/costs",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+      {
+        "arg": "$orderBy",
+        "wire": "$orderBy",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-05-21-preview",
+    ],
+  },
+  "refreshData": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DevTestLab/labs/{labName}/costs/{name}/refreshData",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2015-05-21-preview",
+    ],
+    "pathArgs": {
+      "name": "name",
+    },
   },
 };
 
@@ -457,11 +501,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevTestLab/labs/costs. Registered at `@swamp/azure/devtestlab/lab-cost`. */
 export const model = {
   type: "@swamp/azure/devtestlab/lab-cost",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list, refreshData",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -476,6 +525,12 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A lab-cost found by list, named from its ARM ID",
+      schema: LabCost,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -515,6 +570,42 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List lab-cost resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$filter": z.string().describe("The filter to apply on the operation.")
+          .optional(),
+        "$top": z.number().int().optional(),
+        "$orderBy": z.string().optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+    "refreshData": {
+      description:
+        "Refresh Lab's Cost Data. This operation can take a while to complete.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["refreshData"],
+          "refreshData",
+          args,
+          true,
+        ),
     },
   },
 };

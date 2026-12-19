@@ -493,6 +493,23 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-11-01",
     ],
   },
+  "snapshotPoliciesListVolumes": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NetApp/netAppAccounts/{accountName}/snapshotPolicies/{snapshotPolicyName}/listVolumes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-09-01",
+      "2020-08-01",
+      "2020-07-01",
+      "2020-06-01",
+      "2020-05-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -899,11 +916,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/snapshotPolicies. Registered at `@swamp/azure/netapp/net-app-account-snapshot-policy`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-snapshot-policy",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: snapshotPoliciesListVolumes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -997,6 +1019,19 @@ export const model = {
           RESOURCE,
           OPS["listVolumes"],
           "listVolumes",
+          args,
+          false,
+        ),
+    },
+    "snapshotPoliciesListVolumes": {
+      description: "Get volumes associated with snapshot policy",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["snapshotPoliciesListVolumes"],
+          "snapshotPoliciesListVolumes",
           args,
           false,
         ),

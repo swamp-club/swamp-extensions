@@ -500,6 +500,162 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-05-01-preview",
     ],
   },
+  "getBuildSourceUploadUrl": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ContainerRegistry/registries/{registryName}/listBuildSourceUploadUrl",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-03-01-preview",
+      "2019-06-01-preview",
+      "2019-04-01",
+      "2018-09-01",
+    ],
+  },
+  "listPolicies": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ContainerRegistry/registries/{registryName}/listPolicies",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-10-01",
+    ],
+  },
+  "scheduleRun": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ContainerRegistry/registries/{registryName}/scheduleRun",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "isArchiveEnabled",
+        "wire": "isArchiveEnabled",
+      },
+      {
+        "arg": "agentPoolName",
+        "wire": "agentPoolName",
+      },
+      {
+        "arg": "logTemplate",
+        "wire": "logTemplate",
+      },
+      {
+        "arg": "imageNames",
+        "wire": "imageNames",
+      },
+      {
+        "arg": "isPushEnabled",
+        "wire": "isPushEnabled",
+      },
+      {
+        "arg": "noCache",
+        "wire": "noCache",
+      },
+      {
+        "arg": "dockerFilePath",
+        "wire": "dockerFilePath",
+      },
+      {
+        "arg": "target",
+        "wire": "target",
+      },
+      {
+        "arg": "arguments",
+        "wire": "arguments",
+      },
+      {
+        "arg": "timeout",
+        "wire": "timeout",
+      },
+      {
+        "arg": "platform",
+        "wire": "platform",
+      },
+      {
+        "arg": "agentConfiguration",
+        "wire": "agentConfiguration",
+      },
+      {
+        "arg": "sourceLocation",
+        "wire": "sourceLocation",
+      },
+      {
+        "arg": "credentials",
+        "wire": "credentials",
+      },
+      {
+        "arg": "encodedTaskContent",
+        "wire": "encodedTaskContent",
+      },
+      {
+        "arg": "encodedValuesContent",
+        "wire": "encodedValuesContent",
+      },
+      {
+        "arg": "values",
+        "wire": "values",
+      },
+      {
+        "arg": "taskFilePath",
+        "wire": "taskFilePath",
+      },
+      {
+        "arg": "valuesFilePath",
+        "wire": "valuesFilePath",
+      },
+      {
+        "arg": "taskId",
+        "wire": "taskId",
+      },
+      {
+        "arg": "overrideTaskStepProperties",
+        "wire": "overrideTaskStepProperties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-03-01-preview",
+      "2019-06-01-preview",
+      "2019-04-01",
+      "2018-09-01",
+    ],
+  },
+  "updatePolicies": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ContainerRegistry/registries/{registryName}/updatePolicies",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "quarantinePolicy",
+        "wire": "quarantinePolicy",
+      },
+      {
+        "arg": "trustPolicy",
+        "wire": "trustPolicy",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-10-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1128,6 +1284,116 @@ const ImportSourceInput = z.object({
   ),
 });
 
+const ArgumentInput = z.object({
+  "name": z.string().describe("The name of the argument."),
+  "value": z.string().describe("The value of the argument."),
+  "isSecret": z.boolean().describe(
+    "Flag to indicate whether the argument represents a secret and want to be removed from build logs.",
+  ).nullish(),
+});
+
+const PlatformPropertiesInput = z.object({
+  "os": z.string().describe(
+    "The operating system type required for the run. Known values: Windows, Linux.",
+  ),
+  "architecture": z.string().describe(
+    "The OS architecture. Known values: amd64, x86, 386, arm, arm64.",
+  ).nullish(),
+  "variant": z.string().describe(
+    "Variant of the CPU. Known values: v6, v7, v8.",
+  ).nullish(),
+});
+
+const AgentPropertiesInput = z.object({
+  "cpu": z.number().int().describe(
+    "The CPU configuration in terms of number of cores required for the run.",
+  ).nullish(),
+});
+
+const SourceRegistryCredentialsInput = z.object({
+  "identity": z.string().describe(
+    "The Entra identity used for source registry login.\nThe value is `[system]` for system-assigned managed identity, `[caller]` for caller identity,\nand client ID for user-assigned managed identity.",
+  ).nullish(),
+  "loginMode": z.string().describe(
+    "The authentication mode which determines the source registry login scope. The credentials for the source registry\nwill be generated using the given scope. These credentials will be used to login to\nthe source registry during the run. Known values: None, Default.",
+  ).nullish(),
+});
+
+const SecretObjectInput = z.object({
+  "value": z.string().describe(
+    "The value of the secret. The format of this value will be determined\nbased on the type of the secret object. If the type is Opaque, the value will be\nused as is without any modification.",
+  ).nullish(),
+  "type": z.string().describe(
+    "The type of the secret object which determines how the value of the secret object has to be\ninterpreted. Known values: Opaque, Vaultsecret.",
+  ).nullish(),
+});
+
+const CustomRegistryCredentialsInput = z.object({
+  "userName": SecretObjectInput.describe(
+    "The username for logging into the custom registry.",
+  ).nullish(),
+  "password": SecretObjectInput.describe(
+    "The password for logging into the custom registry. The password is a secret\nobject that allows multiple ways of providing the value for it.",
+  ).nullish(),
+  "identity": z.string().describe(
+    "Indicates the managed identity assigned to the custom credential. If a user-assigned identity\nthis value is the Client ID. If a system-assigned identity, the value will be `system`. In\nthe case of a system-assigned identity, the Client ID will be determined by the runner. This\nidentity may be used to authenticate to key vault to retrieve credentials or it may be the only\nsource of authentication used for accessing the registry.",
+  ).nullish(),
+});
+
+const CredentialsInput = z.object({
+  "sourceRegistry": SourceRegistryCredentialsInput.describe(
+    "Describes the credential parameters for accessing the source registry.",
+  ).nullish(),
+  "customRegistries": z.record(
+    z.string(),
+    CustomRegistryCredentialsInput.nullable(),
+  ).describe(
+    "Describes the credential parameters for accessing other custom registries. The key\nfor the dictionary item will be the registry login server (myregistry.azurecr.io) and\nthe value of the item will be the registry credentials for accessing the registry.",
+  ).nullish(),
+});
+
+const SetValueInput = z.object({
+  "name": z.string().describe("The name of the overridable value."),
+  "value": z.string().describe("The overridable value."),
+  "isSecret": z.boolean().describe(
+    "Flag to indicate whether the value represents a secret or not.",
+  ).nullish(),
+});
+
+const OverrideTaskStepPropertiesInput = z.object({
+  "contextPath": z.string().describe(
+    "The source context against which run has to be queued.",
+  ).nullish(),
+  "file": z.string().describe("The file against which run has to be queued.")
+    .nullish(),
+  "arguments": z.array(ArgumentInput).describe(
+    "Gets or sets the collection of override arguments to be used when\nexecuting a build step.",
+  ).nullish(),
+  "target": z.string().describe(
+    "The name of the target build stage for the docker build.",
+  ).nullish(),
+  "values": z.array(SetValueInput).describe(
+    "The collection of overridable values that can be passed when running a Task.",
+  ).nullish(),
+  "updateTriggerToken": z.string().describe(
+    "Base64 encoded update trigger token that will be attached with the base image trigger webhook.",
+  ).nullish(),
+});
+
+const QuarantinePolicyInput2 = z.object({
+  "status": z.string().describe(
+    "The value that indicates whether the policy is enabled or not. Known values: enabled, disabled.",
+  ).nullish(),
+});
+
+const TrustPolicyInput2 = z.object({
+  "type": z.string().describe("The type of trust policy. Known values: Notary.")
+    .nullish(),
+  "status": z.string().describe(
+    "The value that indicates whether the policy is enabled or not. Known values: enabled, disabled.",
+  ).nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -1556,12 +1822,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerRegistry/registries. Registered at `@swamp/azure/containerregistry/registry`. */
 export const model = {
   type: "@swamp/azure/containerregistry/registry",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: getBuildSourceUploadUrl, listPolicies, scheduleRun, updatePolicies",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1753,6 +2025,131 @@ export const model = {
           args,
           true,
           "secretResult",
+        ),
+    },
+    "getBuildSourceUploadUrl": {
+      description:
+        "Get the upload location for the user to be able to upload the source.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getBuildSourceUploadUrl"],
+          "getBuildSourceUploadUrl",
+          args,
+          false,
+        ),
+    },
+    "listPolicies": {
+      description: "Lists the policies for the specified container registry.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listPolicies"],
+          "listPolicies",
+          args,
+          false,
+        ),
+    },
+    "scheduleRun": {
+      description:
+        "Schedules a new run based on the request parameters and add it to the run queue.",
+      arguments: z.object({
+        "type": z.string().describe("The type of the run request.").nullish(),
+        "isArchiveEnabled": z.boolean().describe(
+          "The value that indicates whether archiving is enabled for the run or not.",
+        ).nullish(),
+        "agentPoolName": z.string().describe(
+          "The dedicated agent pool for the run.",
+        ).nullish(),
+        "logTemplate": z.string().describe(
+          "The template that describes the repository and tag information for run log artifact.",
+        ).nullish(),
+        "imageNames": z.array(z.string()).describe(
+          "The fully qualified image names including the repository and tag.",
+        ).nullish(),
+        "isPushEnabled": z.boolean().describe(
+          "The value of this property indicates whether the image built should be pushed to the registry or not.",
+        ).nullish(),
+        "noCache": z.boolean().describe(
+          "The value of this property indicates whether the image cache is enabled or not.",
+        ).nullish(),
+        "dockerFilePath": z.string().describe(
+          "The Docker file path relative to the source location.",
+        ).nullish(),
+        "target": z.string().describe(
+          "The name of the target build stage for the docker build.",
+        ).nullish(),
+        "arguments": z.array(ArgumentInput).describe(
+          "The collection of override arguments to be used when executing the run.",
+        ).nullish(),
+        "timeout": z.number().int().describe("Run timeout in seconds.")
+          .nullish(),
+        "platform": PlatformPropertiesInput.describe(
+          "The platform properties against which the run has to happen.",
+        ).nullish(),
+        "agentConfiguration": AgentPropertiesInput.describe(
+          "The machine configuration of the run agent.",
+        ).nullish(),
+        "sourceLocation": z.string().describe(
+          "The URL(absolute or relative) of the source context. It can be an URL to a tar or git repository.\nIf it is relative URL, the relative path should be obtained from calling listBuildSourceUploadUrl API.",
+        ).nullish(),
+        "credentials": CredentialsInput.describe(
+          "The properties that describes a set of credentials that will be used when this run is invoked.",
+        ).nullish(),
+        "encodedTaskContent": z.string().describe(
+          "Base64 encoded value of the template/definition file content.",
+        ).nullish(),
+        "encodedValuesContent": z.string().describe(
+          "Base64 encoded value of the parameters/values file content.",
+        ).nullish(),
+        "values": z.array(SetValueInput).describe(
+          "The collection of overridable values that can be passed when running a task.",
+        ).nullish(),
+        "taskFilePath": z.string().describe(
+          "The template/definition file path relative to the source.",
+        ).nullish(),
+        "valuesFilePath": z.string().describe(
+          "The values/parameters file path relative to the source.",
+        ).nullish(),
+        "taskId": z.string().describe(
+          "The resource ID of task against which run has to be queued.",
+        ).nullish(),
+        "overrideTaskStepProperties": OverrideTaskStepPropertiesInput.describe(
+          "Set of overridable parameters that can be passed when running a Task.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["scheduleRun"],
+          "scheduleRun",
+          args,
+          true,
+        ),
+    },
+    "updatePolicies": {
+      description: "Updates the policies for the specified container registry.",
+      arguments: z.object({
+        "quarantinePolicy": QuarantinePolicyInput2.describe(
+          "An object that represents quarantine policy for a container registry.",
+        ).nullish(),
+        "trustPolicy": TrustPolicyInput2.describe(
+          "An object that represents content trust policy for a container registry.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updatePolicies"],
+          "updatePolicies",
+          args,
+          true,
         ),
     },
   },

@@ -1,6 +1,8 @@
 import { assertEquals } from "@std/assert";
 import {
   identity,
+  operationKey,
+  operationNames,
   planNames,
   renderNames,
   sameResource,
@@ -151,5 +153,64 @@ Deno.test("spellings that differ in the path as well as the type are one resourc
       identity("Microsoft.App/containerApps/labelHistory", `${base}/other/{l}`),
     ),
     false,
+  );
+});
+
+Deno.test("operationNames: a repeated route is keyed by group and name, not order", () => {
+  const R = "/subscriptions/{s}/providers/Microsoft.X/drills/{d}/start";
+  const a = {
+    kind: "action" as const,
+    verb: "POST",
+    path: R,
+    group: "Drills",
+    name: "start",
+  };
+  const b = {
+    kind: "action" as const,
+    verb: "POST",
+    path: R,
+    group: "DrillOps",
+    name: "start",
+  };
+  const base = operationKey("action", "POST", R);
+  // Recorded under the earlier, numbered keys.
+  const legacy = { [base]: "start", [`${base}#2`]: "drillOpsStart" };
+  const now = operationNames([a, b], legacy);
+  assertEquals(now.names, ["start", "drillOpsStart"]);
+  assertEquals(now.keys, [`${base} Drills.start`, `${base} DrillOps.start`]);
+  const recorded: Record<string, string> = { ...legacy };
+  now.keys.forEach((k, i) => recorded[k] = now.names[i]!);
+  // Reordered: each keeps its name.
+  assertEquals(operationNames([b, a], recorded).names, [
+    "drillOpsStart",
+    "start",
+  ]);
+  // The first gone: the second keeps its name, not the route's.
+  assertEquals(operationNames([b], recorded).names, ["drillOpsStart"]);
+  // Not yet re-recorded and the first gone: matched by name, not position.
+  assertEquals(operationNames([b], legacy).names, ["drillOpsStart"]);
+});
+
+Deno.test("operationNames: a route declared again keeps its name on the first operation", () => {
+  const R = "/subscriptions/{s}/providers/Microsoft.X/things/{t}/listKeys";
+  const old = {
+    kind: "action" as const,
+    verb: "POST",
+    path: R,
+    group: "Things",
+    name: "listKeys",
+  };
+  const added = {
+    kind: "action" as const,
+    verb: "POST",
+    path: R,
+    group: "Things",
+    name: "listKeysV2",
+  };
+  const base = operationKey("action", "POST", R);
+  // The new one first: the published name still goes to the old one.
+  assertEquals(
+    operationNames([added, old], { [base]: "listKeys" }).names,
+    [undefined, "listKeys"],
   );
 });

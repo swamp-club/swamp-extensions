@@ -48,9 +48,78 @@ export function operationKey(
 }
 
 /**
- * Keys for a model's operations in order: operationKey, numbered from the
- * second operation with the same key (#2, #3), since a spec can declare one
- * route twice (listWithSecretsByAgent and ...V1).
+ * Keys for a model's operations, and the names each was published under.
+ *
+ * A spec can declare one route twice (listWithSecretsByAgent and ...V1, or
+ * the same action in two operation groups). Such operations are keyed by
+ * route, operation group and name, never by their order, so removing or
+ * reordering one can't give another its name. Names recorded under the
+ * earlier, numbered keys (route, route#2, ...) still apply, matched by the
+ * name the rules give an operation; never by position, which is what made
+ * those keys unsafe (generation has recorded every repeated route's
+ * operations under their own keys since).
+ */
+export function operationNames(
+  ops: {
+    kind: "action" | "list";
+    verb: string;
+    path: string;
+    group: string;
+    name: string;
+  }[],
+  published: Record<string, string>,
+): { keys: string[]; names: (string | undefined)[] } {
+  const bases = ops.map((o) => operationKey(o.kind, o.verb, o.path));
+  const count = new Map<string, number>();
+  for (const b of bases) count.set(b, (count.get(b) ?? 0) + 1);
+  const own = ops.map((o, i) => `${bases[i]} ${o.group}.${o.name}`);
+  // Two operations with one route, group and name: numbered after all.
+  const seen = new Map<string, number>();
+  const keys = ops.map((_, i) => {
+    if (count.get(bases[i])! === 1) return bases[i];
+    const n = (seen.get(own[i]) ?? 0) + 1;
+    seen.set(own[i], n);
+    return n === 1 ? own[i] : `${own[i]}#${n}`;
+  });
+  // A route declared once takes its own key's name if it has one (it was
+  // repeated once), else the route's, unless the route was recorded repeated:
+  // then the name is matched below, as that key may be another operation's.
+  const names: (string | undefined)[] = keys.map((k, i) =>
+    count.get(bases[i])! > 1 ? published[k] : published[own[i]] ??
+      (published[`${bases[i]}#2`] ? undefined : published[k])
+  );
+  // The earlier, numbered keys, per route.
+  for (const base of count.keys()) {
+    const legacy: string[] = [];
+    for (let k = 1; published[k === 1 ? base : `${base}#${k}`]; k++) {
+      legacy.push(published[k === 1 ? base : `${base}#${k}`]);
+    }
+    if (!legacy.length) continue;
+    const idx = bases.flatMap((b, i) => b === base ? [i] : []);
+    const free = new Set(legacy.filter((l) => !names.includes(l)));
+    // By the name the rules give it: with its group as a prefix first (two
+    // operations of one name differ only by group), then alone.
+    const prefixed = (o: (typeof ops)[number]) =>
+      o.group.charAt(0).toLowerCase() + o.group.slice(1) +
+      o.name.charAt(0).toUpperCase() + o.name.slice(1);
+    for (const natural of [prefixed, (o: (typeof ops)[number]) => o.name]) {
+      for (const i of idx) {
+        const x = natural(ops[i]);
+        if (names[i] === undefined && free.has(x)) {
+          names[i] = x;
+          free.delete(x);
+        }
+      }
+    }
+  }
+  return { keys, names };
+}
+
+/**
+ * The earlier keys, by position: operationKey, numbered from the second
+ * operation with the same key (#2, #3). Seeding (seedMethods) reads published
+ * files, which don't say an operation's group, so it records these;
+ * operationNames still finds names recorded under them.
  */
 export function operationKeys(
   ops: { kind: "action" | "list"; verb: string; path: string }[],

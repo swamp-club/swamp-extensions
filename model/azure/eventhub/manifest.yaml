@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/eventhub"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.EventHub infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: namespace_disaster_recovery_config_authorization_rule, namespace_network_security_perimeter_configuration
+  - Updated: namespace_network_security_perimeter_configuration, namespace
 models:
   - cluster.ts
   - cluster_upgrade_preference.ts

@@ -111,6 +111,69 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-04-01",
     ],
   },
+  "recipientTransfersGet": {
+    "verb": "GET",
+    "path": "/providers/Microsoft.Billing/transfers/{transferName}/",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "recipientTransfersAccept": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/transfers/{transferName}/acceptTransfer",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+      "2018-11-01-preview",
+    ],
+  },
+  "recipientTransfersDecline": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/transfers/{transferName}/declineTransfer",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+      "2018-11-01-preview",
+    ],
+  },
+  "recipientTransfersValidate": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/transfers/{transferName}/validateTransfer",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -140,6 +203,20 @@ const ProductDetailsInput = z.object({
 
 const AcceptTransferPropertiesInput = z.object({
   "productDetails": z.array(ProductDetailsInput).describe(
+    "Request parameters to accept transfer.",
+  ).nullish(),
+});
+
+const ProductDetailsInput2 = z.object({
+  "productType": z.string().describe(
+    "Type of the product that is transferred. Known values: AzureSubscription, AzureReservation.",
+  ).nullish(),
+  "productId": z.string().describe("The ID of the product that is transferred.")
+    .nullish(),
+});
+
+const AcceptTransferPropertiesInput2 = z.object({
+  "productDetails": z.array(ProductDetailsInput2).describe(
     "Request parameters to accept transfer.",
   ).nullish(),
 });
@@ -255,11 +332,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/transfers. Registered at `@swamp/azure/billing/transfer`. */
 export const model = {
   type: "@swamp/azure/billing/transfer",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: recipientTransfersGet, recipientTransfersAccept, recipientTransfersDecline, recipientTransfersValidate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -343,6 +426,67 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["decline"], "decline", args, true),
+    },
+    "recipientTransfersGet": {
+      description: "Gets the transfer with given transfer Id.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["recipientTransfersGet"],
+          "recipientTransfersGet",
+          args,
+          false,
+        ),
+    },
+    "recipientTransfersAccept": {
+      description: "Accepts a transfer request.",
+      arguments: z.object({
+        "properties": AcceptTransferPropertiesInput2.describe(
+          "Request parameters to accept transfer.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["recipientTransfersAccept"],
+          "recipientTransfersAccept",
+          args,
+          true,
+        ),
+    },
+    "recipientTransfersDecline": {
+      description: "Declines a transfer request.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["recipientTransfersDecline"],
+          "recipientTransfersDecline",
+          args,
+          true,
+        ),
+    },
+    "recipientTransfersValidate": {
+      description:
+        "Validates if a subscription or a reservation can be transferred. Use this operation to validate your subscriptions or reservation before using the accept transfer operation.",
+      arguments: z.object({
+        "properties": AcceptTransferPropertiesInput2.describe(
+          "Request parameters to accept transfer.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["recipientTransfersValidate"],
+          "recipientTransfersValidate",
+          args,
+          true,
+        ),
     },
   },
 };

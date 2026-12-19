@@ -221,6 +221,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-01-01-preview",
     ],
   },
+  "listAuthorizationRules": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.NotificationHubs/namespaces/{namespaceName}/AuthorizationRules",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-09-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1551,11 +1564,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NotificationHubs/namespaces. Registered at `@swamp/azure/notificationhubs/namespace`. */
 export const model = {
   type: "@swamp/azure/notificationhubs/namespace",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listAuthorizationRules",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1688,6 +1706,20 @@ export const model = {
           RESOURCE,
           OPS["getPnsCredentials"],
           "getPnsCredentials",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "listAuthorizationRules": {
+      description: "Gets the authorization rules for a namespace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listAuthorizationRules"],
+          "listAuthorizationRules",
           args,
           false,
           "secretResult",

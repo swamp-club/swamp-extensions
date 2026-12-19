@@ -32,6 +32,7 @@ import {
   type BodySpec,
   createOrReplace,
   deleteResource,
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -78,6 +79,32 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": false,
     "versions": [
       "2018-09-15",
+      "2016-05-15",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DevTestLab/labs/{labName}/servicerunners",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+      {
+        "arg": "$orderby",
+        "wire": "$orderby",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2016-05-15",
     ],
   },
@@ -230,11 +257,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevTestLab/labs/servicerunners. Registered at `@swamp/azure/devtestlab/lab-servicerunner`. */
 export const model = {
   type: "@swamp/azure/devtestlab/lab-servicerunner",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -250,6 +282,12 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A lab-servicerunner found by list, named from its ARM ID",
+      schema: ServiceRunner,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -287,6 +325,32 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List lab-servicerunner resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$filter": z.string().describe("The filter to apply to the operation.")
+          .optional(),
+        "$top": z.number().int().describe(
+          "The maximum number of resources to return from the operation.",
+        ).optional(),
+        "$orderby": z.string().describe(
+          "The ordering expression for the results, using OData notation.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
   },
 };

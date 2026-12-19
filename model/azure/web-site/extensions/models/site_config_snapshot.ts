@@ -29,6 +29,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  listResources,
   type ModelContext,
   type OpDescriptor,
   readState,
@@ -54,6 +55,36 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-03-01-preview",
       "2025-05-01",
       "2025-03-01",
+      "2024-11-01",
+      "2024-04-01",
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+      "2021-02-01",
+      "2021-01-15",
+      "2021-01-01",
+      "2020-12-01",
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+      "2018-11-01",
+      "2018-02-01",
+      "2016-08-01",
+    ],
+  },
+  "list:listConfigurationSnapshotInfo": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/config/web/snapshots",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2024-11-01",
       "2024-04-01",
       "2023-12-01",
@@ -635,7 +666,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/sites/config/snapshots. Registered at `@swamp/azure/web-site/site-config-snapshot`. */
 export const model = {
   type: "@swamp/azure/web-site/site-config-snapshot",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: list",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {
@@ -648,6 +686,13 @@ export const model = {
     result: {
       description: "Response body of an action",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A site-config-snapshot found by list, named from its ARM ID",
+      schema: SiteConfigResource,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -666,6 +711,26 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List site-config-snapshot resources; each is stored as an item named from its ARM ID. Operations: listConfigurationSnapshotInfo.",
+      arguments: z.object({
+        listOperation: z.enum(["listConfigurationSnapshotInfo"]).default(
+          "listConfigurationSnapshotInfo",
+        )
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
     },
     "recoverSiteConfigurationSnapshot": {
       description:

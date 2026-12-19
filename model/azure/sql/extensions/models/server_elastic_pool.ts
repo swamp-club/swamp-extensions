@@ -382,6 +382,65 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-06-01-preview",
     ],
   },
+  "elasticPoolActivitiesListByElasticPool": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/elasticPools/{elasticPoolName}/elasticPoolActivity",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-04-01-legacy",
+      "2014-04-01",
+    ],
+  },
+  "elasticPoolDatabaseActivitiesListByElasticPool": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/elasticPools/{elasticPoolName}/elasticPoolDatabaseActivity",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-04-01-legacy",
+      "2014-04-01",
+    ],
+  },
+  "listMetricDefinitions": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/elasticPools/{elasticPoolName}/metricDefinitions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-04-01",
+    ],
+  },
+  "listMetrics": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Sql/servers/{serverName}/elasticPools/{elasticPoolName}/metrics",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-04-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -796,12 +855,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Sql/servers/elasticPools. Registered at `@swamp/azure/sql/server-elastic-pool`. */
 export const model = {
   type: "@swamp/azure/sql/server-elastic-pool",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, serverName, name, tags, location, properties, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: elasticPoolActivitiesListByElasticPool, elasticPoolDatabaseActivitiesListByElasticPool, listMetricDefinitions, listMetrics",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -926,6 +991,62 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["failover"], "failover", args, true),
+    },
+    "elasticPoolActivitiesListByElasticPool": {
+      description: "Returns elastic pool activities.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["elasticPoolActivitiesListByElasticPool"],
+          "elasticPoolActivitiesListByElasticPool",
+          args,
+          false,
+        ),
+    },
+    "elasticPoolDatabaseActivitiesListByElasticPool": {
+      description: "Returns activity on databases inside of an elastic pool.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["elasticPoolDatabaseActivitiesListByElasticPool"],
+          "elasticPoolDatabaseActivitiesListByElasticPool",
+          args,
+          false,
+        ),
+    },
+    "listMetricDefinitions": {
+      description: "Returns elastic pool metric definitions.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetricDefinitions"],
+          "listMetricDefinitions",
+          args,
+          false,
+        ),
+    },
+    "listMetrics": {
+      description: "Returns elastic pool  metrics.",
+      arguments: z.object({
+        "$filter": z.string().describe(
+          "An OData filter expression that describes a subset of metrics to return.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMetrics"],
+          "listMetrics",
+          args,
+          false,
+        ),
     },
   },
 };

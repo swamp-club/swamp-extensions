@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/dataprotection"
-version: "2026.12.18.2"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DataProtection infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: backup_vault_cross_tenant_vault_mapping_backup_instance_operation_status, location_operation_status, operation_status
+  - Updated: backup_vault_backup_job
 models:
   - backup_vault.ts
   - backup_vault_backup_instance.ts

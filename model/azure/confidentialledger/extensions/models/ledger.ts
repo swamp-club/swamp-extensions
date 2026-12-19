@@ -235,6 +235,30 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-06-28-preview",
     ],
   },
+  "backup": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ConfidentialLedger/ledgers/{ledgerName}/backup",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "restoreRegion",
+        "wire": "restoreRegion",
+      },
+      {
+        "arg": "uri",
+        "wire": "uri",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-09-19-preview",
+      "2024-07-09-preview",
+      "2023-06-28-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -657,11 +681,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ConfidentialLedger/ledgers. Registered at `@swamp/azure/confidentialledger/ledger`. */
 export const model = {
   type: "@swamp/azure/confidentialledger/ledger",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: backup",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -785,6 +814,20 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["restore"], "restore", args, true),
+    },
+    "backup": {
+      description:
+        "Copies the ledger files and the service certificate to a customer's storage account of choice.",
+      arguments: z.object({
+        "restoreRegion": z.string().describe(
+          "The region where the exported ledger files will eventually be restored to.",
+        ).nullish(),
+        "uri": z.string().meta({ sensitive: true }).describe(
+          "SAS URI used to access the Fileshare for exporting ledger files.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["backup"], "backup", args, true),
     },
   },
 };

@@ -34,6 +34,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -129,6 +130,34 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-06-01-preview",
       "2021-02-01-preview",
       "2021-01-01",
+    ],
+  },
+  "generateProgressUrl": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataProtection/backupVaults/{vaultName}/backupJobs/{jobId}/generateProgressUrl",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-02-01-preview",
+      "2023-08-01-preview",
+    ],
+  },
+  "triggerCancel": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataProtection/backupVaults/{vaultName}/backupJobs/{jobId}/triggerCancel",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2024-02-01-preview",
+      "2023-08-01-preview",
     ],
   },
 };
@@ -390,11 +419,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataProtection/backupVaults/backupJobs. Registered at `@swamp/azure/dataprotection/backup-vault-backup-job`. */
 export const model = {
   type: "@swamp/azure/dataprotection/backup-vault-backup-job",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: subscriptionId, resourceGroupName, vaultName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: generateProgressUrl, triggerCancel",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -417,6 +451,14 @@ export const model = {
       description:
         "A backup-vault-backup-job found by list, named from its ARM ID",
       schema: AzureBackupJobResource,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -451,6 +493,35 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "generateProgressUrl": {
+      description:
+        "Generates read SAS URL for a blob from which current job progress can be read.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["generateProgressUrl"],
+          "generateProgressUrl",
+          args,
+          true,
+          "secretResult",
+        ),
+    },
+    "triggerCancel": {
+      description:
+        "Triggers cancellation of Job and returns an OperationID to track.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["triggerCancel"],
+          "triggerCancel",
+          args,
+          true,
         ),
     },
   },

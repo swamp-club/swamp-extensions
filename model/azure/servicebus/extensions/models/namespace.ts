@@ -271,6 +271,51 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-04-01",
     ],
   },
+  "listPostAuthorizationRules": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ServiceBus/namespaces/{namespaceName}/AuthorizationRules",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-09-01",
+    ],
+  },
+  "messagingPlanGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ServiceBus/namespaces/{namespaceName}/messagingplan",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-09-01",
+    ],
+  },
+  "migrate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ServiceBus/namespaces/{namespaceName}/migrate",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "targetNamespaceType",
+        "wire": "targetNamespaceType",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2018-01-01-preview",
+      "2017-04-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1046,12 +1091,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceBus/namespaces. Registered at `@swamp/azure/servicebus/namespace`. */
 export const model = {
   type: "@swamp/azure/servicebus/namespace",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: listPostAuthorizationRules, messagingPlanGet, migrate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1072,6 +1123,14 @@ export const model = {
     item: {
       description: "A namespace found by list, named from its ARM ID",
       schema: SBNamespace,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -1175,6 +1234,48 @@ export const model = {
           args,
           true,
         ),
+    },
+    "listPostAuthorizationRules": {
+      description: "Gets the authorization rules for a namespace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listPostAuthorizationRules"],
+          "listPostAuthorizationRules",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "messagingPlanGet": {
+      description: "Gets a description for the specified namespace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["messagingPlanGet"],
+          "messagingPlanGet",
+          args,
+          false,
+        ),
+    },
+    "migrate": {
+      description:
+        "This operation Migrate the given namespace to provided name type",
+      arguments: z.object({
+        "targetNamespaceType": z.enum([
+          "Messaging",
+          "NotificationHub",
+          "Mixed",
+          "EventHub",
+          "Relay",
+        ]).describe("Type of namespaces").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["migrate"], "migrate", args, true),
     },
   },
 };

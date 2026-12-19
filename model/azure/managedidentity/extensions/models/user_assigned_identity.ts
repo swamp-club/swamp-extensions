@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -166,6 +167,57 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-11-30",
       "2015-08-31-preview",
     ],
+  },
+  "listAssociatedResources": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{resourceName}/listAssociatedResources",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$orderby",
+        "wire": "$orderby",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+      {
+        "arg": "$skip",
+        "wire": "$skip",
+      },
+      {
+        "arg": "$skiptoken",
+        "wire": "$skiptoken",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-01-31-preview",
+      "2021-09-30-preview",
+    ],
+  },
+  "revokeTokens": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{revokeTokenResourceName}/revokeTokens",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-07-31-preview",
+    ],
+    "pathArgs": {
+      "revokeTokenResourceName": "name",
+    },
   },
 };
 
@@ -375,11 +427,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedIdentity/userAssignedIdentities. Registered at `@swamp/azure/managedidentity/user-assigned-identity`. */
 export const model = {
   type: "@swamp/azure/managedidentity/user-assigned-identity",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listAssociatedResources, revokeTokens",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -464,6 +521,47 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listAssociatedResources": {
+      description: "Lists the associated resources for this identity.",
+      arguments: z.object({
+        "$filter": z.string().describe(
+          "OData filter expression to apply to the query.",
+        ).optional(),
+        "$orderby": z.string().describe(
+          "OData orderBy expression to apply to the query.",
+        ).optional(),
+        "$top": z.number().int().describe("Number of records to return.")
+          .optional(),
+        "$skip": z.number().int().describe("Number of records to skip.")
+          .optional(),
+        "$skiptoken": z.string().describe(
+          "A skip token is used to continue retrieving items after an operation returns a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skipToken parameter that specifies a starting point to use for subsequent calls.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listAssociatedResources"],
+          "listAssociatedResources",
+          args,
+          false,
+        ),
+    },
+    "revokeTokens": {
+      description:
+        "Revoke all tokens issued in the past for a specified user assigned identity.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["revokeTokens"],
+          "revokeTokens",
+          args,
+          true,
         ),
     },
   },

@@ -301,6 +301,39 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-01-01-preview",
     ],
   },
+  "listHealthDetails": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DevCenter/networkConnections/{networkConnectionName}/healthChecks",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-04-01-preview",
+      "2025-02-01",
+      "2024-10-01-preview",
+      "2024-08-01-preview",
+      "2024-07-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01-preview",
+      "2024-02-01",
+      "2023-10-01-preview",
+      "2023-08-01-preview",
+      "2023-04-01",
+      "2023-01-01-preview",
+      "2022-11-11-preview",
+      "2022-10-12-preview",
+      "2022-09-01-preview",
+      "2022-08-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -544,12 +577,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/networkConnections. Registered at `@swamp/azure/devcenter/network-connection`. */
 export const model = {
   type: "@swamp/azure/devcenter/network-connection",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listHealthDetails",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -665,6 +703,23 @@ export const model = {
           RESOURCE,
           OPS["listOutboundNetworkDependenciesEndpoints"],
           "listOutboundNetworkDependenciesEndpoints",
+          args,
+          false,
+        ),
+    },
+    "listHealthDetails": {
+      description: "Lists health check status details.",
+      arguments: z.object({
+        "$top": z.number().int().describe(
+          "The maximum number of resources to return from the operation. Example: '$top=10'.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listHealthDetails"],
+          "listHealthDetails",
           args,
           false,
         ),

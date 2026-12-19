@@ -186,6 +186,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-02-01-preview",
     ],
   },
+  "getStatus": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ManagedNetworkFabric/networkDevices/{networkDeviceName}/networkInterfaces/{networkInterfaceName}/getStatus",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -448,12 +461,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ManagedNetworkFabric/networkDevices/networkInterfaces. Registered at `@swamp/azure/managednetworkfabric/network-device-network-interface`. */
 export const model = {
   type: "@swamp/azure/managednetworkfabric/network-device-network-interface",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, networkDeviceName, name, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: getStatus",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -579,6 +597,19 @@ export const model = {
           "updateAdministrativeState",
           args,
           true,
+        ),
+    },
+    "getStatus": {
+      description: "Get the running status of the Network Interface.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getStatus"],
+          "getStatus",
+          args,
+          false,
         ),
     },
   },

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/billing"
-version: "2026.12.18.2"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Billing infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: billing_account_invoice_section_transfer
+  - Updated: billing_account_billing_profile_customer_transfer, billing_account_billing_profile_customer, billing_account_billing_profile_invoice_section_transfer, billing_account_billing_profile_invoice_section, billing_account_billing_profile_payment_method_link, billing_account_billing_profile, billing_account_customer, billing_account_product, billing_account, transfer
 models:
   - billing_account.ts
   - billing_account_agreement.ts

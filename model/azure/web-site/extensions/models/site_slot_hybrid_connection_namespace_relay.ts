@@ -37,6 +37,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -183,6 +184,21 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-09-01",
       "2020-06-01",
       "2019-08-01",
+      "2018-11-01",
+      "2018-02-01",
+      "2016-08-01",
+    ],
+  },
+  "listHybridConnectionKeysSlot": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/slots/{slot}/hybridConnectionNamespaces/{namespaceName}/relays/{relayName}/listKeys",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2018-11-01",
       "2018-02-01",
       "2016-08-01",
@@ -387,7 +403,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/sites/slots/hybridConnectionNamespaces/relays. Registered at `@swamp/azure/web-site/site-slot-hybrid-connection-namespace-relay`. */
 export const model = {
   type: "@swamp/azure/web-site/site-slot-hybrid-connection-namespace-relay",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: listHybridConnectionKeysSlot",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {
@@ -446,6 +469,19 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    "listHybridConnectionKeysSlot": {
+      description: "Gets the send key name and value for a Hybrid Connection.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listHybridConnectionKeysSlot"],
+          "listHybridConnectionKeysSlot",
+          args,
+          false,
+        ),
     },
   },
 };

@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -182,6 +183,45 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-04-01-preview",
       "2025-01-01-preview",
       "2024-10-01-preview",
+      "2024-04-01-preview",
+      "2024-01-01-preview",
+      "2023-08-01-preview",
+    ],
+  },
+  "getStatus": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/inferencePools/{inferencePoolName}/getStatus",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01-preview",
+      "2024-01-01-preview",
+      "2023-08-01-preview",
+    ],
+  },
+  "listSkus": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/inferencePools/{inferencePoolName}/skus",
+    "lro": false,
+    "query": [
+      {
+        "arg": "count",
+        "wire": "count",
+      },
+      {
+        "arg": "$skip",
+        "wire": "$skip",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2024-04-01-preview",
       "2024-01-01-preview",
       "2023-08-01-preview",
@@ -586,12 +626,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces/inferencePools. Registered at `@swamp/azure/machinelearningservices/workspace-inference-pool`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace-inference-pool",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, workspaceName, name, tags, location, properties, identity, kind, sku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: getStatus, listSkus",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -689,6 +734,31 @@ export const model = {
           OPS["list:" + args.listOperation],
           args,
         ),
+    },
+    "getStatus": {
+      description: "Retrieve inference pool status.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getStatus"],
+          "getStatus",
+          args,
+          false,
+        ),
+    },
+    "listSkus": {
+      description: "List Inference Pool Skus.",
+      arguments: z.object({
+        "count": z.number().int().describe(
+          "Number of Skus to be retrieved in a page of results.",
+        ).optional(),
+        "$skip": z.string().describe("Continuation token for pagination.")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["listSkus"], "listSkus", args, false),
     },
   },
 };

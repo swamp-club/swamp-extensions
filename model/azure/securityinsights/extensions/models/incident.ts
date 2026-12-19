@@ -483,6 +483,43 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-04-01",
     ],
   },
+  "createTeam": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OperationalInsights/workspaces/{workspaceName}/providers/Microsoft.SecurityInsights/incidents/{incidentId}/createTeam",
+    "lro": false,
+    "query": [],
+    "bodyFields": [],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-10-01-preview",
+      "2024-04-01-preview",
+      "2024-01-01-preview",
+      "2023-12-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-08-01-preview",
+      "2023-07-01-preview",
+      "2023-06-01-preview",
+      "2023-05-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01-preview",
+      "2023-02-01-preview",
+      "2022-12-01-preview",
+      "2022-11-01-preview",
+      "2022-10-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01-preview",
+      "2022-07-01-preview",
+      "2022-06-01-preview",
+      "2022-05-01-preview",
+      "2022-04-01-preview",
+      "2022-01-01-preview",
+      "2021-10-01-preview",
+      "2021-09-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -835,11 +872,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SecurityInsights/incidents. Registered at `@swamp/azure/securityinsights/incident`. */
 export const model = {
   type: "@swamp/azure/securityinsights/incident",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: createTeam",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -981,6 +1023,20 @@ export const model = {
           "listEntities",
           args,
           false,
+        ),
+    },
+    "createTeam": {
+      description:
+        "Creates a Microsoft team to investigate the incident by sharing information and insights between participants.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["createTeam"],
+          "createTeam",
+          args,
+          true,
         ),
     },
   },

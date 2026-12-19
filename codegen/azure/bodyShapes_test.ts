@@ -747,11 +747,21 @@ Deno.test("two operations on one route keep both their names", () => {
     "listWithSecrets",
     "listWithSecretsV1",
   ]);
-  // Seeded from the rendered file and fed back: unchanged.
+  // Seeded from the rendered file (which records the earlier, numbered
+  // keys) and fed back: the same names, now under keys order can't change.
   const seeded = seedMethods(first.render("2026.01.01.1"));
-  assertEquals(seeded, first.methodNames);
+  assertEquals(
+    Object.values(seeded).sort(),
+    Object.values(first.methodNames).sort(),
+  );
   assertEquals(
     renderWith([op("read", "GET"), a, b], seeded).methodNames,
-    seeded,
+    first.methodNames,
   );
+  // Reordered, or with the first gone, each keeps its own name.
+  const recorded = { ...seeded, ...first.methodNames };
+  const swapped = renderWith([op("read", "GET"), b, a], recorded);
+  assertEquals(swapped.methodNames, first.methodNames);
+  const onlyB = renderWith([op("read", "GET"), b], recorded).methodNames;
+  assertEquals(Object.values(onlyB), ["listWithSecretsV1"]);
 });

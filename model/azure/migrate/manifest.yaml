@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/migrate"
-version: "2026.12.18.2"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Migrate infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: assessment_project_assessment_assessed_machine, assessment_project_avs_assessment_avs_assessed_machine, assessment_project_group_assessment_assessed_machine, assessment_project_group_avs_assessment_avs_assessed_machine, assessment_project_machine
+  - Updated: assessment_project_aks_assessment
 models:
   - assessment_project.ts
   - assessment_project_aks_assessment.ts

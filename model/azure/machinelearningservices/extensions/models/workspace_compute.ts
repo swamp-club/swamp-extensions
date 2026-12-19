@@ -838,6 +838,24 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-08-01-preview",
     ],
   },
+  "updateSchedules": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/computes/{computeName}/updateSchedules",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "computeStartStop",
+        "wire": "computeStartStop",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2021-03-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1825,6 +1843,57 @@ const ComputeInstanceDataMountInput: z.ZodType = z.object({
   "error": z.string().describe("Error of this data mount.").nullish(),
 });
 
+const RecurrenceScheduleInput: z.ZodType = z.object({
+  "minutes": z.array(z.number().int()).describe("The minutes.").nullish(),
+  "hours": z.array(z.number().int()).describe("The hours.").nullish(),
+  "weekDays": z.array(
+    z.enum([
+      "Sunday",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+    ]),
+  ).describe("The days of the week.").nullish(),
+});
+
+const RecurrenceInput2: z.ZodType = z.object({
+  "frequency": z.string().describe(
+    "The recurrence frequency. Known values: NotSpecified, Second, Minute, Hour, Day, Week, Month, Year.",
+  ).nullish(),
+  "interval": z.number().int().describe("The interval.").nullish(),
+  "startTime": z.string().describe("The start time.").nullish(),
+  "timeZone": z.string().describe("The time zone.").nullish(),
+  "schedule": RecurrenceScheduleInput.describe("The recurrence schedule")
+    .nullish(),
+});
+
+const CronInput2: z.ZodType = z.object({
+  "startTime": z.string().describe("The start time.").nullish(),
+  "timeZone": z.string().describe("The time zone.").nullish(),
+  "expression": z.string().describe("The cron expression.").nullish(),
+});
+
+const ComputeStartStopScheduleInput2: z.ZodType = z.object({
+  "status": z.string().describe(
+    "The schedule status. Known values: Enabled, Disabled.",
+  ).nullish(),
+  "triggerType": z.string().describe(
+    "The schedule trigger type. Known values: Recurrence, Cron.",
+  ).nullish(),
+  "action": z.string().describe(
+    "The compute power action. Known values: Start, Stop.",
+  ).nullish(),
+  "recurrence": RecurrenceInput2.describe(
+    "The workflow trigger recurrence for ComputeStartStop schedule type.",
+  ).nullish(),
+  "cron": CronInput2.describe(
+    "The workflow trigger cron for ComputeStartStop schedule type.",
+  ).nullish(),
+});
+
 const SystemData: z.ZodType = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -2193,12 +2262,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces/computes. Registered at `@swamp/azure/machinelearningservices/workspace-compute`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace-compute",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, workspaceName, name, properties, location, tags, sku, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: updateSchedules",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2416,6 +2490,23 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["resize"], "resize", args, true),
+    },
+    "updateSchedules": {
+      description: "Updates schedules of a compute instance",
+      arguments: z.object({
+        "computeStartStop": z.array(ComputeStartStopScheduleInput2).describe(
+          "The list of compute start stop schedules to be applied.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateSchedules"],
+          "updateSchedules",
+          args,
+          true,
+        ),
     },
   },
 };

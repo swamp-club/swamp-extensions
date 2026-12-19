@@ -37,6 +37,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -220,6 +221,27 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-02-01-preview",
     ],
   },
+  "byNetworkGroup": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/networkGroups/{networkGroupName}/listEffectiveVirtualNetworks",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "skipToken",
+        "wire": "skipToken",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-04-01-preview",
+      "2022-02-01-preview",
+      "2021-05-01-preview",
+      "2021-02-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -382,7 +404,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/networkManagers/networkGroups. Registered at `@swamp/azure/network-manager/network-manager-network-group`. */
 export const model = {
   type: "@swamp/azure/network-manager/network-manager-network-group",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: byNetworkGroup",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {
@@ -470,6 +499,24 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "byNetworkGroup": {
+      description:
+        "Lists all effective virtual networks by specified network group.",
+      arguments: z.object({
+        "skipToken": z.string().describe(
+          "When present, the value can be passed to a subsequent query call (together with the same query and scopes used in the current request) to retrieve the next page of data.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["byNetworkGroup"],
+          "byNetworkGroup",
+          args,
+          true,
         ),
     },
   },

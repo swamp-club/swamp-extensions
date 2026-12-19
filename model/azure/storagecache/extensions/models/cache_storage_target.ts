@@ -35,6 +35,7 @@ import {
   listResources,
   type ModelContext,
   type OpDescriptor,
+  patchResource,
   readState,
   type ResourceDescriptor,
   runAction,
@@ -98,6 +99,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-10-01",
       "2020-03-01",
       "2019-11-01",
+      "2019-08-01-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/Microsoft.StorageCache/caches/{cacheName}/storageTargets/{storageTargetName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
       "2019-08-01-preview",
     ],
   },
@@ -480,31 +494,15 @@ const NamespaceJunctionInput = z.object({
   ).nullish(),
 });
 
-const Nfs3TargetInput = z.object({
-  "target": z.string().describe(
-    "IP address or host name of an NFSv3 host (e.g., 10.0.44.44). Set at create; cannot change.",
+const NamespaceJunctionInput2 = z.object({
+  "namespacePath": z.string().describe(
+    "Namespace path on a cache for a storage target.",
   ).nullish(),
-  "usageModel": z.string().describe(
-    "Identifies the StorageCache usage model to be used for this storage target.",
+  "targetPath": z.string().describe(
+    "Path in storage target to which namespacePath points.",
   ).nullish(),
-  "verificationTimer": z.number().int().describe(
-    "Amount of time (in seconds) the cache waits before it checks the back-end storage for file updates.",
-  ).nullish(),
-  "writeBackTimer": z.number().int().describe(
-    "Amount of time (in seconds) the cache waits after the last file change before it copies the changed file to back-end storage.",
-  ).nullish(),
-});
-
-const ClfsTargetInput = z.object({
-  "target": z.string().describe(
-    "Resource ID of storage container. Set at create; cannot change.",
-  ).nullish(),
-});
-
-const UnknownTargetInput = z.object({
-  "attributes": z.record(z.string(), z.string().nullable()).describe(
-    "Dictionary of string->string pairs containing information about the Storage Target.",
-  ).nullish(),
+  "nfsExport": z.string().describe("NFS export where targetPath exists.")
+    .nullish(),
 });
 
 const BlobNfsTargetInput = z.object({
@@ -519,28 +517,6 @@ const BlobNfsTargetInput = z.object({
   ).nullish(),
   "writeBackTimer": z.number().int().describe(
     "Amount of time (in seconds) the cache waits after the last file change before it copies the changed file to back-end storage.",
-  ).nullish(),
-});
-
-const StorageTargetPropertiesInput = z.object({
-  "junctions": z.array(NamespaceJunctionInput).describe(
-    "List of cache namespace junctions to target for namespace associations.",
-  ).nullish(),
-  "targetType": z.string().describe(
-    "Type of the Storage Target. Known values: nfs3, clfs, unknown, blobNfs. Set at create; cannot change.",
-  ),
-  "state": z.string().describe(
-    "Storage target operational state. Known values: Ready, Busy, Suspended, Flushing.",
-  ).nullish(),
-  "nfs3": Nfs3TargetInput.describe("Properties when targetType is nfs3.")
-    .nullish(),
-  "clfs": ClfsTargetInput.describe("Properties when targetType is clfs.")
-    .nullish(),
-  "unknown": UnknownTargetInput.describe(
-    "Properties when targetType is unknown.",
-  ).nullish(),
-  "blobNfs": BlobNfsTargetInput.describe(
-    "Properties when targetType is blobNfs.",
   ).nullish(),
 });
 
@@ -581,6 +557,25 @@ const StorageTargetPropertiesCreate: z.ZodType = z.object({
   "clfs": ClfsTargetCreate.nullish(),
   "unknown": UnknownTargetCreate.nullish(),
   "blobNfs": BlobNfsTargetCreate.nullish(),
+});
+
+const NamespaceJunctionUpdate: z.ZodType = z.object({
+  "namespacePath": z.string().nullish(),
+  "targetPath": z.string().nullish(),
+  "nfsExport": z.string().nullish(),
+});
+
+const Nfs3TargetUpdate: z.ZodType = z.object({
+  "target": z.string().nullish(),
+  "usageModel": z.string().nullish(),
+});
+
+const ClfsTargetUpdate: z.ZodType = z.object({
+  "target": z.string().nullish(),
+});
+
+const UnknownTargetUpdate: z.ZodType = z.object({
+  "unknownMap": z.record(z.string(), z.string().nullable()).nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -695,10 +690,24 @@ const CreateBodySchema: z.ZodType = z.object({
   "properties": StorageTargetPropertiesCreate.nullish(),
 });
 
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": z.object({
+    "junctions": z.array(NamespaceJunctionUpdate).nullish(),
+    "targetType": z.string().nullish(),
+    "provisioningState": z.string().nullish(),
+    "nfs3": Nfs3TargetUpdate.nullish(),
+    "clfs": ClfsTargetUpdate.nullish(),
+    "unknown": UnknownTargetUpdate.nullish(),
+  }).nullish(),
+});
+
 const REQUIRED: string[] = [];
 
 /** The PUT body: the Create-visible fields of the global arguments. */
 const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -716,19 +725,68 @@ const GlobalArgsSchema = z.object({
   "name": z.string().describe(
     "Name of the cache-storage-target (path parameter storageTargetName).",
   ).optional(),
-  "properties": StorageTargetPropertiesInput.describe(
-    "StorageTarget properties",
-  ).nullish(),
+  "properties": z.object({
+    "junctions": z.union([
+      z.array(NamespaceJunctionInput),
+      z.array(NamespaceJunctionInput2),
+    ]).describe(
+      "List of cache namespace junctions to target for namespace associations.",
+    ).nullish(),
+    "targetType": z.string().describe(
+      "Type of the Storage Target. Known values: nfs3, clfs, unknown, blobNfs. Set at create; cannot change.",
+    ).nullish(),
+    "state": z.string().describe(
+      "Storage target operational state. Known values: Ready, Busy, Suspended, Flushing.",
+    ).nullish(),
+    "nfs3": z.object({
+      "target": z.string().describe(
+        "IP address or host name of an NFSv3 host (e.g., 10.0.44.44). Set at create; cannot change.",
+      ).nullish(),
+      "usageModel": z.string().describe(
+        "Identifies the StorageCache usage model to be used for this storage target.",
+      ).nullish(),
+      "verificationTimer": z.number().int().describe(
+        "Amount of time (in seconds) the cache waits before it checks the back-end storage for file updates.",
+      ).nullish(),
+      "writeBackTimer": z.number().int().describe(
+        "Amount of time (in seconds) the cache waits after the last file change before it copies the changed file to back-end storage.",
+      ).nullish(),
+    }).describe("Properties when targetType is nfs3.").nullish(),
+    "clfs": z.object({
+      "target": z.string().describe(
+        "Resource ID of storage container. Set at create; cannot change.",
+      ).nullish(),
+    }).describe("Properties when targetType is clfs.").nullish(),
+    "unknown": z.object({
+      "attributes": z.record(z.string(), z.string().nullable()).describe(
+        "Dictionary of string->string pairs containing information about the Storage Target.",
+      ).nullish(),
+      "unknownMap": z.record(z.string(), z.string().nullable()).describe(
+        "Dictionary of string->string pairs containing information about the StorageTarget.",
+      ).nullish(),
+    }).describe("Properties when targetType is unknown.").nullish(),
+    "blobNfs": BlobNfsTargetInput.describe(
+      "Properties when targetType is blobNfs.",
+    ).nullish(),
+    "provisioningState": z.string().describe(
+      "ARM provisioning state, see https://github.com/Azure/azure-resource-manager-rpc/blob/master/v1.0/Addendum.md#provisioningstate-property Known values: Succeeded, Failed, Cancelled, Creating, Deleting, Updating.",
+    ).nullish(),
+  }).describe("StorageTarget properties").nullish(),
 });
 
 /** Swamp extension model for Microsoft.StorageCache/caches/storageTargets. Registered at `@swamp/azure/storagecache/cache-storage-target`. */
 export const model = {
   type: "@swamp/azure/storagecache/cache-storage-target",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -782,6 +840,13 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Update a storage target.  This operation is allowed at any time, but if the cache is down or unhealthy, the actual creation/modification of the storage target may be delayed until the cache is healthy again.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
     },
     delete: {
       description:

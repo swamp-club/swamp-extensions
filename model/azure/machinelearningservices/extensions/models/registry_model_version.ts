@@ -295,6 +295,55 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-04-01",
     ],
   },
+  "package": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/registries/{registryName}/models/{modelName}/versions/{version}/package",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "baseEnvironmentSource",
+        "wire": "baseEnvironmentSource",
+      },
+      {
+        "arg": "environmentVariables",
+        "wire": "environmentVariables",
+      },
+      {
+        "arg": "inferencingServer",
+        "wire": "inferencingServer",
+      },
+      {
+        "arg": "inputs",
+        "wire": "inputs",
+      },
+      {
+        "arg": "modelConfiguration",
+        "wire": "modelConfiguration",
+      },
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+      {
+        "arg": "tags",
+        "wire": "tags",
+      },
+      {
+        "arg": "targetEnvironmentId",
+        "wire": "targetEnvironmentId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01-preview",
+      "2024-01-01-preview",
+      "2023-08-01-preview",
+      "2023-06-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -486,6 +535,48 @@ const ModelVersionPropertiesCreate: z.ZodType = z.object({
   "datasets": z.array(DatasetReferenceCreate).nullable().nullish(),
 });
 
+const BaseEnvironmentSourceInput = z.looseObject({
+  "baseEnvironmentSourceType": z.string().describe(
+    "[Required] Base environment type. Known values: EnvironmentAsset.",
+  ),
+});
+
+const InferencingServerInput = z.looseObject({
+  "serverType": z.string().describe(
+    "[Required] Inferencing server type for various targets. Known values: AzureMLOnline, AzureMLBatch, Triton, Custom.",
+  ),
+});
+
+const PackageInputPathBaseInput = z.looseObject({
+  "inputPathType": z.string().describe(
+    "[Required] Input path type for package inputs. Known values: Url, PathId, PathVersion.",
+  ),
+});
+
+const ModelPackageInputInput = z.object({
+  "inputType": z.string().describe(
+    "[Required] Type of the input included in the target image. Known values: UriFile, UriFolder.",
+  ),
+  "mode": z.string().describe(
+    "Input delivery mode of the input. Known values: Copy, Download.",
+  ).nullish(),
+  "mountPath": z.string().describe(
+    "Relative mount path of the input in the target image.",
+  ).nullish(),
+  "path": PackageInputPathBaseInput.describe(
+    "[Required] Location of the input.",
+  ),
+});
+
+const ModelConfigurationInput = z.object({
+  "mode": z.string().describe(
+    "Input delivery mode for the model. Known values: Copy, Download.",
+  ).nullish(),
+  "mountPath": z.string().describe(
+    "Relative mounting path of the model in the target image.",
+  ).nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -604,11 +695,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/registries/models/versions. Registered at `@swamp/azure/machinelearningservices/registry-model-version`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/registry-model-version",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: package",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -733,6 +829,38 @@ export const model = {
           true,
           "secretResult",
         ),
+    },
+    "package": {
+      description: "Model Version Package operation.",
+      arguments: z.object({
+        "baseEnvironmentSource": BaseEnvironmentSourceInput.describe(
+          "Base environment to start with. Set at create; cannot change.",
+        ).nullish(),
+        "environmentVariables": z.record(z.string(), z.string().nullable())
+          .describe(
+            "Collection of environment variables. Set at create; cannot change.",
+          ).nullish(),
+        "inferencingServer": InferencingServerInput.describe(
+          "[Required] Inferencing server configurations. Set at create; cannot change.",
+        ).nullish(),
+        "inputs": z.array(ModelPackageInputInput).describe(
+          "Collection of inputs. Set at create; cannot change.",
+        ).nullish(),
+        "modelConfiguration": ModelConfigurationInput.describe(
+          "Model configuration including the mount mode. Set at create; cannot change.",
+        ).nullish(),
+        "propertiesArg": z.record(z.string(), z.string().nullable()).describe(
+          "Property dictionary. Properties can be added, removed, and updated. Set at create; cannot change.",
+        ).nullish(),
+        "tags": z.record(z.string(), z.string().nullable()).describe(
+          "Tag dictionary. Tags can be added, removed, and updated. Set at create; cannot change.",
+        ).nullish(),
+        "targetEnvironmentId": z.string().describe(
+          "[Required] Arm ID of the target environment to be created by package operation. Set at create; cannot change.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["package"], "package", args, true),
     },
   },
 };

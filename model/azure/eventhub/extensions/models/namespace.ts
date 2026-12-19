@@ -280,6 +280,32 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-04-01",
     ],
   },
+  "listPostAuthorizationRules": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.EventHub/namespaces/{namespaceName}/AuthorizationRules",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-09-01",
+    ],
+  },
+  "getMessagingPlan": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.EventHub/namespaces/{namespaceName}/messagingplan",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-04-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1137,11 +1163,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventHub/namespaces. Registered at `@swamp/azure/eventhub/namespace`. */
 export const model = {
   type: "@swamp/azure/eventhub/namespace",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description:
+        "Methods added: listPostAuthorizationRules, getMessagingPlan",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1264,6 +1296,32 @@ export const model = {
           "checkNameAvailability",
           args,
           true,
+        ),
+    },
+    "listPostAuthorizationRules": {
+      description: "Gets a list of authorization rules for a Namespace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listPostAuthorizationRules"],
+          "listPostAuthorizationRules",
+          args,
+          false,
+        ),
+    },
+    "getMessagingPlan": {
+      description: "Gets messaging plan for specified namespace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getMessagingPlan"],
+          "getMessagingPlan",
+          args,
+          false,
         ),
     },
   },

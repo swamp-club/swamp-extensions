@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/apimanagement"
-version: "2026.12.18.1"
+version: "2026.12.19.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ApiManagement infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: aigateway_api_key, aigateway_private_link_resource, aigateway_workspace_alias, aigateway_workspace_model_provider_model, aigateway_workspace_model_provider, aigateway_workspace_telemetry_exporter, aigateway_workspace_tool_server, aigateway, gateway, location_deletedservice, location_operation_status, service_api_issue, service_api_operation, service_api_resolver, service_api_version_set, service_api, service_authorization_server, service_backend, service_cache, service_group, service_identity_provider, service_issue, service_logger, service_named_value, service_openid_connect_provider, service_private_link_resource, service_product, service_property, service_report, service_setting, service_subscription, service_tenant, service_user_subscription, service_user, service_workspace_api_diagnostic, service_workspace_api_operation, service_workspace_api_version_set, service_workspace_api, service_workspace_backend, service_workspace_diagnostic, service_workspace_group, service_workspace_link, service_workspace_logger, service_workspace_named_value, service_workspace_product, service_workspace_subscription, service
+  - Updated: service_api_diagnostic, service_api_operation, service_api, service_diagnostic, service_product, service_tenant, service
 models:
   - aigateway.ts
   - aigateway_api_key.ts

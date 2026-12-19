@@ -597,6 +597,29 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-01-28-preview",
     ],
   },
+  "reconnect": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridCompute/machines/{name}/reconnect",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-12-12",
+      "2019-08-02",
+      "2019-03-18",
+    ],
+    "pathArgs": {
+      "name": "name",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -2171,12 +2194,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute/machines. Registered at `@swamp/azure/hybridcompute/machine`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/machine",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity, kind",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: reconnect",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2376,6 +2404,21 @@ export const model = {
           args,
           false,
         ),
+    },
+    "reconnect": {
+      description:
+        "The operation to reconnect a hybrid machine resource to its identity in Azure.",
+      arguments: z.object({
+        "propertiesArg": z.object({
+          "vmId": z.string().describe("Specifies the hybrid machine unique ID.")
+            .nullish(),
+          "clientPublicKey": z.string().describe(
+            "Public Key that the client provides to be used during initial resource onboarding.",
+          ).nullish(),
+        }).describe("Hybrid Compute Machine properties").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["reconnect"], "reconnect", args, true),
     },
   },
 };

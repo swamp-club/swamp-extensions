@@ -203,6 +203,33 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-10-01-preview",
     ],
   },
+  "transactionsListByCustomer": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/customers/{customerName}/transactions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "periodStartDate",
+        "wire": "periodStartDate",
+      },
+      {
+        "arg": "periodEndDate",
+        "wire": "periodEndDate",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+      "2018-11-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -319,11 +346,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/customers. Registered at `@swamp/azure/billing/billing-account-customer`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-customer",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: billingAccountName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: transactionsListByCustomer",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -488,6 +520,30 @@ export const model = {
           RESOURCE,
           OPS["listByCustomer"],
           "listByCustomer",
+          args,
+          false,
+        ),
+    },
+    "transactionsListByCustomer": {
+      description:
+        "Lists the billed and unbilled transactions by customer id for given start date and end date. Transactions include purchases, refunds and Azure usage charges. Unbilled transactions are listed under pending invoice Id and do not include tax. Tax is added to the amount once an invoice is generated.",
+      arguments: z.object({
+        "periodStartDate": z.string().describe(
+          "The start date to fetch the transactions. The date should be specified in MM-DD-YYYY format.",
+        ),
+        "periodEndDate": z.string().describe(
+          "The end date to fetch the transactions. The date should be specified in MM-DD-YYYY format.",
+        ),
+        "$filter": z.string().describe(
+          "May be used to filter by transaction type. The filter supports 'eq', 'lt', 'gt', 'le', 'ge', and 'and'. It does not currently support 'ne', 'or', or 'not'. Tag filter is a key value pair string where key and value are separated by a colon (:).",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["transactionsListByCustomer"],
+          "transactionsListByCustomer",
           args,
           false,
         ),

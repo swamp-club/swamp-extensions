@@ -316,6 +316,20 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-09-01",
     ],
   },
+  "getAccountCredentials": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Dynatrace.Observability/monitors/{monitorName}/getAccountCredentials",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-09-01-preview",
+      "2021-09-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -762,12 +776,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Dynatrace.Observability/monitors. Registered at `@swamp/azure/dynatrace-observability/monitor`. */
 export const model = {
   type: "@swamp/azure/dynatrace-observability/monitor",
-  version: "2026.12.18.1",
+  version: "2026.12.19.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.19.1",
+      description: "Methods added: getAccountCredentials",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1011,6 +1030,20 @@ export const model = {
           "listLinkableEnvironments",
           args,
           false,
+        ),
+    },
+    "getAccountCredentials": {
+      description: "Gets the user account credentials for a Monitor",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getAccountCredentials"],
+          "getAccountCredentials",
+          args,
+          false,
+          "secretResult",
         ),
     },
   },
