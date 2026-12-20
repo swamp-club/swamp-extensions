@@ -91,6 +91,9 @@ const GlobalArgsSchema = z.object({
     UsageText: z.string().max(10240).describe(
       "Provide detailed information about how to use the images in the repository. This provides context, support information, and additional usage details for users of the repository.",
     ).optional(),
+    LogoImageBlob: z.string().max(682668).describe(
+      "The base64-encoded repository logo payload, a PNG image. The repository logo is only publicly visible in the Amazon ECR Public Gallery for verified accounts.",
+    ).optional(),
   }).describe(
     "The details about the repository that are publicly visible in the Amazon ECR Public Gallery. For more information, see [Amazon ECR Public repository catalog data](https://docs.aws.amazon.com/AmazonECR/latest/public/public-repository-catalog-data.html) in the *Amazon ECR Public User Guide*.",
   ).optional(),
@@ -111,6 +114,7 @@ const StateSchema = z.object({
     OperatingSystems: z.array(z.string()),
     AboutText: z.string(),
     UsageText: z.string(),
+    LogoImageBlob: z.string(),
   }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
@@ -148,6 +152,9 @@ const InputsSchema = z.object({
     UsageText: z.string().max(10240).describe(
       "Provide detailed information about how to use the images in the repository. This provides context, support information, and additional usage details for users of the repository.",
     ).optional(),
+    LogoImageBlob: z.string().max(682668).describe(
+      "The base64-encoded repository logo payload, a PNG image. The repository logo is only publicly visible in the Amazon ECR Public Gallery for verified accounts.",
+    ).optional(),
   }).describe(
     "The details about the repository that are publicly visible in the Amazon ECR Public Gallery. For more information, see [Amazon ECR Public repository catalog data](https://docs.aws.amazon.com/AmazonECR/latest/public/public-repository-catalog-data.html) in the *Amazon ECR Public User Guide*.",
   ).optional(),
@@ -175,7 +182,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ECR PublicRepository. Registered at `@swamp/aws/ecr/public-repository`. */
 export const model = {
   type: "@swamp/aws/ecr/public-repository",
-  version: "2026.12.17.1",
+  version: "2026.12.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -254,6 +261,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

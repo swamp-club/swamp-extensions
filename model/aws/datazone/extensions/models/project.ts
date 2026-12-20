@@ -43,13 +43,23 @@ const EnvironmentParameterSchema = z.object({
   Value: z.string().optional(),
 });
 
+const EnvironmentResolvedAccountSchema = z.object({
+  AwsAccountId: z.string().regex(new RegExp("^\\d{12}$")),
+  RegionName: z.string().regex(new RegExp("^[a-z]{2}-[a-z]{4,10}-\\d$")),
+  SourceAccountPoolId: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,36}$"))
+    .optional(),
+});
+
 const EnvironmentConfigurationUserParameterSchema = z.object({
   EnvironmentId: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,36}$"))
+    .optional(),
+  EnvironmentBlueprintId: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,36}$"))
     .optional(),
   EnvironmentConfigurationName: z.string().min(1).max(64).regex(
     new RegExp("^[\\w -]+$"),
   ).optional(),
   EnvironmentParameters: z.array(EnvironmentParameterSchema).optional(),
+  EnvironmentResolvedAccount: EnvironmentResolvedAccountSchema.optional(),
 });
 
 const ResourceTagSchema = z.object({
@@ -75,10 +85,18 @@ const EnvironmentParameterStateSchema = z.object({
   Value: z.string(),
 }).partial();
 
+const EnvironmentResolvedAccountStateSchema = z.object({
+  AwsAccountId: z.string(),
+  RegionName: z.string(),
+  SourceAccountPoolId: z.string(),
+}).partial();
+
 const EnvironmentConfigurationUserParameterStateSchema = z.object({
   EnvironmentId: z.string(),
+  EnvironmentBlueprintId: z.string(),
   EnvironmentConfigurationName: z.string(),
   EnvironmentParameters: z.array(EnvironmentParameterStateSchema),
+  EnvironmentResolvedAccount: EnvironmentResolvedAccountStateSchema,
 }).partial();
 
 const ResourceTagStateSchema = z.object({
@@ -131,7 +149,9 @@ const GlobalArgsSchema = z.object({
     "The name of the Amazon DataZone project.",
   ).optional(),
   ProjectProfileId: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,36}$"))
-    .describe("The project profile ID.").optional(),
+    .describe(
+      "The project profile ID. Removing this property on update disassociates the project from its project profile. Adding it to, or changing it on, an existing project replaces the project.",
+    ).optional(),
   ProjectProfileVersion: z.string().describe(
     "The project profile version to which the project should be updated. You can only specify the following string for this parameter: latest.",
   ).optional(),
@@ -199,7 +219,9 @@ const InputsSchema = z.object({
     "The name of the Amazon DataZone project.",
   ).optional(),
   ProjectProfileId: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,36}$"))
-    .describe("The project profile ID.").optional(),
+    .describe(
+      "The project profile ID. Removing this property on update disassociates the project from its project profile. Adding it to, or changing it on, an existing project replaces the project.",
+    ).optional(),
   ProjectProfileVersion: z.string().describe(
     "The project profile version to which the project should be updated. You can only specify the following string for this parameter: latest.",
   ).optional(),
@@ -237,7 +259,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for DataZone Project. Registered at `@swamp/aws/datazone/project`. */
 export const model = {
   type: "@swamp/aws/datazone/project",
-  version: "2026.12.11.1",
+  version: "2026.12.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -332,6 +354,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -457,7 +484,6 @@ export const model = {
           currentState,
           desiredState,
           [
-            "ProjectProfileId",
             "DomainIdentifier",
             "MembershipAssignments",
             "ProjectCategory",
