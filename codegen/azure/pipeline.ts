@@ -38,7 +38,7 @@ import { swaggerToIr } from "./swaggerIr.ts";
 import { ModelMerger } from "./merge.ts";
 import { carryOlderOperations, resourceKey } from "./carry.ts";
 import { classifyProviderPath, providerTarget } from "./providerOps.ts";
-import { attachNestedOperations } from "./nested.ts";
+import { attachNestedOperations, releaseUnreadable } from "./nested.ts";
 import { expandSegmentValues } from "./expand.ts";
 import {
   buildProviderModel,
@@ -622,7 +622,17 @@ export async function generateAzureModels(options: {
   console.log(`Operations kept from older API versions: ${carriedOps}`);
   // Operations below a resource that no resource claims: methods of the
   // nearest modelled resource (§17).
-  const nested = attachNestedOperations(candidates, providerSources);
+  // A resource type with no read can't be a model (nothing to read back as
+  // state); its operations take the nested route instead (§20): methods of
+  // the nearest modelled parent, or of the provider model. Status endpoints
+  // and the provider's operations list stay out.
+  const { released, sources: releasedSources } = releaseUnreadable(
+    candidates,
+  );
+  const nested = attachNestedOperations(
+    candidates.filter((c) => !released.has(c)),
+    [...providerSources, ...releasedSources],
+  );
   if (Deno.env.get("AZURE_NESTED_SAMPLES")) {
     console.log(JSON.stringify(nested.samples, null, 1));
   }
@@ -745,7 +755,7 @@ export async function generateAzureModels(options: {
   // resource behind them. TypeSpec first; Swagger adds its older versions,
   // and the operations only older versions have.
   const providerOps = new Map<string, Map<string, ProviderOperation>>();
-  for (const s of providerSources) {
+  for (const s of [...providerSources, ...releasedSources]) {
     const tsVersions = new Set(s.ir.namespaceVersions);
     const folder = (s.ir.project ?? "").split("/")[0].toLowerCase();
     // Provider operations, and the operations below another provider's

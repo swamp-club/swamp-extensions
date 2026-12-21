@@ -560,6 +560,39 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-03-15-preview",
     ],
   },
+  "testRaiExternalSafetyProviderCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.CognitiveServices/accounts/{accountName}/testRaiExternalSafetyProvider/{safetyProviderName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-11-15-preview",
+      "2026-11-01",
+      "2026-09-15-preview",
+      "2026-09-01",
+      "2026-07-15-preview",
+      "2026-07-01",
+      "2026-05-15-preview",
+      "2026-05-01",
+      "2026-03-15-preview",
+      "2026-03-01",
+      "2026-01-15-preview",
+      "2025-12-01",
+      "2025-10-01-preview",
+    ],
+    "pathArgs": {
+      "safetyProviderName": "safetyProviderName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1699,6 +1732,24 @@ const EvaluateDeploymentPoliciesDeploymentInput = z.object({
   ),
 });
 
+const RaiExternalSafetyProviderSchemaPropertiesInput = z.object({
+  "providerId": z.string().describe(
+    "The unique identifier of the safety provider.",
+  ).nullish(),
+  "providerName": z.string().describe("Name of the safety provider.").nullish(),
+  "mode": z.string().describe("Safety provider mode sync/async.").nullish(),
+  "url": z.string().describe("Webhook URL for the safety provider.").nullish(),
+  "secretName": z.string().describe(
+    "The name of the secret in Key Vault that contains the api key to access the webhook.",
+  ).nullish(),
+  "managedIdentity": z.string().describe(
+    "The managed identity to access the Key Vault.",
+  ).nullish(),
+  "keyVaultUri": z.string().describe(
+    "The Key Vault URI that contains the api key for safety provider urls.",
+  ).nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -2247,7 +2298,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.CognitiveServices/accounts. Registered at `@swamp/azure/cognitiveservices/account`. */
 export const model = {
   type: "@swamp/azure/cognitiveservices/account",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -2257,6 +2308,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: testRaiExternalSafetyProviderCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2453,6 +2509,28 @@ export const model = {
           RESOURCE,
           OPS["evaluateDeploymentPolicies"],
           "evaluateDeploymentPolicies",
+          args,
+          true,
+        ),
+    },
+    "testRaiExternalSafetyProviderCreateOrUpdate": {
+      description:
+        "Test the rai safety provider associated with the subscription.",
+      arguments: z.object({
+        "safetyProviderName": z.string().describe(
+          "Path parameter safetyProviderName.",
+        ),
+        "propertiesArg": RaiExternalSafetyProviderSchemaPropertiesInput
+          .describe(
+            "Properties of Cognitive Services Rai External Safety provider.",
+          ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["testRaiExternalSafetyProviderCreateOrUpdate"],
+          "testRaiExternalSafetyProviderCreateOrUpdate",
           args,
           true,
         ),

@@ -451,6 +451,42 @@ const OPS: Record<string, OpDescriptor> = {
       },
     ],
   },
+  "queryKeysCreate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Search/searchServices/{searchServiceName}/createQueryKey/{name}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-11-01",
+      "2026-09-01-preview",
+      "2026-03-01-preview",
+      "2025-05-01",
+      "2025-02-01-preview",
+      "2024-06-01-preview",
+      "2024-03-01-preview",
+      "2023-11-01",
+      "2022-09-01",
+      "2021-04-01-preview",
+      "2020-08-01-preview",
+      "2020-08-01",
+      "2020-03-13",
+      "2019-10-01-preview",
+      "2015-08-19",
+    ],
+    "pathArgs": {
+      "name": "nameArg",
+    },
+    "headers": [
+      {
+        "arg": "x-ms-client-request-id",
+        "wire": "x-ms-client-request-id",
+      },
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1315,7 +1351,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Search/searchServices. Registered at `@swamp/azure/search/search-service`. */
 export const model = {
   type: "@swamp/azure/search/search-service",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1330,6 +1366,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: queryKeysCreate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1572,6 +1613,25 @@ export const model = {
           "listBySearchServiceGet",
           args,
           false,
+        ),
+    },
+    "queryKeysCreate": {
+      description:
+        "Generates a new query key for the specified search service. You can create up to 50 query keys per service.",
+      arguments: z.object({
+        "nameArg": z.string().describe("Path parameter name."),
+        "x-ms-client-request-id": z.string().describe(
+          "A client-generated GUID value that identifies this request. If specified, this will be included in response information as a way to track the request.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["queryKeysCreate"],
+          "queryKeysCreate",
+          args,
+          true,
         ),
     },
   },

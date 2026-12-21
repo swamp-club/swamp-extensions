@@ -260,6 +260,30 @@ const OPS: Record<string, OpDescriptor> = {
       "userId": "userId",
     },
   },
+  "workspaceGroupUserCreate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/workspaces/{workspaceId}/groups/{groupId}/users/{userId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+    ],
+    "pathArgs": {
+      "userId": "userId",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -429,7 +453,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/groups. Registered at `@swamp/azure/apimanagement/service-workspace-group`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-group",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -440,6 +464,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: workspaceGroupUserCreate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -594,6 +623,21 @@ export const model = {
           RESOURCE,
           OPS["workspaceGroupUserDelete"],
           "workspaceGroupUserDelete",
+          args,
+          true,
+        ),
+    },
+    "workspaceGroupUserCreate": {
+      description: "Add existing user to existing group",
+      arguments: z.object({
+        "userId": z.string().describe("Path parameter userId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["workspaceGroupUserCreate"],
+          "workspaceGroupUserCreate",
           args,
           true,
         ),

@@ -261,6 +261,91 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-08-01",
     ],
   },
+  "deleteFunctionSecretSlot": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/slots/{slot}/functions/{functionName}/keys/{keyName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-09-01",
+      "2026-08-01",
+      "2026-07-15",
+      "2026-03-15",
+      "2026-03-01-preview",
+      "2025-05-01",
+      "2025-03-01",
+      "2024-11-01",
+      "2024-04-01",
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+      "2021-02-01",
+      "2021-01-15",
+      "2021-01-01",
+      "2020-12-01",
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+      "2018-02-01",
+    ],
+    "pathArgs": {
+      "keyName": "keyName",
+    },
+  },
+  "createOrUpdateFunctionSecretSlot": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/slots/{slot}/functions/{functionName}/keys/{keyName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "nameArg",
+        "wire": "name",
+      },
+      {
+        "arg": "value",
+        "wire": "value",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01",
+      "2026-08-01",
+      "2026-07-15",
+      "2026-03-15",
+      "2026-03-01-preview",
+      "2025-05-01",
+      "2025-03-01",
+      "2024-11-01",
+      "2024-04-01",
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+      "2021-02-01",
+      "2021-01-15",
+      "2021-01-01",
+      "2020-12-01",
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+      "2018-02-01",
+    ],
+    "pathArgs": {
+      "keyName": "keyName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -496,11 +581,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/sites/slots/functions. Registered at `@swamp/azure/web-site/site-slot-function`. */
 export const model = {
   type: "@swamp/azure/web-site/site-slot-function",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: deleteFunctionSecretSlot, createOrUpdateFunctionSecretSlot",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -608,6 +699,38 @@ export const model = {
           "listFunctionSecretsSlot",
           args,
           false,
+        ),
+    },
+    "deleteFunctionSecretSlot": {
+      description: "Description for Delete a function secret.",
+      arguments: z.object({
+        "keyName": z.string().describe("Path parameter keyName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["deleteFunctionSecretSlot"],
+          "deleteFunctionSecretSlot",
+          args,
+          true,
+        ),
+    },
+    "createOrUpdateFunctionSecretSlot": {
+      description: "Description for Add or update a function secret.",
+      arguments: z.object({
+        "keyName": z.string().describe("Path parameter keyName."),
+        "nameArg": z.string().describe("Key name").nullish(),
+        "value": z.string().describe("Key value").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["createOrUpdateFunctionSecretSlot"],
+          "createOrUpdateFunctionSecretSlot",
+          args,
+          true,
         ),
     },
   },

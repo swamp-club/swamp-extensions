@@ -590,6 +590,86 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-10-10",
     ],
   },
+  "productApiCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/products/{productId}/apis/{apiId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01",
+      "2022-04-01-preview",
+      "2021-12-01-preview",
+      "2021-08-01",
+      "2021-04-01-preview",
+      "2021-01-01-preview",
+      "2020-12-01",
+      "2020-06-01-preview",
+      "2019-12-01-preview",
+      "2019-12-01",
+      "2019-01-01",
+      "2018-06-01-preview",
+      "2018-01-01",
+      "2017-03-01",
+      "2016-10-10",
+      "2016-07-07",
+    ],
+    "pathArgs": {
+      "apiId": "apiId",
+    },
+  },
+  "productGroupCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/products/{productId}/groups/{groupId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01",
+      "2022-04-01-preview",
+      "2021-12-01-preview",
+      "2021-08-01",
+      "2021-04-01-preview",
+      "2021-01-01-preview",
+      "2020-12-01",
+      "2020-06-01-preview",
+      "2019-12-01-preview",
+      "2019-12-01",
+      "2019-01-01",
+      "2018-06-01-preview",
+      "2018-01-01",
+      "2017-03-01",
+      "2016-10-10",
+      "2016-07-07",
+    ],
+    "pathArgs": {
+      "groupId": "groupId",
+    },
+  },
   "productPolicyDelete": {
     "verb": "DELETE",
     "path":
@@ -941,7 +1021,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/products. Registered at `@swamp/azure/apimanagement/service-product`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-product",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -963,6 +1043,12 @@ export const model = {
       toVersion: "2026.12.21.2",
       description:
         "Methods added: productPolicyDelete, productPolicyCreateOrUpdate",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description:
+        "Methods added: productApiCreateOrUpdate, productGroupCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1223,6 +1309,37 @@ export const model = {
           "productPolicyGet",
           args,
           false,
+        ),
+    },
+    "productApiCreateOrUpdate": {
+      description: "Adds an API to the specified product.",
+      arguments: z.object({
+        "apiId": z.string().describe("Path parameter apiId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["productApiCreateOrUpdate"],
+          "productApiCreateOrUpdate",
+          args,
+          true,
+        ),
+    },
+    "productGroupCreateOrUpdate": {
+      description:
+        "Adds the association between the specified developer group with the specified product.",
+      arguments: z.object({
+        "groupId": z.string().describe("Path parameter groupId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["productGroupCreateOrUpdate"],
+          "productGroupCreateOrUpdate",
+          args,
+          true,
         ),
     },
     "productPolicyDelete": {

@@ -2439,6 +2439,71 @@ const OPS: Record<string, OpDescriptor> = {
       "resourceName": "name",
     },
   },
+  "vaultCertificatesCreate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.RecoveryServices/vaults/{vaultName}/certificates/{certificateName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-11-01",
+      "2026-10-31-preview",
+      "2026-08-31-preview",
+      "2026-07-01",
+      "2026-05-31-preview",
+      "2026-05-01",
+      "2026-03-31-preview",
+      "2026-02-01",
+      "2026-01-01",
+      "2025-08-01",
+      "2025-02-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-09-30-preview",
+      "2024-04-30-preview",
+      "2024-04-01",
+      "2024-02-01",
+      "2024-01-01",
+      "2023-08-01",
+      "2023-06-01",
+      "2023-04-01",
+      "2023-02-01",
+      "2023-01-01",
+      "2022-10-01",
+      "2022-09-30-preview",
+      "2022-09-10",
+      "2022-08-01",
+      "2022-05-01",
+      "2022-04-01",
+      "2022-03-01",
+      "2022-02-01",
+      "2022-01-31-preview",
+      "2022-01-01",
+      "2021-12-01",
+      "2021-11-01-preview",
+      "2021-08-01",
+      "2021-07-01",
+      "2021-06-01",
+      "2021-04-01",
+      "2021-03-01",
+      "2021-02-10",
+      "2021-01-01",
+      "2020-10-01",
+      "2020-02-02",
+      "2016-06-01",
+    ],
+    "pathArgs": {
+      "certificateName": "certificateName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -3218,6 +3283,15 @@ const GetRPExtendedInfoRequestInput = z.object({
   ),
 });
 
+const RawCertificateDataInput = z.object({
+  "authType": z.string().describe(
+    "Specifies the authentication type. Known values: Invalid, ACS, AAD, AccessControlService, AzureActiveDirectory.",
+  ).nullish(),
+  "certificate": z.string().describe(
+    "The base64 encoded certificate raw data string",
+  ).nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -3621,7 +3695,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.RecoveryServices/vaults. Registered at `@swamp/azure/recoveryservices/vault`. */
 export const model = {
   type: "@swamp/azure/recoveryservices/vault",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -3637,6 +3711,11 @@ export const model = {
       toVersion: "2026.12.21.2",
       description:
         "Methods added: registeredIdentitiesDelete, check, backupProtectionIntentList, backupUsageSummariesList, export, backupProtectedItemsList, validate, trigger, protectableContainersList, refresh, backupProtectableItemsList, backupProtectionContainersList, deletedProtectionContainersList, securityPINsGet, post, getRPExtendedInfo, replicationAppliancesList, replicationNetworksList, replicationNetworkMappingsList, replicationProtectionContainersList, replicationMigrationItemsList, replicationProtectedItemsList, replicationProtectionClustersList, replicationProtectionContainerMappingsList, replicationRecoveryServicesProvidersList, replicationStorageClassificationsList, replicationStorageClassificationMappingsList, replicationvCentersList, replicationJobsExport, supportedOperatingSystemsGet, replicationVaultHealthGet, replicationVaultHealthRefresh",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "Methods added: vaultCertificatesCreate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -4259,6 +4338,26 @@ export const model = {
           RESOURCE,
           OPS["replicationVaultHealthRefresh"],
           "replicationVaultHealthRefresh",
+          args,
+          true,
+        ),
+    },
+    "vaultCertificatesCreate": {
+      description: "Uploads a certificate for a resource.",
+      arguments: z.object({
+        "certificateName": z.string().describe(
+          "Path parameter certificateName.",
+        ),
+        "propertiesArg": RawCertificateDataInput.describe(
+          "Raw certificate data.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["vaultCertificatesCreate"],
+          "vaultCertificatesCreate",
           args,
           true,
         ),

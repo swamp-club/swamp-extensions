@@ -160,6 +160,102 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-09-01-preview",
     ],
   },
+  "workspaceNotificationRecipientEmailDelete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/workspaces/{workspaceId}/notifications/{notificationName}/recipientEmails/{email}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+    ],
+    "pathArgs": {
+      "email": "email",
+    },
+  },
+  "workspaceNotificationRecipientEmailCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/workspaces/{workspaceId}/notifications/{notificationName}/recipientEmails/{email}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+    ],
+    "pathArgs": {
+      "email": "email",
+    },
+  },
+  "workspaceNotificationRecipientUserDelete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/workspaces/{workspaceId}/notifications/{notificationName}/recipientUsers/{userId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+    ],
+    "pathArgs": {
+      "userId": "userId",
+    },
+  },
+  "workspaceNotificationRecipientUserCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/workspaces/{workspaceId}/notifications/{notificationName}/recipientUsers/{userId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+    ],
+    "pathArgs": {
+      "userId": "userId",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -271,7 +367,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/notifications. Registered at `@swamp/azure/apimanagement/service-workspace-notification`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-notification",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -281,6 +377,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: workspaceNotificationRecipientEmailDelete, workspaceNotificationRecipientEmailCreateOrUpdate, workspaceNotificationRecipientUserDelete, workspaceNotificationRecipientUserCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -388,6 +490,69 @@ export const model = {
           "workspaceNotificationRecipientEmailListByNotification",
           args,
           false,
+        ),
+    },
+    "workspaceNotificationRecipientEmailDelete": {
+      description: "Removes the email from the list of Notification.",
+      arguments: z.object({
+        "email": z.string().describe("Path parameter email."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["workspaceNotificationRecipientEmailDelete"],
+          "workspaceNotificationRecipientEmailDelete",
+          args,
+          true,
+        ),
+    },
+    "workspaceNotificationRecipientEmailCreateOrUpdate": {
+      description:
+        "Adds the Email address to the list of Recipients for the Notification.",
+      arguments: z.object({
+        "email": z.string().describe("Path parameter email."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["workspaceNotificationRecipientEmailCreateOrUpdate"],
+          "workspaceNotificationRecipientEmailCreateOrUpdate",
+          args,
+          true,
+        ),
+    },
+    "workspaceNotificationRecipientUserDelete": {
+      description:
+        "Removes the API Management user from the list of Notification.",
+      arguments: z.object({
+        "userId": z.string().describe("Path parameter userId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["workspaceNotificationRecipientUserDelete"],
+          "workspaceNotificationRecipientUserDelete",
+          args,
+          true,
+        ),
+    },
+    "workspaceNotificationRecipientUserCreateOrUpdate": {
+      description:
+        "Adds the API Management User to the list of Recipients for the Notification.",
+      arguments: z.object({
+        "userId": z.string().describe("Path parameter userId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["workspaceNotificationRecipientUserCreateOrUpdate"],
+          "workspaceNotificationRecipientUserCreateOrUpdate",
+          args,
+          true,
         ),
     },
   },

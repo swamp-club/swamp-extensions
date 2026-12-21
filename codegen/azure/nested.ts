@@ -7,7 +7,11 @@
 // global arguments, any other parameter is a method argument.
 
 import { importOperationTypes } from "./carry.ts";
-import { hasSpanningParameter } from "./providerOps.ts";
+import {
+  classifyProviderPath,
+  hasSpanningParameter,
+  isNestedOperation,
+} from "./providerOps.ts";
 import type { IrOperation, IrProject } from "./ir.ts";
 import type { SwaggerHistory } from "./swagger.ts";
 
@@ -198,4 +202,48 @@ export function attachNestedOperations(
     }
   }
   return { attached, skipped, samples, forProvider };
+}
+
+/**
+ * Candidates that can't be models for want of a read (§20): a type with no
+ * GET by name, such as a link between two resources (API Management's
+ * products/{productId}/apis/{apiId}). Its operations become a nested source
+ * of their own, as actions, so they take the nested route: methods of the
+ * nearest modelled parent, else of the provider model. Only operations below
+ * a resource or at provider level are kept; status endpoints and the
+ * provider's operations list stay out.
+ */
+export function releaseUnreadable<
+  C extends NestedTarget & NestedSource & { source: "typespec" | "swagger" },
+>(
+  candidates: C[],
+): {
+  released: Set<C>;
+  sources: (NestedSource & { source: "typespec" | "swagger" })[];
+} {
+  const released = new Set<C>();
+  const sources: (NestedSource & { source: "typespec" | "swagger" })[] = [];
+  for (const c of candidates) {
+    const r = c.resource;
+    if (
+      r.operations.some((o) => o.kind === "read") ||
+      r.types.some((t) => /[{}]/.test(t))
+    ) {
+      continue;
+    }
+    released.add(c);
+    const ops = r.operations
+      .filter((o) =>
+        isNestedOperation(o.verb, o.path) ||
+        classifyProviderPath(o.path).provider
+      )
+      .map((o) => ({ ...o, kind: "action" as const }));
+    if (!ops.length) continue;
+    sources.push({
+      ir: { ...c.ir, providerOperations: [], nestedOperations: ops },
+      history: c.history,
+      source: c.source,
+    });
+  }
+  return { released, sources };
 }

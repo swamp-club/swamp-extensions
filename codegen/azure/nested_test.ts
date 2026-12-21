@@ -1,5 +1,9 @@
 import { assert, assertEquals } from "@std/assert";
-import { attachNestedOperations, type NestedTarget } from "./nested.ts";
+import {
+  attachNestedOperations,
+  type NestedTarget,
+  releaseUnreadable,
+} from "./nested.ts";
 import type { IrOperation, IrProject } from "./ir.ts";
 import type { SwaggerHistory } from "./swagger.ts";
 
@@ -207,4 +211,79 @@ Deno.test("an operation whose parameter spans segments is not handed to a provid
   }]);
   assertEquals(r.forProvider.size, 0);
   assertEquals(r.skipped, { "a parameter spans path segments": 1 });
+});
+
+Deno.test("a resource type with no read releases its operations: parent methods, provider methods, no status", () => {
+  const SUBP = "/subscriptions/{subscriptionId}/providers/Microsoft.Widget";
+  const site = {
+    ...target(["sites"], SITE, []),
+    history: noHistory,
+    source: "typespec" as const,
+  };
+  // A link: PUT and DELETE on its own path, a list on its parent, no GET.
+  const LINK = `${SITE}/apis/{apiId}`;
+  const link = {
+    ...target(["sites", "apis"], LINK, []),
+    history: noHistory,
+    source: "typespec" as const,
+  };
+  link.resource = {
+    ...link.resource,
+    operations: [
+      op("PUT", LINK, {
+        kind: "createOrUpdate",
+        name: "createOrUpdate",
+        group: "SiteApi",
+      }),
+      op("DELETE", LINK, { kind: "delete", name: "delete", group: "SiteApi" }),
+      op("GET", `${SITE}/apis`, {
+        kind: "list",
+        name: "listBySite",
+        group: "SiteApi",
+      }),
+    ],
+  };
+  // At provider level, with no read: a setting, and its status endpoint.
+  const SETTING = `${SUBP}/settings/{settingName}`;
+  const setting = {
+    ...target(["settings"], SETTING, []),
+    history: noHistory,
+    source: "typespec" as const,
+  };
+  setting.resource = {
+    ...setting.resource,
+    operations: [
+      op("PUT", SETTING, {
+        kind: "createOrUpdate",
+        name: "createOrUpdate",
+        group: "Settings",
+      }),
+      op("GET", `${SUBP}/locations/{location}/operationResults/{operationId}`, {
+        kind: "action",
+        name: "status",
+      }),
+    ],
+  };
+  const { released, sources } = releaseUnreadable([site, link, setting]);
+  assertEquals([...released], [link, setting]);
+  const r = attachNestedOperations(
+    [site, link, setting].filter((c) => !released.has(c)),
+    sources,
+  );
+  // The link's three operations are the site's now (apiId an argument).
+  assertEquals(r.attached, 3);
+  assertEquals(
+    site.resource.operations.slice(1).map((o) => [o.verb, o.path, o.kind]),
+    [
+      ["PUT", LINK, "action"],
+      ["DELETE", LINK, "action"],
+      ["GET", `${SITE}/apis`, "action"],
+    ],
+  );
+  // The setting's PUT goes to the provider model; its status endpoint is
+  // never released.
+  assertEquals([...r.forProvider].map((o) => [o.verb, o.path]), [[
+    "PUT",
+    SETTING,
+  ]]);
 });

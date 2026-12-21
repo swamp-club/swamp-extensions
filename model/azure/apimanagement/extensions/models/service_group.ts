@@ -386,6 +386,46 @@ const OPS: Record<string, OpDescriptor> = {
       "userId": "userId",
     },
   },
+  "groupUserCreate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/groups/{groupId}/users/{userId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01",
+      "2022-04-01-preview",
+      "2021-12-01-preview",
+      "2021-08-01",
+      "2021-04-01-preview",
+      "2021-01-01-preview",
+      "2020-12-01",
+      "2020-06-01-preview",
+      "2019-12-01-preview",
+      "2019-12-01",
+      "2019-01-01",
+      "2018-06-01-preview",
+      "2018-01-01",
+      "2017-03-01",
+      "2016-10-10",
+      "2016-07-07",
+    ],
+    "pathArgs": {
+      "userId": "userId",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -569,7 +609,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/groups. Registered at `@swamp/azure/apimanagement/service-group`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-group",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -580,6 +620,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: groupUserCreate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -733,6 +778,21 @@ export const model = {
           RESOURCE,
           OPS["groupUserDelete"],
           "groupUserDelete",
+          args,
+          true,
+        ),
+    },
+    "groupUserCreate": {
+      description: "Add existing user to existing group",
+      arguments: z.object({
+        "userId": z.string().describe("Path parameter userId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["groupUserCreate"],
+          "groupUserCreate",
           args,
           true,
         ),

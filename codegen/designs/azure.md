@@ -1403,3 +1403,25 @@ Insights state query results for a VM (its resource ID filling a leading scope,
 the state an argument) and Compute's edge-zone image publishers (location and
 edge zone), each with its operation's own newest version, as no registration
 listed them.
+
+## 20. Resource types without a read (swamp-club#6185)
+
+A resource type with no GET by name can't be a model: there is no state to read
+back. Most are links between two resources (API Management's
+`products/{productId}/apis/{apiId}`, `products/{productId}/groups/{groupId}`):
+PUT and DELETE on the link, and a list on the parent. Their operations were
+claimed by the skipped type, so the nested route (§17) left them out.
+`releaseUnreadable` hands them to it as actions: methods of the nearest modelled
+parent in their namespace, the link's name a method argument, else of their
+namespace's provider model (§19). Only operations below a resource or at
+provider level are released; status endpoints and the provider's operations list
+stay out. A link created by a method is not stored as state; the parent is
+re-read afterwards and its list shows the link.
+
+Generated 2026-12-21: most of the 143 types skipped for want of a read are
+modelled already from Swagger, which has their GET; the rest gave 8 models 13
+methods. API Management products and groups, which could list and delete their
+links, can now create them (`productApiCreateOrUpdate`,
+`productGroupCreateOrUpdate`). Through the real swamp binary against a fake ARM:
+a product's API link created, listed and deleted, the product re-read after each
+change.
