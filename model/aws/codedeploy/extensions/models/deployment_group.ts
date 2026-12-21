@@ -388,6 +388,12 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Options that control how CodeDeploy manages Amazon EC2 Auto Scaling groups during deployments to the deployment group. Applies only to in-place deployment groups on the EC2/On-premises compute platform that include at least one Auto Scaling group.",
   ).optional(),
+  DeploymentQueue: z.object({
+    Status: z.enum(["ENABLED", "DISABLED"]).describe(
+      "Indicates whether deployment queuing is turned on for the deployment group. If this option is set to ENABLED, a deployment created while another deployment is in progress in the deployment group can wait with status Queued and start when the deployment group is free, instead of failing with DeploymentLimitExceededException. If this option is set to DISABLED, such a deployment fails with DeploymentLimitExceededException. Removing the DeploymentQueue property from a template sets it to DISABLED.",
+    ),
+  }).describe("Information about deployment queuing for the deployment group.")
+    .optional(),
   ECSServices: z.array(ECSServiceSchema).describe(
     "The target Amazon ECS services in the deployment group. This applies only to deployment groups that use the Amazon ECS compute platform. A target Amazon ECS service is specified as an Amazon ECS cluster and service name pair using the format :.",
   ).optional(),
@@ -461,6 +467,9 @@ const StateSchema = z.object({
   TerminationHookEnabled: z.boolean().optional(),
   Ec2DeploymentOptions: z.object({
     AutoScalingGroupProcessesToSuspend: z.array(z.string()),
+  }).partial().optional(),
+  DeploymentQueue: z.object({
+    Status: z.string(),
   }).partial().optional(),
   ECSServices: z.array(ECSServiceStateSchema).optional(),
   AutoRollbackConfiguration: z.object({
@@ -579,6 +588,12 @@ const InputsSchema = z.object({
   }).describe(
     "Options that control how CodeDeploy manages Amazon EC2 Auto Scaling groups during deployments to the deployment group. Applies only to in-place deployment groups on the EC2/On-premises compute platform that include at least one Auto Scaling group.",
   ).optional(),
+  DeploymentQueue: z.object({
+    Status: z.enum(["ENABLED", "DISABLED"]).describe(
+      "Indicates whether deployment queuing is turned on for the deployment group. If this option is set to ENABLED, a deployment created while another deployment is in progress in the deployment group can wait with status Queued and start when the deployment group is free, instead of failing with DeploymentLimitExceededException. If this option is set to DISABLED, such a deployment fails with DeploymentLimitExceededException. Removing the DeploymentQueue property from a template sets it to DISABLED.",
+    ).optional(),
+  }).describe("Information about deployment queuing for the deployment group.")
+    .optional(),
   ECSServices: z.array(ECSServiceSchema).describe(
     "The target Amazon ECS services in the deployment group. This applies only to deployment groups that use the Amazon ECS compute platform. A target Amazon ECS service is specified as an Amazon ECS cluster and service name pair using the format :.",
   ).optional(),
@@ -634,7 +649,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CodeDeploy DeploymentGroup. Registered at `@swamp/aws/codedeploy/deployment-group`. */
 export const model = {
   type: "@swamp/aws/codedeploy/deployment-group",
-  version: "2026.11.08.2",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -709,6 +724,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "Added: DeploymentQueue",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
