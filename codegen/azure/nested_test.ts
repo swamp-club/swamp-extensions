@@ -196,7 +196,7 @@ Deno.test("an operation through a readable child two parameters down is left out
   );
 });
 
-Deno.test("an operation whose parameter spans segments is not handed to a provider model", () => {
+Deno.test("an operation whose parameter spans segments is handed to its provider model too", () => {
   const site = target(["sites"], SITE, []);
   const r = attachNestedOperations([site], [{
     ir: project({
@@ -209,8 +209,8 @@ Deno.test("an operation whose parameter spans segments is not handed to a provid
     }),
     history: noHistory,
   }]);
-  assertEquals(r.forProvider.size, 0);
-  assertEquals(r.skipped, { "a parameter spans path segments": 1 });
+  // The runtime fills {parentResourcePath} segment by segment (§21).
+  assertEquals(r.forProvider.size, 1);
 });
 
 Deno.test("a resource type with no read releases its operations: parent methods, provider methods, no status", () => {

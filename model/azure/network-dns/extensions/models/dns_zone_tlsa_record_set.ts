@@ -836,7 +836,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/dnsZones/TLSA. Registered at `@swamp/azure/network-dns/dns-zone-tlsa-record-set`. */
 export const model = {
   type: "@swamp/azure/network-dns/dns-zone-tlsa-record-set",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

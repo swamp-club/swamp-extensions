@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/paloaltonetworks-cloudngfw"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure PaloAltoNetworks.Cloudngfw infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: firewall_ai_gateway_log_setting, firewall_custom_capture_configuration, firewall_log_ingestion_setting, firewall_metric, firewall_status, firewall, global_rulestack_certificate, global_rulestack_fqdnlist, global_rulestack_post_rule, global_rulestack_pre_rule, global_rulestack_prefixlist, global_rulestack, local_rulestack_certificate, local_rulestack_fqdnlist, local_rulestack_local_rule, local_rulestack_prefixlist, local_rulestack, marketplace_offer
+  - Updated: firewall_ai_gateway_log_setting, firewall_custom_capture_configuration, firewall_log_ingestion_setting, firewall_metric, firewall_status, firewall, global_rulestack_certificate, global_rulestack_fqdnlist, global_rulestack_post_rule, global_rulestack_pre_rule, global_rulestack_prefixlist, global_rulestack, local_rulestack_certificate, local_rulestack_fqdnlist, local_rulestack_local_rule, local_rulestack_prefixlist, local_rulestack, marketplace_offer, provider
 models:
   - firewall.ts
   - firewall_ai_gateway_log_setting.ts

@@ -143,16 +143,30 @@ export function providerTarget(
 }
 
 /**
- * A parameter after the path's start whose value spans segments or names a
- * namespace or type ({parentResourcePath}, {resourceType}, a mid-path
- * {scope}): the runtime fills a parameter as one encoded segment, so such an
- * operation can't be called yet.
+ * The parameters after the path's start whose value may span segments:
+ * {parentResourcePath} (servers/myserver, or empty for a top-level resource),
+ * and a {resourceType}, mid-path {scope}, {scopePath}, {resourceId} or
+ * {...Uri} that follows another parameter (Azure's generic any-resource
+ * paths, which Swagger marks x-ms-skip-url-encoding; servers/databases in
+ * their newer form). After a literal segment such a parameter names one
+ * thing, and a namespace is always one segment. The runtime fills them segment by
+ * segment (§21).
  */
-export function hasSpanningParameter(path: string): boolean {
-  const spanning =
-    /\{(parentResourcePath|scopePath|resourceUri|scope|resourceId|resourceProviderNamespace|resourceType|[a-zA-Z]*Uri)\}/gi;
-  for (const m of path.matchAll(spanning)) {
-    if (m.index !== 0 && !path.startsWith(`/${m[0]}`)) return true;
-  }
-  return false;
+export function spanningParameters(path: string): string[] {
+  const segs = path.split("/");
+  const out: string[] = [];
+  segs.forEach((seg, i) => {
+    const m = /^\{([^}]+)\}$/.exec(seg);
+    // A leading scope (/{resourceUri}/...) is filled whole already.
+    if (!m || i === 1) return;
+    const p = m[1];
+    // After a literal segment a parameter names one thing
+    // (privateLinkResources/{resourceId}); in the generic shape it follows
+    // another parameter.
+    const spans = /^parentResourcePath$/i.test(p) ||
+      (/^(scopePath|resourceUri|scope|resourceId|resourceType|[a-zA-Z]*Uri)$/i
+        .test(p) && /^\{[^}]+\}$/.test(segs[i - 1]));
+    if (spans && !out.includes(p)) out.push(p);
+  });
+  return out;
 }

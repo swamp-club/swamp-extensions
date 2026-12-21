@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/operationalinsights"
-version: "2026.12.21.3"
+version: "2026.12.21.4"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.OperationalInsights infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: provider
+  - Updated: cluster, location_operation_status, provider, query_pack_query, query_pack, workspace_data_collector_log, workspace_data_export, workspace_data_source, workspace_feature_client_group, workspace_feature_machine_group, workspace_feature_machine_port, workspace_feature_machine_process, workspace_feature_machine, workspace_linked_service, workspace_linked_storage_account, workspace_network_security_perimeter_configuration, workspace_operation, workspace_saved_search, workspace_storage_insight_config, workspace_summary_log, workspace_table, workspace
 models:
   - cluster.ts
   - location_operation_status.ts

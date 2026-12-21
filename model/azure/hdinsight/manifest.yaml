@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/hdinsight"
-version: "2026.12.21.2"
+version: "2026.12.21.3"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.HDInsight infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: cluster
+  - Updated: cluster_application_azureasyncoperation, cluster_application, cluster_azureasyncoperation, cluster_configuration, cluster_extension_azure_async_operation, cluster_extension_azure_monitor_agent, cluster_extension_azure_monitor, cluster_extension_clustermonitoring, cluster_extension, cluster_private_endpoint_connection, cluster_private_link_resource, cluster_script_execution_history, cluster, location_azureasyncoperation, provider
 models:
   - cluster.ts
   - cluster_application.ts

@@ -358,7 +358,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Synapse/workspaces/kustoPools/databases/dataConnections. Registered at `@swamp/azure/synapse/workspace-kusto-pool-database-data-connection`. */
 export const model = {
   type: "@swamp/azure/synapse/workspace-kusto-pool-database-data-connection",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -368,6 +368,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

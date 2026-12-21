@@ -2414,12 +2414,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.PolicyInsights operations. Registered at `@swamp/azure/policyinsights/provider`. */
 export const model = {
   type: "@swamp/azure/policyinsights/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description:
         "API versions added: 2024-10-01, 2022-04-01. Methods added: listQueryResultsForResource, policyEventsListQueryResultsForResource, policyStatesListQueryResultsForResource, summarizeForResource, policyTrackedResourcesListQueryResultsForResource, checkAtManagementGroupScope, listQueryResultsForManagementGroup, policyStatesListQueryResultsForManagementGroup, summarizeForManagementGroup, policyTrackedResourcesListQueryResultsForManagementGroup, listQueryResultsForSubscriptionLevelPolicyAssignment, policyEventsListQueryResultsForSubscriptionLevelPolicyAssignment, policyStatesListQueryResultsForSubscriptionLevelPolicyAssignment, summarizeForSubscriptionLevelPolicyAssignment, listQueryResultsForPolicyDefinition, policyEventsListQueryResultsForPolicyDefinition, policyStatesListQueryResultsForPolicyDefinition, summarizeForPolicyDefinition, listQueryResultsForPolicySetDefinition, policyStatesListQueryResultsForPolicySetDefinition, summarizeForPolicySetDefinition, listQueryResultsForSubscription, policyEventsListQueryResultsForSubscription, policyStatesListQueryResultsForSubscription, summarizeForSubscription, policyTrackedResourcesListQueryResultsForSubscription, listQueryResultsForResourceGroupLevelPolicyAssignment, policyEventsListQueryResultsForResourceGroupLevelPolicyAssignment, policyStatesListQueryResultsForResourceGroupLevelPolicyAssignment, summarizeForResourceGroupLevelPolicyAssignment, listQueryResultsForResourceGroup, policyEventsListQueryResultsForResourceGroup, policyStatesListQueryResultsForResourceGroup, summarizeForResourceGroup, policyTrackedResourcesListQueryResultsForResourceGroup",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

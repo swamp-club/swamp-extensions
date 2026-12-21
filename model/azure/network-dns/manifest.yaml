@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/network-dns"
-version: "2026.12.21.2"
+version: "2026.12.21.3"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Network infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: dns_zone_a_record_set, dns_zone_aaaa_record_set, dns_zone_caa_record_set, dns_zone_cname_record_set, dns_zone_ds_record_set, dns_zone_mx_record_set, dns_zone_naptr_record_set, dns_zone_ns_record_set, dns_zone_ptr_record_set, dns_zone_soa_record_set, dns_zone_srv_record_set, dns_zone_tlsa_record_set, dns_zone_txt_record_set, private_dns_zone_a_record_set, private_dns_zone_aaaa_record_set, private_dns_zone_cname_record_set, private_dns_zone_mx_record_set, private_dns_zone_ptr_record_set, private_dns_zone_soa_record_set, private_dns_zone_srv_record_set, private_dns_zone_txt_record_set
+  - Updated: dns_zone_a_record_set, dns_zone_aaaa_record_set, dns_zone_caa_record_set, dns_zone_cname_record_set, dns_zone_dnssec_config, dns_zone_ds_record_set, dns_zone_mx_record_set, dns_zone_naptr_record_set, dns_zone_ns_record_set, dns_zone_ptr_record_set, dns_zone_soa_record_set, dns_zone_srv_record_set, dns_zone_tlsa_record_set, dns_zone_txt_record_set, dns_zone, private_dns_zone_a_record_set, private_dns_zone_aaaa_record_set, private_dns_zone_cname_record_set, private_dns_zone_mx_record_set, private_dns_zone_ptr_record_set, private_dns_zone_soa_record_set, private_dns_zone_srv_record_set, private_dns_zone_txt_record_set, private_dns_zone_virtual_network_link, private_dns_zone, provider
 models:
   - dns_zone.ts
   - dns_zone_a_record_set.ts

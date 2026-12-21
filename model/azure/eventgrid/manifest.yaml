@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/eventgrid"
-version: "2026.12.21.3"
+version: "2026.12.21.4"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.EventGrid infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: provider
+  - Updated: domain_event_subscription, domain_network_security_perimeter_configuration, domain_private_endpoint_connection, domain_topic_event_subscription, domain_topic, domain, event_subscription, extension_topic, namespace_ca_certificate, namespace_client_group, namespace_client, namespace_permission_binding, namespace_private_endpoint_connection, namespace_topic_event_subscription, namespace_topic_space, namespace_topic, namespace, partner_configuration, partner_destination, partner_namespace_channel, partner_namespace_event_channel, partner_namespace_private_endpoint_connection, partner_namespace, partner_registration, partner_topic_event_subscription, partner_topic, provider, system_topic_event_subscription, system_topic, topic_event_subscription, topic_network_security_perimeter_configuration, topic_private_endpoint_connection, topic_type, topic, verified_partner
 models:
   - domain.ts
   - domain_event_subscription.ts

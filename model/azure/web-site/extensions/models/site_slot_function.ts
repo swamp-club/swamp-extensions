@@ -581,7 +581,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/sites/slots/functions. Registered at `@swamp/azure/web-site/site-slot-function`. */
 export const model = {
   type: "@swamp/azure/web-site/site-slot-function",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.1",
@@ -592,6 +592,11 @@ export const model = {
       toVersion: "2026.12.21.2",
       description:
         "Methods added: deleteFunctionSecretSlot, createOrUpdateFunctionSecretSlot",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

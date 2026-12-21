@@ -1498,12 +1498,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.SecurityInsights operations. Registered at `@swamp/azure/securityinsights/provider`. */
 export const model = {
   type: "@swamp/azure/securityinsights/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description:
         "Methods added: post, sentinelOnboardingStatesList, productSettingsList, createIndicator, threatIntelligenceIndicatorMetricsList, queryIndicators, dataConnectorsCheckRequirementsPost, listGeodataByIp, listWhoisByDomain, listRepositories, count, query, threatIntelligenceIndicatorCreateIndicator, threatIntelligenceIndicatorMetricsList2, threatIntelligenceIndicatorQueryIndicators",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/workloadmonitor"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.WorkloadMonitor infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: component, monitor_history, monitor_instance, monitor, notification_setting
+  - Updated: component, monitor_history, monitor_instance, monitor, notification_setting, provider
 models:
   - component.ts
   - monitor.ts

@@ -213,7 +213,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for microsoft.insights/components/analyticsItems. Registered at `@swamp/azure/insights/component-analytics-item`. */
 export const model = {
   type: "@swamp/azure/insights/component-analytics-item",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

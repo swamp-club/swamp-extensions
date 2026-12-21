@@ -201,7 +201,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DBforPostgreSQL/serverGroupsv2/servers. Registered at `@swamp/azure/dbforpostgresql/server-groupsv2-server`. */
 export const model = {
   type: "@swamp/azure/dbforpostgresql/server-groupsv2-server",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -211,6 +211,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -247,7 +247,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OperationalInsights/workspaces/linkedStorageAccounts. Registered at `@swamp/azure/operationalinsights/workspace-linked-storage-account`. */
 export const model = {
   type: "@swamp/azure/operationalinsights/workspace-linked-storage-account",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -256,6 +256,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -362,10 +362,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/dnsForwardingRulesets. Registered at `@swamp/azure/network-dns-resolver/dns-forwarding-ruleset`. */
 export const model = {
   type: "@swamp/azure/network-dns-resolver/dns-forwarding-ruleset",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

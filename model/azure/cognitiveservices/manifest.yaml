@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/cognitiveservices"
-version: "2026.12.21.2"
+version: "2026.12.21.3"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.CognitiveServices infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: account
+  - Updated: account_adapter_deployment, account_arc_deployment, account_attached_aks_cluster, account_capability_host, account_commitment_plan, account_compute, account_connection, account_cost_control, account_defender_for_ai_setting, account_deployment, account_encryption_scope, account_managed_compute_deployment, account_managed_network_outbound_rule, account_managed_network, account_network_security_perimeter_configuration, account_private_endpoint_connection, account_project_application_agent_deployment, account_project_application, account_project_capability_host, account_project_connection, account_project_cost_control, account_project_workbench, account_project, account_rai_binding, account_rai_blocklist_item, account_rai_blocklist, account_rai_policy, account_rai_rego, account_rai_tool_label, account_raitopic, account, commitment_plan_account_association, commitment_plan, location_compute_operation, location_rai_content_filter, location_resource_group_deleted_account, provider, quota_tier, rai_external_safety_provider, rai_policy
 models:
   - account.ts
   - account_adapter_deployment.ts

@@ -1709,3 +1709,150 @@ Deno.test("a retry strips the body for its own version, not the refused one's", 
     await arm.server.shutdown();
   }
 });
+
+// ------------------------------------------------- spanning path parameters
+
+const ANY =
+  "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/roleAssignments";
+const AUTH: ResourceDescriptor = {
+  // The test server registers Microsoft.Widget; the path is what's tested.
+  provider: "Microsoft.Widget",
+  resourceType: "widgets",
+  instancePath: "/providers/Microsoft.Authorization/provider",
+  pathParams: { subscriptionId: "subscriptionId" },
+  knownApiVersions: ["2022-04-01"],
+  fieldVersions: [],
+};
+const anyOp = op({
+  path: ANY,
+  versions: ["2022-04-01"],
+  pathArgs: {
+    resourceGroupName: "resourceGroupName",
+    resourceProviderNamespace: "resourceProviderNamespace",
+    parentResourcePath: "parentResourcePath",
+    resourceType: "resourceType",
+    resourceName: "resourceName",
+  },
+  spanArgs: ["parentResourcePath", "resourceType"],
+});
+
+Deno.test("a spanning path parameter fills several segments, or none", async () => {
+  const arm = fakeArm(["2022-04-01"], {
+    extra: (_req, url) =>
+      url.pathname.endsWith("/roleAssignments")
+        ? json(200, { value: [] })
+        : null,
+  });
+  try {
+    const { ctx } = context(arm.base);
+    const base = {
+      resourceGroupName: "rg",
+      resourceProviderNamespace: "Microsoft.Compute",
+    };
+    // A top-level resource: parentResourcePath is empty.
+    await runAction(ctx, AUTH, anyOp, "list", {
+      ...base,
+      parentResourcePath: "",
+      resourceType: "virtualMachines",
+      resourceName: "vm1",
+    }, false);
+    // A child: parentResourcePath spans two segments.
+    await runAction(ctx, AUTH, anyOp, "list", {
+      ...base,
+      resourceProviderNamespace: "Microsoft.Sql",
+      parentResourcePath: "servers/s 1",
+      resourceType: "databases",
+      resourceName: "db1",
+    }, false);
+    assertEquals(
+      arm.seen.filter((s) => s.path.endsWith("/roleAssignments")).map((s) =>
+        s.path
+      ),
+      [
+        "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm1/providers/Microsoft.Authorization/roleAssignments",
+        "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Sql/servers/s%201/databases/db1/providers/Microsoft.Authorization/roleAssignments",
+      ],
+    );
+  } finally {
+    await arm.server.shutdown();
+  }
+});
+
+Deno.test("a spanning parameter refuses . and ..; an ordinary one stays one segment", async () => {
+  const arm = fakeArm(["2022-04-01"], {
+    extra: (_req, url) =>
+      url.pathname.includes("/roleAssignments")
+        ? json(200, { value: [] })
+        : null,
+  });
+  try {
+    const { ctx } = context(arm.base);
+    await assertRejects(
+      () =>
+        runAction(ctx, AUTH, anyOp, "list", {
+          resourceGroupName: "rg",
+          resourceProviderNamespace: "Microsoft.Sql",
+          parentResourcePath: "servers/../../x",
+          resourceType: "databases",
+          resourceName: "db1",
+        }, false),
+      Error,
+      "must not contain . or .. segments",
+    );
+    // resourceName is no spanning parameter: its slash is encoded.
+    await runAction(ctx, AUTH, anyOp, "list", {
+      resourceGroupName: "rg",
+      resourceProviderNamespace: "Microsoft.Compute",
+      parentResourcePath: "",
+      resourceType: "virtualMachines",
+      resourceName: "a/b",
+    }, false);
+    assertStringIncludes(
+      arm.seen.at(-1)!.path,
+      "/virtualMachines/a%2Fb/providers/",
+    );
+  } finally {
+    await arm.server.shutdown();
+  }
+});
+
+Deno.test("only parentResourcePath may be empty; a slash alone fills nothing", async () => {
+  const arm = fakeArm(["2022-04-01"], {
+    extra: (_req, url) =>
+      url.pathname.includes("/roleAssignments")
+        ? json(200, { value: [] })
+        : null,
+  });
+  try {
+    const { ctx } = context(arm.base);
+    const base = {
+      resourceGroupName: "rg",
+      resourceProviderNamespace: "Microsoft.Compute",
+      parentResourcePath: "",
+      resourceType: "virtualMachines",
+      resourceName: "vm1",
+    };
+    for (
+      const bad of [{ resourceType: "" }, { resourceType: "/" }, {
+        resourceProviderNamespace: "",
+      }]
+    ) {
+      await assertRejects(
+        () => runAction(ctx, AUTH, anyOp, "list", { ...base, ...bad }, false),
+        Error,
+        "is required for this method",
+      );
+    }
+    // A namespace is one segment: its slash is encoded.
+    await runAction(ctx, AUTH, anyOp, "list", {
+      ...base,
+      resourceProviderNamespace: "a/b",
+    }, false);
+    assertStringIncludes(
+      arm.seen.at(-1)!.path,
+      "/providers/a%2Fb/virtualMachines/vm1/",
+    );
+  } finally {
+    await arm.server.shutdown();
+  }
+});

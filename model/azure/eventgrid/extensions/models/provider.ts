@@ -357,6 +357,80 @@ const OPS: Record<string, OpDescriptor> = {
       "parentName": "parentName",
     },
   },
+  "networkSecurityPerimeterConfigurationsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.EventGrid/{resourceType}/{resourceName}/networkSecurityPerimeterConfigurations",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-15-preview",
+      "2025-11-15-preview",
+      "2025-07-15-preview",
+      "2025-04-01-preview",
+      "2024-12-15-preview",
+      "2024-06-01-preview",
+      "2023-12-15-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+  },
+  "networkSecurityPerimeterConfigurationsGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.EventGrid/{resourceType}/{resourceName}/networkSecurityPerimeterConfigurations/{perimeterGuid}.{associationName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-15-preview",
+      "2025-11-15-preview",
+      "2025-07-15-preview",
+      "2025-04-01-preview",
+      "2024-12-15-preview",
+      "2024-06-01-preview",
+      "2023-12-15-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+      "perimeterGuid}.{associationName": "perimeterGuid}.{associationName",
+    },
+  },
+  "reconcile": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.EventGrid/{resourceType}/{resourceName}/networkSecurityPerimeterConfigurations/{perimeterGuid}.{associationName}/reconcile",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-15-preview",
+      "2025-11-15-preview",
+      "2025-07-15-preview",
+      "2025-04-01-preview",
+      "2024-12-15-preview",
+      "2024-06-01-preview",
+      "2023-12-15-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+      "perimeterGuid}.{associationName": "perimeterGuid}.{associationName",
+    },
+  },
   "listGlobalByResourceGroup": {
     "verb": "GET",
     "path":
@@ -807,6 +881,60 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "networkSecurityPerimeterConfigurationsList": {
+    "provider": "Microsoft.EventGrid",
+    "resourceType": "networkSecurityPerimeterConfigurations",
+    "instancePath": "/providers/Microsoft.EventGrid/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-15-preview",
+      "2025-11-15-preview",
+      "2025-07-15-preview",
+      "2025-04-01-preview",
+      "2024-12-15-preview",
+      "2024-06-01-preview",
+      "2023-12-15-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "networkSecurityPerimeterConfigurationsGet": {
+    "provider": "Microsoft.EventGrid",
+    "resourceType": "networkSecurityPerimeterConfigurations",
+    "instancePath": "/providers/Microsoft.EventGrid/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-15-preview",
+      "2025-11-15-preview",
+      "2025-07-15-preview",
+      "2025-04-01-preview",
+      "2024-12-15-preview",
+      "2024-06-01-preview",
+      "2023-12-15-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "reconcile": {
+    "provider": "Microsoft.EventGrid",
+    "resourceType": "networkSecurityPerimeterConfigurations/reconcile",
+    "instancePath": "/providers/Microsoft.EventGrid/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-15-preview",
+      "2025-11-15-preview",
+      "2025-07-15-preview",
+      "2025-04-01-preview",
+      "2024-12-15-preview",
+      "2024-06-01-preview",
+      "2023-12-15-preview",
+    ],
+    "fieldVersions": [],
+  },
   "listGlobalByResourceGroup": {
     "provider": "Microsoft.EventGrid",
     "resourceType": "eventSubscriptions",
@@ -968,12 +1096,18 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid operations. Registered at `@swamp/azure/eventgrid/provider`. */
 export const model = {
   type: "@swamp/azure/eventgrid/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description:
         "Methods added: listRegionalBySubscriptionForTopicType, listGlobalBySubscriptionForTopicType, listEventTypes, listByResource, listRegionalByResourceGroupForTopicType, listGlobalByResourceGroupForTopicType",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description:
+        "Methods added: networkSecurityPerimeterConfigurationsList, networkSecurityPerimeterConfigurationsGet, reconcile",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1150,6 +1284,72 @@ export const model = {
           RES["listByResource"],
           OPS["listByResource"],
           "listByResource",
+          args,
+          false,
+        ),
+    },
+    "networkSecurityPerimeterConfigurationsList": {
+      description:
+        "Get all network security perimeter configurations associated with a topic or domain.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceType": z.string().describe("Path parameter resourceType."),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["networkSecurityPerimeterConfigurationsList"],
+          OPS["networkSecurityPerimeterConfigurationsList"],
+          "networkSecurityPerimeterConfigurationsList",
+          args,
+          false,
+        ),
+    },
+    "networkSecurityPerimeterConfigurationsGet": {
+      description:
+        "Get a specific network security perimeter configuration with a topic or domain.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceType": z.string().describe("Path parameter resourceType."),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "perimeterGuid}.{associationName": z.string().describe(
+          "Path parameter perimeterGuid}.{associationName.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["networkSecurityPerimeterConfigurationsGet"],
+          OPS["networkSecurityPerimeterConfigurationsGet"],
+          "networkSecurityPerimeterConfigurationsGet",
+          args,
+          false,
+        ),
+    },
+    "reconcile": {
+      description:
+        "Reconcile a specific network security perimeter configuration for a given network security perimeter association with a topic or domain.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceType": z.string().describe("Path parameter resourceType."),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "perimeterGuid}.{associationName": z.string().describe(
+          "Path parameter perimeterGuid}.{associationName.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["reconcile"],
+          OPS["reconcile"],
+          "reconcile",
           args,
           false,
         ),

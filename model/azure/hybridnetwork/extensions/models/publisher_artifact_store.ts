@@ -445,7 +445,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridNetwork/publishers/artifactStores. Registered at `@swamp/azure/hybridnetwork/publisher-artifact-store`. */
 export const model = {
   type: "@swamp/azure/hybridnetwork/publisher-artifact-store",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -460,6 +460,11 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "Methods added: updateState",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

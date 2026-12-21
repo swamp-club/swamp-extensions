@@ -303,7 +303,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Management operations. Registered at `@swamp/azure/management/provider`. */
 export const model = {
   type: "@swamp/azure/management/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {

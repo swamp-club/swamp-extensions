@@ -1402,7 +1402,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/apis. Registered at `@swamp/azure/apimanagement/service-api`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-api",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1424,6 +1424,11 @@ export const model = {
       toVersion: "2026.12.21.2",
       description:
         "Methods added: apiExportGet, apiPolicyDelete, apiPolicyCreateOrUpdate",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

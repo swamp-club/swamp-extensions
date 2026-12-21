@@ -1,10 +1,10 @@
 import { assertEquals } from "@std/assert";
 import {
   classifyProviderPath,
-  hasSpanningParameter,
   isNestedOperation,
   type ProviderScope,
   providerTarget,
+  spanningParameters,
 } from "./providerOps.ts";
 
 const SUB = "/subscriptions/{subscriptionId}";
@@ -166,22 +166,42 @@ Deno.test("providerTarget: the namespace after the last /providers/, and the typ
   );
 });
 
-Deno.test("hasSpanningParameter: a mid-path parameter whose value spans segments", () => {
+Deno.test("spanningParameters: mid-path parameters whose value may span segments or be empty", () => {
   assertEquals(
-    hasSpanningParameter(
+    spanningParameters(
       `${RG}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/roleAssignments`,
     ),
-    true,
+    ["parentResourcePath", "resourceType"],
   );
-  // A leading scope is filled whole, slashes kept.
+  // The newer form: resourceType after the namespace spans (servers/databases).
   assertEquals(
-    hasSpanningParameter("/{resourceUri}/providers/Microsoft.Insights/metrics"),
-    false,
+    spanningParameters(
+      `${RG}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/roleAssignments`,
+    ),
+    ["resourceType"],
   );
   assertEquals(
-    hasSpanningParameter(
+    spanningParameters(
+      `${RG}/providers/Microsoft.DigitalTwins/digitalTwinsInstances/{resourceName}/privateLinkResources/{resourceId}`,
+    ),
+    [],
+  );
+  // After a literal segment, resourceType names one type.
+  assertEquals(
+    spanningParameters(
+      `${SUB}/providers/Microsoft.ProviderHub/providerRegistrations/{providerNamespace}/resourcetypeRegistrations/{resourceType}`,
+    ),
+    [],
+  );
+  // A leading scope is filled whole already.
+  assertEquals(
+    spanningParameters("/{resourceUri}/providers/Microsoft.Insights/metrics"),
+    [],
+  );
+  assertEquals(
+    spanningParameters(
       `${SUB}/providers/Microsoft.Compute/locations/{location}/publishers/{publisherName}/types`,
     ),
-    false,
+    [],
   );
 });

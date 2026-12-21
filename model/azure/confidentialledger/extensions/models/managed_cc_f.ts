@@ -496,7 +496,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ConfidentialLedger/managedCCFs. Registered at `@swamp/azure/confidentialledger/managed-cc-f`. */
 export const model = {
   type: "@swamp/azure/confidentialledger/managed-cc-f",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -505,6 +505,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

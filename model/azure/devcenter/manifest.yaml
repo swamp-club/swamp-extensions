@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/devcenter"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DevCenter infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: devcenter_attachednetwork, devcenter_catalog_devboxdefinition, devcenter_catalog_environment_definition, devcenter_catalog_image_definition_build, devcenter_catalog_image_definition, devcenter_catalog_task, devcenter_catalog, devcenter_curation_profile, devcenter_devboxdefinition, devcenter_encryption_set, devcenter_environment_type, devcenter_gallery_image_version, devcenter_gallery_image, devcenter_gallery, devcenter_project_policy, devcenter, location_operation_status, network_connection_health_check, network_connection, plan_member, plan, project_allowed_environment_type, project_attachednetwork, project_catalog_environment_definition, project_catalog_image_definition_build, project_catalog_image_definition, project_catalog, project_devboxdefinition, project_environment_type, project_image_version, project_image, project_pool_schedule, project_pool, project
+  - Updated: devcenter_attachednetwork, devcenter_catalog_devboxdefinition, devcenter_catalog_environment_definition, devcenter_catalog_image_definition_build, devcenter_catalog_image_definition, devcenter_catalog_task, devcenter_catalog, devcenter_curation_profile, devcenter_devboxdefinition, devcenter_encryption_set, devcenter_environment_type, devcenter_gallery_image_version, devcenter_gallery_image, devcenter_gallery, devcenter_project_policy, devcenter, location_operation_status, network_connection_health_check, network_connection, plan_member, plan, project_allowed_environment_type, project_attachednetwork, project_catalog_environment_definition, project_catalog_image_definition_build, project_catalog_image_definition, project_catalog, project_devboxdefinition, project_environment_type, project_image_version, project_image, project_pool_schedule, project_pool, project, provider
 models:
   - devcenter.ts
   - devcenter_attachednetwork.ts

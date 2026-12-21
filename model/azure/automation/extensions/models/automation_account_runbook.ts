@@ -755,7 +755,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/runbooks. Registered at `@swamp/azure/automation/automation-account-runbook`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-runbook",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -771,6 +771,11 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "Methods added: runbookDraftPublish",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

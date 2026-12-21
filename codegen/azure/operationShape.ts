@@ -5,6 +5,7 @@
 
 import type { IrOperation, IrProp } from "./ir.ts";
 import { isWritable, type ZodEmitter } from "./zodEmitter.ts";
+import { spanningParameters } from "./providerOps.ts";
 
 export const q = (s: string) => JSON.stringify(s);
 
@@ -26,6 +27,8 @@ export interface OpDescriptor {
   /** Path parameters spelled differently from the instance path, or its own. */
   pathArgs?: Record<string, string>;
   headers?: ArgMapping[];
+  /** Path parameters that may span segments or be empty (§21). */
+  spanArgs?: string[];
 }
 
 /** A method argument and its schema line. */
@@ -96,6 +99,7 @@ export function describeOperation(
   const fields: Field[] = [];
   const pathArgs: Record<string, string> = {};
   const segs = op.path.split("/");
+  const spans = spanningParameters(op.path);
   segmentKeys(op.path).forEach((k, i) => {
     if (!k) return;
     const param = segs[i].slice(1, -1);
@@ -111,7 +115,13 @@ export function describeOperation(
     fields.push({
       arg,
       field: `    ${q(arg)}: z.string().describe(${
-        q(`Path parameter ${param}.`)
+        q(
+          param === "parentResourcePath" && spans.includes(param)
+            ? `Path parameter ${param}; may contain / (servers/myserver) or be empty.`
+            : spans.includes(param)
+            ? `Path parameter ${param}; may contain / (servers/databases).`
+            : `Path parameter ${param}.`,
+        )
       }),`,
     });
   });
@@ -188,5 +198,6 @@ export function describeOperation(
   };
   if (Object.keys(pathArgs).length) desc.pathArgs = pathArgs;
   if (headers.length) desc.headers = headers;
+  if (spans.length) desc.spanArgs = spans;
   return { desc, fields };
 }

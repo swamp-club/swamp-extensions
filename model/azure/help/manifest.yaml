@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/help"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Help infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: diagnostic, self_help, simplified_solution, solution, troubleshooter
+  - Updated: diagnostic, provider, self_help, simplified_solution, solution, troubleshooter
 models:
   - diagnostic.ts
   - provider.ts

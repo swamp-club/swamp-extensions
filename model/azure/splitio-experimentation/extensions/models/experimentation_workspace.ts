@@ -491,7 +491,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for SplitIO.Experimentation/experimentationWorkspaces. Registered at `@swamp/azure/splitio-experimentation/experimentation-workspace`. */
 export const model = {
   type: "@swamp/azure/splitio-experimentation/experimentation-workspace",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -507,6 +507,11 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "Methods added: exchangeToken",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

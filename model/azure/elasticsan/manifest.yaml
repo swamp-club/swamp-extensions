@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/elasticsan"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ElasticSan infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: elastic_san_private_endpoint_connection, elastic_san_volumegroup_snapshot, elastic_san_volumegroup_volume, elastic_san_volumegroup, elastic_san
+  - Updated: elastic_san_private_endpoint_connection, elastic_san_volumegroup_snapshot, elastic_san_volumegroup_volume, elastic_san_volumegroup, elastic_san, provider
 models:
   - elastic_san.ts
   - elastic_san_private_endpoint_connection.ts

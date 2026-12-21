@@ -1425,3 +1425,37 @@ links, can now create them (`productApiCreateOrUpdate`,
 `productGroupCreateOrUpdate`). Through the real swamp binary against a fake ARM:
 a product's API link created, listed and deleted, the product re-read after each
 change.
+
+## 21. Path parameters that span segments (swamp-club#6190)
+
+Azure's generic any-resource paths name the resource through parameters whose
+value spans segments or is empty:
+`.../providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/roleAssignments`,
+where `parentResourcePath` is `servers/myserver` for a child resource and empty
+for a top-level one (Swagger marks them `x-ms-skip-url-encoding`). The runtime
+filled every parameter as one encoded segment and refused an empty one, so these
+operations were left out (§19).
+
+- **Descriptor.** `describeOperation` names such parameters in the operation's
+  `spanArgs`: `parentResourcePath` always, and a `resourceType`, mid-path
+  `scope`, `scopePath`, `resourceId` or `...Uri` only where it follows another
+  parameter (the generic shape). After a literal segment such a parameter names
+  one thing (ProviderHub's `resourcetypeRegistrations/{resourceType}`, Digital
+  Twins' `privateLinkResources/{resourceId}`), and a namespace is always one
+  segment. The IR does not carry the Swagger flag, so this is recognised by name
+  and position. Each argument's description says it may contain `/`.
+- **Runtime.** `fillPath` fills a span argument segment by segment, each
+  encoded, `.` and `..` refused. Only `parentResourcePath` may be empty: its
+  segment is then dropped from the template. Every other parameter keeps the
+  one-segment rule (a `/` in a name stays `%2F`). The shared library changes, so
+  every model is bumped once.
+
+Generated 2026-12-21: 3 provider models gain 16 methods, chiefly Authorization's
+`*ListForResource` on any resource (role assignments, permissions, policy
+assignments, exemptions, enrollments). Azure's own history shows in the names:
+`roleAssignmentsListForResource` is the older form with `parentResourcePath`
+(last stable version 2015-07-01), and `roleAssignmentsListForResource2` the
+current one (2022-04-01), which folds the parent path into `resourceType`.
+Through the real swamp binary against a fake ARM: role assignments for a VM
+(empty `parentResourcePath`), a SQL database (`servers/s1`), and the current
+form with `resourceType` `servers/s1/databases`, each on the right path.

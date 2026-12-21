@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/desktopvirtualization"
-version: "2026.12.21.2"
+version: "2026.12.21.3"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DesktopVirtualization infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: host_pool_session_host_management
+  - Updated: app_attach_package, application_group_application, application_group_desktop, application_group, host_pool_active_session_host_configuration, host_pool_msix_package, host_pool_private_endpoint_connection, host_pool_session_host_configuration_operation_status, host_pool_session_host_configuration, host_pool_session_host_management_operation_status, host_pool_session_host_management, host_pool_session_host_user_session, host_pool_session_host, host_pool, scaling_plan_personal_schedule, scaling_plan_pooled_schedule, scaling_plan, workspace_private_endpoint_connection, workspace
 models:
   - app_attach_package.ts
   - application_group.ts

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/dbforpostgresql"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DBforPostgreSQL infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: flexible_server_administrator, flexible_server_advanced_threat_protection_setting, flexible_server_advisor, flexible_server_backup, flexible_server_configuration, flexible_server_database, flexible_server_db_agent, flexible_server_firewall_rule, flexible_server_key, flexible_server_ltr_backup_operation, flexible_server_maintenance_event, flexible_server_major_version_upgrade_precheck, flexible_server_migration, flexible_server_private_endpoint_connection, flexible_server_private_link_resource, flexible_server_query_text, flexible_server_tuning_option, flexible_server_virtualendpoint, flexible_server, location_recommended_action_sessions_azure_async_operation, location_recommended_action_sessions_operation_result, server_administrator, server_advisor_recommended_action, server_advisor, server_configuration, server_database, server_firewall_rule, server_groupsv2_configuration, server_groupsv2_coordinator_configuration, server_groupsv2_firewall_rule, server_groupsv2_node_configuration, server_groupsv2_private_endpoint_connection, server_groupsv2_private_link_resource, server_groupsv2_role, server_groupsv2_server, server_groupsv2, server_key, server_private_endpoint_connection, server_private_link_resource, server_query_text, server_security_alert_policy, server_top_query_statistic, server_virtual_network_rule, server_wait_statistic, server
+  - Updated: flexible_server_administrator, flexible_server_advanced_threat_protection_setting, flexible_server_advisor, flexible_server_backup, flexible_server_configuration, flexible_server_database, flexible_server_db_agent, flexible_server_firewall_rule, flexible_server_key, flexible_server_ltr_backup_operation, flexible_server_maintenance_event, flexible_server_major_version_upgrade_precheck, flexible_server_migration, flexible_server_private_endpoint_connection, flexible_server_private_link_resource, flexible_server_query_text, flexible_server_tuning_option, flexible_server_virtualendpoint, flexible_server, location_recommended_action_sessions_azure_async_operation, location_recommended_action_sessions_operation_result, provider, server_administrator, server_advisor_recommended_action, server_advisor, server_configuration, server_database, server_firewall_rule, server_groupsv2_configuration, server_groupsv2_coordinator_configuration, server_groupsv2_firewall_rule, server_groupsv2_node_configuration, server_groupsv2_private_endpoint_connection, server_groupsv2_private_link_resource, server_groupsv2_role, server_groupsv2_server, server_groupsv2, server_key, server_private_endpoint_connection, server_private_link_resource, server_query_text, server_security_alert_policy, server_top_query_statistic, server_virtual_network_rule, server_wait_statistic, server
 models:
   - flexible_server.ts
   - flexible_server_administrator.ts

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/aadiam"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure microsoft.aadiam infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: azure_ad_metric, diagnostic_setting, private_link_for_azure_ad_private_endpoint_connection, private_link_for_azure_ad_resource, private_link_for_azure_ad
+  - Updated: azure_ad_metric, diagnostic_setting, private_link_for_azure_ad_private_endpoint_connection, private_link_for_azure_ad_resource, private_link_for_azure_ad, provider
 models:
   - azure_ad_metric.ts
   - diagnostic_setting.ts

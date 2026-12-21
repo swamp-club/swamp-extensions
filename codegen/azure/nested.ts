@@ -7,11 +7,7 @@
 // global arguments, any other parameter is a method argument.
 
 import { importOperationTypes } from "./carry.ts";
-import {
-  classifyProviderPath,
-  hasSpanningParameter,
-  isNestedOperation,
-} from "./providerOps.ts";
+import { classifyProviderPath, isNestedOperation } from "./providerOps.ts";
 import type { IrOperation, IrProject } from "./ir.ts";
 import type { SwaggerHistory } from "./swagger.ts";
 
@@ -112,15 +108,11 @@ export function attachNestedOperations(
   const copied = new Set<NestedTarget>();
   const attachedKeys = new Set<string>();
   const forProvider = new Set<IrOperation>();
-  // No model of its namespace above it: its provider model's, unless a
-  // parameter spans segments (the runtime fills one segment per parameter).
+  // No model of its namespace above it: its provider model's (a parameter
+  // spanning segments is filled segment by segment, §21).
   const toProvider = (op: IrOperation, why: string) => {
-    if (hasSpanningParameter(op.path)) {
-      skip("a parameter spans path segments");
-    } else {
-      forProvider.add(op);
-      skip(why);
-    }
+    forProvider.add(op);
+    skip(why);
   };
   let attached = 0;
   let n = 0;

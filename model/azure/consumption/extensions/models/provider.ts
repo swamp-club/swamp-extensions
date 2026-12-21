@@ -3462,12 +3462,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Consumption operations. Registered at `@swamp/azure/consumption/provider`. */
 export const model = {
   type: "@swamp/azure/consumption/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description:
         "Methods added: getForBillingPeriodByBillingAccount, downloadByBillingAccountPeriod, chargesByBillingProfileList, listByBillingProfile, lotsListByBillingProfile, reservationTransactionsListByBillingProfile, tenantsGet, listByCustomer, listForBillingPeriodByDepartment, listByDepartment, listForBillingPeriodByEnrollmentAccount, listByEnrollmentAccount, chargesByInvoiceSectionList, balancesGetForBillingPeriodByBillingAccount, listForBillingPeriodByBillingAccount, usageDetailsListForBillingPeriodByBillingAccount, getByBillingAccount, chargesByBillingAccountList, costTagsGet, createOrUpdate, listByBillingAccount, lotsListByBillingAccount, marketplacesListByBillingAccount, listByBillingAccountId, reservationRecommendationsListByBillingAccountId, reservationsSummariesListByBillingAccountId, reservationTransactionsList, usageDetailsListByBillingAccount, marketplacesListForBillingPeriodByDepartment, usageDetailsListForBillingPeriodByDepartment, marketplacesListByDepartment, usageDetailsListByDepartment, marketplacesListForBillingPeriodByEnrollmentAccount, usageDetailsListForBillingPeriodByEnrollmentAccount, marketplacesListByEnrollmentAccount, usageDetailsListByEnrollmentAccount, listByReservationOrder, reservationsSummariesListByReservationOrder, listByReservationOrderAndReservation, reservationsSummariesListByReservationOrderAndReservation, billingProfilePricesheetDownload, invoicePricesheetDownload, tagsGet2, getForBillingPeriodByManagementGroup, listForBillingPeriodByManagementGroup, usageDetailsListForBillingPeriodByManagementGroup, listByBillingPeriod, usageDetailsListByBillingPeriod",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

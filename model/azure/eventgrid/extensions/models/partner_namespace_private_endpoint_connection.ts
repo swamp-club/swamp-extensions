@@ -321,7 +321,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EventGrid/partnerNamespaces/privateEndpointConnections. Registered at `@swamp/azure/eventgrid/partner-namespace-private-endpoint-connection`. */
 export const model = {
   type: "@swamp/azure/eventgrid/partner-namespace-private-endpoint-connection",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

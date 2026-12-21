@@ -180,11 +180,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EdgeOrderPartner operations. Registered at `@swamp/azure/edgeorderpartner/provider`. */
 export const model = {
   type: "@swamp/azure/edgeorderpartner/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description: "Methods added: manageInventoryMetadata, manageLink",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -52,6 +52,9 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-10-01-preview",
       "2023-09-01-preview",
     ],
+    "spanArgs": [
+      "resourceType",
+    ],
   },
   "get": {
     "verb": "GET",
@@ -75,6 +78,9 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-07-01-preview",
       "2020-04-01",
       "2018-06-01-preview",
+    ],
+    "spanArgs": [
+      "resourceType",
     ],
   },
 };
@@ -230,7 +236,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Maintenance/applyUpdates. Registered at `@swamp/azure/maintenance/apply-update`. */
 export const model = {
   type: "@swamp/azure/maintenance/apply-update",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -240,6 +246,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Descriptions or types updated from the specs; stored attributes need no change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

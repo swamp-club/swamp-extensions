@@ -56,6 +56,185 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-04-01-preview",
     ],
   },
+  "createOrUpdateParent": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/{providerName}/{resourceParentType}/{resourceParentName}/{resourceType}/{resourceName}/providers/Microsoft.Maintenance/applyUpdates/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "providerName": "providerName",
+      "resourceParentType": "resourceParentType",
+      "resourceParentName": "resourceParentName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "resourceType",
+    ],
+  },
+  "listParent": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/{providerName}/{resourceParentType}/{resourceParentName}/{resourceType}/{resourceName}/providers/Microsoft.Maintenance/updates",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "providerName": "providerName",
+      "resourceParentType": "resourceParentType",
+      "resourceParentName": "resourceParentName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "resourceType",
+    ],
+  },
+  "createOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/{providerName}/{resourceType}/{resourceName}/providers/Microsoft.Maintenance/applyUpdates/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "providerName": "providerName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "resourceType",
+    ],
+  },
+  "updatesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/{providerName}/{resourceType}/{resourceName}/providers/Microsoft.Maintenance/updates",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "providerName": "providerName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "resourceType",
+    ],
+  },
+  "acknowledgeList": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/Microsoft.Compute/{resourceType}/{resourceName}/providers/Microsoft.Maintenance/scheduledevents",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "value",
+        "wire": "value",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+  },
+  "acknowledge": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/Microsoft.Compute/{resourceType}/{resourceName}/providers/Microsoft.Maintenance/scheduledevents/{scheduledEventId}/acknowledge",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+      "scheduledEventId": "scheduledEventId",
+    },
+  },
   "applyUpdateForResourceGroupList": {
     "verb": "GET",
     "path":
@@ -102,6 +281,123 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "createOrUpdateParent": {
+    "provider": "Microsoft.Maintenance",
+    "resourceType": "applyUpdates/default",
+    "instancePath": "/providers/Microsoft.Maintenance/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "listParent": {
+    "provider": "Microsoft.Maintenance",
+    "resourceType": "updates",
+    "instancePath": "/providers/Microsoft.Maintenance/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "createOrUpdate": {
+    "provider": "Microsoft.Maintenance",
+    "resourceType": "applyUpdates/default",
+    "instancePath": "/providers/Microsoft.Maintenance/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "updatesList": {
+    "provider": "Microsoft.Maintenance",
+    "resourceType": "updates",
+    "instancePath": "/providers/Microsoft.Maintenance/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+      "2023-09-01-preview",
+      "2023-04-01",
+      "2022-11-01-preview",
+      "2022-07-01-preview",
+      "2021-09-01-preview",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2020-07-01-preview",
+      "2020-04-01",
+      "2018-06-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "acknowledgeList": {
+    "provider": "Microsoft.Maintenance",
+    "resourceType": "scheduledevents",
+    "instancePath": "/providers/Microsoft.Maintenance/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-10-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "acknowledge": {
+    "provider": "Microsoft.Maintenance",
+    "resourceType": "scheduledevents/acknowledge",
+    "instancePath": "/providers/Microsoft.Maintenance/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-10-01-preview",
+      "2023-10-01-preview",
+    ],
+    "fieldVersions": [],
+  },
   "applyUpdateForResourceGroupList": {
     "provider": "Microsoft.Maintenance",
     "resourceType": "applyUpdates",
@@ -138,7 +434,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Maintenance operations. Registered at `@swamp/azure/maintenance/provider`. */
 export const model = {
   type: "@swamp/azure/maintenance/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: createOrUpdateParent, listParent, createOrUpdate, updatesList, acknowledgeList, acknowledge",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -159,6 +463,149 @@ export const model = {
           RES["applyUpdatesList"],
           OPS["applyUpdatesList"],
           "applyUpdatesList",
+          args,
+          false,
+        ),
+    },
+    "createOrUpdateParent": {
+      description: "Apply maintenance updates to resource with parent",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "providerName": z.string().describe("Path parameter providerName."),
+        "resourceParentType": z.string().describe(
+          "Path parameter resourceParentType.",
+        ),
+        "resourceParentName": z.string().describe(
+          "Path parameter resourceParentName.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["createOrUpdateParent"],
+          OPS["createOrUpdateParent"],
+          "createOrUpdateParent",
+          args,
+          false,
+        ),
+    },
+    "listParent": {
+      description: "Get updates to resources.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "providerName": z.string().describe("Path parameter providerName."),
+        "resourceParentType": z.string().describe(
+          "Path parameter resourceParentType.",
+        ),
+        "resourceParentName": z.string().describe(
+          "Path parameter resourceParentName.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listParent"],
+          OPS["listParent"],
+          "listParent",
+          args,
+          false,
+        ),
+    },
+    "createOrUpdate": {
+      description: "Apply maintenance updates to resource",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "providerName": z.string().describe("Path parameter providerName."),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["createOrUpdate"],
+          OPS["createOrUpdate"],
+          "createOrUpdate",
+          args,
+          false,
+        ),
+    },
+    "updatesList": {
+      description: "Get updates to resources.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "providerName": z.string().describe("Path parameter providerName."),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["updatesList"],
+          OPS["updatesList"],
+          "updatesList",
+          args,
+          false,
+        ),
+    },
+    "acknowledgeList": {
+      description: "Post List of ScheduledEvents Acknowledgement",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceType": z.string().describe("Path parameter resourceType."),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "value": z.array(z.string()).describe("The list of ScheduledEvents Id.")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["acknowledgeList"],
+          OPS["acknowledgeList"],
+          "acknowledgeList",
+          args,
+          false,
+        ),
+    },
+    "acknowledge": {
+      description: "Post ScheduledEvents Acknowledgement",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceType": z.string().describe("Path parameter resourceType."),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "scheduledEventId": z.string().describe(
+          "Path parameter scheduledEventId.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["acknowledge"],
+          OPS["acknowledge"],
+          "acknowledge",
           args,
           false,
         ),

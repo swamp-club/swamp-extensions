@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/guestconfiguration"
-version: "2026.12.21.2"
+version: "2026.12.21.3"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.GuestConfiguration infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: guest_configuration_assignment_by_machine, guest_configuration_assignment_by_virtualmachine, guest_configuration_assignment
+  - Updated: application_by_machine, application, certificate_by_machine, certificate, device_info_by_machine, device_info, firmware_resource_by_machine, firmware_resource, group_by_machine, group, guest_configuration_assignment_by_machine, guest_configuration_assignment_by_virtual_machine_scale_set, guest_configuration_assignment_by_virtualmachine, guest_configuration_assignment_report_by_guest_configuration_assignment, guest_configuration_assignment_report_by_machine, guest_configuration_assignment_report_by_virtual_machine_scale_set, guest_configuration_assignment_report, guest_configuration_assignment, provider, service_by_machine, service, user_by_machine, user, windows_role_by_machine, windows_role
 models:
   - application.ts
   - application_by_machine.ts

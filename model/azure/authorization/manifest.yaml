@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/authorization"
-version: "2026.12.21.3"
+version: "2026.12.21.4"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Authorization infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: provider
+  - Updated: access_review_history_definition, access_review_schedule_definition_instance_decision, access_review_schedule_definition_instance, access_review_schedule_definition, access_review_schedule_setting, attribute_namespace, data_policy_manifest, deny_assignment, lock, policy_assignment, policy_definition_at_management_group, policy_definition_at_tenant, policy_definition_version_at_management_group, policy_definition_version_at_tenant, policy_definition_version, policy_definition, policy_enrollment, policy_exemption, policy_set_definition_at_management_group, policy_set_definition_at_tenant, policy_set_definition_version_at_management_group, policy_set_definition_version_at_tenant, policy_set_definition_version, policy_set_definition, private_link_association, privileged_resource_favorite, provider_operation, provider, resource_management_private_link, role_assignment_approval_stage, role_assignment_approval, role_assignment_schedule_instance, role_assignment_schedule_request, role_assignment_schedule, role_assignment, role_definition, role_eligibility_schedule_instance, role_eligibility_schedule_request, role_eligibility_schedule, role_management_alert_alert_incident, role_management_alert_configuration, role_management_alert_definition, role_management_alert_operation, role_management_alert, role_management_policy_assignment, role_management_policy, variable_at_management_group, variable_value_at_management_group, variable_value, variable
 models:
   - access_review_history_definition.ts
   - access_review_schedule_definition.ts

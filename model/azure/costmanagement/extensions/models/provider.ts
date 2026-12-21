@@ -3631,12 +3631,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.CostManagement operations. Registered at `@swamp/azure/costmanagement/provider`. */
 export const model = {
   type: "@swamp/azure/costmanagement/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description:
         "Methods added: downloadByBillingAccount, listByBillingProfileId, generateByBillingProfile, byBillingProfileId, listByDepartment, usageByDepartment, queryUsageByDepartment, listByEnrollmentAccount, usageByEnrollmentAccount, queryUsageByEnrollmentAccount, listByBillingAccountId, costAllocationRulesCheckNameAvailability, listByBillingAccount, usageByBillingAccount, generateByBillingAccount, byBillingAccountId, queryUsageByBillingAccount, reportsListByBillingAccount, showbackRulesList, downloadByInvoice, downloadByBillingProfile, reportsListByDepartment, listBySavingsPlanOrder, generateBySavingsPlanOrderId, listBySavingsPlanId, generateBySavingsPlanId, generateByReservationOrderId, generateByReservationId, listExternal, byExternalCloudProviderType, externalCloudProviderUsage, usageByExternalCloudProviderType, updateManagementGroup",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

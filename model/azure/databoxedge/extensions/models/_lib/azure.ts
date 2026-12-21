@@ -101,6 +101,11 @@ export interface OpDescriptor {
   pathArgs?: Record<string, string>;
   /** Request headers from method arguments (If-Match, ...). */
   headers?: ArgMapping[];
+  /**
+   * Path parameters that may span segments or be empty ({parentResourcePath}:
+   * servers/myserver, or empty for a top-level resource).
+   */
+  spanArgs?: string[];
 }
 
 /** The part of swamp's method context the generated models use. */
@@ -593,6 +598,18 @@ function fillPath(
   op?: OpDescriptor,
   args: Record<string, unknown> = {},
 ): string {
+  const spans = op?.spanArgs ?? [];
+  const value = (p: string): unknown => {
+    const arg = op?.pathArgs?.[p] ?? res.pathParams[p] ?? p;
+    return args[arg] !== undefined ? args[arg] : g[arg];
+  };
+  // A top-level resource has no parent path: its segment goes, not just its
+  // value (only parentResourcePath may be empty).
+  if (
+    spans.includes("parentResourcePath") && value("parentResourcePath") === ""
+  ) {
+    template = template.replace("/{parentResourcePath}", "");
+  }
   return template.replace(/\{([^}]+)\}/g, (_m, p: string) => {
     const arg = op?.pathArgs?.[p] ?? res.pathParams[p] ?? p;
     const v = args[arg] !== undefined
@@ -600,6 +617,22 @@ function fillPath(
       : arg === "subscriptionId"
       ? subscriptionOf(g)
       : g[arg];
+    // A parameter spanning segments: each segment encoded, . and .. refused.
+    if (spans.includes(p) && typeof v === "string" && v !== "") {
+      const segments = v.split("/").filter((s) => s !== "");
+      if (segments.length === 0) {
+        throw new Error(`argument '${arg}' is required for this method`);
+      }
+      if (
+        segments.some((s) => {
+          const d = decodeSafe(s);
+          return d === "." || d === "..";
+        })
+      ) {
+        throw new Error(`argument '${arg}' must not contain . or .. segments`);
+      }
+      return segments.map((s) => encodeURIComponent(decodeSafe(s))).join("/");
+    }
     if (v === undefined || v === "") {
       throw new Error(`argument '${arg}' is required for this method`);
     }

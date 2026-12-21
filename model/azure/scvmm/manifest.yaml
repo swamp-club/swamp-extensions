@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/scvmm"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ScVmm infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: availability_set, cloud, virtual_machine_extension, virtual_machine_guest_agent, virtual_machine_hybrid_identity_metadata, virtual_machine_instance_guest_agent, virtual_machine_instance_hybrid_identity_metadata, virtual_machine_instance, virtual_machine_template, virtual_machine, virtual_network, vmm_server_inventory_item, vmm_server
+  - Updated: availability_set, cloud, provider, virtual_machine_extension, virtual_machine_guest_agent, virtual_machine_hybrid_identity_metadata, virtual_machine_instance_guest_agent, virtual_machine_instance_hybrid_identity_metadata, virtual_machine_instance, virtual_machine_template, virtual_machine, virtual_network, vmm_server_inventory_item, vmm_server
 models:
   - availability_set.ts
   - cloud.ts

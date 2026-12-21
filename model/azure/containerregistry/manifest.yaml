@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/containerregistry"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ContainerRegistry infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: registry_agent_pool, registry_cache_rule, registry_connected_registry, registry_credential_set, registry_export_pipeline, registry_import_pipeline, registry_package_archive_version, registry_package_archive, registry_pipeline_run, registry_private_endpoint_connection, registry_private_link_resource, registry_replication, registry_run, registry_scope_map, registry_task_run, registry_task, registry_token, registry_webhook, registry
+  - Updated: provider, registry_agent_pool, registry_cache_rule, registry_connected_registry, registry_credential_set, registry_export_pipeline, registry_import_pipeline, registry_package_archive_version, registry_package_archive, registry_pipeline_run, registry_private_endpoint_connection, registry_private_link_resource, registry_replication, registry_run, registry_scope_map, registry_task_run, registry_task, registry_token, registry_webhook, registry
 models:
   - provider.ts
   - registry.ts

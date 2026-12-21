@@ -671,6 +671,259 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-08-01-preview",
     ],
   },
+  "listForResource": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/denyAssignments",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-07-01-preview",
+      "2022-04-01",
+      "2021-12-01-preview",
+      "2018-07-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceProviderNamespace": "resourceProviderNamespace",
+      "parentResourcePath": "parentResourcePath",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "parentResourcePath",
+      "resourceType",
+    ],
+  },
+  "permissionsListForResource": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/permissions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-05-01-preview",
+      "2022-04-01",
+      "2021-12-01-preview",
+      "2018-01-01-preview",
+      "2015-07-01",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceProviderNamespace": "resourceProviderNamespace",
+      "parentResourcePath": "parentResourcePath",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "parentResourcePath",
+      "resourceType",
+    ],
+  },
+  "policyAssignmentsListForResource": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/policyAssignments",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-07-01",
+      "2026-06-01",
+      "2026-01-01-preview",
+      "2025-12-01-preview",
+      "2025-11-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-05-01",
+      "2024-04-01",
+      "2023-04-01",
+      "2022-06-01",
+      "2021-06-01",
+      "2020-09-01",
+      "2020-03-01",
+      "2019-09-01",
+      "2019-06-01",
+      "2019-01-01",
+      "2018-05-01",
+      "2018-03-01",
+      "2017-06-01-preview",
+      "2016-12-01",
+      "2016-04-01",
+      "2015-10-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceProviderNamespace": "resourceProviderNamespace",
+      "parentResourcePath": "parentResourcePath",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "parentResourcePath",
+      "resourceType",
+    ],
+  },
+  "policyEnrollmentsListForResource": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/policyEnrollments",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-01-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceProviderNamespace": "resourceProviderNamespace",
+      "parentResourcePath": "parentResourcePath",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "parentResourcePath",
+      "resourceType",
+    ],
+  },
+  "policyExemptionsListForResource": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/policyExemptions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-01-01-preview",
+      "2025-12-01-preview",
+      "2024-12-01-preview",
+      "2022-07-01-preview",
+      "2020-07-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceProviderNamespace": "resourceProviderNamespace",
+      "parentResourcePath": "parentResourcePath",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "parentResourcePath",
+      "resourceType",
+    ],
+  },
+  "roleAssignmentsListForResource": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/roleAssignments",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "tenantId",
+        "wire": "tenantId",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-04-01-preview",
+      "2018-09-01-preview",
+      "2018-01-01-preview",
+      "2017-10-01-preview",
+      "2015-07-01",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceProviderNamespace": "resourceProviderNamespace",
+      "parentResourcePath": "parentResourcePath",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "parentResourcePath",
+      "resourceType",
+    ],
+  },
+  "roleAssignmentsListForResource2": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/roleAssignments",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "tenantId",
+        "wire": "tenantId",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-04-01",
+      "2021-12-01-preview",
+      "2020-10-01-preview",
+      "2020-08-01-preview",
+      "2020-03-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "resourceProviderNamespace": "resourceProviderNamespace",
+      "resourceType": "resourceType",
+      "resourceName": "resourceName",
+    },
+    "spanArgs": [
+      "resourceType",
+    ],
+  },
   "acquireAtResourceGroup": {
     "verb": "POST",
     "path":
@@ -1361,6 +1614,131 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "listForResource": {
+    "provider": "Microsoft.Authorization",
+    "resourceType": "denyAssignments",
+    "instancePath": "/providers/Microsoft.Authorization/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2024-07-01-preview",
+      "2022-04-01",
+      "2021-12-01-preview",
+      "2018-07-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "permissionsListForResource": {
+    "provider": "Microsoft.Authorization",
+    "resourceType": "permissions",
+    "instancePath": "/providers/Microsoft.Authorization/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2022-05-01-preview",
+      "2022-04-01",
+      "2021-12-01-preview",
+      "2018-01-01-preview",
+      "2015-07-01",
+    ],
+    "fieldVersions": [],
+  },
+  "policyAssignmentsListForResource": {
+    "provider": "Microsoft.Authorization",
+    "resourceType": "policyAssignments",
+    "instancePath": "/providers/Microsoft.Authorization/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-07-01",
+      "2026-06-01",
+      "2026-01-01-preview",
+      "2025-12-01-preview",
+      "2025-11-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-05-01",
+      "2024-04-01",
+      "2023-04-01",
+      "2022-06-01",
+      "2021-06-01",
+      "2020-09-01",
+      "2020-03-01",
+      "2019-09-01",
+      "2019-06-01",
+      "2019-01-01",
+      "2018-05-01",
+      "2018-03-01",
+      "2017-06-01-preview",
+      "2016-12-01",
+      "2016-04-01",
+      "2015-10-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "policyEnrollmentsListForResource": {
+    "provider": "Microsoft.Authorization",
+    "resourceType": "policyEnrollments",
+    "instancePath": "/providers/Microsoft.Authorization/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-01-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "policyExemptionsListForResource": {
+    "provider": "Microsoft.Authorization",
+    "resourceType": "policyExemptions",
+    "instancePath": "/providers/Microsoft.Authorization/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-01-01-preview",
+      "2025-12-01-preview",
+      "2024-12-01-preview",
+      "2022-07-01-preview",
+      "2020-07-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "roleAssignmentsListForResource": {
+    "provider": "Microsoft.Authorization",
+    "resourceType": "roleAssignments",
+    "instancePath": "/providers/Microsoft.Authorization/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2020-04-01-preview",
+      "2018-09-01-preview",
+      "2018-01-01-preview",
+      "2017-10-01-preview",
+      "2015-07-01",
+    ],
+    "fieldVersions": [],
+  },
+  "roleAssignmentsListForResource2": {
+    "provider": "Microsoft.Authorization",
+    "resourceType": "roleAssignments",
+    "instancePath": "/providers/Microsoft.Authorization/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2022-04-01",
+      "2021-12-01-preview",
+      "2020-10-01-preview",
+      "2020-08-01-preview",
+      "2020-03-01-preview",
+    ],
+    "fieldVersions": [],
+  },
   "acquireAtResourceGroup": {
     "provider": "Microsoft.Authorization",
     "resourceType": "acquirePolicyToken",
@@ -1526,11 +1904,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization operations. Registered at `@swamp/azure/authorization/provider`. */
 export const model = {
   type: "@swamp/azure/authorization/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description: "Methods added: listRelatedResources",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description:
+        "Methods added: listForResource, permissionsListForResource, policyAssignmentsListForResource, policyEnrollmentsListForResource, policyExemptionsListForResource, roleAssignmentsListForResource, roleAssignmentsListForResource2",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2040,6 +2424,223 @@ export const model = {
           RES["getMetricsForSubscription"],
           OPS["getMetricsForSubscription"],
           "getMetricsForSubscription",
+          args,
+          false,
+        ),
+    },
+    "listForResource": {
+      description: "Gets deny assignments for a resource.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceProviderNamespace": z.string().describe(
+          "Path parameter resourceProviderNamespace.",
+        ),
+        "parentResourcePath": z.string().describe(
+          "Path parameter parentResourcePath; may contain / (servers/myserver) or be empty.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "$filter": z.string().describe(
+          "The filter to apply on the operation. Use $filter=atScope() to return all deny assignments at or above the scope. Use $filter=denyAssignmentName eq '{name}' to search deny assignments by name at specified scope. Use $filter=principalId eq '{id}' to return all deny assignments at, above and below the scope for the specified principal. Use $filter=gdprExportPrincipalId eq '{id}' to return all deny assignments at, above and below the scope for the specified principal. This filter is different from the principalId filter as it returns not only those deny assignments that contain the specified principal is the Principals list but also those deny assignments that contain the specified principal is the ExcludePrincipals list. Additionally, when gdprExportPrincipalId filter is used, only the deny assignment name and description properties are returned.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listForResource"],
+          OPS["listForResource"],
+          "listForResource",
+          args,
+          false,
+        ),
+    },
+    "permissionsListForResource": {
+      description: "Gets all permissions the caller has for a resource.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceProviderNamespace": z.string().describe(
+          "Path parameter resourceProviderNamespace.",
+        ),
+        "parentResourcePath": z.string().describe(
+          "Path parameter parentResourcePath; may contain / (servers/myserver) or be empty.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["permissionsListForResource"],
+          OPS["permissionsListForResource"],
+          "permissionsListForResource",
+          args,
+          false,
+        ),
+    },
+    "policyAssignmentsListForResource": {
+      description:
+        "This operation retrieves the list of all policy assignments associated with the specified resource in the given resource group and subscription that match the optional given $filter. Valid values for $filter are: 'atScope()', 'atExactScope()' or 'policyDefinitionId eq '{value}''. If $filter is not provided, the unfiltered list includes all policy assignments associated with the resource, including those that apply directly or from all containing scopes, as well as any applied to resources contained within the resource. If $filter=atScope() is provided, the returned list includes all policy assignments that apply to the resource, which is everything in the unfiltered list except those applied to resources contained within the resource. If $filter=atExactScope() is provided, the returned list only includes all policy assignments that at the resource level. If $filter=policyDefinitionId eq '{value}' is provided, the returned list includes all policy assignments of the policy definition whose id is {value} that apply to the resource. Three parameters plus the resource name are used to identify a specific resource. If the resource is not part of a parent resource (the more common case), the parent resource path should not be provided (or provided as ''). For example a web app could be specified as ({resourceProviderNamespace} == 'Microsoft.Web', {parentResourcePath} == '', {resourceType} == 'sites', {resourceName} == 'MyWebApp'). If the resource is part of a parent resource, then all parameters should be provided. For example a virtual machine DNS name could be specified as ({resourceProviderNamespace} == 'Microsoft.Compute', {parentResourcePath} == 'virtualMachines/MyVirtualMachine', {resourceType} == 'domainNames', {resourceName} == 'MyComputerName'). A convenient alternative to providing the namespace and type name separately is to provide both in the {resourceType} parameter, format: ({resourceProviderNamespace} == '', {parentResourcePath} == '', {resourceType} == 'Microsoft.Web/sites', {resourceName} == 'MyWebApp').",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceProviderNamespace": z.string().describe(
+          "Path parameter resourceProviderNamespace.",
+        ),
+        "parentResourcePath": z.string().describe(
+          "Path parameter parentResourcePath; may contain / (servers/myserver) or be empty.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "$filter": z.string().describe(
+          "The filter to apply on the operation. Valid values for $filter are: 'atScope()', 'atExactScope()' or 'policyDefinitionId eq '{value}''. If $filter is not provided, no filtering is performed. If $filter=atScope() is provided, the returned list only includes all policy assignments that apply to the scope, which is everything in the unfiltered list except those applied to sub scopes contained within the given scope. If $filter=atExactScope() is provided, the returned list only includes all policy assignments that at the given scope. If $filter=policyDefinitionId eq '{value}' is provided, the returned list includes all policy assignments of the policy definition whose id is {value}.",
+        ).optional(),
+        "$expand": z.string().describe(
+          "Comma-separated list of additional properties to be included in the response. Supported values are 'LatestDefinitionVersion, EffectiveDefinitionVersion'.",
+        ).optional(),
+        "$top": z.number().int().describe(
+          "Maximum number of records to return. When the $top filter is not provided, it will return 500 records.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["policyAssignmentsListForResource"],
+          OPS["policyAssignmentsListForResource"],
+          "policyAssignmentsListForResource",
+          args,
+          false,
+        ),
+    },
+    "policyEnrollmentsListForResource": {
+      description:
+        "This operation retrieves the list of all policy enrollments associated with the specified resource in the given resource group and subscription that match the optional given $filter. Valid values for $filter are: 'atScope()' or 'atExactScope()'. If $filter is not provided, the unfiltered list includes all policy enrollments associated with the resource, including those that apply directly or from all containing scopes, as well as any applied to resources contained within the resource. Three parameters plus the resource name are used to identify a specific resource. If the resource is not part of a parent resource (the more common case), the parent resource path should not be provided (or provided as ''). For example a web app could be specified as ({resourceProviderNamespace} == 'Microsoft.Web', {parentResourcePath} == '', {resourceType} == 'sites', {resourceName} == 'MyWebApp'). If the resource is part of a parent resource, then all parameters should be provided. For example a virtual machine DNS name could be specified as ({resourceProviderNamespace} == 'Microsoft.Compute', {parentResourcePath} == 'virtualMachines/MyVirtualMachine', {resourceType} == 'domainNames', {resourceName} == 'MyComputerName'). A convenient alternative to providing the namespace and type name separately is to provide both in the {resourceType} parameter, format: ({resourceProviderNamespace} == '', {parentResourcePath} == '', {resourceType} == 'Microsoft.Web/sites', {resourceName} == 'MyWebApp').",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceProviderNamespace": z.string().describe(
+          "Path parameter resourceProviderNamespace.",
+        ),
+        "parentResourcePath": z.string().describe(
+          "Path parameter parentResourcePath; may contain / (servers/myserver) or be empty.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "$filter": z.string().describe(
+          "The filter to apply on the operation. Valid values for $filter are: 'atScope()' or 'atExactScope()'. If $filter is not provided, no filtering is performed. If $filter is not provided, the unfiltered list includes all policy enrollments associated with the scope, including those that apply directly or from containing scopes. If $filter=atScope() is provided, the returned list includes all policy enrollments that apply to the scope, which is everything in the unfiltered list except those applied to sub-scopes contained within the given scope. If $filter=atExactScope() is provided, the returned list only includes all policy enrollments that apply at the given scope.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["policyEnrollmentsListForResource"],
+          OPS["policyEnrollmentsListForResource"],
+          "policyEnrollmentsListForResource",
+          args,
+          false,
+        ),
+    },
+    "policyExemptionsListForResource": {
+      description:
+        "This operation retrieves the list of all policy exemptions associated with the specified resource in the given resource group and subscription that match the optional given $filter. Valid values for $filter are: 'atScope()', 'atExactScope()', 'excludeExpired()' or 'policyAssignmentId eq '{value}''. If $filter is not provided, the unfiltered list includes all policy exemptions associated with the resource, including those that apply directly or from all containing scopes, as well as any applied to resources contained within the resource. Three parameters plus the resource name are used to identify a specific resource. If the resource is not part of a parent resource (the more common case), the parent resource path should not be provided (or provided as ''). For example a web app could be specified as ({resourceProviderNamespace} == 'Microsoft.Web', {parentResourcePath} == '', {resourceType} == 'sites', {resourceName} == 'MyWebApp'). If the resource is part of a parent resource, then all parameters should be provided. For example a virtual machine DNS name could be specified as ({resourceProviderNamespace} == 'Microsoft.Compute', {parentResourcePath} == 'virtualMachines/MyVirtualMachine', {resourceType} == 'domainNames', {resourceName} == 'MyComputerName'). A convenient alternative to providing the namespace and type name separately is to provide both in the {resourceType} parameter, format: ({resourceProviderNamespace} == '', {parentResourcePath} == '', {resourceType} == 'Microsoft.Web/sites', {resourceName} == 'MyWebApp').",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceProviderNamespace": z.string().describe(
+          "Path parameter resourceProviderNamespace.",
+        ),
+        "parentResourcePath": z.string().describe(
+          "Path parameter parentResourcePath; may contain / (servers/myserver) or be empty.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "$filter": z.string().describe(
+          "The filter to apply on the operation. Valid values for $filter are: 'atScope()', 'atExactScope()', 'excludeExpired()' or 'policyAssignmentId eq '{value}''. If $filter is not provided, no filtering is performed. If $filter is not provided, the unfiltered list includes all policy exemptions associated with the scope, including those that apply directly or apply from containing scopes. If $filter=atScope() is provided, the returned list only includes all policy exemptions that apply to the scope, which is everything in the unfiltered list except those applied to sub scopes contained within the given scope. If $filter=atExactScope() is provided, the returned list only includes all policy exemptions that at the given scope. If $filter=excludeExpired() is provided, the returned list only includes all policy exemptions that either haven't expired or didn't set expiration date. If $filter=policyAssignmentId eq '{value}' is provided. the returned list only includes all policy exemptions that are associated with the give policyAssignmentId.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["policyExemptionsListForResource"],
+          OPS["policyExemptionsListForResource"],
+          "policyExemptionsListForResource",
+          args,
+          false,
+        ),
+    },
+    "roleAssignmentsListForResource": {
+      description: "List role assignments for a resource.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceProviderNamespace": z.string().describe(
+          "Path parameter resourceProviderNamespace.",
+        ),
+        "parentResourcePath": z.string().describe(
+          "Path parameter parentResourcePath; may contain / (servers/myserver) or be empty.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "$filter": z.string().describe(
+          "The filter to apply on the operation. Use $filter=atScope() to return all role assignments at or above the scope. Use $filter=principalId eq {id} to return all role assignments at, above or below the scope for the specified principal.",
+        ).optional(),
+        "tenantId": z.string().describe("Tenant ID for cross-tenant request")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["roleAssignmentsListForResource"],
+          OPS["roleAssignmentsListForResource"],
+          "roleAssignmentsListForResource",
+          args,
+          false,
+        ),
+    },
+    "roleAssignmentsListForResource2": {
+      description: "List all role assignments that apply to a resource.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "resourceProviderNamespace": z.string().describe(
+          "Path parameter resourceProviderNamespace.",
+        ),
+        "resourceType": z.string().describe(
+          "Path parameter resourceType; may contain / (servers/databases).",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "$filter": z.string().describe(
+          "The filter to apply on the operation. Use $filter=atScope() to return all role assignments at or above the scope. Use $filter=principalId eq {id} to return all role assignments at, above or below the scope for the specified principal.",
+        ).optional(),
+        "tenantId": z.string().describe("Tenant ID for cross-tenant request")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["roleAssignmentsListForResource2"],
+          OPS["roleAssignmentsListForResource2"],
+          "roleAssignmentsListForResource2",
           args,
           false,
         ),

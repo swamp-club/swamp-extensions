@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/testbase"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.TestBase infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: test_base_account_action_request, test_base_account_available_inplace_upgrade_o_ss, test_base_account_available_o_ss, test_base_account_chat_session, test_base_account_credential, test_base_account_custom_image, test_base_account_customer_event, test_base_account_draft_package, test_base_account_email_event, test_base_account_first_party_app, test_base_account_flighting_ring, test_base_account_free_hour_balance, test_base_account_gallery_app_sku, test_base_account_gallery_app, test_base_account_image_definition, test_base_account_package_favorite_process, test_base_account_package_os_update, test_base_account_package_test_result_analysis_result, test_base_account_package_test_result, test_base_account_package, test_base_account_test_summary, test_base_account_test_type, test_base_account_vhd, test_base_account
+  - Updated: provider, test_base_account_action_request, test_base_account_available_inplace_upgrade_o_ss, test_base_account_available_o_ss, test_base_account_chat_session, test_base_account_credential, test_base_account_custom_image, test_base_account_customer_event, test_base_account_draft_package, test_base_account_email_event, test_base_account_first_party_app, test_base_account_flighting_ring, test_base_account_free_hour_balance, test_base_account_gallery_app_sku, test_base_account_gallery_app, test_base_account_image_definition, test_base_account_package_favorite_process, test_base_account_package_os_update, test_base_account_package_test_result_analysis_result, test_base_account_package_test_result, test_base_account_package, test_base_account_test_summary, test_base_account_test_type, test_base_account_vhd, test_base_account
 models:
   - provider.ts
   - test_base_account.ts

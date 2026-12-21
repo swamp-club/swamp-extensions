@@ -482,11 +482,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerInstance operations. Registered at `@swamp/azure/containerinstance/provider`. */
 export const model = {
   type: "@swamp/azure/containerinstance/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.21.3",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description: "Methods added: subnetServiceAssociationLinkDelete",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.3",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
