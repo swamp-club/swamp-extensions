@@ -20,7 +20,7 @@ Available methods:
   subscription
 - one method per Azure action, such as `start`, `powerOff` or `listKeys`
 
-Use `swamp model type describe @swamp/azure/network-dns/dns-zone-dnssec-config`
+Use `swamp model type describe @swamp/azure/network-dns/dns-zone-a-record-set`
 to see the configurable properties and methods of a model.
 
 ## API versions

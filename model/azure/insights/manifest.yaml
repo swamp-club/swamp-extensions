@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/insights"
-version: "2026.12.21.2"
+version: "2026.12.21.3"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Insights infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: component, metric_alert
+  - Added: component_analytics_item, component_myanalytics_item
 models:
   - action_group.ts
   - action_group_network_security_perimeter_configuration.ts
@@ -21,11 +21,13 @@ models:
   - alertrule_incident.ts
   - autoscalesetting.ts
   - component.ts
+  - component_analytics_item.ts
   - component_annotation.ts
   - component_api_key.ts
   - component_exportconfiguration.ts
   - component_favorite.ts
   - component_linked_storage_account.ts
+  - component_myanalytics_item.ts
   - component_operation.ts
   - component_pricing_plan.ts
   - component_proactive_detection_config.ts

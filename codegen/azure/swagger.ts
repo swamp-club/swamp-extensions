@@ -214,6 +214,39 @@ export class SwaggerHistory {
     return out;
   }
 
+  /**
+   * For a path parameter with an enum ({recordType}), the versions whose
+   * GET on that path lists each value: a value added later (DNS's TLSA)
+   * exists only from then on.
+   */
+  segmentValueVersions(
+    pathTemplate: string,
+    param: string,
+  ): Map<string, string[]> {
+    const key = normalizePath(pathTemplate);
+    const out = new Map<string, string[]>();
+    for (const [version, paths] of this.versions) {
+      const entry = paths.get(key);
+      const get = entry?.verbs.get;
+      if (!entry || !get) continue;
+      const params = [
+        ...entry.parameters,
+        ...((get.op.parameters as Json[] | undefined) ?? []),
+      ];
+      for (const raw of params) {
+        const p = this.deref(raw, get.file).node;
+        if (p?.in !== "path" || p.name !== param || !Array.isArray(p.enum)) {
+          continue;
+        }
+        for (const v of p.enum as unknown[]) {
+          const seen = out.get(String(v)) ?? [];
+          if (!seen.includes(version)) out.set(String(v), [...seen, version]);
+        }
+      }
+    }
+    return out;
+  }
+
   /** Versions (ascending) in which `verb pathTemplate` is defined. */
   opVersions(verb: string, pathTemplate: string): string[] {
     const key = normalizePath(pathTemplate);

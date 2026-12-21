@@ -39,6 +39,7 @@ import { ModelMerger } from "./merge.ts";
 import { carryOlderOperations, resourceKey } from "./carry.ts";
 import { classifyProviderPath } from "./providerOps.ts";
 import { attachNestedOperations } from "./nested.ts";
+import { expandSegmentValues } from "./expand.ts";
 import {
   buildProviderModel,
   providerIdentity,
@@ -544,6 +545,52 @@ export async function generateAzureModels(options: {
       );
     }
   }
+  // A type segment that is a parameter with known values (DNS record sets'
+  // {recordType}): one resource, and model, per value (expand.ts).
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const c = candidates[i];
+    if (!c.resource.segmentValues) continue;
+    // Versions first: the history knows the parameterised path
+    // (.../{recordType}/...), not each value's.
+    const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+    const versioned = {
+      ...c.resource,
+      versions: union(
+        c.resource.versions,
+        c.history.opVersions("GET", c.resource.instancePath),
+      ),
+      operations: c.resource.operations.map((o) => ({
+        ...o,
+        versions: union(o.versions, c.history.opVersions(o.verb, o.path)),
+      })),
+    };
+    // Each value only in the versions that list it: DNS's TLSA, DS and NAPTR
+    // came later than A or CNAME.
+    const [param] = Object.keys(c.resource.segmentValues);
+    const byValue = c.history.segmentValueVersions(
+      c.resource.instancePath,
+      param,
+    );
+    const at = c.resource.types.indexOf(`{${param}}`);
+    const expanded = expandSegmentValues(versioned, c.ir).map((r) => {
+      const has = byValue.get(r.types[at]);
+      if (!has?.length) return r;
+      const keep = (vs: string[]) => vs.filter((v) => has.includes(v));
+      return {
+        ...r,
+        versions: keep(r.versions),
+        operations: r.operations.map((o) => ({
+          ...o,
+          versions: keep(o.versions),
+        })),
+      };
+    });
+    candidates.splice(
+      i,
+      1,
+      ...expanded.map((resource) => ({ ...c, resource })),
+    );
+  }
   // Operations dropped from a TypeSpec project that older API versions still
   // serve stay on its models (carry.ts).
   // Only from the older versions in the project's own folder, and only to a
@@ -631,7 +678,8 @@ export async function generateAzureModels(options: {
           proposed: null,
         };
       }
-      const slug = resourceSlug(c.resource.types) + suffix;
+      const slug = (c.resource.slug ?? resourceSlug(c.resource.types)) +
+        suffix;
       // The service's spec folder (dns, frontdoor), not the namespace folder
       // under resource-manager/ (Microsoft.Network for all of them).
       const folder = (c.ir.project ?? "").split("/")[0].toLowerCase();

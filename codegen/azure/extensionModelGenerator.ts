@@ -135,7 +135,7 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
   const ns = input.name?.extension ??
     extensionSlug(r.provider, r.types, input.folder);
   const slug = input.name?.slug ??
-    resourceSlug(r.types) + (input.variantSuffix ?? "");
+    (r.slug ?? resourceSlug(r.types)) + (input.variantSuffix ?? "");
   const fileName = input.name?.fileName ?? modelFileName(slug);
   const modelType = `@swamp/azure/${ns}/${slug}`;
   const em = new ZodEmitter(types);

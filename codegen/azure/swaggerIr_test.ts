@@ -519,3 +519,44 @@ Deno.test("swaggerToIr: operations below a resource no resource claims", async (
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test("swaggerToIr: a type segment that is an enum parameter carries its values", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const v = join(dir, "stable", "2023-01-01");
+    await Deno.mkdir(v, { recursive: true });
+    const RS = `${GADGET}/{recordType}/{relativeRecordSetName}`;
+    await Deno.writeTextFile(
+      join(v, "records.json"),
+      JSON.stringify({
+        swagger: "2.0",
+        paths: {
+          [RS]: {
+            parameters: [{
+              name: "recordType",
+              in: "path",
+              required: true,
+              type: "string",
+              enum: ["A", "TXT"],
+            }],
+            get: {
+              operationId: "RecordSets_Get",
+              responses: ok("#/definitions/RecordSet"),
+            },
+          },
+        },
+        definitions: {
+          RecordSet: { properties: { id: { type: "string", readOnly: true } } },
+        },
+      }),
+    );
+    const ir = swaggerToIr(
+      SwaggerHistory.load([join(dir, "stable")]),
+      "gadget",
+    );
+    const r = ir.resources.find((x) => x.types.includes("{recordType}"))!;
+    assertEquals(r.segmentValues, { recordType: ["A", "TXT"] });
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

@@ -922,3 +922,163 @@ Deno.test("an operation below a resource becomes a method of its model, and is r
     await Deno.remove(outputDir, { recursive: true });
   }
 });
+
+Deno.test("a type segment that is an enum parameter becomes one model per value (DNS record sets)", async () => {
+  const schemaPath = await fixtureSpecs();
+  const dir = join(
+    schemaPath,
+    "azure-rest-api-specs/specification/gadget/resource-manager/Microsoft.Gadget/stable/2024-01-01",
+  );
+  const RS = `${GADGET}/{recordType}/{relativeRecordSetName}`;
+  const recordType = {
+    name: "recordType",
+    in: "path",
+    required: true,
+    type: "string",
+    enum: ["A", "CNAME"],
+  };
+  const rel = {
+    name: "relativeRecordSetName",
+    in: "path",
+    required: true,
+    type: "string",
+  };
+  await Deno.writeTextFile(
+    join(dir, "records.json"),
+    JSON.stringify({
+      swagger: "2.0",
+      paths: {
+        [RS]: {
+          get: {
+            operationId: "RecordSets_Get",
+            parameters: [recordType, rel],
+            responses: {
+              "200": { schema: { $ref: "#/definitions/RecordSet" } },
+            },
+          },
+          put: {
+            operationId: "RecordSets_CreateOrUpdate",
+            parameters: [recordType, rel, {
+              name: "body",
+              in: "body",
+              schema: { $ref: "#/definitions/RecordSet" },
+            }],
+            responses: {
+              "200": { schema: { $ref: "#/definitions/RecordSet" } },
+            },
+          },
+        },
+      },
+      definitions: {
+        RecordSet: {
+          properties: {
+            id: { type: "string", readOnly: true },
+            properties: { properties: { TTL: { type: "integer" } } },
+          },
+        },
+      },
+    }),
+  );
+  const outputDir = await Deno.makeTempDir();
+  try {
+    const run = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath: join(outputDir, "names.json"),
+    });
+    assertEquals(run.errors, []);
+    const files = run.namespaces.get("gadget")!.models.map((m) => m.filePath);
+    assertEquals(files.filter((f) => f.includes("record_set")), [
+      "extensions/models/gadget_a_record_set.ts",
+      "extensions/models/gadget_cname_record_set.ts",
+    ]);
+    const a = run.namespaces.get("gadget")!.models.find((m) =>
+      m.filePath.endsWith("gadget_a_record_set.ts")
+    )!.sourceCode;
+    assertStringIncludes(a, `type: "@swamp/azure/gadget/gadget-a-record-set"`);
+    assertStringIncludes(a, `"resourceType": "gadgets/A"`);
+    assertStringIncludes(a, "/gadgets/{gadgetName}/A/{relativeRecordSetName}");
+    // Versions come from the history of the parameterised path.
+    assertStringIncludes(a, `"2024-01-01"`);
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test("an expanded value has only the API versions that list it", async () => {
+  const schemaPath = await fixtureSpecs();
+  const base = join(
+    schemaPath,
+    "azure-rest-api-specs/specification/gadget/resource-manager/Microsoft.Gadget/stable",
+  );
+  const RS = `${GADGET}/{recordType}/{relativeRecordSetName}`;
+  const spec = (values: string[]) =>
+    JSON.stringify({
+      swagger: "2.0",
+      paths: {
+        [RS]: {
+          get: {
+            operationId: "RecordSets_Get",
+            parameters: [
+              {
+                name: "recordType",
+                in: "path",
+                required: true,
+                type: "string",
+                enum: values,
+              },
+              {
+                name: "relativeRecordSetName",
+                in: "path",
+                required: true,
+                type: "string",
+              },
+            ],
+            responses: {
+              "200": { schema: { $ref: "#/definitions/RecordSet" } },
+            },
+          },
+        },
+      },
+      definitions: {
+        RecordSet: { properties: { id: { type: "string", readOnly: true } } },
+      },
+    });
+  // CNAME arrives in the later version.
+  await Deno.mkdir(join(base, "2023-01-01"), { recursive: true });
+  await Deno.writeTextFile(
+    join(base, "2023-01-01", "gadget.json"),
+    await Deno.readTextFile(join(base, "2024-01-01", "gadget.json")),
+  );
+  await Deno.writeTextFile(
+    join(base, "2023-01-01", "records.json"),
+    spec(["A"]),
+  );
+  await Deno.writeTextFile(
+    join(base, "2024-01-01", "records.json"),
+    spec(["A", "CNAME"]),
+  );
+  const outputDir = await Deno.makeTempDir();
+  try {
+    const run = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath: join(outputDir, "names.json"),
+    });
+    assertEquals(run.errors, []);
+    const src = (f: string) =>
+      run.namespaces.get("gadget")!.models.find((m) => m.filePath.endsWith(f))!
+        .sourceCode;
+    const versions = (s: string) =>
+      /"knownApiVersions": (\[[^\]]*\])/.exec(s)![1].replace(/\s/g, "");
+    assertEquals(
+      versions(src("gadget_a_record_set.ts")),
+      `["2024-01-01","2023-01-01"]`,
+    );
+    assertEquals(versions(src("gadget_cname_record_set.ts")), `["2024-01-01"]`);
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});

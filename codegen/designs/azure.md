@@ -1337,3 +1337,37 @@ real swamp binary against a fake ARM, the Recovery Services vault's
 vault re-read) and `replicationJobsExport` (two segments down, the vault's name
 filling `{resourceName}`) each called the right route at the vault's registered
 version.
+
+## 18. Types named by a parameter (swamp-club#6174)
+
+Some resource types are spelled in their path by a parameter with known values.
+DNS record sets are the main one:
+`dnsZones/{zoneName}/{recordType}/{relativeRecordSetName}`, with `recordType`
+one of A, AAAA, CAA, CNAME, MX, NS, PTR, SOA, SRV, TXT, TLSA, DS and NAPTR (8 of
+them for private zones). The resource rules skip a type whose segment is a
+parameter, so no record set could be managed. ARM registers each value as its
+own resource type (`dnsZones/A`), so each becomes its own resource and model
+(`expand.ts`):
+
+- `swaggerToIr` records a parameterised type segment's enum values, from the
+  read operation's path parameter (the TypeSpec resolver does not return these
+  types; Swagger describes every version, the TypeSpec one included).
+- The pipeline makes one resource per value before anything else: the value in
+  the type, the instance path and every operation's path. Each operation's
+  versions are resolved first, from the history of the parameterised path, which
+  the expanded path would not find.
+- Names follow the naming rules (`domain-private-endpoint-connection`,
+  `trafficmanagerprofile-azure-endpoint`); a value that ends the type and does
+  not say what it is gets the model's name too (`dns-zone-a-record-set`), and an
+  all-capitals value is an acronym, kept whole (`dns-zone-ns-record-set`).
+- Each record set's arguments are the shared `RecordSetProperties`, so an A
+  record set also accepts other types' fields; Azure validates which apply.
+  Field history by API version is not resolved for these types.
+
+Generated 2026-12-21: 32 new models, 21 DNS record sets (13 public, 8 private),
+and the same pattern's Traffic Manager endpoints (Azure, External, Nested),
+Event Grid private endpoint connections and perimeter configurations per parent
+type, and Application Insights analytics items. Against Locally through the real
+swamp binary: a DNS zone, then an A record set `www` created (read back with its
+address, TTL and FQDN), read, listed, deleted and synced, at Locally's
+registered `dnsZones/A` version.

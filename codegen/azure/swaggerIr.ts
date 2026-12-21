@@ -438,6 +438,30 @@ export function swaggerToIr(
       versions: [],
       operations: ops,
     };
+    // A type segment that is a parameter with an enum ({recordType}): its
+    // values, for one resource each (expand.ts).
+    const segmentValues: Record<string, string[]> = {};
+    for (const seg of typePath) {
+      const name = /^\{(.+)\}$/.exec(seg)?.[1];
+      if (!name) continue;
+      for (
+        const raw of [
+          ...read.shared,
+          ...((read.op.parameters as Json[] | undefined) ?? []),
+        ]
+      ) {
+        const p = history.deref(raw, read.file).node;
+        if (
+          p?.in === "path" && p.name === name && Array.isArray(p.enum) &&
+          p.enum.length
+        ) {
+          segmentValues[name] = (p.enum as unknown[]).map(String);
+        }
+      }
+    }
+    if (Object.keys(segmentValues).length) {
+      resource.segmentValues = segmentValues;
+    }
     const doc = (read.op.description ?? read.op.summary) as string | undefined;
     if (doc) resource.doc = doc;
     resources.push(resource);

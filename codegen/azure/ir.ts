@@ -116,6 +116,14 @@ export interface IrResource {
   versions: string[];
   operations: IrOperation[];
   doc?: string;
+  /**
+   * A type segment that is a path parameter with known values (DNS record
+   * sets: {recordType} is A, AAAA, CNAME, ...), by parameter name. The
+   * pipeline makes one resource per value (expand.ts).
+   */
+  segmentValues?: Record<string, string[]>;
+  /** The model's slug, when the naming rules would give a poor one (expand.ts). */
+  slug?: string;
 }
 
 export interface IrProject {
