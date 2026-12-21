@@ -109,6 +109,24 @@ const OPS: Record<string, OpDescriptor> = {
       "location": "location",
     },
   },
+  "checkAvailability": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.AVS/locations/{location}/serviceComponents/{serviceComponentName}/checkAvailability",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-03-01",
+      "2025-09-01",
+    ],
+    "pathArgs": {
+      "location": "location",
+      "serviceComponentName": "serviceComponentName",
+    },
+  },
   "skusList": {
     "verb": "GET",
     "path": "/subscriptions/{subscriptionId}/providers/Microsoft.AVS/skus",
@@ -171,6 +189,19 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "checkAvailability": {
+    "provider": "Microsoft.AVS",
+    "resourceType": "locations/serviceComponents/checkAvailability",
+    "instancePath": "/providers/Microsoft.AVS/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-03-01",
+      "2025-09-01",
+    ],
+    "fieldVersions": [],
+  },
   "skusList": {
     "provider": "Microsoft.AVS",
     "resourceType": "skus",
@@ -202,7 +233,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AVS operations. Registered at `@swamp/azure/avs/provider`. */
 export const model = {
   type: "@swamp/azure/avs/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: checkAvailability",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -255,6 +293,24 @@ export const model = {
           RES["checkTrialAvailability"],
           OPS["checkTrialAvailability"],
           "checkTrialAvailability",
+          args,
+          false,
+        ),
+    },
+    "checkAvailability": {
+      description: "Return service component availability",
+      arguments: z.object({
+        "location": z.string().describe("Path parameter location."),
+        "serviceComponentName": z.string().describe(
+          "Path parameter serviceComponentName.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["checkAvailability"],
+          OPS["checkAvailability"],
+          "checkAvailability",
           args,
           false,
         ),

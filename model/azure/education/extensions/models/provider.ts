@@ -36,6 +36,32 @@ import {
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
+  "labsListAll": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/providers/Microsoft.Education/labs",
+    "lro": false,
+    "query": [
+      {
+        "arg": "includeBudget",
+        "wire": "includeBudget",
+      },
+      {
+        "arg": "includeDeleted",
+        "wire": "includeDeleted",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-12-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountName": "billingAccountName",
+      "billingProfileName": "billingProfileName",
+    },
+  },
   "listAll": {
     "verb": "GET",
     "path": "/providers/Microsoft.Education/grants",
@@ -82,6 +108,16 @@ const OPS: Record<string, OpDescriptor> = {
 
 /** One descriptor per method: the provider and the type its path names. */
 const RES: Record<string, ResourceDescriptor> = {
+  "labsListAll": {
+    "provider": "Microsoft.Education",
+    "resourceType": "labs",
+    "instancePath": "/providers/Microsoft.Education/provider",
+    "pathParams": {},
+    "knownApiVersions": [
+      "2021-12-01-preview",
+    ],
+    "fieldVersions": [],
+  },
   "listAll": {
     "provider": "Microsoft.Education",
     "resourceType": "grants",
@@ -116,7 +152,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Education operations. Registered at `@swamp/azure/education/provider`. */
 export const model = {
   type: "@swamp/azure/education/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: labsListAll",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -128,6 +171,33 @@ export const model = {
     },
   },
   methods: {
+    "labsListAll": {
+      description:
+        "Get a list of labs associated with the provided billing account name and billing profile name.",
+      arguments: z.object({
+        "billingAccountName": z.string().describe(
+          "Path parameter billingAccountName.",
+        ),
+        "billingProfileName": z.string().describe(
+          "Path parameter billingProfileName.",
+        ),
+        "includeBudget": z.boolean().describe(
+          "May be used to include budget information.",
+        ).optional(),
+        "includeDeleted": z.boolean().describe(
+          "May be used to show deleted items.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["labsListAll"],
+          OPS["labsListAll"],
+          "labsListAll",
+          args,
+          false,
+        ),
+    },
     "listAll": {
       description: "Get a list of grants that Microsoft has provided.",
       arguments: z.object({

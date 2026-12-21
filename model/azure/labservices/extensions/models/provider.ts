@@ -36,6 +36,206 @@ import {
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
+  "getEnvironment": {
+    "verb": "POST",
+    "path": "/providers/Microsoft.LabServices/users/{userName}/getEnvironment",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+    ],
+    "bodyFields": [
+      {
+        "arg": "environmentId",
+        "wire": "environmentId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
+  "getOperationBatchStatus": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.LabServices/users/{userName}/getOperationBatchStatus",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "urls",
+        "wire": "urls",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
+  "getPersonalPreferences": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.LabServices/users/{userName}/getPersonalPreferences",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "labAccountResourceId",
+        "wire": "labAccountResourceId",
+      },
+      {
+        "arg": "addRemove",
+        "wire": "addRemove",
+      },
+      {
+        "arg": "labResourceId",
+        "wire": "labResourceId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
+  "listEnvironments": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.LabServices/users/{userName}/listEnvironments",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "labId",
+        "wire": "labId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
+  "listLabs": {
+    "verb": "POST",
+    "path": "/providers/Microsoft.LabServices/users/{userName}/listLabs",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
+  "register": {
+    "verb": "POST",
+    "path": "/providers/Microsoft.LabServices/users/{userName}/register",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "registrationCode",
+        "wire": "registrationCode",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
+  "resetPassword": {
+    "verb": "POST",
+    "path": "/providers/Microsoft.LabServices/users/{userName}/resetPassword",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "environmentId",
+        "wire": "environmentId",
+      },
+      {
+        "arg": "username",
+        "wire": "username",
+      },
+      {
+        "arg": "password",
+        "wire": "password",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
+  "startEnvironment": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.LabServices/users/{userName}/startEnvironment",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "environmentId",
+        "wire": "environmentId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
+  "stopEnvironment": {
+    "verb": "POST",
+    "path": "/providers/Microsoft.LabServices/users/{userName}/stopEnvironment",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "environmentId",
+        "wire": "environmentId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2018-10-15",
+    ],
+    "pathArgs": {
+      "userName": "userName",
+    },
+  },
   "listByLocation": {
     "verb": "GET",
     "path":
@@ -83,6 +283,114 @@ const OPS: Record<string, OpDescriptor> = {
 
 /** One descriptor per method: the provider and the type its path names. */
 const RES: Record<string, ResourceDescriptor> = {
+  "getEnvironment": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/getEnvironment",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
+  "getOperationBatchStatus": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/getOperationBatchStatus",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
+  "getPersonalPreferences": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/getPersonalPreferences",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
+  "listEnvironments": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/listEnvironments",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
+  "listLabs": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/listLabs",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
+  "register": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/register",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
+  "resetPassword": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/resetPassword",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
+  "startEnvironment": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/startEnvironment",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
+  "stopEnvironment": {
+    "provider": "Microsoft.LabServices",
+    "resourceType": "users/stopEnvironment",
+    "instancePath": "/providers/Microsoft.LabServices/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-10-15",
+    ],
+    "fieldVersions": [],
+  },
   "listByLocation": {
     "provider": "Microsoft.LabServices",
     "resourceType": "locations/usages",
@@ -128,7 +436,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LabServices operations. Registered at `@swamp/azure/labservices/provider`. */
 export const model = {
   type: "@swamp/azure/labservices/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "API versions added: 2018-10-15. Methods added: getEnvironment, getOperationBatchStatus, getPersonalPreferences, listEnvironments, listLabs, register, resetPassword, startEnvironment, stopEnvironment",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -140,6 +456,181 @@ export const model = {
     },
   },
   methods: {
+    "getEnvironment": {
+      description: "Gets the virtual machine details",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+        "$expand": z.string().describe(
+          "Specify the $expand query. Example: 'properties($expand=environment)'",
+        ).optional(),
+        "environmentId": z.string().describe(
+          "The resourceId of the environment",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["getEnvironment"],
+          OPS["getEnvironment"],
+          "getEnvironment",
+          args,
+          false,
+        ),
+    },
+    "getOperationBatchStatus": {
+      description: "Get batch operation status",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+        "urls": z.array(z.string()).describe(
+          "The operation url of long running operation",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["getOperationBatchStatus"],
+          OPS["getOperationBatchStatus"],
+          "getOperationBatchStatus",
+          args,
+          false,
+        ),
+    },
+    "getPersonalPreferences": {
+      description: "Get personal preferences for a user",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+        "labAccountResourceId": z.string().describe(
+          "Resource Id of the lab account",
+        ).nullish(),
+        "addRemove": z.string().describe(
+          "Enum indicating if user is adding or removing a favorite lab Known values: Add, Remove.",
+        ).nullish(),
+        "labResourceId": z.string().describe(
+          "Resource Id of the lab to add/remove from the favorites list",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["getPersonalPreferences"],
+          OPS["getPersonalPreferences"],
+          "getPersonalPreferences",
+          args,
+          false,
+        ),
+    },
+    "listEnvironments": {
+      description: "List Environments for the user",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+        "labId": z.string().describe("The resource Id of the lab").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listEnvironments"],
+          OPS["listEnvironments"],
+          "listEnvironments",
+          args,
+          false,
+        ),
+    },
+    "listLabs": {
+      description: "List labs for the user.",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listLabs"],
+          OPS["listLabs"],
+          "listLabs",
+          args,
+          false,
+        ),
+    },
+    "register": {
+      description: "Register a user to a managed lab",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+        "registrationCode": z.string().describe(
+          "The registration code of the lab.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["register"],
+          OPS["register"],
+          "register",
+          args,
+          false,
+        ),
+    },
+    "resetPassword": {
+      description:
+        "Resets the user password on an environment This operation can take a while to complete",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+        "environmentId": z.string().describe(
+          "The resourceId of the environment",
+        ).nullish(),
+        "username": z.string().describe(
+          "The username for which the password will be reset.",
+        ).nullish(),
+        "password": z.string().meta({ sensitive: true }).describe(
+          "The password to assign to the user specified in",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["resetPassword"],
+          OPS["resetPassword"],
+          "resetPassword",
+          args,
+          false,
+        ),
+    },
+    "startEnvironment": {
+      description:
+        "Starts an environment by starting all resources inside the environment. This operation can take a while to complete",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+        "environmentId": z.string().describe(
+          "The resourceId of the environment",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["startEnvironment"],
+          OPS["startEnvironment"],
+          "startEnvironment",
+          args,
+          false,
+        ),
+    },
+    "stopEnvironment": {
+      description:
+        "Stops an environment by stopping all resources inside the environment This operation can take a while to complete",
+      arguments: z.object({
+        "userName": z.string().describe("Path parameter userName."),
+        "environmentId": z.string().describe(
+          "The resourceId of the environment",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["stopEnvironment"],
+          OPS["stopEnvironment"],
+          "stopEnvironment",
+          args,
+          false,
+        ),
+    },
     "listByLocation": {
       description:
         "Returns list of usage per SKU family for the specified subscription in the specified region.",

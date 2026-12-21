@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/monitor"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Monitor infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: account_healthmodel_authenticationsetting, account_healthmodel_discoveryrule, account_healthmodel_entity, account_healthmodel_relationship, account_healthmodel_signaldefinition, account_healthmodel, account_issue, account_metrics_container_namespace_metric, account_metrics_container_namespace, account_metrics_container, account_trace_container, account, observability_agent, pipeline_group, sli, trace_association_at_resource, trace_association_at_subscription, trace_association
+  - Added: provider
 models:
   - account.ts
   - account_healthmodel.ts
@@ -28,6 +28,7 @@ models:
   - account_trace_container.ts
   - observability_agent.ts
   - pipeline_group.ts
+  - provider.ts
   - sli.ts
   - trace_association.ts
   - trace_association_at_resource.ts

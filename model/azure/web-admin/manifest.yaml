@@ -1,0 +1,21 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/web-admin"
+version: "2026.12.21.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Web.Admin infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - web-admin
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: provider
+models:
+  - provider.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

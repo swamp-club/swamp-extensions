@@ -309,6 +309,23 @@ const OPS: Record<string, OpDescriptor> = {
       "2014-01-01",
     ],
   },
+  "listConnectors": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/service/{serviceName}/servicemembers/{serviceMemberId}/connectors",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+    "pathArgs": {
+      "serviceName": "serviceName",
+      "serviceMemberId": "serviceMemberId",
+    },
+  },
   "servicesAdd": {
     "verb": "POST",
     "path": "/providers/Microsoft.ADHybridHealthService/services",
@@ -511,6 +528,16 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "listConnectors": {
+    "provider": "Microsoft.ADHybridHealthService",
+    "resourceType": "service/servicemembers/connectors",
+    "instancePath": "/providers/Microsoft.ADHybridHealthService/provider",
+    "pathParams": {},
+    "knownApiVersions": [
+      "2014-01-01",
+    ],
+    "fieldVersions": [],
+  },
   "servicesAdd": {
     "provider": "Microsoft.ADHybridHealthService",
     "resourceType": "services",
@@ -545,7 +572,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ADHybridHealthService operations. Registered at `@swamp/azure/adhybridhealthservice/provider`. */
 export const model = {
   type: "@swamp/azure/adhybridhealthservice/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listConnectors",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -765,6 +799,24 @@ export const model = {
           RES["getDevOps"],
           OPS["getDevOps"],
           "getDevOps",
+          args,
+          false,
+        ),
+    },
+    "listConnectors": {
+      description: "Gets the connector details for a service.",
+      arguments: z.object({
+        "serviceName": z.string().describe("Path parameter serviceName."),
+        "serviceMemberId": z.string().describe(
+          "Path parameter serviceMemberId.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listConnectors"],
+          OPS["listConnectors"],
+          "listConnectors",
           args,
           false,
         ),

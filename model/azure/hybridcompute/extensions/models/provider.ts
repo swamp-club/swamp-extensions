@@ -62,6 +62,33 @@ const OPS: Record<string, OpDescriptor> = {
       "location": "location",
     },
   },
+  "extensionTypeList": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.HybridCompute/locations/{location}/publishers/{publisher}/extensionTypes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01",
+      "2026-07-15",
+      "2026-06-16-preview",
+      "2026-06-04-preview",
+      "2026-02-12-preview",
+      "2025-09-16-preview",
+      "2025-08-21-preview",
+      "2025-06-01",
+      "2025-02-19-preview",
+      "2025-01-13",
+      "2024-11-10-preview",
+    ],
+    "pathArgs": {
+      "location": "location",
+      "publisher": "publisher",
+    },
+  },
   "validateLicense": {
     "verb": "POST",
     "path":
@@ -116,6 +143,28 @@ const RES: Record<string, ResourceDescriptor> = {
   "extensionPublisherList": {
     "provider": "Microsoft.HybridCompute",
     "resourceType": "locations/publishers",
+    "instancePath": "/providers/Microsoft.HybridCompute/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-09-01",
+      "2026-07-15",
+      "2026-06-16-preview",
+      "2026-06-04-preview",
+      "2026-02-12-preview",
+      "2025-09-16-preview",
+      "2025-08-21-preview",
+      "2025-06-01",
+      "2025-02-19-preview",
+      "2025-01-13",
+      "2024-11-10-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "extensionTypeList": {
+    "provider": "Microsoft.HybridCompute",
+    "resourceType": "locations/publishers/extensionTypes",
     "instancePath": "/providers/Microsoft.HybridCompute/provider",
     "pathParams": {
       "subscriptionId": "subscriptionId",
@@ -219,7 +268,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridCompute operations. Registered at `@swamp/azure/hybridcompute/provider`. */
 export const model = {
   type: "@swamp/azure/hybridcompute/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: extensionTypeList",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -242,6 +298,22 @@ export const model = {
           RES["extensionPublisherList"],
           OPS["extensionPublisherList"],
           "extensionPublisherList",
+          args,
+          false,
+        ),
+    },
+    "extensionTypeList": {
+      description: "Gets all Extension types based on location and publisher",
+      arguments: z.object({
+        "location": z.string().describe("Path parameter location."),
+        "publisher": z.string().describe("Path parameter publisher."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["extensionTypeList"],
+          OPS["extensionTypeList"],
+          "extensionTypeList",
           args,
           false,
         ),

@@ -63,6 +63,76 @@ const OPS: Record<string, OpDescriptor> = {
       "location": "location",
     },
   },
+  "listByEnvironment": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.ServiceFabric/locations/{location}/environments/{environment}/clusterVersions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-03-01-preview",
+      "2023-11-01-preview",
+      "2021-06-01",
+      "2020-12-01-preview",
+      "2020-03-01",
+      "2019-11-01-preview",
+      "2019-06-01-preview",
+      "2019-03-01-preview",
+      "2019-03-01",
+      "2018-02-01",
+      "2017-07-01-preview",
+      "2016-09-01",
+    ],
+    "pathArgs": {
+      "location": "location",
+      "environment": "environment",
+    },
+  },
+  "managedClusterVersionListByEnvironment": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.ServiceFabric/locations/{location}/environments/{environment}/managedClusterVersions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01",
+      "2025-10-01-preview",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-11-01-preview",
+      "2024-09-01-preview",
+      "2024-06-01-preview",
+      "2024-04-01",
+      "2024-02-01-preview",
+      "2023-12-01-preview",
+      "2023-11-01-preview",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+      "2023-03-01-preview",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-08-01-preview",
+      "2022-06-01-preview",
+      "2022-02-01-preview",
+      "2022-01-01",
+      "2021-11-01-preview",
+      "2021-09-01-privatepreview",
+      "2021-07-01-preview",
+      "2021-05-01",
+    ],
+    "pathArgs": {
+      "location": "location",
+      "environment": "environment",
+    },
+  },
   "managedClusterVersionList": {
     "verb": "GET",
     "path":
@@ -143,6 +213,23 @@ const OPS: Record<string, OpDescriptor> = {
       "location": "location",
     },
   },
+  "listByOS": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.ServiceFabric/managedclusters/locations/{location}/osType/{osType}/clusterVersions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-01-01-preview",
+    ],
+    "pathArgs": {
+      "location": "location",
+      "osType": "osType",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
@@ -167,6 +254,66 @@ const RES: Record<string, ResourceDescriptor> = {
       "2018-02-01",
       "2017-07-01-preview",
       "2016-09-01",
+    ],
+    "fieldVersions": [],
+  },
+  "listByEnvironment": {
+    "provider": "Microsoft.ServiceFabric",
+    "resourceType": "locations/environments/clusterVersions",
+    "instancePath": "/providers/Microsoft.ServiceFabric/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-03-01-preview",
+      "2023-11-01-preview",
+      "2021-06-01",
+      "2020-12-01-preview",
+      "2020-03-01",
+      "2019-11-01-preview",
+      "2019-06-01-preview",
+      "2019-03-01-preview",
+      "2019-03-01",
+      "2018-02-01",
+      "2017-07-01-preview",
+      "2016-09-01",
+    ],
+    "fieldVersions": [],
+  },
+  "managedClusterVersionListByEnvironment": {
+    "provider": "Microsoft.ServiceFabric",
+    "resourceType": "locations/environments/managedClusterVersions",
+    "instancePath": "/providers/Microsoft.ServiceFabric/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-09-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01",
+      "2025-10-01-preview",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-11-01-preview",
+      "2024-09-01-preview",
+      "2024-06-01-preview",
+      "2024-04-01",
+      "2024-02-01-preview",
+      "2023-12-01-preview",
+      "2023-11-01-preview",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+      "2023-03-01-preview",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-08-01-preview",
+      "2022-06-01-preview",
+      "2022-02-01-preview",
+      "2022-01-01",
+      "2021-11-01-preview",
+      "2021-09-01-privatepreview",
+      "2021-07-01-preview",
+      "2021-05-01",
     ],
     "fieldVersions": [],
   },
@@ -242,6 +389,18 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "listByOS": {
+    "provider": "Microsoft.ServiceFabric",
+    "resourceType": "managedclusters/locations/osType/clusterVersions",
+    "instancePath": "/providers/Microsoft.ServiceFabric/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2020-01-01-preview",
+    ],
+    "fieldVersions": [],
+  },
 };
 
 const GlobalArgsSchema = z.object({
@@ -259,7 +418,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceFabric operations. Registered at `@swamp/azure/servicefabric/provider`. */
 export const model = {
   type: "@swamp/azure/servicefabric/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listByEnvironment, managedClusterVersionListByEnvironment, listByOS",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -283,6 +450,40 @@ export const model = {
           RES["clusterVersionsList"],
           OPS["clusterVersionsList"],
           "clusterVersionsList",
+          args,
+          false,
+        ),
+    },
+    "listByEnvironment": {
+      description:
+        "Gets all available code versions for Service Fabric cluster resources by environment.",
+      arguments: z.object({
+        "location": z.string().describe("Path parameter location."),
+        "environment": z.string().describe("Path parameter environment."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByEnvironment"],
+          OPS["listByEnvironment"],
+          "listByEnvironment",
+          args,
+          false,
+        ),
+    },
+    "managedClusterVersionListByEnvironment": {
+      description:
+        "Gets all available code versions for Service Fabric cluster resources by environment.",
+      arguments: z.object({
+        "location": z.string().describe("Path parameter location."),
+        "environment": z.string().describe("Path parameter environment."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["managedClusterVersionListByEnvironment"],
+          OPS["managedClusterVersionListByEnvironment"],
+          "managedClusterVersionListByEnvironment",
           args,
           false,
         ),
@@ -315,6 +516,23 @@ export const model = {
           RES["managedUnsupportedVMSizesList"],
           OPS["managedUnsupportedVMSizesList"],
           "managedUnsupportedVMSizesList",
+          args,
+          false,
+        ),
+    },
+    "listByOS": {
+      description:
+        "Gets all available code versions for Service Fabric cluster resources by OS type.",
+      arguments: z.object({
+        "location": z.string().describe("Path parameter location."),
+        "osType": z.string().describe("Path parameter osType."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByOS"],
+          OPS["listByOS"],
+          "listByOS",
           args,
           false,
         ),

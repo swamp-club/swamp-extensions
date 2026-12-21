@@ -102,6 +102,38 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-04-19",
     ],
   },
+  "createInSubscription": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Advisor/configurations/{configurationName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01",
+      "2026-08-01-preview",
+      "2026-03-01-preview",
+      "2026-02-01-preview",
+      "2025-05-01-preview",
+      "2025-01-01",
+      "2024-11-18-preview",
+      "2023-09-01-preview",
+      "2023-01-01",
+      "2022-10-01",
+      "2022-09-01",
+      "2020-01-01",
+    ],
+    "pathArgs": {
+      "configurationName": "configurationName",
+    },
+  },
   "generate": {
     "verb": "POST",
     "path":
@@ -128,6 +160,36 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-03-31",
       "2016-07-12-preview",
     ],
+  },
+  "getGenerateStatus": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Advisor/generateRecommendations/{operationId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-10-01",
+      "2026-08-01-preview",
+      "2026-03-01-preview",
+      "2026-02-01-preview",
+      "2025-05-01-preview",
+      "2025-01-01",
+      "2024-11-18-preview",
+      "2023-09-01-preview",
+      "2023-01-01",
+      "2022-10-01",
+      "2022-09-01",
+      "2020-01-01",
+      "2017-04-19",
+      "2017-03-31",
+      "2016-07-12-preview",
+    ],
+    "pathArgs": {
+      "operationId": "operationId",
+    },
   },
   "predict": {
     "verb": "POST",
@@ -197,6 +259,30 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-03-31",
       "2016-07-12-preview",
     ],
+  },
+  "resourceRecommendationBasesUpdate": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Advisor/recommendations/{recommendationId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01",
+      "2026-08-01-preview",
+      "2026-03-01-preview",
+      "2026-02-01-preview",
+    ],
+    "pathArgs": {
+      "recommendationId": "recommendationId",
+    },
   },
   "suppressionsList": {
     "verb": "GET",
@@ -280,6 +366,39 @@ const OPS: Record<string, OpDescriptor> = {
       "resourceGroup": "resourceGroup",
     },
   },
+  "createInResourceGroup": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Advisor/configurations/{configurationName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01",
+      "2026-08-01-preview",
+      "2026-03-01-preview",
+      "2026-02-01-preview",
+      "2025-05-01-preview",
+      "2025-01-01",
+      "2024-11-18-preview",
+      "2023-09-01-preview",
+      "2023-01-01",
+      "2022-10-01",
+      "2022-09-01",
+      "2020-01-01",
+    ],
+    "pathArgs": {
+      "resourceGroup": "resourceGroup",
+      "configurationName": "configurationName",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
@@ -347,7 +466,56 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "createInSubscription": {
+    "provider": "Microsoft.Advisor",
+    "resourceType": "configurations",
+    "instancePath": "/providers/Microsoft.Advisor/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-10-01",
+      "2026-08-01-preview",
+      "2026-03-01-preview",
+      "2026-02-01-preview",
+      "2025-05-01-preview",
+      "2025-01-01",
+      "2024-11-18-preview",
+      "2023-09-01-preview",
+      "2023-01-01",
+      "2022-10-01",
+      "2022-09-01",
+      "2020-01-01",
+    ],
+    "fieldVersions": [],
+  },
   "generate": {
+    "provider": "Microsoft.Advisor",
+    "resourceType": "generateRecommendations",
+    "instancePath": "/providers/Microsoft.Advisor/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-10-01",
+      "2026-08-01-preview",
+      "2026-03-01-preview",
+      "2026-02-01-preview",
+      "2025-05-01-preview",
+      "2025-01-01",
+      "2024-11-18-preview",
+      "2023-09-01-preview",
+      "2023-01-01",
+      "2022-10-01",
+      "2022-09-01",
+      "2020-01-01",
+      "2017-04-19",
+      "2017-03-31",
+      "2016-07-12-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "getGenerateStatus": {
     "provider": "Microsoft.Advisor",
     "resourceType": "generateRecommendations",
     "instancePath": "/providers/Microsoft.Advisor/provider",
@@ -422,6 +590,21 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "resourceRecommendationBasesUpdate": {
+    "provider": "Microsoft.Advisor",
+    "resourceType": "recommendations",
+    "instancePath": "/providers/Microsoft.Advisor/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-10-01",
+      "2026-08-01-preview",
+      "2026-03-01-preview",
+      "2026-02-01-preview",
+    ],
+    "fieldVersions": [],
+  },
   "suppressionsList": {
     "provider": "Microsoft.Advisor",
     "resourceType": "suppressions",
@@ -489,7 +672,66 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "createInResourceGroup": {
+    "provider": "Microsoft.Advisor",
+    "resourceType": "configurations",
+    "instancePath": "/providers/Microsoft.Advisor/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-10-01",
+      "2026-08-01-preview",
+      "2026-03-01-preview",
+      "2026-02-01-preview",
+      "2025-05-01-preview",
+      "2025-01-01",
+      "2024-11-18-preview",
+      "2023-09-01-preview",
+      "2023-01-01",
+      "2022-10-01",
+      "2022-09-01",
+      "2020-01-01",
+    ],
+    "fieldVersions": [],
+  },
 };
+
+const DigestConfigInput = z.object({
+  "name": z.string().describe(
+    "Name of digest configuration. Value is case-insensitive and must be unique within a subscription.",
+  ).nullish(),
+  "actionGroupResourceId": z.string().describe(
+    "Action group resource id used by digest.",
+  ).nullish(),
+  "frequency": z.number().int().describe(
+    "Frequency that digest will be triggered, in days. Value must be between 7 and 30 days inclusive.",
+  ).nullish(),
+  "categories": z.array(z.string()).describe(
+    "Categories to send digest for. If categories are not provided, then digest will be sent for all categories.",
+  ).nullish(),
+  "language": z.string().describe(
+    "Language for digest content body. Value must be ISO 639-1 code for one of Azure portal supported languages. Otherwise, it will be converted into one. Default value is English (en).",
+  ).nullish(),
+  "state": z.string().describe(
+    "State of digest configuration. Known values: Active, Disabled.",
+  ).nullish(),
+});
+
+const ConfigDataPropertiesInput = z.object({
+  "exclude": z.boolean().describe(
+    "Exclude the resource from Advisor evaluations. Valid values: False (default) or True.",
+  ).nullish(),
+  "lowCpuThreshold": z.string().describe(
+    "Minimum percentage threshold for Advisor low CPU utilization evaluation. Valid only for subscriptions. Valid values: 5 (default), 10, 15 or 20. Known values: 5, 10, 15, 20.",
+  ).nullish(),
+  "duration": z.string().describe(
+    "Minimum duration for Advisor low CPU utilization evaluation. Valid only for subscriptions. Valid values: 7 (default), 14, 21, 30, 60 or 90. Known values: 7, 14, 21, 30, 60, 90.",
+  ).nullish(),
+  "digests": z.array(DigestConfigInput).describe(
+    "Advisor digest configuration. Valid only for subscriptions",
+  ).nullish(),
+});
 
 const PredictionRequestPropertiesInput = z.object({
   "predictionType": z.string().describe(
@@ -497,6 +739,18 @@ const PredictionRequestPropertiesInput = z.object({
   ).nullish(),
   "extendedProperties": z.unknown().describe(
     "Extended properties are arguments specific for each prediction type.",
+  ).nullish(),
+});
+
+const RecommendationStatePropertiesPayloadInput = z.object({
+  "recommendationStatus": z.string().describe(
+    "The state of the recommendation. Known values: New, Postponed, Dismissed, Completed.",
+  ).nullish(),
+  "recommendationDismissReason": z.string().describe(
+    "The reason the state of the Recommendation was changed. Known values: ExcessiveCostInvestmentRequired, TooComplexOrImpracticalToImplement, AnAlternativeSolutionIsAlreadyInPlace, IncompatibleWithTheCurrentConfiguration, ImplementationStepsAreUnclear, RiskIsAcceptable, Other.",
+  ).nullish(),
+  "postponedUntilDateTime": z.string().describe(
+    "The time the Recommendation was postponed until.",
   ).nullish(),
 });
 
@@ -515,7 +769,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Advisor operations. Registered at `@swamp/azure/advisor/provider`. */
 export const model = {
   type: "@swamp/azure/advisor/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: createInSubscription, getGenerateStatus, resourceRecommendationBasesUpdate, createInResourceGroup",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -567,6 +829,27 @@ export const model = {
           false,
         ),
     },
+    "createInSubscription": {
+      description:
+        "Create/Overwrite Azure Advisor configuration and also delete all configurations of contained resource groups.",
+      arguments: z.object({
+        "configurationName": z.string().describe(
+          "Path parameter configurationName.",
+        ),
+        "properties": ConfigDataPropertiesInput.describe(
+          "The Advisor configuration data structure.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["createInSubscription"],
+          OPS["createInSubscription"],
+          "createInSubscription",
+          args,
+          false,
+        ),
+    },
     "generate": {
       description:
         "Initiates the recommendation generation or computation process for a subscription. This operation is asynchronous. The generated recommendations are stored in a cache in the Advisor service.",
@@ -577,6 +860,22 @@ export const model = {
           RES["generate"],
           OPS["generate"],
           "generate",
+          args,
+          false,
+        ),
+    },
+    "getGenerateStatus": {
+      description:
+        "Retrieves the status of the recommendation computation or generation process. Invoke this API after calling the generation recommendation. The URI of this API is returned in the Location field of the response header.",
+      arguments: z.object({
+        "operationId": z.string().describe("Path parameter operationId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["getGenerateStatus"],
+          OPS["getGenerateStatus"],
+          "getGenerateStatus",
           args,
           false,
         ),
@@ -618,6 +917,26 @@ export const model = {
           RES["resourceRecommendationBasesList"],
           OPS["resourceRecommendationBasesList"],
           "resourceRecommendationBasesList",
+          args,
+          false,
+        ),
+    },
+    "resourceRecommendationBasesUpdate": {
+      description: "Update the state of a Recommendation",
+      arguments: z.object({
+        "recommendationId": z.string().describe(
+          "Path parameter recommendationId.",
+        ),
+        "properties": RecommendationStatePropertiesPayloadInput.describe(
+          "The properties for recommendation patch payload.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["resourceRecommendationBasesUpdate"],
+          OPS["resourceRecommendationBasesUpdate"],
+          "resourceRecommendationBasesUpdate",
           args,
           false,
         ),
@@ -667,6 +986,27 @@ export const model = {
           RES["listByResourceGroup"],
           OPS["listByResourceGroup"],
           "listByResourceGroup",
+          args,
+          false,
+        ),
+    },
+    "createInResourceGroup": {
+      description: "Create/Overwrite Azure Advisor configuration.",
+      arguments: z.object({
+        "resourceGroup": z.string().describe("Path parameter resourceGroup."),
+        "configurationName": z.string().describe(
+          "Path parameter configurationName.",
+        ),
+        "properties": ConfigDataPropertiesInput.describe(
+          "The Advisor configuration data structure.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["createInResourceGroup"],
+          OPS["createInResourceGroup"],
+          "createInResourceGroup",
           args,
           false,
         ),

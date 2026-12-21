@@ -200,6 +200,23 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-12-01-preview",
     ],
   },
+  "listRelatedResources": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Authorization/privilegedResources/{privilegedResourceId}/relatedResources",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01-preview",
+      "2021-12-01-preview",
+    ],
+    "pathArgs": {
+      "privilegedResourceId": "privilegedResourceId",
+    },
+  },
   "providerOperationsMetadataList": {
     "verb": "GET",
     "path": "/providers/Microsoft.Authorization/providerOperations",
@@ -999,6 +1016,19 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "listRelatedResources": {
+    "provider": "Microsoft.Authorization",
+    "resourceType": "privilegedResources/relatedResources",
+    "instancePath": "/providers/Microsoft.Authorization/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01-preview",
+      "2021-12-01-preview",
+    ],
+    "fieldVersions": [],
+  },
   "providerOperationsMetadataList": {
     "provider": "Microsoft.Authorization",
     "resourceType": "providerOperations",
@@ -1496,7 +1526,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization operations. Registered at `@swamp/azure/authorization/provider`. */
 export const model = {
   type: "@swamp/azure/authorization/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listRelatedResources",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -1638,6 +1675,24 @@ export const model = {
           RES["privilegedResourcesList"],
           OPS["privilegedResourcesList"],
           "privilegedResourcesList",
+          args,
+          false,
+        ),
+    },
+    "listRelatedResources": {
+      description:
+        "List the connect-enablement related resources for a privileged resource.",
+      arguments: z.object({
+        "privilegedResourceId": z.string().describe(
+          "Path parameter privilegedResourceId.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listRelatedResources"],
+          OPS["listRelatedResources"],
+          "listRelatedResources",
           args,
           false,
         ),

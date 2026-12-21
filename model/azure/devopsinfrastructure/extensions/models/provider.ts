@@ -108,6 +108,29 @@ const OPS: Record<string, OpDescriptor> = {
       "locationName": "locationName",
     },
   },
+  "listByImage": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DevOpsInfrastructure/images/{imageName}/versions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-07-03-preview",
+      "2026-06-02",
+      "2026-04-17-preview",
+      "2025-09-20",
+      "2025-01-21",
+      "2024-10-19",
+      "2024-04-04-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "imageName": "imageName",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
@@ -166,6 +189,24 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "listByImage": {
+    "provider": "Microsoft.DevOpsInfrastructure",
+    "resourceType": "images/versions",
+    "instancePath": "/providers/Microsoft.DevOpsInfrastructure/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-07-03-preview",
+      "2026-06-02",
+      "2026-04-17-preview",
+      "2025-09-20",
+      "2025-01-21",
+      "2024-10-19",
+      "2024-04-04-preview",
+    ],
+    "fieldVersions": [],
+  },
 };
 
 const GlobalArgsSchema = z.object({
@@ -183,7 +224,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevOpsInfrastructure operations. Registered at `@swamp/azure/devopsinfrastructure/provider`. */
 export const model = {
   type: "@swamp/azure/devopsinfrastructure/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listByImage",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -233,6 +281,24 @@ export const model = {
           RES["listByLocation"],
           OPS["listByLocation"],
           "listByLocation",
+          args,
+          false,
+        ),
+    },
+    "listByImage": {
+      description: "List ImageVersion resources by Image",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "imageName": z.string().describe("Path parameter imageName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByImage"],
+          OPS["listByImage"],
+          "listByImage",
           args,
           false,
         ),

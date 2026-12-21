@@ -89,6 +89,62 @@ const OPS: Record<string, OpDescriptor> = {
       "scope": "scope",
     },
   },
+  "listFromApplicableConditionalCredit": {
+    "verb": "GET",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.BillingBenefits/applicableConditionalCredits/{systemId}/providers/microsoft.BillingBenefits/applicableContributors",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-12-01-preview",
+      "2025-05-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "systemId": "systemId",
+    },
+  },
+  "applicableMaccsList": {
+    "verb": "GET",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.BillingBenefits/applicableMaccs",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-12-01-preview",
+      "2025-05-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "listFromApplicableMacc": {
+    "verb": "GET",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.BillingBenefits/applicableMaccs/{systemId}/providers/microsoft.BillingBenefits/applicableContributors",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-12-01-preview",
+      "2025-05-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "systemId": "systemId",
+    },
+  },
   "sellerResourceList": {
     "verb": "POST",
     "path": "/providers/Microsoft.BillingBenefits/listSellerResources",
@@ -211,6 +267,42 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "listFromApplicableConditionalCredit": {
+    "provider": "microsoft.BillingBenefits",
+    "resourceType": "applicableContributors",
+    "instancePath": "/providers/microsoft.BillingBenefits/provider",
+    "pathParams": {},
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-12-01-preview",
+      "2025-05-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "applicableMaccsList": {
+    "provider": "Microsoft.BillingBenefits",
+    "resourceType": "applicableMaccs",
+    "instancePath": "/providers/Microsoft.BillingBenefits/provider",
+    "pathParams": {},
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-12-01-preview",
+      "2025-05-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "listFromApplicableMacc": {
+    "provider": "microsoft.BillingBenefits",
+    "resourceType": "applicableContributors",
+    "instancePath": "/providers/microsoft.BillingBenefits/provider",
+    "pathParams": {},
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-12-01-preview",
+      "2025-05-01-preview",
+    ],
+    "fieldVersions": [],
+  },
   "sellerResourceList": {
     "provider": "Microsoft.BillingBenefits",
     "resourceType": "listSellerResources",
@@ -293,7 +385,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.BillingBenefits operations. Registered at `@swamp/azure/billingbenefits/provider`. */
 export const model = {
   type: "@swamp/azure/billingbenefits/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listFromApplicableConditionalCredit, applicableMaccsList, listFromApplicableMacc",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -349,6 +449,62 @@ export const model = {
           RES["discountsScopeList"],
           OPS["discountsScopeList"],
           "discountsScopeList",
+          args,
+          false,
+        ),
+    },
+    "listFromApplicableConditionalCredit": {
+      description:
+        "List contributors under applicable conditional credits for a given billing account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "systemId": z.string().describe("Path parameter systemId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listFromApplicableConditionalCredit"],
+          OPS["listFromApplicableConditionalCredit"],
+          "listFromApplicableConditionalCredit",
+          args,
+          false,
+        ),
+    },
+    "applicableMaccsList": {
+      description:
+        "List maccs that are applicable for a given billing account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["applicableMaccsList"],
+          OPS["applicableMaccsList"],
+          "applicableMaccsList",
+          args,
+          false,
+        ),
+    },
+    "listFromApplicableMacc": {
+      description:
+        "List contributors under applicable MACCs for a given billing account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "systemId": z.string().describe("Path parameter systemId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listFromApplicableMacc"],
+          OPS["listFromApplicableMacc"],
+          "listFromApplicableMacc",
           args,
           false,
         ),

@@ -1466,6 +1466,45 @@ const OPS: Record<string, OpDescriptor> = {
       "location": "location",
     },
   },
+  "swapResourcesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{groupName}/providers/microsoft.Compute/cloudServices/{resourceName}/providers/Microsoft.Network/cloudServiceSlots",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-03-01",
+      "2024-01-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-06-01",
+      "2023-05-01",
+      "2023-04-01",
+      "2023-02-01",
+      "2022-11-01",
+      "2022-09-01",
+      "2022-07-01",
+      "2022-05-01",
+    ],
+    "pathArgs": {
+      "groupName": "groupName",
+      "resourceName": "resourceName",
+    },
+  },
   "listArpTable": {
     "verb": "GET",
     "path":
@@ -3208,6 +3247,40 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "swapResourcesList": {
+    "provider": "Microsoft.Network",
+    "resourceType": "cloudServiceSlots",
+    "instancePath": "/providers/Microsoft.Network/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-03-01",
+      "2024-01-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-06-01",
+      "2023-05-01",
+      "2023-04-01",
+      "2023-02-01",
+      "2022-11-01",
+      "2022-09-01",
+      "2022-07-01",
+      "2022-05-01",
+    ],
+    "fieldVersions": [],
+  },
   "listArpTable": {
     "provider": "Microsoft.Network",
     "resourceType": "expressRouteCircuits/{circuitName}arpTable",
@@ -3606,7 +3679,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network operations. Registered at `@swamp/azure/network/provider`. */
 export const model = {
   type: "@swamp/azure/network/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: swapResourcesList",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -4001,6 +4081,23 @@ export const model = {
           RES["availableEndpointServicesList"],
           OPS["availableEndpointServicesList"],
           "availableEndpointServicesList",
+          args,
+          false,
+        ),
+    },
+    "swapResourcesList": {
+      description:
+        "Gets the list of SwapResource which identifies the slot type for the specified cloud service. The slot type on a cloud service can either be Staging or Production",
+      arguments: z.object({
+        "groupName": z.string().describe("Path parameter groupName."),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["swapResourcesList"],
+          OPS["swapResourcesList"],
+          "swapResourcesList",
           args,
           false,
         ),

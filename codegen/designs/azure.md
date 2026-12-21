@@ -1371,3 +1371,35 @@ type, and Application Insights analytics items. Against Locally through the real
 swamp binary: a DNS zone, then an A record set `www` created (read back with its
 address, TTL and FQDN), read, listed, deleted and synced, at Locally's
 registered `dnsZones/A` version.
+
+## 19. Provider methods with arguments (swamp-club#6183)
+
+An operation with no modelled resource of its own namespace above it is a method
+of that namespace's provider model (§16), its path parameters method arguments.
+Two kinds, handed over by the nested step (§17) instead of left out:
+
+- **No modelled resource above it:** Policy Insights' state queries
+  (`policyStates/{policyStatesResource}/queryResults`, the parameter a choice of
+  state), Compute's extension and edge-zone image catalog
+  (`locations/{location}/edgeZones/{edgeZone}/publishers`), Advisor's
+  configurations (no per-name GET, so no resource model).
+- **The nearest model is another provider's:** Consumption and Cost Management
+  queries under a Microsoft.Billing account
+  (`/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/billingPeriods/{billingPeriodName}/providers/Microsoft.Consumption/balances`),
+  Sentinel's operations under a Log Analytics workspace (its resources are
+  modelled at the scope path).
+
+`providerTarget` names the namespace (after the last `/providers/`) and the type
+its path names there, for the registration; a namespace with no provider model
+gets one. Left out: an operation whose parameter spans segments
+(`{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}`,
+Authorization's role and deny assignments on any resource), since the runtime
+fills one encoded segment per parameter.
+
+Generated 2026-12-21: 31 provider models gain 210 methods, 7 extensions get a
+provider model; none breaking. Through the real swamp binary against a fake ARM:
+Consumption balances for a billing account and period (tenant path), Policy
+Insights state query results for a VM (its resource ID filling a leading scope,
+the state an argument) and Compute's edge-zone image publishers (location and
+edge zone), each with its operation's own newest version, as no registration
+listed them.

@@ -163,6 +163,32 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-06-01-preview",
     ],
   },
+  "classifyProblems": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Support/services/{problemServiceName}/classifyProblems",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "issueSummary",
+        "wire": "issueSummary",
+      },
+      {
+        "arg": "resourceId",
+        "wire": "resourceId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-06-01-preview",
+      "2023-06-01-preview",
+    ],
+    "pathArgs": {
+      "problemServiceName": "problemServiceName",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
@@ -239,6 +265,19 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "classifyProblems": {
+    "provider": "Microsoft.Support",
+    "resourceType": "services/classifyProblems",
+    "instancePath": "/providers/Microsoft.Support/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-06-01-preview",
+      "2023-06-01-preview",
+    ],
+    "fieldVersions": [],
+  },
 };
 
 const GlobalArgsSchema = z.object({
@@ -256,7 +295,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Support operations. Registered at `@swamp/azure/support/provider`. */
 export const model = {
   type: "@swamp/azure/support/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: classifyProblems",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -371,6 +417,30 @@ export const model = {
           RES["classifyServicesClassifyServices"],
           OPS["classifyServicesClassifyServices"],
           "classifyServicesClassifyServices",
+          args,
+          false,
+        ),
+    },
+    "classifyProblems": {
+      description:
+        "Classify the right problem classifications (categories) available for a specific Azure service.",
+      arguments: z.object({
+        "problemServiceName": z.string().describe(
+          "Path parameter problemServiceName.",
+        ),
+        "issueSummary": z.string().describe(
+          "Natural language description of the customer’s issue.",
+        ).nullish(),
+        "resourceId": z.string().describe(
+          "ARM resource Id of the resource that is having the issue.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["classifyProblems"],
+          OPS["classifyProblems"],
+          "classifyProblems",
           args,
           false,
         ),

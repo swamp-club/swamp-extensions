@@ -398,6 +398,26 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-06-01",
     ],
   },
+  "listSecrets": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Web/containerApps/{name}/listSecrets",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+    ],
+    "pathArgs": {
+      "name": "name",
+    },
+  },
   "customApisList": {
     "verb": "GET",
     "path":
@@ -951,6 +971,45 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-03-01",
       "2015-08-01",
     ],
+  },
+  "disableRecommendationForSubscription": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Web/recommendations/{name}/disable",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-09-01",
+      "2026-08-01",
+      "2026-07-15",
+      "2026-03-15",
+      "2026-03-01-preview",
+      "2025-05-01",
+      "2025-03-01",
+      "2024-11-01",
+      "2024-04-01",
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+      "2021-02-01",
+      "2021-01-15",
+      "2021-01-01",
+      "2020-12-01",
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+      "2018-02-01",
+      "2016-03-01",
+    ],
+    "pathArgs": {
+      "name": "name",
+    },
   },
   "resetAllFilters": {
     "verb": "POST",
@@ -1647,6 +1706,22 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "listSecrets": {
+    "provider": "Microsoft.Web",
+    "resourceType": "containerApps/listSecrets",
+    "instancePath": "/providers/Microsoft.Web/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+    ],
+    "fieldVersions": [],
+  },
   "customApisList": {
     "provider": "Microsoft.Web",
     "resourceType": "customApis",
@@ -2017,6 +2092,41 @@ const RES: Record<string, ResourceDescriptor> = {
       "2018-02-01",
       "2016-03-01",
       "2015-08-01",
+    ],
+    "fieldVersions": [],
+  },
+  "disableRecommendationForSubscription": {
+    "provider": "Microsoft.Web",
+    "resourceType": "recommendations/disable",
+    "instancePath": "/providers/Microsoft.Web/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-09-01",
+      "2026-08-01",
+      "2026-07-15",
+      "2026-03-15",
+      "2026-03-01-preview",
+      "2025-05-01",
+      "2025-03-01",
+      "2024-11-01",
+      "2024-04-01",
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+      "2021-02-01",
+      "2021-01-15",
+      "2021-01-01",
+      "2020-12-01",
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+      "2018-02-01",
+      "2016-03-01",
     ],
     "fieldVersions": [],
   },
@@ -2512,7 +2622,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web operations. Registered at `@swamp/azure/web/provider`. */
 export const model = {
   type: "@swamp/azure/web/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listSecrets, disableRecommendationForSubscription",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -2710,6 +2828,22 @@ export const model = {
           "connectionGatewaysList",
           args,
           false,
+        ),
+    },
+    "listSecrets": {
+      description: "List secrets for a container app",
+      arguments: z.object({
+        "name": z.string().describe("Path parameter name."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listSecrets"],
+          OPS["listSecrets"],
+          "listSecrets",
+          args,
+          false,
+          "secretResult",
         ),
     },
     "customApisList": {
@@ -3038,6 +3172,22 @@ export const model = {
           RES["recommendationsList"],
           OPS["recommendationsList"],
           "recommendationsList",
+          args,
+          false,
+        ),
+    },
+    "disableRecommendationForSubscription": {
+      description:
+        "Description for Disables the specified rule so it will not apply to a subscription in the future.",
+      arguments: z.object({
+        "name": z.string().describe("Path parameter name."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["disableRecommendationForSubscription"],
+          OPS["disableRecommendationForSubscription"],
+          "disableRecommendationForSubscription",
           args,
           false,
         ),

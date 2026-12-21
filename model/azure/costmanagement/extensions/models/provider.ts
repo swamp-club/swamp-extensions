@@ -475,6 +475,1251 @@ const OPS: Record<string, OpDescriptor> = {
       "scope": "scope",
     },
   },
+  "downloadByBillingAccount": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/billingPeriods/{billingPeriodName}/providers/Microsoft.CostManagement/pricesheets/default/download",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "billingPeriodName": "billingPeriodName",
+    },
+  },
+  "listByBillingProfileId": {
+    "verb": "GET",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/billingProfiles/{billingProfileId}/providers/Microsoft.CostManagement/benefitUtilizationSummaries",
+    "lro": false,
+    "query": [
+      {
+        "arg": "grainParameter",
+        "wire": "grainParameter",
+      },
+      {
+        "arg": "filter",
+        "wire": "filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "billingProfileId": "billingProfileId",
+    },
+  },
+  "generateByBillingProfile": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/billingProfiles/{billingProfileId}/providers/Microsoft.CostManagement/generateBenefitUtilizationSummariesReport",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "billingAccountIdArg",
+        "wire": "billingAccountId",
+      },
+      {
+        "arg": "billingProfileIdArg",
+        "wire": "billingProfileId",
+      },
+      {
+        "arg": "benefitOrderId",
+        "wire": "benefitOrderId",
+      },
+      {
+        "arg": "benefitId",
+        "wire": "benefitId",
+      },
+      {
+        "arg": "grain",
+        "wire": "grain",
+      },
+      {
+        "arg": "startDate",
+        "wire": "startDate",
+      },
+      {
+        "arg": "endDate",
+        "wire": "endDate",
+      },
+      {
+        "arg": "kind",
+        "wire": "kind",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "billingProfileId": "billingProfileId",
+    },
+  },
+  "byBillingProfileId": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/billingProfiles/{billingProfileId}/providers/Microsoft.CostManagement/generateReservationDetailsReport",
+    "lro": true,
+    "query": [
+      {
+        "arg": "startDate",
+        "wire": "startDate",
+      },
+      {
+        "arg": "endDate",
+        "wire": "endDate",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2019-11-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "billingProfileId": "billingProfileId",
+    },
+  },
+  "listByDepartment": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/departments/{departmentId}/providers/Microsoft.CostManagement/dimensions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$skiptoken",
+        "wire": "$skiptoken",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "departmentId": "departmentId",
+    },
+  },
+  "usageByDepartment": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/departments/{departmentId}/providers/Microsoft.CostManagement/Forecast",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "timeframe",
+        "wire": "timeframe",
+      },
+      {
+        "arg": "timePeriod",
+        "wire": "timePeriod",
+      },
+      {
+        "arg": "dataset",
+        "wire": "dataset",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "departmentId": "departmentId",
+    },
+  },
+  "queryUsageByDepartment": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/departments/{departmentId}/providers/Microsoft.CostManagement/Query",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "timeframe",
+        "wire": "timeframe",
+      },
+      {
+        "arg": "timePeriod",
+        "wire": "timePeriod",
+      },
+      {
+        "arg": "dataset",
+        "wire": "dataset",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "departmentId": "departmentId",
+    },
+  },
+  "listByEnrollmentAccount": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/enrollmentAccounts/{enrollmentAccountId}/providers/Microsoft.CostManagement/dimensions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$skiptoken",
+        "wire": "$skiptoken",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "enrollmentAccountId": "enrollmentAccountId",
+    },
+  },
+  "usageByEnrollmentAccount": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/enrollmentAccounts/{enrollmentAccountId}/providers/Microsoft.CostManagement/Forecast",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "timeframe",
+        "wire": "timeframe",
+      },
+      {
+        "arg": "timePeriod",
+        "wire": "timePeriod",
+      },
+      {
+        "arg": "dataset",
+        "wire": "dataset",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "enrollmentAccountId": "enrollmentAccountId",
+    },
+  },
+  "queryUsageByEnrollmentAccount": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/enrollmentAccounts/{enrollmentAccountId}/providers/Microsoft.CostManagement/Query",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "timeframe",
+        "wire": "timeframe",
+      },
+      {
+        "arg": "timePeriod",
+        "wire": "timePeriod",
+      },
+      {
+        "arg": "dataset",
+        "wire": "dataset",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "enrollmentAccountId": "enrollmentAccountId",
+    },
+  },
+  "listByBillingAccountId": {
+    "verb": "GET",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/benefitUtilizationSummaries",
+    "lro": false,
+    "query": [
+      {
+        "arg": "grainParameter",
+        "wire": "grainParameter",
+      },
+      {
+        "arg": "filter",
+        "wire": "filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "costAllocationRulesCheckNameAvailability": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/costAllocationRules/checkNameAvailability",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "name",
+        "wire": "name",
+      },
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2020-03-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "listByBillingAccount": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/dimensions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$skiptoken",
+        "wire": "$skiptoken",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+      "2018-08-01-preview",
+      "2018-05-31",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "usageByBillingAccount": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/Forecast",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "timeframe",
+        "wire": "timeframe",
+      },
+      {
+        "arg": "timePeriod",
+        "wire": "timePeriod",
+      },
+      {
+        "arg": "dataset",
+        "wire": "dataset",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "generateByBillingAccount": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/generateBenefitUtilizationSummariesReport",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "billingAccountIdArg",
+        "wire": "billingAccountId",
+      },
+      {
+        "arg": "billingProfileId",
+        "wire": "billingProfileId",
+      },
+      {
+        "arg": "benefitOrderId",
+        "wire": "benefitOrderId",
+      },
+      {
+        "arg": "benefitId",
+        "wire": "benefitId",
+      },
+      {
+        "arg": "grain",
+        "wire": "grain",
+      },
+      {
+        "arg": "startDate",
+        "wire": "startDate",
+      },
+      {
+        "arg": "endDate",
+        "wire": "endDate",
+      },
+      {
+        "arg": "kind",
+        "wire": "kind",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "byBillingAccountId": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/generateReservationDetailsReport",
+    "lro": true,
+    "query": [
+      {
+        "arg": "startDate",
+        "wire": "startDate",
+      },
+      {
+        "arg": "endDate",
+        "wire": "endDate",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2019-11-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "queryUsageByBillingAccount": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/Query",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "timeframe",
+        "wire": "timeframe",
+      },
+      {
+        "arg": "timePeriod",
+        "wire": "timePeriod",
+      },
+      {
+        "arg": "dataset",
+        "wire": "dataset",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+      "2018-08-01-preview",
+      "2018-05-31",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "reportsListByBillingAccount": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/reports",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-08-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "showbackRulesList": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.CostManagement/showbackRules",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-03-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
+  "downloadByInvoice": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/invoices/{invoiceName}/providers/Microsoft.CostManagement/pricesheets/default/download",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+      "2022-02-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountName": "billingAccountName",
+      "billingProfileName": "billingProfileName",
+      "invoiceName": "invoiceName",
+    },
+  },
+  "downloadByBillingProfile": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/providers/Microsoft.CostManagement/pricesheets/default/download",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+      "2022-02-01-preview",
+    ],
+    "pathArgs": {
+      "billingAccountName": "billingAccountName",
+      "billingProfileName": "billingProfileName",
+    },
+  },
+  "reportsListByDepartment": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/departments/{departmentId}/providers/Microsoft.CostManagement/reports",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-08-01-preview",
+    ],
+    "pathArgs": {
+      "departmentId": "departmentId",
+    },
+  },
+  "listBySavingsPlanOrder": {
+    "verb": "GET",
+    "path":
+      "/providers/microsoft.BillingBenefits/savingsPlanOrders/{savingsPlanOrderId}/providers/Microsoft.CostManagement/benefitUtilizationSummaries",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "grainParameter",
+        "wire": "grainParameter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+    ],
+    "pathArgs": {
+      "savingsPlanOrderId": "savingsPlanOrderId",
+    },
+  },
+  "generateBySavingsPlanOrderId": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.BillingBenefits/savingsPlanOrders/{savingsPlanOrderId}/providers/Microsoft.CostManagement/generateBenefitUtilizationSummariesReport",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "billingAccountId",
+        "wire": "billingAccountId",
+      },
+      {
+        "arg": "billingProfileId",
+        "wire": "billingProfileId",
+      },
+      {
+        "arg": "benefitOrderId",
+        "wire": "benefitOrderId",
+      },
+      {
+        "arg": "benefitId",
+        "wire": "benefitId",
+      },
+      {
+        "arg": "grain",
+        "wire": "grain",
+      },
+      {
+        "arg": "startDate",
+        "wire": "startDate",
+      },
+      {
+        "arg": "endDate",
+        "wire": "endDate",
+      },
+      {
+        "arg": "kind",
+        "wire": "kind",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "pathArgs": {
+      "savingsPlanOrderId": "savingsPlanOrderId",
+    },
+  },
+  "listBySavingsPlanId": {
+    "verb": "GET",
+    "path":
+      "/providers/microsoft.BillingBenefits/savingsPlanOrders/{savingsPlanOrderId}/savingsPlans/{savingsPlanId}/providers/Microsoft.CostManagement/benefitUtilizationSummaries",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "grainParameter",
+        "wire": "grainParameter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+    ],
+    "pathArgs": {
+      "savingsPlanOrderId": "savingsPlanOrderId",
+      "savingsPlanId": "savingsPlanId",
+    },
+  },
+  "generateBySavingsPlanId": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.BillingBenefits/savingsPlanOrders/{savingsPlanOrderId}/savingsPlans/{savingsPlanId}/providers/Microsoft.CostManagement/generateBenefitUtilizationSummariesReport",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "billingAccountId",
+        "wire": "billingAccountId",
+      },
+      {
+        "arg": "billingProfileId",
+        "wire": "billingProfileId",
+      },
+      {
+        "arg": "benefitOrderId",
+        "wire": "benefitOrderId",
+      },
+      {
+        "arg": "benefitId",
+        "wire": "benefitId",
+      },
+      {
+        "arg": "grain",
+        "wire": "grain",
+      },
+      {
+        "arg": "startDate",
+        "wire": "startDate",
+      },
+      {
+        "arg": "endDate",
+        "wire": "endDate",
+      },
+      {
+        "arg": "kind",
+        "wire": "kind",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "pathArgs": {
+      "savingsPlanOrderId": "savingsPlanOrderId",
+      "savingsPlanId": "savingsPlanId",
+    },
+  },
+  "generateByReservationOrderId": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Capacity/reservationorders/{reservationOrderId}/providers/Microsoft.CostManagement/generateBenefitUtilizationSummariesReport",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "billingAccountId",
+        "wire": "billingAccountId",
+      },
+      {
+        "arg": "billingProfileId",
+        "wire": "billingProfileId",
+      },
+      {
+        "arg": "benefitOrderId",
+        "wire": "benefitOrderId",
+      },
+      {
+        "arg": "benefitId",
+        "wire": "benefitId",
+      },
+      {
+        "arg": "grain",
+        "wire": "grain",
+      },
+      {
+        "arg": "startDate",
+        "wire": "startDate",
+      },
+      {
+        "arg": "endDate",
+        "wire": "endDate",
+      },
+      {
+        "arg": "kind",
+        "wire": "kind",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "pathArgs": {
+      "reservationOrderId": "reservationOrderId",
+    },
+  },
+  "generateByReservationId": {
+    "verb": "POST",
+    "path":
+      "/providers/microsoft.Capacity/reservationorders/{reservationOrderId}/reservations/{reservationId}/providers/Microsoft.CostManagement/generateBenefitUtilizationSummariesReport",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "billingAccountId",
+        "wire": "billingAccountId",
+      },
+      {
+        "arg": "billingProfileId",
+        "wire": "billingProfileId",
+      },
+      {
+        "arg": "benefitOrderId",
+        "wire": "benefitOrderId",
+      },
+      {
+        "arg": "benefitId",
+        "wire": "benefitId",
+      },
+      {
+        "arg": "grain",
+        "wire": "grain",
+      },
+      {
+        "arg": "startDate",
+        "wire": "startDate",
+      },
+      {
+        "arg": "endDate",
+        "wire": "endDate",
+      },
+      {
+        "arg": "kind",
+        "wire": "kind",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "pathArgs": {
+      "reservationOrderId": "reservationOrderId",
+      "reservationId": "reservationId",
+    },
+  },
+  "listExternal": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.CostManagement/{externalCloudProviderType}/{externalCloudProviderId}/alerts",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2020-06-01",
+      "2019-11-01",
+    ],
+    "pathArgs": {
+      "externalCloudProviderType": "externalCloudProviderType",
+      "externalCloudProviderId": "externalCloudProviderId",
+    },
+  },
+  "byExternalCloudProviderType": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.CostManagement/{externalCloudProviderType}/{externalCloudProviderId}/dimensions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$skiptoken",
+        "wire": "$skiptoken",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2020-06-01",
+      "2019-11-01",
+    ],
+    "pathArgs": {
+      "externalCloudProviderType": "externalCloudProviderType",
+      "externalCloudProviderId": "externalCloudProviderId",
+    },
+  },
+  "externalCloudProviderUsage": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.CostManagement/{externalCloudProviderType}/{externalCloudProviderId}/forecast",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "timeframe",
+        "wire": "timeframe",
+      },
+      {
+        "arg": "timePeriod",
+        "wire": "timePeriod",
+      },
+      {
+        "arg": "dataset",
+        "wire": "dataset",
+      },
+      {
+        "arg": "includeActualCost",
+        "wire": "includeActualCost",
+      },
+      {
+        "arg": "includeFreshPartialCost",
+        "wire": "includeFreshPartialCost",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2020-06-01",
+      "2019-11-01",
+    ],
+    "pathArgs": {
+      "externalCloudProviderType": "externalCloudProviderType",
+      "externalCloudProviderId": "externalCloudProviderId",
+    },
+  },
+  "usageByExternalCloudProviderType": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.CostManagement/{externalCloudProviderType}/{externalCloudProviderId}/query",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "type",
+        "wire": "type",
+      },
+      {
+        "arg": "timeframe",
+        "wire": "timeframe",
+      },
+      {
+        "arg": "timePeriod",
+        "wire": "timePeriod",
+      },
+      {
+        "arg": "dataset",
+        "wire": "dataset",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2020-06-01",
+      "2019-11-01",
+    ],
+    "pathArgs": {
+      "externalCloudProviderType": "externalCloudProviderType",
+      "externalCloudProviderId": "externalCloudProviderId",
+    },
+  },
   "checkEligibility": {
     "verb": "POST",
     "path": "/providers/Microsoft.CostManagement/checkConnectorEligibility",
@@ -591,6 +1836,23 @@ const OPS: Record<string, OpDescriptor> = {
     ],
     "pathArgs": {
       "managementGroupId": "managementGroupId",
+    },
+  },
+  "updateManagementGroup": {
+    "verb": "PUT",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.CostManagement/externalSubscriptions/{externalSubscriptionName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2019-03-01-preview",
+    ],
+    "pathArgs": {
+      "managementGroupId": "managementGroupId",
+      "externalSubscriptionName": "externalSubscriptionName",
     },
   },
   "usageByManagementGroup": {
@@ -1223,6 +2485,625 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "downloadByBillingAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "pricesheets/default/download",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+    ],
+    "fieldVersions": [],
+  },
+  "listByBillingProfileId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "benefitUtilizationSummaries",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+    ],
+    "fieldVersions": [],
+  },
+  "generateByBillingProfile": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "generateBenefitUtilizationSummariesReport",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "fieldVersions": [],
+  },
+  "byBillingProfileId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "generateReservationDetailsReport",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2019-11-01",
+    ],
+    "fieldVersions": [],
+  },
+  "listByDepartment": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "dimensions",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+    ],
+    "fieldVersions": [],
+  },
+  "usageByDepartment": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "Forecast",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "queryUsageByDepartment": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "Query",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+    ],
+    "fieldVersions": [],
+  },
+  "listByEnrollmentAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "dimensions",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+    ],
+    "fieldVersions": [],
+  },
+  "usageByEnrollmentAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "Forecast",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "queryUsageByEnrollmentAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "Query",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+    ],
+    "fieldVersions": [],
+  },
+  "listByBillingAccountId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "benefitUtilizationSummaries",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+    ],
+    "fieldVersions": [],
+  },
+  "costAllocationRulesCheckNameAvailability": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "costAllocationRules/checkNameAvailability",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2020-03-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "listByBillingAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "dimensions",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+      "2018-08-01-preview",
+      "2018-05-31",
+    ],
+    "fieldVersions": [],
+  },
+  "usageByBillingAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "Forecast",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "generateByBillingAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "generateBenefitUtilizationSummariesReport",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "fieldVersions": [],
+  },
+  "byBillingAccountId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "generateReservationDetailsReport",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2019-11-01",
+    ],
+    "fieldVersions": [],
+  },
+  "queryUsageByBillingAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "Query",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+      "2018-12-01-preview",
+      "2018-08-31",
+      "2018-08-01-preview",
+      "2018-05-31",
+    ],
+    "fieldVersions": [],
+  },
+  "reportsListByBillingAccount": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "reports",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-08-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "showbackRulesList": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "showbackRules",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "downloadByInvoice": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "pricesheets/default/download",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+      "2022-02-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "downloadByBillingProfile": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "pricesheets/default/download",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+      "2022-02-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "reportsListByDepartment": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "reports",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-08-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "listBySavingsPlanOrder": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "benefitUtilizationSummaries",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+    ],
+    "fieldVersions": [],
+  },
+  "generateBySavingsPlanOrderId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "generateBenefitUtilizationSummariesReport",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "fieldVersions": [],
+  },
+  "listBySavingsPlanId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "benefitUtilizationSummaries",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-01",
+    ],
+    "fieldVersions": [],
+  },
+  "generateBySavingsPlanId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "generateBenefitUtilizationSummariesReport",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "fieldVersions": [],
+  },
+  "generateByReservationOrderId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "generateBenefitUtilizationSummariesReport",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "fieldVersions": [],
+  },
+  "generateByReservationId": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "generateBenefitUtilizationSummariesReport",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-03-01",
+    ],
+    "fieldVersions": [],
+  },
+  "listExternal": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "alerts",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2020-06-01",
+      "2019-11-01",
+    ],
+    "fieldVersions": [],
+  },
+  "byExternalCloudProviderType": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "dimensions",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2020-06-01",
+      "2019-11-01",
+    ],
+    "fieldVersions": [],
+  },
+  "externalCloudProviderUsage": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "forecast",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2020-06-01",
+      "2019-11-01",
+    ],
+    "fieldVersions": [],
+  },
+  "usageByExternalCloudProviderType": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "query",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2025-03-01",
+      "2024-10-01-preview",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-08-01",
+      "2023-07-01-preview",
+      "2023-04-01-preview",
+      "2023-03-01",
+      "2022-10-05-preview",
+      "2022-10-01-preview",
+      "2022-10-01",
+      "2022-08-01-preview",
+      "2021-10-01",
+      "2020-06-01",
+      "2019-11-01",
+    ],
+    "fieldVersions": [],
+  },
   "checkEligibility": {
     "provider": "Microsoft.CostManagement",
     "resourceType": "checkConnectorEligibility",
@@ -1274,6 +3155,18 @@ const RES: Record<string, ResourceDescriptor> = {
     "fieldVersions": [],
   },
   "externalSubscriptionListByManagementGroup": {
+    "provider": "Microsoft.CostManagement",
+    "resourceType": "externalSubscriptions",
+    "instancePath": "/providers/Microsoft.CostManagement/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-03-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "updateManagementGroup": {
     "provider": "Microsoft.CostManagement",
     "resourceType": "externalSubscriptions",
     "instancePath": "/providers/Microsoft.CostManagement/provider",
@@ -1738,7 +3631,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.CostManagement operations. Registered at `@swamp/azure/costmanagement/provider`. */
 export const model = {
   type: "@swamp/azure/costmanagement/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: downloadByBillingAccount, listByBillingProfileId, generateByBillingProfile, byBillingProfileId, listByDepartment, usageByDepartment, queryUsageByDepartment, listByEnrollmentAccount, usageByEnrollmentAccount, queryUsageByEnrollmentAccount, listByBillingAccountId, costAllocationRulesCheckNameAvailability, listByBillingAccount, usageByBillingAccount, generateByBillingAccount, byBillingAccountId, queryUsageByBillingAccount, reportsListByBillingAccount, showbackRulesList, downloadByInvoice, downloadByBillingProfile, reportsListByDepartment, listBySavingsPlanOrder, generateBySavingsPlanOrderId, listBySavingsPlanId, generateBySavingsPlanId, generateByReservationOrderId, generateByReservationId, listExternal, byExternalCloudProviderType, externalCloudProviderUsage, usageByExternalCloudProviderType, updateManagementGroup",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -2008,6 +3909,947 @@ export const model = {
           false,
         ),
     },
+    "downloadByBillingAccount": {
+      description:
+        "Generates the pricesheet for the provided billing period asynchronously based on the Enrollment ID. This is for Enterprise Agreement customers.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "billingPeriodName": z.string().describe(
+          "Path parameter billingPeriodName.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["downloadByBillingAccount"],
+          OPS["downloadByBillingAccount"],
+          "downloadByBillingAccount",
+          args,
+          false,
+        ),
+    },
+    "listByBillingProfileId": {
+      description:
+        "Lists savings plan utilization summaries for billing profile. Supported at grain values: 'Daily' and 'Monthly'.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "billingProfileId": z.string().describe(
+          "Path parameter billingProfileId.",
+        ),
+        "grainParameter": z.string().describe(
+          "Grain. Known values: Hourly, Daily, Monthly.",
+        ).optional(),
+        "filter": z.string().describe(
+          "Supports filtering by properties/benefitId, properties/benefitOrderId and properties/usageDate.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByBillingProfileId"],
+          OPS["listByBillingProfileId"],
+          "listByBillingProfileId",
+          args,
+          false,
+        ),
+    },
+    "generateByBillingProfile": {
+      description:
+        "Triggers generation of a benefit utilization summaries report for the provided billing account and billing profile.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "billingProfileId": z.string().describe(
+          "Path parameter billingProfileId.",
+        ),
+        "billingAccountIdArg": z.string().describe(
+          "Billing account the benefit utilization summaries report is for. Required for billing account and billing profile scopes. Not supported for any benefit scopes.",
+        ).nullish(),
+        "billingProfileIdArg": z.string().describe(
+          "Billing profile id the benefit utilization summaries report is for. Required for billing profile scope. Not supported for billing account or any benefit scopes.",
+        ).nullish(),
+        "benefitOrderId": z.string().describe(
+          "Benefit order id the benefit utilization summaries report is for. Required for benefit order and benefit id scopes. Not supported for any billing scopes.",
+        ).nullish(),
+        "benefitId": z.string().describe(
+          "Benefit id the benefit utilization summaries report is for. Required for benefit id scope. Not supported for benefit order or any billing scopes.",
+        ).nullish(),
+        "grain": z.string().describe(
+          "The grain the summaries data is served at in the report. Accepted values are 'Daily' or 'Monthly'. Known values: Hourly, Daily, Monthly.",
+        ).nullish(),
+        "startDate": z.string().describe(
+          "The start date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "endDate": z.string().describe(
+          "The end date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "kind": z.string().describe(
+          "The type of benefit data requested. Required for billing account and billing profile scopes. Implied and not to be passed at benefit scopes. Supported values are Reservation and SavingsPlan Known values: IncludedQuantity, Reservation, SavingsPlan.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["generateByBillingProfile"],
+          OPS["generateByBillingProfile"],
+          "generateByBillingProfile",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "byBillingProfileId": {
+      description:
+        "Generates the reservations details report for provided date range asynchronously by billing profile. The Reservation usage details can be viewed by only certain enterprise roles by default. For more details on the roles see, https://docs.microsoft.com/en-us/azure/cost-management-billing/reservations/reservation-utilization#view-utilization-in-the-azure-portal-with-azure-rbac-access",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "billingProfileId": z.string().describe(
+          "Path parameter billingProfileId.",
+        ),
+        "startDate": z.string().describe("Start Date"),
+        "endDate": z.string().describe("End Date"),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["byBillingProfileId"],
+          OPS["byBillingProfileId"],
+          "byBillingProfileId",
+          args,
+          false,
+        ),
+    },
+    "listByDepartment": {
+      description: "Lists the dimensions by Department Id.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "departmentId": z.string().describe("Path parameter departmentId."),
+        "$filter": z.string().describe(
+          "May be used to filter dimensions by properties/category, properties/usageStart, properties/usageEnd. Supported operators are 'eq','lt', 'gt', 'le', 'ge'.",
+        ).optional(),
+        "$expand": z.string().describe(
+          "May be used to expand the properties/data within a dimension category. By default, data is not included when listing dimensions.",
+        ).optional(),
+        "$skiptoken": z.string().describe(
+          "Skiptoken is only used if a previous operation returned a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skiptoken parameter that specifies a starting point to use for subsequent calls.",
+        ).optional(),
+        "$top": z.number().int().describe(
+          "May be used to limit the number of results to the most recent N dimension data.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByDepartment"],
+          OPS["listByDepartment"],
+          "listByDepartment",
+          args,
+          false,
+        ),
+    },
+    "usageByDepartment": {
+      description: "Forecast the usage data for department.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "departmentId": z.string().describe("Path parameter departmentId."),
+        "type": z.string().describe(
+          "The type of the report. Usage represents actual usage, forecast represents forecasted data and UsageAndForecast represents both usage and forecasted data. Actual usage and forecasted data can be differentiated based on dates. Known values: Usage.",
+        ).nullish(),
+        "timeframe": z.string().describe(
+          "The time frame for pulling data for the report. If custom, then a specific time period must be provided. Known values: WeekToDate, MonthToDate, YearToDate, Custom.",
+        ).nullish(),
+        "timePeriod": ReportConfigTimePeriodInput.describe(
+          "Has time period for pulling data for the report.",
+        ).nullish(),
+        "dataset": ReportConfigDatasetInput.describe(
+          "Has definition for data in this report config.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["usageByDepartment"],
+          OPS["usageByDepartment"],
+          "usageByDepartment",
+          args,
+          false,
+        ),
+    },
+    "queryUsageByDepartment": {
+      description: "Query the usage data for department.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "departmentId": z.string().describe("Path parameter departmentId."),
+        "type": z.string().describe(
+          "The type of the report. Usage represents actual usage, forecast represents forecasted data and UsageAndForecast represents both usage and forecasted data. Actual usage and forecasted data can be differentiated based on dates. Known values: Usage.",
+        ).nullish(),
+        "timeframe": z.string().describe(
+          "The time frame for pulling data for the report. If custom, then a specific time period must be provided. Known values: WeekToDate, MonthToDate, YearToDate, Custom.",
+        ).nullish(),
+        "timePeriod": ReportConfigTimePeriodInput.describe(
+          "Has time period for pulling data for the report.",
+        ).nullish(),
+        "dataset": ReportConfigDatasetInput.describe(
+          "Has definition for data in this report config.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["queryUsageByDepartment"],
+          OPS["queryUsageByDepartment"],
+          "queryUsageByDepartment",
+          args,
+          false,
+        ),
+    },
+    "listByEnrollmentAccount": {
+      description: "Lists the dimensions by Enrollment Account Id.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "enrollmentAccountId": z.string().describe(
+          "Path parameter enrollmentAccountId.",
+        ),
+        "$filter": z.string().describe(
+          "May be used to filter dimensions by properties/category, properties/usageStart, properties/usageEnd. Supported operators are 'eq','lt', 'gt', 'le', 'ge'.",
+        ).optional(),
+        "$expand": z.string().describe(
+          "May be used to expand the properties/data within a dimension category. By default, data is not included when listing dimensions.",
+        ).optional(),
+        "$skiptoken": z.string().describe(
+          "Skiptoken is only used if a previous operation returned a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skiptoken parameter that specifies a starting point to use for subsequent calls.",
+        ).optional(),
+        "$top": z.number().int().describe(
+          "May be used to limit the number of results to the most recent N dimension data.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByEnrollmentAccount"],
+          OPS["listByEnrollmentAccount"],
+          "listByEnrollmentAccount",
+          args,
+          false,
+        ),
+    },
+    "usageByEnrollmentAccount": {
+      description: "Forecast the usage data for an enrollment account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "enrollmentAccountId": z.string().describe(
+          "Path parameter enrollmentAccountId.",
+        ),
+        "type": z.string().describe(
+          "The type of the report. Usage represents actual usage, forecast represents forecasted data and UsageAndForecast represents both usage and forecasted data. Actual usage and forecasted data can be differentiated based on dates. Known values: Usage.",
+        ).nullish(),
+        "timeframe": z.string().describe(
+          "The time frame for pulling data for the report. If custom, then a specific time period must be provided. Known values: WeekToDate, MonthToDate, YearToDate, Custom.",
+        ).nullish(),
+        "timePeriod": ReportConfigTimePeriodInput.describe(
+          "Has time period for pulling data for the report.",
+        ).nullish(),
+        "dataset": ReportConfigDatasetInput.describe(
+          "Has definition for data in this report config.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["usageByEnrollmentAccount"],
+          OPS["usageByEnrollmentAccount"],
+          "usageByEnrollmentAccount",
+          args,
+          false,
+        ),
+    },
+    "queryUsageByEnrollmentAccount": {
+      description: "Query the usage data for an enrollment account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "enrollmentAccountId": z.string().describe(
+          "Path parameter enrollmentAccountId.",
+        ),
+        "type": z.string().describe(
+          "The type of the report. Usage represents actual usage, forecast represents forecasted data and UsageAndForecast represents both usage and forecasted data. Actual usage and forecasted data can be differentiated based on dates. Known values: Usage.",
+        ).nullish(),
+        "timeframe": z.string().describe(
+          "The time frame for pulling data for the report. If custom, then a specific time period must be provided. Known values: WeekToDate, MonthToDate, YearToDate, Custom.",
+        ).nullish(),
+        "timePeriod": ReportConfigTimePeriodInput.describe(
+          "Has time period for pulling data for the report.",
+        ).nullish(),
+        "dataset": ReportConfigDatasetInput.describe(
+          "Has definition for data in this report config.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["queryUsageByEnrollmentAccount"],
+          OPS["queryUsageByEnrollmentAccount"],
+          "queryUsageByEnrollmentAccount",
+          args,
+          false,
+        ),
+    },
+    "listByBillingAccountId": {
+      description:
+        "Lists savings plan utilization summaries for the enterprise agreement scope. Supported at grain values: 'Daily' and 'Monthly'.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "grainParameter": z.string().describe(
+          "Grain. Known values: Hourly, Daily, Monthly.",
+        ).optional(),
+        "filter": z.string().describe(
+          "Supports filtering by properties/benefitId, properties/benefitOrderId and properties/usageDate.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByBillingAccountId"],
+          OPS["listByBillingAccountId"],
+          "listByBillingAccountId",
+          args,
+          false,
+        ),
+    },
+    "costAllocationRulesCheckNameAvailability": {
+      description:
+        "Checks availability and correctness of a name for a cost allocation rule",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "name": z.string().describe("Rule name").nullish(),
+        "type": z.string().describe(
+          "Resource type. This is expected to be Microsoft.CostManagement/costAllocationRules",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["costAllocationRulesCheckNameAvailability"],
+          OPS["costAllocationRulesCheckNameAvailability"],
+          "costAllocationRulesCheckNameAvailability",
+          args,
+          false,
+        ),
+    },
+    "listByBillingAccount": {
+      description: "Lists the dimensions by billingAccount Id.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "$filter": z.string().describe(
+          "May be used to filter dimensions by properties/category, properties/usageStart, properties/usageEnd. Supported operators are 'eq','lt', 'gt', 'le', 'ge'.",
+        ).optional(),
+        "$expand": z.string().describe(
+          "May be used to expand the properties/data within a dimension category. By default, data is not included when listing dimensions.",
+        ).optional(),
+        "$skiptoken": z.string().describe(
+          "Skiptoken is only used if a previous operation returned a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skiptoken parameter that specifies a starting point to use for subsequent calls.",
+        ).optional(),
+        "$top": z.number().int().describe(
+          "May be used to limit the number of results to the most recent N dimension data.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByBillingAccount"],
+          OPS["listByBillingAccount"],
+          "listByBillingAccount",
+          args,
+          false,
+        ),
+    },
+    "usageByBillingAccount": {
+      description: "Forecast the usage data for billing account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "type": z.string().describe(
+          "The type of the report. Usage represents actual usage, forecast represents forecasted data and UsageAndForecast represents both usage and forecasted data. Actual usage and forecasted data can be differentiated based on dates. Known values: Usage.",
+        ).nullish(),
+        "timeframe": z.string().describe(
+          "The time frame for pulling data for the report. If custom, then a specific time period must be provided. Known values: WeekToDate, MonthToDate, YearToDate, Custom.",
+        ).nullish(),
+        "timePeriod": ReportConfigTimePeriodInput.describe(
+          "Has time period for pulling data for the report.",
+        ).nullish(),
+        "dataset": ReportConfigDatasetInput.describe(
+          "Has definition for data in this report config.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["usageByBillingAccount"],
+          OPS["usageByBillingAccount"],
+          "usageByBillingAccount",
+          args,
+          false,
+        ),
+    },
+    "generateByBillingAccount": {
+      description:
+        "Triggers generation of a benefit utilization summaries report for the provided billing account. This API supports only enrollment accounts.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "billingAccountIdArg": z.string().describe(
+          "Billing account the benefit utilization summaries report is for. Required for billing account and billing profile scopes. Not supported for any benefit scopes.",
+        ).nullish(),
+        "billingProfileId": z.string().describe(
+          "Billing profile id the benefit utilization summaries report is for. Required for billing profile scope. Not supported for billing account or any benefit scopes.",
+        ).nullish(),
+        "benefitOrderId": z.string().describe(
+          "Benefit order id the benefit utilization summaries report is for. Required for benefit order and benefit id scopes. Not supported for any billing scopes.",
+        ).nullish(),
+        "benefitId": z.string().describe(
+          "Benefit id the benefit utilization summaries report is for. Required for benefit id scope. Not supported for benefit order or any billing scopes.",
+        ).nullish(),
+        "grain": z.string().describe(
+          "The grain the summaries data is served at in the report. Accepted values are 'Daily' or 'Monthly'. Known values: Hourly, Daily, Monthly.",
+        ).nullish(),
+        "startDate": z.string().describe(
+          "The start date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "endDate": z.string().describe(
+          "The end date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "kind": z.string().describe(
+          "The type of benefit data requested. Required for billing account and billing profile scopes. Implied and not to be passed at benefit scopes. Supported values are Reservation and SavingsPlan Known values: IncludedQuantity, Reservation, SavingsPlan.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["generateByBillingAccount"],
+          OPS["generateByBillingAccount"],
+          "generateByBillingAccount",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "byBillingAccountId": {
+      description:
+        "Generates the reservations details report for provided date range asynchronously based on enrollment id. The Reservation usage details can be viewed only by certain enterprise roles. For more details on the roles see, https://docs.microsoft.com/en-us/azure/cost-management-billing/manage/understand-ea-roles#usage-and-costs-access-by-role",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "startDate": z.string().describe("Start Date"),
+        "endDate": z.string().describe("End Date"),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["byBillingAccountId"],
+          OPS["byBillingAccountId"],
+          "byBillingAccountId",
+          args,
+          false,
+        ),
+    },
+    "queryUsageByBillingAccount": {
+      description: "Query the usage data for billing account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "type": z.string().describe(
+          "The type of the report. Usage represents actual usage, forecast represents forecasted data and UsageAndForecast represents both usage and forecasted data. Actual usage and forecasted data can be differentiated based on dates. Known values: Usage.",
+        ).nullish(),
+        "timeframe": z.string().describe(
+          "The time frame for pulling data for the report. If custom, then a specific time period must be provided. Known values: WeekToDate, MonthToDate, YearToDate, Custom.",
+        ).nullish(),
+        "timePeriod": ReportConfigTimePeriodInput.describe(
+          "Has time period for pulling data for the report.",
+        ).nullish(),
+        "dataset": ReportConfigDatasetInput.describe(
+          "Has definition for data in this report config.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["queryUsageByBillingAccount"],
+          OPS["queryUsageByBillingAccount"],
+          "queryUsageByBillingAccount",
+          args,
+          false,
+        ),
+    },
+    "reportsListByBillingAccount": {
+      description: "Lists all reports for a billing account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["reportsListByBillingAccount"],
+          OPS["reportsListByBillingAccount"],
+          "reportsListByBillingAccount",
+          args,
+          false,
+        ),
+    },
+    "showbackRulesList": {
+      description: "Get list all Showback Rules.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["showbackRulesList"],
+          OPS["showbackRulesList"],
+          "showbackRulesList",
+          args,
+          false,
+        ),
+    },
+    "downloadByInvoice": {
+      description:
+        "Gets a URL to download the pricesheet for an invoice. The operation is supported for billing accounts with agreement type Microsoft Partner Agreement or Microsoft Customer Agreement.",
+      arguments: z.object({
+        "billingAccountName": z.string().describe(
+          "Path parameter billingAccountName.",
+        ),
+        "billingProfileName": z.string().describe(
+          "Path parameter billingProfileName.",
+        ),
+        "invoiceName": z.string().describe("Path parameter invoiceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["downloadByInvoice"],
+          OPS["downloadByInvoice"],
+          "downloadByInvoice",
+          args,
+          false,
+        ),
+    },
+    "downloadByBillingProfile": {
+      description:
+        "Gets a URL to download the current month's pricesheet for a billing profile. The operation is supported for billing accounts with agreement type Microsoft Partner Agreement or Microsoft Customer Agreement.",
+      arguments: z.object({
+        "billingAccountName": z.string().describe(
+          "Path parameter billingAccountName.",
+        ),
+        "billingProfileName": z.string().describe(
+          "Path parameter billingProfileName.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["downloadByBillingProfile"],
+          OPS["downloadByBillingProfile"],
+          "downloadByBillingProfile",
+          args,
+          false,
+        ),
+    },
+    "reportsListByDepartment": {
+      description: "Lists all reports for a department.",
+      arguments: z.object({
+        "departmentId": z.string().describe("Path parameter departmentId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["reportsListByDepartment"],
+          OPS["reportsListByDepartment"],
+          "reportsListByDepartment",
+          args,
+          false,
+        ),
+    },
+    "listBySavingsPlanOrder": {
+      description:
+        "Lists the savings plan utilization summaries for daily or monthly grain.",
+      arguments: z.object({
+        "savingsPlanOrderId": z.string().describe(
+          "Path parameter savingsPlanOrderId.",
+        ),
+        "$filter": z.string().describe(
+          "Supports filtering by properties/usageDate.",
+        ).optional(),
+        "grainParameter": z.string().describe(
+          "Grain. Known values: Hourly, Daily, Monthly.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listBySavingsPlanOrder"],
+          OPS["listBySavingsPlanOrder"],
+          "listBySavingsPlanOrder",
+          args,
+          false,
+        ),
+    },
+    "generateBySavingsPlanOrderId": {
+      description:
+        "Triggers generation of a benefit utilization summaries report for the provided savings plan order.",
+      arguments: z.object({
+        "savingsPlanOrderId": z.string().describe(
+          "Path parameter savingsPlanOrderId.",
+        ),
+        "billingAccountId": z.string().describe(
+          "Billing account the benefit utilization summaries report is for. Required for billing account and billing profile scopes. Not supported for any benefit scopes.",
+        ).nullish(),
+        "billingProfileId": z.string().describe(
+          "Billing profile id the benefit utilization summaries report is for. Required for billing profile scope. Not supported for billing account or any benefit scopes.",
+        ).nullish(),
+        "benefitOrderId": z.string().describe(
+          "Benefit order id the benefit utilization summaries report is for. Required for benefit order and benefit id scopes. Not supported for any billing scopes.",
+        ).nullish(),
+        "benefitId": z.string().describe(
+          "Benefit id the benefit utilization summaries report is for. Required for benefit id scope. Not supported for benefit order or any billing scopes.",
+        ).nullish(),
+        "grain": z.string().describe(
+          "The grain the summaries data is served at in the report. Accepted values are 'Daily' or 'Monthly'. Known values: Hourly, Daily, Monthly.",
+        ).nullish(),
+        "startDate": z.string().describe(
+          "The start date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "endDate": z.string().describe(
+          "The end date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "kind": z.string().describe(
+          "The type of benefit data requested. Required for billing account and billing profile scopes. Implied and not to be passed at benefit scopes. Supported values are Reservation and SavingsPlan Known values: IncludedQuantity, Reservation, SavingsPlan.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["generateBySavingsPlanOrderId"],
+          OPS["generateBySavingsPlanOrderId"],
+          "generateBySavingsPlanOrderId",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "listBySavingsPlanId": {
+      description:
+        "Lists the savings plan utilization summaries for daily or monthly grain.",
+      arguments: z.object({
+        "savingsPlanOrderId": z.string().describe(
+          "Path parameter savingsPlanOrderId.",
+        ),
+        "savingsPlanId": z.string().describe("Path parameter savingsPlanId."),
+        "$filter": z.string().describe(
+          "Supports filtering by properties/usageDate.",
+        ).optional(),
+        "grainParameter": z.string().describe(
+          "Grain. Known values: Hourly, Daily, Monthly.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listBySavingsPlanId"],
+          OPS["listBySavingsPlanId"],
+          "listBySavingsPlanId",
+          args,
+          false,
+        ),
+    },
+    "generateBySavingsPlanId": {
+      description:
+        "Triggers generation of a benefit utilization summaries report for the provided savings plan.",
+      arguments: z.object({
+        "savingsPlanOrderId": z.string().describe(
+          "Path parameter savingsPlanOrderId.",
+        ),
+        "savingsPlanId": z.string().describe("Path parameter savingsPlanId."),
+        "billingAccountId": z.string().describe(
+          "Billing account the benefit utilization summaries report is for. Required for billing account and billing profile scopes. Not supported for any benefit scopes.",
+        ).nullish(),
+        "billingProfileId": z.string().describe(
+          "Billing profile id the benefit utilization summaries report is for. Required for billing profile scope. Not supported for billing account or any benefit scopes.",
+        ).nullish(),
+        "benefitOrderId": z.string().describe(
+          "Benefit order id the benefit utilization summaries report is for. Required for benefit order and benefit id scopes. Not supported for any billing scopes.",
+        ).nullish(),
+        "benefitId": z.string().describe(
+          "Benefit id the benefit utilization summaries report is for. Required for benefit id scope. Not supported for benefit order or any billing scopes.",
+        ).nullish(),
+        "grain": z.string().describe(
+          "The grain the summaries data is served at in the report. Accepted values are 'Daily' or 'Monthly'. Known values: Hourly, Daily, Monthly.",
+        ).nullish(),
+        "startDate": z.string().describe(
+          "The start date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "endDate": z.string().describe(
+          "The end date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "kind": z.string().describe(
+          "The type of benefit data requested. Required for billing account and billing profile scopes. Implied and not to be passed at benefit scopes. Supported values are Reservation and SavingsPlan Known values: IncludedQuantity, Reservation, SavingsPlan.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["generateBySavingsPlanId"],
+          OPS["generateBySavingsPlanId"],
+          "generateBySavingsPlanId",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "generateByReservationOrderId": {
+      description:
+        "Triggers generation of a benefit utilization summaries report for the provided reservation order.",
+      arguments: z.object({
+        "reservationOrderId": z.string().describe(
+          "Path parameter reservationOrderId.",
+        ),
+        "billingAccountId": z.string().describe(
+          "Billing account the benefit utilization summaries report is for. Required for billing account and billing profile scopes. Not supported for any benefit scopes.",
+        ).nullish(),
+        "billingProfileId": z.string().describe(
+          "Billing profile id the benefit utilization summaries report is for. Required for billing profile scope. Not supported for billing account or any benefit scopes.",
+        ).nullish(),
+        "benefitOrderId": z.string().describe(
+          "Benefit order id the benefit utilization summaries report is for. Required for benefit order and benefit id scopes. Not supported for any billing scopes.",
+        ).nullish(),
+        "benefitId": z.string().describe(
+          "Benefit id the benefit utilization summaries report is for. Required for benefit id scope. Not supported for benefit order or any billing scopes.",
+        ).nullish(),
+        "grain": z.string().describe(
+          "The grain the summaries data is served at in the report. Accepted values are 'Daily' or 'Monthly'. Known values: Hourly, Daily, Monthly.",
+        ).nullish(),
+        "startDate": z.string().describe(
+          "The start date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "endDate": z.string().describe(
+          "The end date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "kind": z.string().describe(
+          "The type of benefit data requested. Required for billing account and billing profile scopes. Implied and not to be passed at benefit scopes. Supported values are Reservation and SavingsPlan Known values: IncludedQuantity, Reservation, SavingsPlan.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["generateByReservationOrderId"],
+          OPS["generateByReservationOrderId"],
+          "generateByReservationOrderId",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "generateByReservationId": {
+      description:
+        "Triggers generation of a benefit utilization summaries report for the provided reservation.",
+      arguments: z.object({
+        "reservationOrderId": z.string().describe(
+          "Path parameter reservationOrderId.",
+        ),
+        "reservationId": z.string().describe("Path parameter reservationId."),
+        "billingAccountId": z.string().describe(
+          "Billing account the benefit utilization summaries report is for. Required for billing account and billing profile scopes. Not supported for any benefit scopes.",
+        ).nullish(),
+        "billingProfileId": z.string().describe(
+          "Billing profile id the benefit utilization summaries report is for. Required for billing profile scope. Not supported for billing account or any benefit scopes.",
+        ).nullish(),
+        "benefitOrderId": z.string().describe(
+          "Benefit order id the benefit utilization summaries report is for. Required for benefit order and benefit id scopes. Not supported for any billing scopes.",
+        ).nullish(),
+        "benefitId": z.string().describe(
+          "Benefit id the benefit utilization summaries report is for. Required for benefit id scope. Not supported for benefit order or any billing scopes.",
+        ).nullish(),
+        "grain": z.string().describe(
+          "The grain the summaries data is served at in the report. Accepted values are 'Daily' or 'Monthly'. Known values: Hourly, Daily, Monthly.",
+        ).nullish(),
+        "startDate": z.string().describe(
+          "The start date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "endDate": z.string().describe(
+          "The end date of the summaries data that will be served in the report.",
+        ).nullish(),
+        "kind": z.string().describe(
+          "The type of benefit data requested. Required for billing account and billing profile scopes. Implied and not to be passed at benefit scopes. Supported values are Reservation and SavingsPlan Known values: IncludedQuantity, Reservation, SavingsPlan.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["generateByReservationId"],
+          OPS["generateByReservationId"],
+          "generateByReservationId",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "listExternal": {
+      description: "Lists the Alerts for external cloud provider type defined.",
+      arguments: z.object({
+        "externalCloudProviderType": z.string().describe(
+          "Path parameter externalCloudProviderType.",
+        ),
+        "externalCloudProviderId": z.string().describe(
+          "Path parameter externalCloudProviderId.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listExternal"],
+          OPS["listExternal"],
+          "listExternal",
+          args,
+          false,
+        ),
+    },
+    "byExternalCloudProviderType": {
+      description: "Lists the dimensions by the external cloud provider type.",
+      arguments: z.object({
+        "externalCloudProviderType": z.string().describe(
+          "Path parameter externalCloudProviderType.",
+        ),
+        "externalCloudProviderId": z.string().describe(
+          "Path parameter externalCloudProviderId.",
+        ),
+        "$filter": z.string().describe(
+          "May be used to filter dimensions by properties/category, properties/usageStart, properties/usageEnd. Supported operators are 'eq','lt', 'gt', 'le', 'ge'.",
+        ).optional(),
+        "$expand": z.string().describe(
+          "May be used to expand the properties/data within a dimension category. By default, data is not included when listing dimensions.",
+        ).optional(),
+        "$skiptoken": z.string().describe(
+          "Skiptoken is only used if a previous operation returned a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skiptoken parameter that specifies a starting point to use for subsequent calls.",
+        ).optional(),
+        "$top": z.number().int().describe(
+          "May be used to limit the number of results to the most recent N dimension data.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["byExternalCloudProviderType"],
+          OPS["byExternalCloudProviderType"],
+          "byExternalCloudProviderType",
+          args,
+          false,
+        ),
+    },
+    "externalCloudProviderUsage": {
+      description:
+        "Lists the forecast charges for external cloud provider type defined.",
+      arguments: z.object({
+        "externalCloudProviderType": z.string().describe(
+          "Path parameter externalCloudProviderType.",
+        ),
+        "externalCloudProviderId": z.string().describe(
+          "Path parameter externalCloudProviderId.",
+        ),
+        "$filter": z.string().describe(
+          "May be used to filter forecasts by properties/usageDate (Utc time), properties/chargeType or properties/grain. The filter supports 'eq', 'lt', 'gt', 'le', 'ge', and 'and'. It does not currently support 'ne', 'or', or 'not'.",
+        ).optional(),
+        "type": z.string().describe(
+          "The type of the forecast. Known values: Usage, ActualCost, AmortizedCost.",
+        ).nullish(),
+        "timeframe": z.string().describe(
+          "The time frame for pulling data for the forecast. If custom, then a specific time period must be provided. Known values: Custom.",
+        ).nullish(),
+        "timePeriod": ForecastTimePeriodInput.describe(
+          "Has time period for pulling data for the forecast.",
+        ).nullish(),
+        "dataset": ForecastDatasetInput.describe(
+          "Has definition for data in this forecast.",
+        ).nullish(),
+        "includeActualCost": z.boolean().describe(
+          "A boolean determining if actualCost will be included.",
+        ).nullish(),
+        "includeFreshPartialCost": z.boolean().describe(
+          "A boolean determining if FreshPartialCost will be included.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["externalCloudProviderUsage"],
+          OPS["externalCloudProviderUsage"],
+          "externalCloudProviderUsage",
+          args,
+          false,
+        ),
+    },
+    "usageByExternalCloudProviderType": {
+      description:
+        "Query the usage data for external cloud provider type defined.",
+      arguments: z.object({
+        "externalCloudProviderType": z.string().describe(
+          "Path parameter externalCloudProviderType.",
+        ),
+        "externalCloudProviderId": z.string().describe(
+          "Path parameter externalCloudProviderId.",
+        ),
+        "type": z.string().describe(
+          "The type of the query. Known values: Usage, ActualCost, AmortizedCost, FocusCost, PriceSheet, ReservationTransactions, ReservationRecommendations, ReservationDetails.",
+        ).nullish(),
+        "timeframe": z.string().describe(
+          "The time frame for pulling data for the query. If custom, then a specific time period must be provided. Known values: MonthToDate, BillingMonthToDate, TheLastMonth, TheLastBillingMonth, WeekToDate, Custom, TheCurrentMonth.",
+        ).nullish(),
+        "timePeriod": QueryTimePeriodInput.describe(
+          "Has time period for pulling data for the query.",
+        ).nullish(),
+        "dataset": QueryDatasetInput.describe(
+          "Has definition for data in this query.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["usageByExternalCloudProviderType"],
+          OPS["usageByExternalCloudProviderType"],
+          "usageByExternalCloudProviderType",
+          args,
+          false,
+        ),
+    },
     "checkEligibility": {
       description:
         "Check if a connector already exists and return it's definition",
@@ -2099,6 +4941,26 @@ export const model = {
           RES["externalSubscriptionListByManagementGroup"],
           OPS["externalSubscriptionListByManagementGroup"],
           "externalSubscriptionListByManagementGroup",
+          args,
+          false,
+        ),
+    },
+    "updateManagementGroup": {
+      description: "Updates the management group of an ExternalSubscription",
+      arguments: z.object({
+        "managementGroupId": z.string().describe(
+          "Path parameter managementGroupId.",
+        ),
+        "externalSubscriptionName": z.string().describe(
+          "Path parameter externalSubscriptionName.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["updateManagementGroup"],
+          OPS["updateManagementGroup"],
+          "updateManagementGroup",
           args,
           false,
         ),

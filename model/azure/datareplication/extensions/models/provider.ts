@@ -63,6 +63,30 @@ const OPS: Record<string, OpDescriptor> = {
       "location": "location",
     },
   },
+  "deploymentPreflightPost": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataReplication/deployments/{deploymentId}/preflight",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "resources",
+        "wire": "resources",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2024-09-01",
+      "2021-02-16-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "deploymentId": "deploymentId",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
@@ -81,7 +105,33 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "deploymentPreflightPost": {
+    "provider": "Microsoft.DataReplication",
+    "resourceType": "deployments/preflight",
+    "instancePath": "/providers/Microsoft.DataReplication/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-05-01",
+      "2024-09-01",
+      "2021-02-16-preview",
+    ],
+    "fieldVersions": [],
+  },
 };
+
+const DeploymentPreflightResourceInput = z.object({
+  "name": z.string().describe("Gets or sets the resource name.").nullish(),
+  "type": z.string().describe("Gets or sets the resource type.").nullish(),
+  "location": z.string().describe(
+    "Gets or sets the location of the resource. Set at create; cannot change.",
+  ).nullish(),
+  "apiVersion": z.string().describe("Gets or sets the Api version.").nullish(),
+  "properties": z.unknown().describe(
+    "Gets or sets the properties of the resource.",
+  ).nullish(),
+});
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -98,7 +148,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataReplication operations. Registered at `@swamp/azure/datareplication/provider`. */
 export const model = {
   type: "@swamp/azure/datareplication/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: deploymentPreflightPost",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -121,6 +178,27 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RES["post"], OPS["post"], "post", args, false),
+    },
+    "deploymentPreflightPost": {
+      description: "Performs resource deployment preflight validation.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "deploymentId": z.string().describe("Path parameter deploymentId."),
+        "resources": z.array(DeploymentPreflightResourceInput).describe(
+          "Gets or sets the list of resources.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["deploymentPreflightPost"],
+          OPS["deploymentPreflightPost"],
+          "deploymentPreflightPost",
+          args,
+          false,
+        ),
     },
   },
 };

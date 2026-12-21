@@ -36,6 +36,22 @@ import {
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
+  "canonicalSupportPlanTypesGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Addons/supportProviders/{providerName}/supportPlanTypes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-05-15",
+    ],
+    "pathArgs": {
+      "providerName": "providerName",
+    },
+  },
   "listInfo": {
     "verb": "POST",
     "path":
@@ -53,6 +69,18 @@ const OPS: Record<string, OpDescriptor> = {
 
 /** One descriptor per method: the provider and the type its path names. */
 const RES: Record<string, ResourceDescriptor> = {
+  "canonicalSupportPlanTypesGet": {
+    "provider": "Microsoft.Addons",
+    "resourceType": "supportProviders/supportPlanTypes",
+    "instancePath": "/providers/Microsoft.Addons/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2017-05-15",
+    ],
+    "fieldVersions": [],
+  },
   "listInfo": {
     "provider": "Microsoft.Addons",
     "resourceType": "supportProviders/canonical/listSupportPlanInfo",
@@ -82,7 +110,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Addons operations. Registered at `@swamp/azure/addons/provider`. */
 export const model = {
   type: "@swamp/azure/addons/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "API versions added: 2017-05-15. Methods added: canonicalSupportPlanTypesGet",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -94,6 +130,22 @@ export const model = {
     },
   },
   methods: {
+    "canonicalSupportPlanTypesGet": {
+      description:
+        "Returns the Canonical Support Plans as well as whether they are enabled or not for the subscription.",
+      arguments: z.object({
+        "providerName": z.string().describe("Path parameter providerName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["canonicalSupportPlanTypesGet"],
+          OPS["canonicalSupportPlanTypesGet"],
+          "canonicalSupportPlanTypesGet",
+          args,
+          false,
+        ),
+    },
     "listInfo": {
       description:
         "Returns the canonical support plan information for all types for the subscription.",

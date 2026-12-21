@@ -36,6 +36,21 @@ import {
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
+  "downloadDocumentsByBillingSubscription": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/default/billingSubscriptions/{subscriptionId}/downloadDocuments",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": "body",
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01",
+      "2020-05-01",
+      "2019-10-01-preview",
+    ],
+  },
   "validate": {
     "verb": "POST",
     "path": "/providers/Microsoft.Billing/validateAddress",
@@ -111,6 +126,32 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-10-01-preview",
       "2018-11-01-preview",
     ],
+  },
+  "getForBillingPeriodByManagementGroup": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.Billing/billingPeriods/{billingPeriodName}/Microsoft.Consumption/aggregatedCost",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-11-01",
+      "2019-10-01",
+      "2019-06-01",
+      "2019-05-01-preview",
+      "2019-05-01",
+      "2019-04-01-preview",
+      "2019-01-01",
+      "2018-10-01",
+      "2018-08-31",
+      "2018-06-30",
+    ],
+    "pathArgs": {
+      "managementGroupId": "managementGroupId",
+      "billingPeriodName": "billingPeriodName",
+    },
   },
   "billingPropertyGet": {
     "verb": "GET",
@@ -200,10 +241,42 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-04-01",
     ],
   },
+  "checkEligibility": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Billing/promotions/{promotionSkuId}/checkEligibility",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-11-01-preview",
+      "2020-09-01-preview",
+    ],
+    "pathArgs": {
+      "promotionSkuId": "promotionSkuId",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
 const RES: Record<string, ResourceDescriptor> = {
+  "downloadDocumentsByBillingSubscription": {
+    "provider": "Microsoft.Billing",
+    "resourceType":
+      "billingAccounts/default/billingSubscriptions/downloadDocuments",
+    "instancePath": "/providers/Microsoft.Billing/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2024-04-01",
+      "2020-05-01",
+      "2019-10-01-preview",
+    ],
+    "fieldVersions": [],
+  },
   "validate": {
     "provider": "Microsoft.Billing",
     "resourceType": "validateAddress",
@@ -216,6 +289,27 @@ const RES: Record<string, ResourceDescriptor> = {
       "2020-05-01",
       "2019-10-01-preview",
       "2018-11-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "getForBillingPeriodByManagementGroup": {
+    "provider": "Microsoft.Billing",
+    "resourceType": "billingPeriods/Microsoft.Consumption/aggregatedCost",
+    "instancePath": "/providers/Microsoft.Billing/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2019-11-01",
+      "2019-10-01",
+      "2019-06-01",
+      "2019-05-01-preview",
+      "2019-05-01",
+      "2019-04-01-preview",
+      "2019-01-01",
+      "2018-10-01",
+      "2018-08-31",
+      "2018-06-30",
     ],
     "fieldVersions": [],
   },
@@ -284,7 +378,29 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "checkEligibility": {
+    "provider": "Microsoft.Billing",
+    "resourceType": "promotions/checkEligibility",
+    "instancePath": "/providers/Microsoft.Billing/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2020-11-01-preview",
+      "2020-09-01-preview",
+    ],
+    "fieldVersions": [],
+  },
 };
+
+const DocumentDownloadRequestInput = z.object({
+  "documentName": z.string().describe(
+    "The ID that uniquely identifies an invoice document. This ID may be an identifier for an invoice PDF, a credit note, or a tax receipt. If omitted, the most recent invoice PDF for the invoice will be returned.",
+  ).nullish(),
+  "invoiceName": z.string().describe(
+    "The ID that uniquely identifies an invoice.",
+  ).nullish(),
+});
 
 const BillingPropertyPropertiesSubscriptionServiceUsageAddressInput = z.object({
   "addressLine1": z.string().describe("Address line 1."),
@@ -357,7 +473,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing operations. Registered at `@swamp/azure/billing/provider`. */
 export const model = {
   type: "@swamp/azure/billing/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: downloadDocumentsByBillingSubscription, getForBillingPeriodByManagementGroup, checkEligibility",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -369,6 +493,23 @@ export const model = {
     },
   },
   methods: {
+    "downloadDocumentsByBillingSubscription": {
+      description:
+        "Gets a URL to download multiple invoice documents (invoice pdf, tax receipts, credit notes) as a zip file. The operation is supported for billing accounts with agreement type Microsoft Partner Agreement or Microsoft Customer Agreement.",
+      arguments: z.object({
+        "body": z.array(DocumentDownloadRequestInput).describe("Request body")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["downloadDocumentsByBillingSubscription"],
+          OPS["downloadDocumentsByBillingSubscription"],
+          "downloadDocumentsByBillingSubscription",
+          args,
+          false,
+        ),
+    },
     "validate": {
       description:
         "Validates an address. Use the operation to validate an address before using it as soldTo or a billTo address.",
@@ -405,6 +546,27 @@ export const model = {
           RES["validate"],
           OPS["validate"],
           "validate",
+          args,
+          false,
+        ),
+    },
+    "getForBillingPeriodByManagementGroup": {
+      description:
+        "Provides the aggregate cost of a management group and all child management groups by specified billing period",
+      arguments: z.object({
+        "managementGroupId": z.string().describe(
+          "Path parameter managementGroupId.",
+        ),
+        "billingPeriodName": z.string().describe(
+          "Path parameter billingPeriodName.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["getForBillingPeriodByManagementGroup"],
+          OPS["getForBillingPeriodByManagementGroup"],
+          "getForBillingPeriodByManagementGroup",
           args,
           false,
         ),
@@ -487,6 +649,22 @@ export const model = {
           RES["getBySubscription"],
           OPS["getBySubscription"],
           "getBySubscription",
+          args,
+          false,
+        ),
+    },
+    "checkEligibility": {
+      description:
+        "Checks the eligibility of a subscription for all active promotions.",
+      arguments: z.object({
+        "promotionSkuId": z.string().describe("Path parameter promotionSkuId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["checkEligibility"],
+          OPS["checkEligibility"],
+          "checkEligibility",
           args,
           false,
         ),

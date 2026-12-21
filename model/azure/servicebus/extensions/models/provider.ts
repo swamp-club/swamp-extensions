@@ -99,6 +99,23 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-04-01",
     ],
   },
+  "listBySku": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.ServiceBus/sku/{sku}/regions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-01-01-preview",
+      "2017-04-01",
+    ],
+    "pathArgs": {
+      "sku": "sku",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
@@ -153,6 +170,19 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "listBySku": {
+    "provider": "Microsoft.ServiceBus",
+    "resourceType": "sku/regions",
+    "instancePath": "/providers/Microsoft.ServiceBus/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2018-01-01-preview",
+      "2017-04-01",
+    ],
+    "fieldVersions": [],
+  },
 };
 
 const GlobalArgsSchema = z.object({
@@ -170,7 +200,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceBus operations. Registered at `@swamp/azure/servicebus/provider`. */
 export const model = {
   type: "@swamp/azure/servicebus/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listBySku",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -226,6 +263,21 @@ export const model = {
           RES["premiumMessagingRegionsList"],
           OPS["premiumMessagingRegionsList"],
           "premiumMessagingRegionsList",
+          args,
+          false,
+        ),
+    },
+    "listBySku": {
+      description: "Gets the available Regions for a given sku",
+      arguments: z.object({
+        "sku": z.string().describe("Path parameter sku."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listBySku"],
+          OPS["listBySku"],
+          "listBySku",
           args,
           false,
         ),

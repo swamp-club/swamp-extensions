@@ -120,3 +120,39 @@ export function isNestedOperation(verb: string, path: string): boolean {
     (c.reason === "below a resource" ||
       c.reason === "below a resource of another type");
 }
+
+/**
+ * The namespace an operation belongs to (the one after its last
+ * /providers/) and the type its path names there (the literal segments after
+ * it), for any path: an operation with no modelled resource of its namespace
+ * above it is a method of that namespace's provider model (§19). Null when
+ * the namespace is a parameter.
+ */
+export function providerTarget(
+  path: string,
+): { namespace: string; resourceType: string } | null {
+  const p = path.split("?")[0].replace(/\/+$/, "");
+  const at = p.toLowerCase().lastIndexOf("/providers/");
+  if (at < 0) return null;
+  const [namespace, ...rest] = p.slice(at + "/providers/".length).split("/");
+  if (!NAMESPACE.test(namespace)) return null;
+  return {
+    namespace,
+    resourceType: rest.filter((s) => !isParam(s)).join("/"),
+  };
+}
+
+/**
+ * A parameter after the path's start whose value spans segments or names a
+ * namespace or type ({parentResourcePath}, {resourceType}, a mid-path
+ * {scope}): the runtime fills a parameter as one encoded segment, so such an
+ * operation can't be called yet.
+ */
+export function hasSpanningParameter(path: string): boolean {
+  const spanning =
+    /\{(parentResourcePath|scopePath|resourceUri|scope|resourceId|resourceProviderNamespace|resourceType|[a-zA-Z]*Uri)\}/gi;
+  for (const m of path.matchAll(spanning)) {
+    if (m.index !== 0 && !path.startsWith(`/${m[0]}`)) return true;
+  }
+  return false;
+}

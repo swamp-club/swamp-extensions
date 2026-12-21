@@ -36,6 +36,105 @@ import {
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
+  "listByBillingProfile": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/billingProfiles/{billingProfileId}/providers/Microsoft.Marketplace/products",
+    "lro": false,
+    "query": [
+      {
+        "arg": "language",
+        "wire": "language",
+      },
+      {
+        "arg": "excludePublicOffersAndPublicPlans",
+        "wire": "excludePublicOffersAndPublicPlans",
+      },
+      {
+        "arg": "locations",
+        "wire": "locations",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$select",
+        "wire": "$select",
+      },
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$orderBy",
+        "wire": "$orderBy",
+      },
+      {
+        "arg": "$search",
+        "wire": "$search",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-05-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+      "billingProfileId": "billingProfileId",
+    },
+  },
+  "listByBillingAccount": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.Marketplace/products",
+    "lro": false,
+    "query": [
+      {
+        "arg": "language",
+        "wire": "language",
+      },
+      {
+        "arg": "excludePublicOffersAndPublicPlans",
+        "wire": "excludePublicOffersAndPublicPlans",
+      },
+      {
+        "arg": "locations",
+        "wire": "locations",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$select",
+        "wire": "$select",
+      },
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$orderBy",
+        "wire": "$orderBy",
+      },
+      {
+        "arg": "$search",
+        "wire": "$search",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-05-01",
+    ],
+    "pathArgs": {
+      "billingAccountId": "billingAccountId",
+    },
+  },
   "listByTenant": {
     "verb": "GET",
     "path": "/providers/Microsoft.Marketplace/products",
@@ -227,6 +326,84 @@ const OPS: Record<string, OpDescriptor> = {
       },
     ],
   },
+  "post": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Marketplace/keys/{apiKeyAlias}/create",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-01-preview",
+    ],
+    "pathArgs": {
+      "apiKeyAlias": "apiKeyAlias",
+    },
+    "headers": [
+      {
+        "arg": "x-ms-client-tenant-id",
+        "wire": "x-ms-client-tenant-id",
+      },
+    ],
+  },
+  "revokeApiKeyPost": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Marketplace/keys/{apiKeyAlias}/revoke",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2023-01-01-preview",
+    ],
+    "pathArgs": {
+      "apiKeyAlias": "apiKeyAlias",
+    },
+    "headers": [
+      {
+        "arg": "x-ms-client-tenant-id",
+        "wire": "x-ms-client-tenant-id",
+      },
+    ],
+  },
+  "edgeZonesProductsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Marketplace/locations/{location}/edgeZones/{edgeZone}/products",
+    "lro": false,
+    "query": [
+      {
+        "arg": "language",
+        "wire": "language",
+      },
+      {
+        "arg": "market",
+        "wire": "market",
+      },
+      {
+        "arg": "$select",
+        "wire": "$select",
+      },
+      {
+        "arg": "$skipToken",
+        "wire": "$skipToken",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-07-31",
+    ],
+    "pathArgs": {
+      "location": "location",
+      "edgeZone": "edgeZone",
+    },
+  },
   "listBySubscription": {
     "verb": "GET",
     "path":
@@ -273,6 +450,30 @@ const OPS: Record<string, OpDescriptor> = {
 
 /** One descriptor per method: the provider and the type its path names. */
 const RES: Record<string, ResourceDescriptor> = {
+  "listByBillingProfile": {
+    "provider": "Microsoft.Marketplace",
+    "resourceType": "products",
+    "instancePath": "/providers/Microsoft.Marketplace/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-05-01",
+    ],
+    "fieldVersions": [],
+  },
+  "listByBillingAccount": {
+    "provider": "Microsoft.Marketplace",
+    "resourceType": "products",
+    "instancePath": "/providers/Microsoft.Marketplace/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2025-05-01",
+    ],
+    "fieldVersions": [],
+  },
   "listByTenant": {
     "provider": "Microsoft.Marketplace",
     "resourceType": "products",
@@ -309,6 +510,42 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "post": {
+    "provider": "Microsoft.Marketplace",
+    "resourceType": "keys/create",
+    "instancePath": "/providers/Microsoft.Marketplace/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2023-01-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "revokeApiKeyPost": {
+    "provider": "Microsoft.Marketplace",
+    "resourceType": "keys/revoke",
+    "instancePath": "/providers/Microsoft.Marketplace/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2023-01-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "edgeZonesProductsList": {
+    "provider": "Microsoft.Marketplace",
+    "resourceType": "locations/edgeZones/products",
+    "instancePath": "/providers/Microsoft.Marketplace/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2022-07-31",
+    ],
+    "fieldVersions": [],
+  },
   "listBySubscription": {
     "provider": "Microsoft.Marketplace",
     "resourceType": "products",
@@ -338,7 +575,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Marketplace operations. Registered at `@swamp/azure/marketplace/provider`. */
 export const model = {
   type: "@swamp/azure/marketplace/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listByBillingProfile, listByBillingAccount, post, revokeApiKeyPost, edgeZonesProductsList",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -350,6 +595,89 @@ export const model = {
     },
   },
   methods: {
+    "listByBillingProfile": {
+      description: "Lists products for billing profile.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "billingProfileId": z.string().describe(
+          "Path parameter billingProfileId.",
+        ),
+        "language": z.string().describe(
+          "Language to search, ISO 639-1 two-letter code, possible values - 'en,cs,de,es,fr,hu,it,ja,ko,nl,pl,pt-br,pt-pt,ru,sv,tr,id,zh-hans,zh-hant'. Default is \"en\"",
+        ).optional(),
+        "excludePublicOffersAndPublicPlans": z.boolean().describe(
+          "Whether to exclude public offers and public plans from the response. Default is false, which means that public offers and public plans are included in the response. If set to true, only private plans will be returned.",
+        ).optional(),
+        "locations": z.string().describe(
+          "Return products available in selected location. Enumeration of the Azure datacenter regions. See https://azure.microsoft.com/regions/",
+        ).optional(),
+        "$filter": z.string().describe(
+          "Filters the results, based on a Boolean condition. Example: $filter=productType eq 'VirtualMachine'. Fields that can be filtered by are:\n- `displayName`\n- `productId`\n- `popularity`\n- `categoryIds`\n- `industryIds`\n- `publisherId`\n- `uniqueProductId`\n- `productType`\n- `operatingSystems`\n- `pricingTypes`\n- `publisherDisplayName`\n- `longSummary`\n- `summary`\n- `linkedAddinsTypes`\n- `description`\n- `supportedProducts`\n- `applicableProducts`\n- `lastModifiedDateTime`\n- `plan.planId`\n- `plan.displayName`\n- `plan.cspState`\n- `plan.altStackReference`\n- `plan.stackType`\n- `plan.categoryIds`\n- `plan.hasProtectedArtifacts`\n- `plan.pricingTypes`\n- `plan.summary`\n- `plan.description`\n- `plan.skuId`\n- `plan.displayRank`\n- `plan.isPrivate`",
+        ).optional(),
+        "$select": z.string().describe(
+          "Selects which properties to include in the results. Example: $select=displayName",
+        ).optional(),
+        "$expand": z.string().describe("Expands related entities inline")
+          .optional(),
+        "$orderBy": z.string().describe(
+          "Ordering expression for the results using OData notation. Avoid using orderby unless essential as this may impact the latency of your request.  Example: $orderby=displayName desc.This API only supports ordering by a single field. Fields that can be ordered by are:\n- `lastModifiedDateTime`\n- `uniqueProductId`\n- `productType`\n- `displayName`\n- `publisherId`'",
+        ).optional(),
+        "$search": z.string().describe(
+          "Optional search by display name, publisher display name, or keywords. Example $search=Microsoft",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByBillingProfile"],
+          OPS["listByBillingProfile"],
+          "listByBillingProfile",
+          args,
+          false,
+        ),
+    },
+    "listByBillingAccount": {
+      description: "Lists products for billing account.",
+      arguments: z.object({
+        "billingAccountId": z.string().describe(
+          "Path parameter billingAccountId.",
+        ),
+        "language": z.string().describe(
+          "Language to search, ISO 639-1 two-letter code, possible values - 'en,cs,de,es,fr,hu,it,ja,ko,nl,pl,pt-br,pt-pt,ru,sv,tr,id,zh-hans,zh-hant'. Default is \"en\"",
+        ).optional(),
+        "excludePublicOffersAndPublicPlans": z.boolean().describe(
+          "Whether to exclude public offers and public plans from the response. Default is false, which means that public offers and public plans are included in the response. If set to true, only private plans will be returned.",
+        ).optional(),
+        "locations": z.string().describe(
+          "Return products available in selected location. Enumeration of the Azure datacenter regions. See https://azure.microsoft.com/regions/",
+        ).optional(),
+        "$filter": z.string().describe(
+          "Filters the results, based on a Boolean condition. Example: $filter=productType eq 'VirtualMachine'. Fields that can be filtered by are:\n- `displayName`\n- `productId`\n- `popularity`\n- `categoryIds`\n- `industryIds`\n- `publisherId`\n- `uniqueProductId`\n- `productType`\n- `operatingSystems`\n- `pricingTypes`\n- `publisherDisplayName`\n- `longSummary`\n- `summary`\n- `linkedAddinsTypes`\n- `description`\n- `supportedProducts`\n- `applicableProducts`\n- `lastModifiedDateTime`\n- `plan.planId`\n- `plan.displayName`\n- `plan.cspState`\n- `plan.altStackReference`\n- `plan.stackType`\n- `plan.categoryIds`\n- `plan.hasProtectedArtifacts`\n- `plan.pricingTypes`\n- `plan.summary`\n- `plan.description`\n- `plan.skuId`\n- `plan.displayRank`\n- `plan.isPrivate`",
+        ).optional(),
+        "$select": z.string().describe(
+          "Selects which properties to include in the results. Example: $select=displayName",
+        ).optional(),
+        "$expand": z.string().describe("Expands related entities inline")
+          .optional(),
+        "$orderBy": z.string().describe(
+          "Ordering expression for the results using OData notation. Avoid using orderby unless essential as this may impact the latency of your request.  Example: $orderby=displayName desc.This API only supports ordering by a single field. Fields that can be ordered by are:\n- `lastModifiedDateTime`\n- `uniqueProductId`\n- `productType`\n- `displayName`\n- `publisherId`'",
+        ).optional(),
+        "$search": z.string().describe(
+          "Optional search by display name, publisher display name, or keywords. Example $search=Microsoft",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listByBillingAccount"],
+          OPS["listByBillingAccount"],
+          "listByBillingAccount",
+          args,
+          false,
+        ),
+    },
     "listByTenant": {
       description: "Lists products for tenant.",
       arguments: z.object({
@@ -444,6 +772,62 @@ export const model = {
           RES["getApiKeysList"],
           OPS["getApiKeysList"],
           "getApiKeysList",
+          args,
+          false,
+        ),
+    },
+    "post": {
+      description:
+        "Generates an API key, granting access to the full range of Marketplace Catalog APIs. Please note that this API is currently in a preview state and requires sign-up to the 'Discovery Api Key Early Access' preview feature using a valid Azure subscription. For more information on this process please see the documentation for Marketplace Catalog APIs [here](https://learn.microsoft.com/en-us/rest/api/marketplacecatalog/dataplane/products/get?view=rest-marketplacecatalog-dataplane-2023-05-01-preview&tabs=HTTP)",
+      arguments: z.object({
+        "apiKeyAlias": z.string().describe("Path parameter apiKeyAlias."),
+        "x-ms-client-tenant-id": z.string().describe(
+          "The tenant associated with the subscription.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RES["post"], OPS["post"], "post", args, false),
+    },
+    "revokeApiKeyPost": {
+      description:
+        "Revokes an active API key. Please note that this API is currently in a preview state and requires sign-up to the 'Discovery Api Key Early Access' preview feature using a valid Azure subscription. For more information on this process please see the documentation for Marketplace Catalog APIs [here](https://learn.microsoft.com/en-us/rest/api/marketplacecatalog/dataplane/products/get?view=rest-marketplacecatalog-dataplane-2023-05-01-preview&tabs=HTTP)",
+      arguments: z.object({
+        "apiKeyAlias": z.string().describe("Path parameter apiKeyAlias."),
+        "x-ms-client-tenant-id": z.string().describe(
+          "The tenant associated with the subscription.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["revokeApiKeyPost"],
+          OPS["revokeApiKeyPost"],
+          "revokeApiKeyPost",
+          args,
+          false,
+        ),
+    },
+    "edgeZonesProductsList": {
+      description: "Get a list of edge zone products",
+      arguments: z.object({
+        "location": z.string().describe("Path parameter location."),
+        "edgeZone": z.string().describe("Path parameter edgeZone."),
+        "language": z.string().describe("The language of the free texts")
+          .optional(),
+        "market": z.string().describe("The required market").optional(),
+        "$select": z.string().describe(
+          "Properties to be returned in the response.",
+        ).optional(),
+        "$skipToken": z.string().describe(
+          "The optional page continuation token that is used in the event of paginated result.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["edgeZonesProductsList"],
+          OPS["edgeZonesProductsList"],
+          "edgeZonesProductsList",
           args,
           false,
         ),

@@ -96,6 +96,26 @@ const OPS: Record<string, OpDescriptor> = {
       "resourceGroupName": "resourceGroupName",
     },
   },
+  "failover": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OperationalInsights/locations/{location}/workspaces/{workspaceName}/failover",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-03-01",
+      "2025-07-01",
+      "2025-02-01",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "location": "location",
+      "workspaceName": "workspaceName",
+    },
+  },
   "createOrUpdateWithoutName": {
     "verb": "PUT",
     "path":
@@ -191,6 +211,20 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "failover": {
+    "provider": "Microsoft.OperationalInsights",
+    "resourceType": "locations/workspaces/failover",
+    "instancePath": "/providers/Microsoft.OperationalInsights/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-03-01",
+      "2025-07-01",
+      "2025-02-01",
+    ],
+    "fieldVersions": [],
+  },
   "createOrUpdateWithoutName": {
     "provider": "Microsoft.OperationalInsights",
     "resourceType": "queryPacks",
@@ -226,7 +260,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OperationalInsights operations. Registered at `@swamp/azure/operationalinsights/provider`. */
 export const model = {
   type: "@swamp/azure/operationalinsights/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: failover",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -280,6 +321,25 @@ export const model = {
           RES["listByResourceGroup"],
           OPS["listByResourceGroup"],
           "listByResourceGroup",
+          args,
+          false,
+        ),
+    },
+    "failover": {
+      description: "Activates failover for the specified workspace.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "location": z.string().describe("Path parameter location."),
+        "workspaceName": z.string().describe("Path parameter workspaceName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["failover"],
+          OPS["failover"],
+          "failover",
           args,
           false,
         ),

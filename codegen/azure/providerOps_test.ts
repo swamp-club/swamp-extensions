@@ -1,8 +1,10 @@
 import { assertEquals } from "@std/assert";
 import {
   classifyProviderPath,
+  hasSpanningParameter,
   isNestedOperation,
   type ProviderScope,
+  providerTarget,
 } from "./providerOps.ts";
 
 const SUB = "/subscriptions/{subscriptionId}";
@@ -140,4 +142,46 @@ Deno.test("nested operations: below a resource, not HEAD, not status or provider
   for (const [verb, path, nested] of cases) {
     assertEquals(isNestedOperation(verb, path), nested, `${verb} ${path}`);
   }
+});
+
+Deno.test("providerTarget: the namespace after the last /providers/, and the type its path names", () => {
+  assertEquals(
+    providerTarget(
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/providers/Microsoft.Consumption/charges",
+    ),
+    { namespace: "Microsoft.Consumption", resourceType: "charges" },
+  );
+  assertEquals(
+    providerTarget(
+      `${SUB}/providers/Microsoft.PolicyInsights/policyStates/{policyStatesResource}/queryResults`,
+    ),
+    {
+      namespace: "Microsoft.PolicyInsights",
+      resourceType: "policyStates/queryResults",
+    },
+  );
+  assertEquals(
+    providerTarget(`${SUB}/providers/{resourceProviderNamespace}/things`),
+    null,
+  );
+});
+
+Deno.test("hasSpanningParameter: a mid-path parameter whose value spans segments", () => {
+  assertEquals(
+    hasSpanningParameter(
+      `${RG}/providers/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/roleAssignments`,
+    ),
+    true,
+  );
+  // A leading scope is filled whole, slashes kept.
+  assertEquals(
+    hasSpanningParameter("/{resourceUri}/providers/Microsoft.Insights/metrics"),
+    false,
+  );
+  assertEquals(
+    hasSpanningParameter(
+      `${SUB}/providers/Microsoft.Compute/locations/{location}/publishers/{publisherName}/types`,
+    ),
+    false,
+  );
 });

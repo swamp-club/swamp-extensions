@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/logic"
-version: "2026.12.21.2"
+version: "2026.12.21.3"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Logic infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: integration_service_environment, workflow_trigger, workflow_version
+  - Added: provider
 models:
   - automation_project.ts
   - integration_account.ts
@@ -27,6 +27,7 @@ models:
   - integration_account_session.ts
   - integration_service_environment.ts
   - integration_service_environment_managed_api.ts
+  - provider.ts
   - workflow.ts
   - workflow_access_key.ts
   - workflow_run.ts

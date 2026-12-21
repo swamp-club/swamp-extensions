@@ -227,6 +227,39 @@ const OPS: Record<string, OpDescriptor> = {
       "resourceGroupName": "resourceGroupName",
     },
   },
+  "subnetServiceAssociationLinkDelete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/virtualNetworks/{virtualNetworkName}/subnets/{subnetName}/providers/Microsoft.ContainerInstance/serviceAssociationLinks/default",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-09-01-preview",
+      "2026-08-01-preview",
+      "2026-07-01",
+      "2026-06-01-preview",
+      "2025-09-01",
+      "2024-11-01-preview",
+      "2024-10-01-preview",
+      "2024-09-01-preview",
+      "2024-05-01-preview",
+      "2023-05-01",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-09-01",
+      "2021-10-01",
+      "2021-09-01",
+      "2018-10-01",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "virtualNetworkName": "virtualNetworkName",
+      "subnetName": "subnetName",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
@@ -405,6 +438,33 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "subnetServiceAssociationLinkDelete": {
+    "provider": "Microsoft.ContainerInstance",
+    "resourceType": "serviceAssociationLinks/default",
+    "instancePath": "/providers/Microsoft.ContainerInstance/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-09-01-preview",
+      "2026-08-01-preview",
+      "2026-07-01",
+      "2026-06-01-preview",
+      "2025-09-01",
+      "2024-11-01-preview",
+      "2024-10-01-preview",
+      "2024-09-01-preview",
+      "2024-05-01-preview",
+      "2023-05-01",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-09-01",
+      "2021-10-01",
+      "2021-09-01",
+      "2018-10-01",
+    ],
+    "fieldVersions": [],
+  },
 };
 
 const GlobalArgsSchema = z.object({
@@ -422,7 +482,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerInstance operations. Registered at `@swamp/azure/containerinstance/provider`. */
 export const model = {
   type: "@swamp/azure/containerinstance/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: subnetServiceAssociationLinkDelete",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -520,6 +587,28 @@ export const model = {
           args,
           false,
           "secretResult",
+        ),
+    },
+    "subnetServiceAssociationLinkDelete": {
+      description:
+        "Delete container group virtual network association links. The operation does not delete other resources provided by the user.",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "virtualNetworkName": z.string().describe(
+          "Path parameter virtualNetworkName.",
+        ),
+        "subnetName": z.string().describe("Path parameter subnetName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["subnetServiceAssociationLinkDelete"],
+          OPS["subnetServiceAssociationLinkDelete"],
+          "subnetServiceAssociationLinkDelete",
+          args,
+          false,
         ),
     },
   },

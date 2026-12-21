@@ -36,6 +36,64 @@ import {
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
+  "manageInventoryMetadata": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.EdgeOrderPartner/locations/{location}/productFamilies/{familyIdentifier}/inventories/{serialNumber}/manageInventoryMetadata",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "inventoryMetadata",
+        "wire": "inventoryMetadata",
+      },
+      {
+        "arg": "configurationOnDevice",
+        "wire": "configurationOnDevice",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2020-12-01-preview",
+    ],
+    "pathArgs": {
+      "location": "location",
+      "familyIdentifier": "familyIdentifier",
+      "serialNumber": "serialNumber",
+    },
+  },
+  "manageLink": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.EdgeOrderPartner/locations/{location}/productFamilies/{familyIdentifier}/inventories/{serialNumber}/manageLink",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "managementResourceArmId",
+        "wire": "managementResourceArmId",
+      },
+      {
+        "arg": "operation",
+        "wire": "operation",
+      },
+      {
+        "arg": "tenantId",
+        "wire": "tenantId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2020-12-01-preview",
+    ],
+    "pathArgs": {
+      "location": "location",
+      "familyIdentifier": "familyIdentifier",
+      "serialNumber": "serialNumber",
+    },
+  },
   "searchInventories": {
     "verb": "POST",
     "path":
@@ -62,6 +120,31 @@ const OPS: Record<string, OpDescriptor> = {
 
 /** One descriptor per method: the provider and the type its path names. */
 const RES: Record<string, ResourceDescriptor> = {
+  "manageInventoryMetadata": {
+    "provider": "Microsoft.EdgeOrderPartner",
+    "resourceType":
+      "locations/productFamilies/inventories/manageInventoryMetadata",
+    "instancePath": "/providers/Microsoft.EdgeOrderPartner/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2020-12-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "manageLink": {
+    "provider": "Microsoft.EdgeOrderPartner",
+    "resourceType": "locations/productFamilies/inventories/manageLink",
+    "instancePath": "/providers/Microsoft.EdgeOrderPartner/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2020-12-01-preview",
+    ],
+    "fieldVersions": [],
+  },
   "searchInventories": {
     "provider": "Microsoft.EdgeOrderPartner",
     "resourceType": "searchInventories",
@@ -75,6 +158,12 @@ const RES: Record<string, ResourceDescriptor> = {
     "fieldVersions": [],
   },
 };
+
+const ConfigurationOnDeviceInput = z.object({
+  "configurationIdentifier": z.string().describe(
+    "Configuration identifier on device",
+  ),
+});
 
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
@@ -91,7 +180,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.EdgeOrderPartner operations. Registered at `@swamp/azure/edgeorderpartner/provider`. */
 export const model = {
   type: "@swamp/azure/edgeorderpartner/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: manageInventoryMetadata, manageLink",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
@@ -111,6 +207,60 @@ export const model = {
     },
   },
   methods: {
+    "manageInventoryMetadata": {
+      description:
+        "API for updating inventory metadata and inventory configuration",
+      arguments: z.object({
+        "location": z.string().describe("Path parameter location."),
+        "familyIdentifier": z.string().describe(
+          "Path parameter familyIdentifier.",
+        ),
+        "serialNumber": z.string().describe("Path parameter serialNumber."),
+        "inventoryMetadata": z.string().describe(
+          "Inventory metadata to be updated",
+        ).nullish(),
+        "configurationOnDevice": ConfigurationOnDeviceInput.describe(
+          "Inventory configuration to be updated",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["manageInventoryMetadata"],
+          OPS["manageInventoryMetadata"],
+          "manageInventoryMetadata",
+          args,
+          false,
+        ),
+    },
+    "manageLink": {
+      description: "API for linking management resource with inventory",
+      arguments: z.object({
+        "location": z.string().describe("Path parameter location."),
+        "familyIdentifier": z.string().describe(
+          "Path parameter familyIdentifier.",
+        ),
+        "serialNumber": z.string().describe("Path parameter serialNumber."),
+        "managementResourceArmId": z.string().describe(
+          "Arm Id of the management resource to which inventory is to be linked\r\nFor unlink operation, enter empty string",
+        ).nullish(),
+        "operation": z.string().describe(
+          "Operation to be performed - Link, Unlink, Relink Known values: Link, Unlink, Relink.",
+        ).nullish(),
+        "tenantId": z.string().describe(
+          "Tenant ID of management resource associated with inventory",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["manageLink"],
+          OPS["manageLink"],
+          "manageLink",
+          args,
+          false,
+        ),
+    },
     "searchInventories": {
       description: "API for Search inventories",
       arguments: z.object({

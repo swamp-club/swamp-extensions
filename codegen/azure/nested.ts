@@ -7,6 +7,7 @@
 // global arguments, any other parameter is a method argument.
 
 import { importOperationTypes } from "./carry.ts";
+import { hasSpanningParameter } from "./providerOps.ts";
 import type { IrOperation, IrProject } from "./ir.ts";
 import type { SwaggerHistory } from "./swagger.ts";
 
@@ -60,6 +61,12 @@ export function attachNestedOperations(
   skipped: Record<string, number>;
   /** A few operations per reason left out, for the log. */
   samples: Record<string, string[]>;
+  /**
+   * Operations with no modelled resource of their namespace above them, for
+   * that namespace's provider model, their path parameters as arguments
+   * (§19).
+   */
+  forProvider: Set<IrOperation>;
 } {
   const claimed = new Set(
     targets.flatMap((t) => t.resource.operations.map(opKey)),
@@ -100,6 +107,17 @@ export function attachNestedOperations(
   };
   const copied = new Set<NestedTarget>();
   const attachedKeys = new Set<string>();
+  const forProvider = new Set<IrOperation>();
+  // No model of its namespace above it: its provider model's, unless a
+  // parameter spans segments (the runtime fills one segment per parameter).
+  const toProvider = (op: IrOperation, why: string) => {
+    if (hasSpanningParameter(op.path)) {
+      skip("a parameter spans path segments");
+    } else {
+      forProvider.add(op);
+      skip(why);
+    }
+  };
   let attached = 0;
   let n = 0;
   for (const s of sources) {
@@ -123,7 +141,7 @@ export function attachNestedOperations(
         path === i || path.startsWith(i + "/")
       );
       if (!parent) {
-        skip("no modelled resource above it");
+        toProvider(op, "provider method: no modelled resource above it");
         continue;
       }
       const rest = path === parent
@@ -143,7 +161,10 @@ export function attachNestedOperations(
         t.resource.provider.toLowerCase() === namespaceOf(op.path)
       );
       if (!targetsHere.length) {
-        skip("the nearest model is another provider's");
+        toProvider(
+          op,
+          "provider method: the nearest model is another provider's",
+        );
         continue;
       }
       const older = s.history.opVersions(op.verb, op.path)
@@ -176,5 +197,5 @@ export function attachNestedOperations(
       }
     }
   }
-  return { attached, skipped, samples };
+  return { attached, skipped, samples, forProvider };
 }

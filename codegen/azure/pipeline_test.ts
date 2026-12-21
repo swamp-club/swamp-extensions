@@ -1082,3 +1082,66 @@ Deno.test("an expanded value has only the API versions that list it", async () =
     await Deno.remove(outputDir, { recursive: true });
   }
 });
+
+Deno.test("operations with no model of their namespace above them become provider methods with arguments", async () => {
+  const schemaPath = await fixtureSpecs();
+  const dir = join(
+    schemaPath,
+    "azure-rest-api-specs/specification/gadget/resource-manager/Microsoft.Gadget/stable/2024-01-01",
+  );
+  const SUBP = "/subscriptions/{subscriptionId}/providers";
+  await Deno.writeTextFile(
+    join(dir, "handover.json"),
+    JSON.stringify({
+      swagger: "2.0",
+      paths: {
+        // No modelled resource above it: a catalog browsed by publisher.
+        [`${SUBP}/Microsoft.Gadget/catalog/{publisherName}/types`]: {
+          get: {
+            operationId: "Catalog_ListTypes",
+            responses: { "200": { schema: { $ref: "#/definitions/List" } } },
+          },
+        },
+        // Another provider's operation under a gadget: Microsoft.Gizmo's.
+        [`${GADGET}/providers/Microsoft.Gizmo/reports`]: {
+          post: {
+            operationId: "Reports_Query",
+            responses: { "200": { schema: { $ref: "#/definitions/List" } } },
+          },
+        },
+      },
+      definitions: {
+        List: {
+          properties: { value: { type: "array", items: { type: "string" } } },
+        },
+      },
+    }),
+  );
+  const outputDir = await Deno.makeTempDir();
+  try {
+    const run = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath: join(outputDir, "names.json"),
+    });
+    assertEquals(run.errors, []);
+    const provider = (ns: string) =>
+      run.namespaces.get(ns)?.models.find((m) =>
+        m.filePath.endsWith("provider.ts")
+      )?.sourceCode ?? "";
+    const gadget = provider("gadget");
+    assertStringIncludes(gadget, `"listTypes": {`);
+    assertStringIncludes(gadget, `"publisherName": z.string()`);
+    assertStringIncludes(gadget, `"resourceType": "catalog/types"`);
+    // Microsoft.Gizmo has no resource of its own here: a new provider model,
+    // the gadget's path parameters its method's arguments.
+    const gizmo = provider("gizmo");
+    assertStringIncludes(gizmo, `type: "@swamp/azure/gizmo/provider"`);
+    assertStringIncludes(gizmo, `"query": {`);
+    assertStringIncludes(gizmo, `"gadgetName": z.string()`);
+    assertStringIncludes(gizmo, `"resourceGroupName": z.string()`);
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});

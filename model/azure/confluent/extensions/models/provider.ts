@@ -117,6 +117,93 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-03-01",
     ],
   },
+  "validateOrganization": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/validations/{organizationName}/orgvalidate",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "name",
+        "wire": "name",
+      },
+      {
+        "arg": "tags",
+        "wire": "tags",
+      },
+      {
+        "arg": "location",
+        "wire": "location",
+      },
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-12-10-preview",
+      "2026-10-21-preview",
+      "2026-06-02-preview",
+      "2026-05-01-preview",
+      "2025-08-18-preview",
+      "2025-07-17-preview",
+      "2024-07-01",
+      "2024-02-13",
+      "2023-08-22",
+      "2021-12-01",
+      "2021-09-01-preview",
+      "2021-03-01-preview",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "organizationName": "organizationName",
+    },
+  },
+  "validateOrganizationV2": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/validations/{organizationName}/orgvalidateV2",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "name",
+        "wire": "name",
+      },
+      {
+        "arg": "tags",
+        "wire": "tags",
+      },
+      {
+        "arg": "location",
+        "wire": "location",
+      },
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-12-10-preview",
+      "2026-10-21-preview",
+      "2026-06-02-preview",
+      "2026-05-01-preview",
+      "2025-08-18-preview",
+      "2025-07-17-preview",
+      "2024-07-01",
+      "2024-02-13",
+      "2023-08-22",
+    ],
+    "pathArgs": {
+      "resourceGroupName": "resourceGroupName",
+      "organizationName": "organizationName",
+    },
+  },
 };
 
 /** One descriptor per method: the provider and the type its path names. */
@@ -185,6 +272,49 @@ const RES: Record<string, ResourceDescriptor> = {
     ],
     "fieldVersions": [],
   },
+  "validateOrganization": {
+    "provider": "Microsoft.Confluent",
+    "resourceType": "validations/orgvalidate",
+    "instancePath": "/providers/Microsoft.Confluent/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-12-10-preview",
+      "2026-10-21-preview",
+      "2026-06-02-preview",
+      "2026-05-01-preview",
+      "2025-08-18-preview",
+      "2025-07-17-preview",
+      "2024-07-01",
+      "2024-02-13",
+      "2023-08-22",
+      "2021-12-01",
+      "2021-09-01-preview",
+      "2021-03-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  "validateOrganizationV2": {
+    "provider": "Microsoft.Confluent",
+    "resourceType": "validations/orgvalidateV2",
+    "instancePath": "/providers/Microsoft.Confluent/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2026-12-10-preview",
+      "2026-10-21-preview",
+      "2026-06-02-preview",
+      "2026-05-01-preview",
+      "2025-08-18-preview",
+      "2025-07-17-preview",
+      "2024-07-01",
+      "2024-02-13",
+      "2023-08-22",
+    ],
+    "fieldVersions": [],
+  },
 };
 
 const ConfluentAgreementPropertiesInput = z.object({
@@ -206,6 +336,44 @@ const ConfluentAgreementPropertiesInput = z.object({
   ).nullish(),
 });
 
+const OfferDetailInput = z.object({
+  "publisherId": z.string().describe("Publisher Id"),
+  "id": z.string().describe("Offer Id"),
+  "planId": z.string().describe("Offer Plan Id"),
+  "planName": z.string().describe("Offer Plan Name"),
+  "termUnit": z.string().describe("Offer Plan Term unit"),
+  "termId": z.string().describe("Offer Plan Term Id").nullish(),
+  "privateOfferId": z.string().describe("Private Offer Id").nullish(),
+  "privateOfferIds": z.array(z.string()).describe("Array of Private Offer Ids")
+    .nullish(),
+  "status": z.string().describe(
+    "SaaS Offer Status Known values: Started, PendingFulfillmentStart, InProgress, Subscribed, Suspended, Reinstated, Succeeded, Failed, Unsubscribed, Updating.",
+  ).nullish(),
+  "saasResourceId": z.string().describe("ARM SaaS resource id").nullish(),
+});
+
+const UserDetailInput = z.object({
+  "firstName": z.string().describe("First name").nullish(),
+  "lastName": z.string().describe("Last name").nullish(),
+  "emailAddress": z.string().describe("Email address"),
+  "userPrincipalName": z.string().describe("User principal name").nullish(),
+  "aadEmail": z.string().describe("AAD email address").nullish(),
+});
+
+const LinkOrganizationInput = z.object({
+  "token": z.string().meta({ sensitive: true }).describe(
+    "User auth token Set at create; cannot change.",
+  ),
+});
+
+const OrganizationResourcePropertiesInput = z.object({
+  "offerDetail": OfferDetailInput.describe("Confluent offer detail"),
+  "userDetail": UserDetailInput.describe("Subscriber detail"),
+  "linkOrganization": LinkOrganizationInput.describe(
+    "Link an existing Confluent organization",
+  ).nullish(),
+});
+
 const GlobalArgsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).describe(
     "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
@@ -221,13 +389,29 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Confluent operations. Registered at `@swamp/azure/confluent/provider`. */
 export const model = {
   type: "@swamp/azure/confluent/provider",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: validateOrganization, validateOrganizationV2",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     result: {
       description:
         "Response body of a method, stored as provider-<method>; each run is a new version",
       schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of a method that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -281,6 +465,67 @@ export const model = {
           RES["marketplaceAgreementsCreate"],
           OPS["marketplaceAgreementsCreate"],
           "marketplaceAgreementsCreate",
+          args,
+          false,
+        ),
+    },
+    "validateOrganization": {
+      description: "Organization Validate proxy resource",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "organizationName": z.string().describe(
+          "Path parameter organizationName.",
+        ),
+        "name": z.string().describe("Organization resource name").nullish(),
+        "tags": z.record(z.string(), z.string().nullable()).describe(
+          "Resource tags.",
+        ).nullish(),
+        "location": z.string().describe(
+          "The geo-location where the resource lives Set at create; cannot change.",
+        ).nullish(),
+        "properties": OrganizationResourcePropertiesInput.describe(
+          "Organization resource properties",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["validateOrganization"],
+          OPS["validateOrganization"],
+          "validateOrganization",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "validateOrganizationV2": {
+      description: "Organization Validate proxy resource",
+      arguments: z.object({
+        "resourceGroupName": z.string().describe(
+          "Path parameter resourceGroupName.",
+        ),
+        "organizationName": z.string().describe(
+          "Path parameter organizationName.",
+        ),
+        "name": z.string().describe("Organization resource name").nullish(),
+        "tags": z.record(z.string(), z.string().nullable()).describe(
+          "Resource tags.",
+        ).nullish(),
+        "location": z.string().describe(
+          "The geo-location where the resource lives Set at create; cannot change.",
+        ).nullish(),
+        "properties": OrganizationResourcePropertiesInput.describe(
+          "Organization resource properties",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["validateOrganizationV2"],
+          OPS["validateOrganizationV2"],
+          "validateOrganizationV2",
           args,
           false,
         ),

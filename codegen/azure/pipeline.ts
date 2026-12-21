@@ -37,7 +37,7 @@ import { SwaggerHistory } from "./swagger.ts";
 import { swaggerToIr } from "./swaggerIr.ts";
 import { ModelMerger } from "./merge.ts";
 import { carryOlderOperations, resourceKey } from "./carry.ts";
-import { classifyProviderPath } from "./providerOps.ts";
+import { classifyProviderPath, providerTarget } from "./providerOps.ts";
 import { attachNestedOperations } from "./nested.ts";
 import { expandSegmentValues } from "./expand.ts";
 import {
@@ -748,9 +748,19 @@ export async function generateAzureModels(options: {
   for (const s of providerSources) {
     const tsVersions = new Set(s.ir.namespaceVersions);
     const folder = (s.ir.project ?? "").split("/")[0].toLowerCase();
-    for (const op of s.ir.providerOperations ?? []) {
-      const c = classifyProviderPath(op.path);
-      if (!c.provider) continue;
+    // Provider operations, and the operations below another provider's
+    // resource or no modelled one that the nested step hands over (§19).
+    const handedOver = (s.ir.nestedOperations ?? []).filter((o) =>
+      nested.forProvider.has(o)
+    );
+    for (const op of [...(s.ir.providerOperations ?? []), ...handedOver]) {
+      const classified = classifyProviderPath(op.path);
+      const c = classified.provider
+        ? classified
+        : nested.forProvider.has(op)
+        ? providerTarget(op.path)
+        : null;
+      if (!c) continue;
       const ext = extensionSlug(c.namespace, c.resourceType.split("/"), folder);
       const byKey = providerOps.get(ext) ??
         new Map<string, ProviderOperation>();

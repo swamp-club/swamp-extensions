@@ -95,10 +95,15 @@ Deno.test("nested operations attach to the deepest modelled resource, in its nam
   assertEquals(r.attached, 3);
   assertEquals(r.skipped, {
     "below a child resource the rules skip": 1,
-    "the nearest model is another provider's": 1,
+    "provider method: the nearest model is another provider's": 1,
     "a modelled resource already has it": 1,
-    "no modelled resource above it": 1,
+    "provider method: no modelled resource above it": 1,
   });
+  // Handed to their namespaces' provider models instead (§19).
+  assertEquals([...r.forProvider].map((o) => o.path).sort(), [
+    `${RG}/gadgets/{gadgetName}/ping`,
+    `${SITE}/providers/Microsoft.Insights/metrics`,
+  ]);
   const added = (t: NestedTarget) =>
     t.resource.operations.slice(t === site ? 2 : 1).map((
       o,
@@ -185,4 +190,21 @@ Deno.test("an operation through a readable child two parameters down is left out
     site.resource.operations.at(-1)!.path,
     `${SITE}/fabrics/{fabricName}/refresh`,
   );
+});
+
+Deno.test("an operation whose parameter spans segments is not handed to a provider model", () => {
+  const site = target(["sites"], SITE, []);
+  const r = attachNestedOperations([site], [{
+    ir: project({
+      nestedOperations: [
+        op(
+          "GET",
+          `${RG}/{resourceProviderNamespace}/{parentResourcePath}/{resourceType}/{resourceName}/providers/Microsoft.Authorization/roleAssignments`,
+        ),
+      ],
+    }),
+    history: noHistory,
+  }]);
+  assertEquals(r.forProvider.size, 0);
+  assertEquals(r.skipped, { "a parameter spans path segments": 1 });
 });
