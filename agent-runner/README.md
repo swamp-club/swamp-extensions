@@ -546,6 +546,11 @@ Subsequent runs use the cache. The cache stays in the swamp repo when
   whole `vendor/` tree under `.swamp/agent-runner/bin/codex/<version>/vendor/`,
   so the sandbox helpers and `rg` that ship next to the binary stay available.
 
+A download that receives no data for 30 seconds, waiting for the server's answer
+included, is stopped. Claude's download is tried again, up to three attempts;
+Codex's streams into the unpacker, so a stall fails the run with a clear error
+instead of hanging it.
+
 No manual binary management is needed — just set the `version` in global
 arguments.
 

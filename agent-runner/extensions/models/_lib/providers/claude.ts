@@ -1,4 +1,5 @@
 import { z } from "npm:zod@4.6.7";
+import { downloadBytes, DownloadHttpError } from "../download.ts";
 import type {
   AgentProvider,
   AgentRunRequest,
@@ -56,15 +57,23 @@ export async function tryVerifyChecksum(
   const url = baseUrl
     ? `${baseUrl}/${version}/manifest.json`
     : manifestUrl(version);
-  const resp = await fetch(url, { signal });
-  if (!resp.ok) {
-    await resp.body?.cancel();
-    return "skipped";
+  let body: Uint8Array;
+  try {
+    body = await downloadBytes(
+      url,
+      `the release manifest for Claude CLI ${version}`,
+      { signal },
+    );
+  } catch (error) {
+    if (error instanceof DownloadHttpError) return "skipped";
+    throw error;
   }
 
   let expectedHash: string | undefined;
   try {
-    const manifest = ReleaseManifestSchema.parse(await resp.json());
+    const manifest = ReleaseManifestSchema.parse(
+      JSON.parse(new TextDecoder().decode(body)),
+    );
     expectedHash = manifest.platforms[platform]?.checksum;
   } catch {
     return "skipped";
@@ -117,21 +126,22 @@ export const claudeProvider: AgentProvider = {
 
     await Deno.mkdir(dir, { recursive: true });
 
-    const url = downloadUrl(version, platform);
-    const resp = await fetch(url, { signal });
-    if (!resp.ok) {
-      await resp.body?.cancel();
-      throw new Error(
-        `Failed to download Claude CLI ${version} for ${platform}: ` +
-          `${resp.status} ${resp.statusText}`,
-      );
-    }
+    const data = await downloadBytes(
+      downloadUrl(version, platform),
+      `Claude CLI ${version} for ${platform}`,
+      {
+        signal,
+        onRetry: (attempt, reason) =>
+          console.warn(
+            `[agent-runner] ${reason}; trying again (attempt ${attempt})`,
+          ),
+      },
+    );
 
     // Atomic write: download to temp file, verify, then rename into place.
     // Prevents corruption from concurrent ensureBinary calls.
     const tmpPath = `${dir}/claude.download.${crypto.randomUUID()}`;
     try {
-      const data = new Uint8Array(await resp.arrayBuffer());
       await Deno.writeFile(tmpPath, data);
       if (!isWindows(platform)) {
         await Deno.chmod(tmpPath, 0o755);

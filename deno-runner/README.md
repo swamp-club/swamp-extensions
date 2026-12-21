@@ -5,9 +5,9 @@ pinning, checksum verification, and caching so CI pipelines and development
 workflows don't need to install Deno separately or manage platform-specific
 binaries.
 
-Generic by design: the extension doesn't impose any project structure or
-command conventions. You specify the Deno version and the arguments — it
-downloads the right binary and runs whatever you tell it to.
+Generic by design: the extension doesn't impose any project structure or command
+conventions. You specify the Deno version and the arguments — it downloads the
+right binary and runs whatever you tell it to.
 
 ## Installation
 
@@ -29,15 +29,14 @@ downloaded and cached.
 
 ### Install Deno
 
-Download and cache a specific Deno version without running anything. Useful as
-a preflight step in CI to separate download time from execution time.
+Download and cache a specific Deno version without running anything. Useful as a
+preflight step in CI to separate download time from execution time.
 
 ```bash
 swamp model method run deno install --json
 ```
 
-Returns an `installResult` resource with the binary path, version, and
-platform.
+Returns an `installResult` resource with the binary path, version, and platform.
 
 ### Run a Command
 
@@ -138,8 +137,8 @@ steps:
   - run: swamp model method run deno run --input 'args:json=["install", "--frozen"]' --json
 ```
 
-The binary download is cached across steps — only the first invocation hits
-the network.
+The binary download is cached across steps — only the first invocation hits the
+network.
 
 ### Run Codegen Tasks
 
@@ -158,10 +157,10 @@ swamp model method run deno task \
 
 ## Command Output
 
-Both `run` and `task` write a `commandResult` resource with stdout, stderr,
-exit code, and the command string. If the command exits with a non-zero exit
-code, the method **fails the step** after writing the resource — so the output
-is still retrievable via `swamp data get` for debugging, but the workflow step
+Both `run` and `task` write a `commandResult` resource with stdout, stderr, exit
+code, and the command string. If the command exits with a non-zero exit code,
+the method **fails the step** after writing the resource — so the output is
+still retrievable via `swamp data get` for debugging, but the workflow step
 reports the correct failure status.
 
 ```json
@@ -185,9 +184,9 @@ swamp data query deno 'tags.command.startsWith("deno test")'
 
 ## Binary Management
 
-The extension downloads Deno binaries from `dl.deno.land` and caches them
-under `.swamp/deno-runner/bin/<version>/deno` (`deno.exe` on Windows). On
-first run for a given version, it:
+The extension downloads Deno binaries from `dl.deno.land` and caches them under
+`.swamp/deno-runner/bin/<version>/deno` (`deno.exe` on Windows). On first run
+for a given version, it:
 
 1. Downloads the platform-appropriate archive (zip)
 2. Verifies the SHA-256 checksum when available
@@ -195,26 +194,30 @@ first run for a given version, it:
    (download → temp → rename)
 4. Caches for subsequent runs
 
-No manual binary management is needed — set the `version` in global
-arguments and the extension handles the rest. Supported platforms:
+A download that receives no data for 30 seconds, waiting for the server's answer
+included, is stopped and tried again, up to three attempts, so a stalled
+connection fails with a clear error instead of hanging the run.
 
-| Platform         | Archive                              |
-| ---------------- | ------------------------------------ |
-| Linux x64        | `deno-x86_64-unknown-linux-gnu.zip`  |
-| Linux ARM64      | `deno-aarch64-unknown-linux-gnu.zip` |
-| macOS x64        | `deno-x86_64-apple-darwin.zip`       |
-| macOS ARM64      | `deno-aarch64-apple-darwin.zip`      |
-| Windows x64      | `deno-x86_64-pc-windows-msvc.zip`    |
+No manual binary management is needed — set the `version` in global arguments
+and the extension handles the rest. Supported platforms:
+
+| Platform    | Archive                              |
+| ----------- | ------------------------------------ |
+| Linux x64   | `deno-x86_64-unknown-linux-gnu.zip`  |
+| Linux ARM64 | `deno-aarch64-unknown-linux-gnu.zip` |
+| macOS x64   | `deno-x86_64-apple-darwin.zip`       |
+| macOS ARM64 | `deno-aarch64-apple-darwin.zip`      |
+| Windows x64 | `deno-x86_64-pc-windows-msvc.zip`    |
 
 Deno publishes no Windows ARM64 build, so that platform is not supported.
 
 ## Methods
 
-| Method    | Description                                                          |
-| --------- | -------------------------------------------------------------------- |
-| `install` | Download and cache a Deno version, return the binary path            |
-| `run`     | Run an arbitrary `deno` subcommand with the specified arguments      |
-| `task`    | Run a named task from `deno.json` with optional extra arguments      |
+| Method    | Description                                                     |
+| --------- | --------------------------------------------------------------- |
+| `install` | Download and cache a Deno version, return the binary path       |
+| `run`     | Run an arbitrary `deno` subcommand with the specified arguments |
+| `task`    | Run a named task from `deno.json` with optional extra arguments |
 
 ## Resources
 

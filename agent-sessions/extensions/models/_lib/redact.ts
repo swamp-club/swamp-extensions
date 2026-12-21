@@ -49,9 +49,10 @@ const OPEN_HEREDOC =
   /(?<!<|\$\(\([^)\n]*)<<(?!<|EOF …)-?\s*['"]?([A-Za-z_]\w*)['"]?([^\n]*)\n[\s\S]*$/;
 
 // The harness's per-session scratch folder, e.g.
-// /tmp/nix-shell.ABC/claude-1000/<project>/<session>/scratchpad/x.txt.
+// /tmp/nix-shell.ABC/claude-1000/<project>/<session>/scratchpad/x.txt. It ends
+// at a shell separator, so the command chained after it stays a command.
 const SCRATCH =
-  /(?:\/tmp|\/var\/folders\/[^\s'"]+?)\/(?:[\w.-]+\/)?claude-\d+\/[^\s'"]+/g;
+  /(?:\/tmp|\/var\/folders\/[^\s'"]+?)\/(?:[\w.-]+\/)?claude-\d+\/[^\s'";&|()<>]+/g;
 
 // A 40-hex string is shortened where it reads as a git SHA (a git command,
 // a ref after @ or #, a /commit/ URL, sha1:); elsewhere it may be a key, and

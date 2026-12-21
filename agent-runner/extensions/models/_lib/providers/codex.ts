@@ -1,4 +1,5 @@
 import { z } from "npm:zod@4.6.7";
+import { fetchGuarded } from "../download.ts";
 import { UntarStream } from "jsr:@std/tar@0.1.10/untar-stream";
 import type {
   AgentProvider,
@@ -117,17 +118,15 @@ export const codexProvider: AgentProvider = {
     const url = npmTarballUrl(platform, version);
 
     try {
-      const resp = await fetch(url, { signal });
-      if (!resp.ok || !resp.body) {
-        await resp.body?.cancel();
-        throw new Error(
-          `Failed to download Codex CLI ${version} for ${platform}: ` +
-            `${resp.status} ${resp.statusText}`,
-        );
-      }
-
       await Deno.mkdir(extractDir, { recursive: true });
-      await extractTarball(resp.body, extractDir, platform);
+      // A stalled download fails here instead of hanging the run; it streams
+      // into the unpacker, so it is not retried.
+      await fetchGuarded(
+        url,
+        `Codex CLI ${version} for ${platform}`,
+        (body) => extractTarball(body, extractDir, platform),
+        { signal },
+      );
 
       const tripleDir = await findVendorTriple(`${extractDir}/package/vendor`);
       if (!tripleDir || !(await findBinary(tripleDir, name))) {

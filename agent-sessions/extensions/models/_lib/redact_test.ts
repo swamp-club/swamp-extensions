@@ -66,6 +66,15 @@ Deno.test("redact: the harness scratch folder is masked", () => {
     "cat $SCRATCH",
   );
   assertEquals(redact("ls /tmp/claude-501/p/q", CTX), "ls $SCRATCH");
+  // a separator after the path ends it, so the next command survives
+  assertEquals(
+    redact("cd /tmp/claude-501/p/q; swamp behavior run b built", CTX),
+    "cd $SCRATCH; swamp behavior run b built",
+  );
+  assertEquals(
+    redact("ls /tmp/claude-501/p&&echo ok|tail >/tmp/claude-501/x", CTX),
+    "ls $SCRATCH&&echo ok|tail >$SCRATCH",
+  );
 });
 
 Deno.test("redact: git SHAs and sha256 digests are shortened, a bare 64-hex value is redacted", () => {

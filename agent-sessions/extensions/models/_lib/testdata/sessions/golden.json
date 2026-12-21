@@ -712,7 +712,7 @@
               "start": 1285561,
               "end": 1287738,
               "ok": true,
-              "text": "f=$SCRATCH for i in $(seq 1 40); do grep -q \"http\" $f && break; sleep 0.5; done; cat $f",
+              "text": "f=$SCRATCH; for i in $(seq 1 40); do grep -q \"http\" $f && break; sleep 0.5; done; cat $f",
               "label": "neutral",
               "category": "read-only shell",
               "rule": "all programs are read-only"
@@ -966,7 +966,7 @@
               "start": 2081364,
               "end": 2082174,
               "ok": true,
-              "text": "S=$SCRATCH rm -rf $S/gt && mkdir -p $S/gt && git clone -q ~/sc/demos/track-star $S/gt/repo && cd $S/gt/repo && git remote remove origin && SHA=$(git rev-parse HEAD) && git fetch . $SHA && echo ‹text, 10 chars›; git worktree add --detach $S/gt/wt $SHA >/dev/null 2>&1 && echo ‹text, 9 chars›",
+              "text": "S=$SCRATCH; rm -rf $S/gt && mkdir -p $S/gt && git clone -q ~/sc/demos/track-star $S/gt/repo && cd $S/gt/repo && git remote remove origin && SHA=$(git rev-parse HEAD) && git fetch . $SHA && echo ‹text, 10 chars›; git worktree add --detach $S/gt/wt $SHA >/dev/null 2>&1 && echo ‹text, 9 chars›",
               "label": "bypass",
               "category": "git — covered by @swamp/git",
               "rule": "program = git; @swamp/git is installed in this repo"
@@ -978,7 +978,7 @@
               "start": 2087704,
               "end": 2090330,
               "ok": true,
-              "text": "S=$SCRATCH cd . && git -C $S/gt/repo worktree remove $S/gt/wt; swamp model create @swamp/git scratch-git --global-arg repoPath=$S/gt/repo --global-arg remote=. --json >/dev/null && SHA=$(git -C $S/gt/repo rev-parse HEAD) && swamp model method run scratch-git ensure_worktree --input path=$S/gt/checks/$SHA --input branch=check/$SHA --input base=$SHA --input expectedBaseCommit=$SHA --input root=$S/gt/checks 2>&1 | tail -15; git -C $S/gt/checks/$SHA rev-parse HEAD",
+              "text": "S=$SCRATCH; cd . && git -C $S/gt/repo worktree remove $S/gt/wt; swamp model create @swamp/git scratch-git --global-arg repoPath=$S/gt/repo --global-arg remote=. --json >/dev/null && SHA=$(git -C $S/gt/repo rev-parse HEAD) && swamp model method run scratch-git ensure_worktree --input path=$S/gt/checks/$SHA --input branch=check/$SHA --input base=$SHA --input expectedBaseCommit=$SHA --input root=$S/gt/checks 2>&1 | tail -15; git -C $S/gt/checks/$SHA rev-parse HEAD",
               "label": "swamp",
               "category": "swamp model create",
               "rule": "program = swamp"
@@ -990,7 +990,7 @@
               "start": 2098006,
               "end": 2101238,
               "ok": true,
-              "text": "S=$SCRATCH cd . && deno --version | head -1; swamp behavior type describe @swamp/deno-runner --json | jq '.globalArguments'; swamp model create @swamp/deno-runner scratch-deno --json >/dev/null && swamp model method run scratch-deno task --input taskName=check --input workingDir=$S/gt/checks/‹redacted› 2>&1 | tail -25",
+              "text": "S=$SCRATCH; cd . && deno --version | head -1; swamp behavior type describe @swamp/deno-runner --json | jq '.globalArguments'; swamp model create @swamp/deno-runner scratch-deno --json >/dev/null && swamp model method run scratch-deno task --input taskName=check --input workingDir=$S/gt/checks/‹redacted› 2>&1 | tail -25",
               "label": "swamp",
               "category": "swamp behavior type",
               "rule": "program = swamp"
@@ -1002,7 +1002,7 @@
               "start": 2105948,
               "end": 2112353,
               "ok": true,
-              "text": "S=$SCRATCH cd . && swamp model delete scratch-deno --force --json >/dev/null 2>&1 || swamp model delete scratch-deno --json; swamp model create @swamp/deno-runner scratch-deno --global-arg version=2.9.7 --json >/dev/null && swamp model method run scratch-deno task --input taskName=check --input workingDir=$S/gt/checks/‹redacted› 2>&1 | tail -25",
+              "text": "S=$SCRATCH; cd . && swamp model delete scratch-deno --force --json >/dev/null 2>&1 || swamp model delete scratch-deno --json; swamp model create @swamp/deno-runner scratch-deno --global-arg version=2.9.7 --json >/dev/null && swamp model method run scratch-deno task --input taskName=check --input workingDir=$S/gt/checks/‹redacted› 2>&1 | tail -25",
               "label": "swamp",
               "category": "swamp model delete",
               "rule": "program = swamp"
@@ -1050,7 +1050,7 @@
               "start": 2157890,
               "end": 2165172,
               "ok": true,
-              "text": "S=$SCRATCH cd . && deno fmt extensions/behaviors/git_merge.ts >/dev/null 2>&1; swamp behavior type describe @swamp/git --json | jq -c '.methods[] | select(.name==\"merge\") | .name'\nR=$S/gt/repo; git -C $R worktree prune; git -C $R checkout -q -b ts-9 && echo x >> $R/README.md && git -C $R commit -qam ‹text, 11 chars› && C1=$(git -C $R rev-parse HEAD) && echo y >> $R/README.md && git -C $R commit -qam ‹text, 5 chars› && git -C $R checkout -q main\nswamp model create @swamp/git scratch-git --global-arg repoPath=$R --json >/dev/null\necho ‹text, 17 chars›; swamp model method run scratch-git merge --input commit=$C1 --input branch=ts-9 2>&1 | grep -i \"error\\|moved\\|succeeded\\|failed\" | head -3\ngit -C $R branch -f ts-9 $C1\necho ‹text, 16 chars›; swamp model method run scratch-git merge --input commit=$C1 --input branch=ts-9 2>&1 | grep -iE \"error|succeeded|failed|mainCommit|branchDeleted\" | head -5\ngit -C $R checkout -q -b ts-10 HEAD~1 && echo z >> $R/README.md && git -C $R commit -qam diverg…",
+              "text": "S=$SCRATCH; cd . && deno fmt extensions/behaviors/git_merge.ts >/dev/null 2>&1; swamp behavior type describe @swamp/git --json | jq -c '.methods[] | select(.name==\"merge\") | .name'\nR=$S/gt/repo; git -C $R worktree prune; git -C $R checkout -q -b ts-9 && echo x >> $R/README.md && git -C $R commit -qam ‹text, 11 chars› && C1=$(git -C $R rev-parse HEAD) && echo y >> $R/README.md && git -C $R commit -qam ‹text, 5 chars› && git -C $R checkout -q main\nswamp model create @swamp/git scratch-git --global-arg repoPath=$R --json >/dev/null\necho ‹text, 17 chars›; swamp model method run scratch-git merge --input commit=$C1 --input branch=ts-9 2>&1 | grep -i \"error\\|moved\\|succeeded\\|failed\" | head -3\ngit -C $R branch -f ts-9 $C1\necho ‹text, 16 chars›; swamp model method run scratch-git merge --input commit=$C1 --input branch=ts-9 2>&1 | grep -iE \"error|succeeded|failed|mainCommit|branchDeleted\" | head -5\ngit -C $R checkout -q -b ts-10 HEAD~1 && echo z >> $R/README.md && git -C $R commit -qam diver…",
               "truncated": true,
               "label": "swamp",
               "category": "swamp behavior type",
@@ -1063,7 +1063,7 @@
               "start": 2177469,
               "end": 2179005,
               "ok": true,
-              "text": "swamp model delete scratch-git --force --json >/dev/null; rm -rf $SCRATCH sed -n 1,200p ~/.claude/skills/swamp/references/workflow/guide.md | grep -v \"^$\" | head -150",
+              "text": "swamp model delete scratch-git --force --json >/dev/null; rm -rf $SCRATCH; sed -n 1,200p ~/.claude/skills/swamp/references/workflow/guide.md | grep -v \"^$\" | head -150",
               "label": "swamp",
               "category": "swamp model delete",
               "rule": "program = swamp"
@@ -2103,7 +2103,7 @@
               "start": 7108431,
               "end": 7111138,
               "ok": true,
-              "text": "swamp workflow run track-star-check --input commit=b43f56cfca --json > $SCRATCH 2>&1; echo ‹text, 7 chars›; jq -c '{status, runId: .id, jobs: [.jobs[]? | {name, status, steps: [.steps[]? | {name, status}]}]}' $SCRATCH ls ~/sc/demos/track-star-checks; git -C ~/sc/demos/track-star branch",
+              "text": "swamp workflow run track-star-check --input commit=b43f56cfca --json > $SCRATCH 2>&1; echo ‹text, 7 chars›; jq -c '{status, runId: .id, jobs: [.jobs[]? | {name, status, steps: [.steps[]? | {name, status}]}]}' $SCRATCH; ls ~/sc/demos/track-star-checks; git -C ~/sc/demos/track-star branch",
               "label": "swamp",
               "category": "swamp workflow run",
               "rule": "program = swamp"
@@ -2661,7 +2661,7 @@
               "start": 9406222,
               "end": 9407893,
               "ok": true,
-              "text": "F=$SCRATCH jq -c '[.findings[] | {id, severity}]' $F; swamp model @swamp/stagecraft/work-item method run record_artifact ts-3 --input name=a11y-review --input payload=@$F --input expectedStage=a11y-review --input expectedCycle=1 --input expectedEra=fd4386a2-1a47-4560-8cc5-f199925719a9 2>&1 | sed -n '/Executing/,/Completed/p'",
+              "text": "F=$SCRATCH; jq -c '[.findings[] | {id, severity}]' $F; swamp model @swamp/stagecraft/work-item method run record_artifact ts-3 --input name=a11y-review --input payload=@$F --input expectedStage=a11y-review --input expectedCycle=1 --input expectedEra=fd4386a2-1a47-4560-8cc5-f199925719a9 2>&1 | sed -n '/Executing/,/Completed/p'",
               "label": "swamp",
               "category": "swamp model method",
               "rule": "program = swamp"

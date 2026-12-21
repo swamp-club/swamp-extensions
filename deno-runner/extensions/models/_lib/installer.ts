@@ -6,6 +6,7 @@ import {
   ZipReader,
 } from "jsr:@zip-js/zip-js@2.8.22";
 import type { DenoRunnerLogger, Platform } from "./types.ts";
+import { downloadBytes, DownloadHttpError } from "./download.ts";
 
 const DOWNLOAD_BASE = "https://dl.deno.land/release";
 
@@ -51,12 +52,15 @@ export async function tryVerifyChecksum(
     ? `${baseUrl}/v${version}/${archiveFilename(platform)}.sha256`
     : checksumUrl(version, platform);
 
-  const resp = await fetch(url, { signal });
-  if (!resp.ok) {
-    await resp.body?.cancel();
-    return "skipped";
+  let text: string;
+  try {
+    text = new TextDecoder().decode(
+      await downloadBytes(url, `the checksum for Deno ${version}`, { signal }),
+    );
+  } catch (error) {
+    if (error instanceof DownloadHttpError) return "skipped";
+    throw error;
   }
-  const text = await resp.text();
   const expectedHash = text.trim().split(/\s+/)[0];
 
   if (!expectedHash) {
@@ -131,17 +135,15 @@ export async function ensureDeno(
 
   await Deno.mkdir(dir, { recursive: true });
 
-  const url = downloadUrl(version, platform);
-  const resp = await fetch(url, { signal });
-  if (!resp.ok) {
-    await resp.body?.cancel();
-    throw new Error(
-      `Failed to download Deno ${version} for ${platform}: ` +
-        `${resp.status} ${resp.statusText}`,
-    );
-  }
-
-  const zipData = new Uint8Array(await resp.arrayBuffer());
+  const zipData = await downloadBytes(
+    downloadUrl(version, platform),
+    `Deno ${version} for ${platform}`,
+    {
+      signal,
+      onRetry: (attempt, reason) =>
+        logger?.warn(`${reason}; trying again (attempt ${attempt})`),
+    },
+  );
 
   const checksumStatus = await tryVerifyChecksum(
     zipData,
