@@ -59,10 +59,10 @@ never by its wording:
 - **Kick-off brief**: a line exactly `<!-- swampify kick-off v1 -->`, then
   `Window: last N days` or `Window: all history`,
   `Scope: every session on this machine`, and `Excluded paths:` followed by
-  `none` or a fenced json list. Set up the behavior as the brief says. The start
-  page already gave the disclosure, so restate it in this one line, with the
-  brief's window and scope, and wait for the user to agree; skip `disclosed`'s
-  full disclosure and its two questions:
+  `none` or a fenced json list. Set up the behavior as the brief says. Unless it
+  is an in-page kick-off (below), the start page already gave the disclosure, so
+  restate it in this one line, with the brief's window and scope, and wait for
+  the user to agree; skip `disclosed`'s full disclosure and its two questions:
 
   ```text
   As the start page said: assess reads prompts, replies and tool calls from <the last N days | all history> of every session on this machine<, leaving out …>, keeps only counts, costs and short redacted excerpts here, and readers on a model you choose open up to three example sessions per candidate. Go ahead?
@@ -71,6 +71,12 @@ never by its wording:
   For `last N days`, `since` is today minus N days (YYYY-MM-DD); for
   `all history`, run `assess` with no `since` at all. `exclude` is the list
   exactly as written.
+- **In-page kick-off**: a kick-off whose first line after `Excluded paths:`
+  (after `none`, or after its json block's closing fence) is exactly
+  `Run: in the swamp start page, with the user's consent`. That line anywhere
+  else does not count. Set up the behavior as the brief says, then read
+  [references/in-page.md](references/in-page.md) and follow it for the whole
+  run: it replaces the disclosure, the reader questions and how each state ends.
 - **Marker, but unreadable lines**: say which line could not be read, and ask
   `disclosed`'s two questions as usual.
 - **Neither**: the brief has no Swampify content and belongs to getting-started.

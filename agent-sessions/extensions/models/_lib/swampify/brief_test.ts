@@ -10,6 +10,7 @@ import {
   classifySwampifyBrief,
   readSwampifyPageLink,
   SWAMPIFY_KICKOFF_ALL_HISTORY_LINE,
+  SWAMPIFY_KICKOFF_IN_PAGE_LINE,
   SWAMPIFY_KICKOFF_MARKER,
   SWAMPIFY_KICKOFF_SCOPE_LINE,
   SWAMPIFY_PAGE_LINK_LABEL,
@@ -101,6 +102,7 @@ const PAGE_URL = "http://127.0.0.1:41929/dashboard/w/swampify/swampify";
 function kickoffText(
   windowDays: number | "all",
   exclude: readonly string[],
+  inPage = false,
 ): string {
   return [
     "Swampify kick-off: start from your past sessions",
@@ -113,6 +115,7 @@ function kickoffText(
     ...(exclude.length === 0
       ? ["Excluded paths: none"]
       : ["Excluded paths:", "", "```json", JSON.stringify(exclude), "```"]),
+    ...(inPage ? [SWAMPIFY_KICKOFF_IN_PAGE_LINE] : []),
     "",
     "1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.",
     "2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.",
@@ -155,6 +158,7 @@ Deno.test("brief: a kick-off brief gives its window and no excluded paths", () =
     kind: "kickoff",
     window: { days: 30 },
     exclude: [],
+    inPage: false,
   });
 });
 
@@ -164,6 +168,7 @@ Deno.test("brief: a kick-off brief gives its excluded paths verbatim", () => {
     kind: "kickoff",
     window: { days: 7 },
     exclude,
+    inPage: false,
   });
 });
 
@@ -173,6 +178,7 @@ Deno.test("brief: a kick-off brief written with CRLF reads the same", () => {
     kind: "kickoff",
     window: { days: 90 },
     exclude: ["~/a"],
+    inPage: false,
   });
 });
 
@@ -271,6 +277,7 @@ Deno.test("brief: a kick-off brief with the page line keeps its kind and gives t
     kind: "kickoff",
     window: { days: 7 },
     exclude: ["~/src/client-repo"],
+    inPage: false,
   });
   assertEquals(readSwampifyPageLink(brief), PAGE_URL);
 });
@@ -374,12 +381,13 @@ Deno.test("brief: the all-history window line is the pinned text and reads as al
     kind: "kickoff",
     window: "all",
     exclude: ["~/src/client-repo"],
+    inPage: false,
   });
   // 180 and 365 days keep the day-count line.
   for (const days of [180, 365]) {
     assertEquals(
       classifySwampifyBrief(startBrief(kickoffText(days, []))),
-      { kind: "kickoff", window: { days }, exclude: [] },
+      { kind: "kickoff", window: { days }, exclude: [], inPage: false },
     );
   }
   // Only the exact line counts: anything else is unreadable, never guessed.
@@ -396,4 +404,30 @@ Deno.test("brief: the all-history window line is the pinned text and reads as al
       { kind: "kickoff-unreadable", reason: "no Window line" },
     );
   }
+});
+
+Deno.test("brief: an in-page kick-off is read as in the page, with the pinned line", () => {
+  assertEquals(
+    SWAMPIFY_KICKOFF_IN_PAGE_LINE,
+    "Run: in the swamp start page, with the user's consent",
+  );
+  assertEquals(
+    classifySwampifyBrief(startBrief(kickoffText(30, ["~/a"], true))),
+    { kind: "kickoff", window: { days: 30 }, exclude: ["~/a"], inPage: true },
+  );
+});
+
+Deno.test("brief: the in-page line counts only right after the excluded paths", () => {
+  const inSteps = startBrief(kickoffText(30, ["~/a"])).replace(
+    "3. Follow the swampify skill",
+    `${SWAMPIFY_KICKOFF_IN_PAGE_LINE}\n3. Follow the swampify skill`,
+  );
+  assertEquals(
+    classifySwampifyBrief(inSteps),
+    { kind: "kickoff", window: { days: 30 }, exclude: ["~/a"], inPage: false },
+  );
+  assertEquals(
+    classifySwampifyBrief(startBrief(kickoffText(30, [], true))),
+    { kind: "kickoff", window: { days: 30 }, exclude: [], inPage: true },
+  );
 });

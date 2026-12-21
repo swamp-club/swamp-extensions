@@ -59,6 +59,14 @@ const WINDOW_LINE = /^Window: last ([1-9][0-9]{0,2}) days?$/;
  */
 export const SWAMPIFY_KICKOFF_ALL_HISTORY_LINE = "Window: all history";
 
+/**
+ * Marks a kick-off the start page runs beside its own terminal, after the user
+ * agreed there. Swamp core's kick-off test pins the same text. A skill older
+ * than this line reads the kick-off as before.
+ */
+export const SWAMPIFY_KICKOFF_IN_PAGE_LINE =
+  "Run: in the swamp start page, with the user's consent";
+
 /** A kick-off's window: the last N days, or all history. */
 export type SwampifyKickoffWindow = { readonly days: number } | "all";
 const EXCLUDED_NONE = "Excluded paths: none";
@@ -75,6 +83,8 @@ export type SwampifyBrief =
     readonly kind: "kickoff";
     readonly window: SwampifyKickoffWindow;
     readonly exclude: readonly string[];
+    /** run in the start page: consent given there, options shown beside it */
+    readonly inPage: boolean;
   }
   /** a kick-off marker whose window, scope or excluded paths cannot be read */
   | { readonly kind: "kickoff-unreadable"; readonly reason: string }
@@ -87,12 +97,13 @@ function lines(text: string): string[] {
   return text.split(/\r\n|\r|\n/).map((l) => l.trim());
 }
 
+/** the paths and the index of the block's last line, or why they cannot be read */
 function readExcluded(
   all: readonly string[],
   at: number,
-): readonly string[] | string {
+): { paths: readonly string[]; end: number } | string {
   const line = all[at];
-  if (line === EXCLUDED_NONE) return [];
+  if (line === EXCLUDED_NONE) return { paths: [], end: at };
   if (line !== EXCLUDED_LIST) return "no Excluded paths line";
   let i = at + 1;
   while (i < all.length && all[i] === "") i++;
@@ -111,7 +122,7 @@ function readExcluded(
   ) {
     return "the Excluded paths block is not a list of paths";
   }
-  return parsed as string[];
+  return { paths: parsed as string[], end };
 }
 
 /** Reads a brief's text; only a brief under start's header is a brief. */
@@ -147,9 +158,15 @@ export function classifySwampifyBrief(text: string): SwampifyBrief {
     i > scopeAt && (l === EXCLUDED_NONE || l === EXCLUDED_LIST)
   );
   if (excludedAt === -1) return unreadable("no Excluded paths line");
-  const exclude = readExcluded(all, excludedAt);
-  if (typeof exclude === "string") return unreadable(exclude);
-  return { kind: "kickoff", window, exclude };
+  const excluded = readExcluded(all, excludedAt);
+  if (typeof excluded === "string") return unreadable(excluded);
+  const exclude = excluded.paths;
+  // only where core writes it: the first line after the excluded paths, never
+  // further down among the steps
+  let next = excluded.end + 1;
+  while (next < all.length && all[next] === "") next++;
+  const inPage = all[next] === SWAMPIFY_KICKOFF_IN_PAGE_LINE;
+  return { kind: "kickoff", window, exclude, inPage };
 }
 
 /**
