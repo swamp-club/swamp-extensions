@@ -405,11 +405,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBoxEdge/dataBoxEdgeDevices/orders. Registered at `@swamp/azure/databoxedge/data-box-edge-device-order`. */
 export const model = {
   type: "@swamp/azure/databoxedge/data-box-edge-device-order",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

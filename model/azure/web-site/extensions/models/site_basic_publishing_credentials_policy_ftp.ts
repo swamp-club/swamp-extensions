@@ -275,7 +275,14 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/sites/basicPublishingCredentialsPolicies. Registered at `@swamp/azure/web-site/site-basic-publishing-credentials-policy-ftp`. */
 export const model = {
   type: "@swamp/azure/web-site/site-basic-publishing-credentials-policy-ftp",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     state: {

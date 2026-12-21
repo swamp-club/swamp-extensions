@@ -23,6 +23,13 @@ import {
 import type { SwaggerHistory } from "./swagger.ts";
 import { DEFAULT_LIST, identity, operationNames } from "./modelNames.ts";
 import { isWritable, writableFieldPaths, ZodEmitter } from "./zodEmitter.ts";
+import {
+  describeOperation,
+  type Field,
+  type OpDescriptor,
+  q,
+  segmentKeys,
+} from "./operationShape.ts";
 
 /** Lifecycle method names; an action with one of these names is renamed. */
 const RESERVED = new Set(["create", "get", "update", "delete", "list", "sync"]);
@@ -31,10 +38,8 @@ const RESERVED = new Set(["create", "get", "update", "delete", "list", "sync"]);
  * Actions whose response is stored in the vault-backed `secretResult`
  * resource even when no field is marked @secret (e.g. storage listKeys).
  */
-const SECRET_ACTION =
+export const SECRET_ACTION =
   /keys?$|secrets?$|credentials?$|connectionstrings?$|sas$|sas(uri|url)s?$|callbackurls?$|token$|tokens$|password$|^regenerate|^grantaccess|applicationsettings|appsettings|publishingcredentials|accessprofile|kubeconfigs?$|bootdiagnosticsdata$|vpnclientpackage|vpnprofile/i;
-
-const q = (s: string) => JSON.stringify(s);
 
 export interface AzureModelInput {
   resource: IrResource;
@@ -51,26 +56,6 @@ export interface AzureModelInput {
   name?: { extension: string; slug: string; fileName: string };
   /** Its published method names by operation (modelNames.ts operationKey). */
   publishedMethods?: Record<string, string>;
-}
-
-/** A method argument and the name it has on the wire. */
-interface ArgMapping {
-  arg: string;
-  wire: string;
-}
-
-interface OpDescriptor {
-  verb: string;
-  path: string;
-  lro: boolean;
-  query: ArgMapping[];
-  bodyFields: ArgMapping[] | null;
-  bodyArg: string | null;
-  returnsBody: boolean;
-  versions: string[];
-  /** Path parameters spelled differently from the instance path, or its own. */
-  pathArgs?: Record<string, string>;
-  headers?: ArgMapping[];
 }
 
 export interface AzureModelReport {
@@ -403,138 +388,24 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
     ...identNames,
     ...globals.keys(),
   ]);
-  const argName = (wire: string, taken: Set<string>): string => {
-    let arg = globalNames.has(wire) || taken.has(wire) ? `${wire}Arg` : wire;
-    for (let i = 2; globalNames.has(arg) || taken.has(arg); i++) {
-      arg = `${wire}Arg${i}`;
-    }
-    taken.add(arg);
-    return arg;
-  };
   const ops: Record<string, OpDescriptor> = {};
-  // Path parameters are matched to the instance path by the type segment
-  // before them, and how often that segment has appeared (ProviderHub nests
-  // resourcetypeRegistrations twice), so an operation that spells one
-  // differently (virtualHubs/{hubName} vs {virtualHubName}) still fills it
-  // from the same global argument.
-  const segmentKeys = (p: string): (string | null)[] => {
-    const segs = p.split("/");
-    const seen = new Map<string, number>();
-    return segs.map((seg, i) => {
-      if (!/^\{.+\}$/.test(seg)) return null;
-      const type = (segs[i - 1] ?? "").toLowerCase();
-      const n = seen.get(type) ?? 0;
-      seen.set(type, n + 1);
-      return `${type}#${n}`;
-    });
-  };
   const instanceByType = new Map<string, string>();
   const instanceSegs = path.split("/");
   segmentKeys(path).forEach((k, i) => {
     if (k) instanceByType.set(k, pathParams[instanceSegs[i].slice(1, -1)]);
   });
-
-  interface Field {
-    arg: string;
-    field: string;
-  }
   /** Builds an operation's descriptor and its method-argument fields. */
   const describe = (
     op: IrOperation,
     withBody: boolean,
     taken = new Set<string>(),
-  ): { desc: OpDescriptor; fields: Field[] } => {
-    const fields: Field[] = [];
-    const pathArgs: Record<string, string> = {};
-    const segs = op.path.split("/");
-    segmentKeys(op.path).forEach((k, i) => {
-      if (!k) return;
-      const param = segs[i].slice(1, -1);
-      const global = instanceByType.get(k);
-      if (global) {
-        if (pathParams[param] !== global) pathArgs[param] = global;
-        return;
-      }
-      if (pathParams[param]) return;
-      // A parameter only this operation has becomes a required argument.
-      const arg = argName(param, taken);
-      pathArgs[param] = arg;
-      fields.push({
-        arg,
-        field: `    ${q(arg)}: z.string().describe(${
-          q(`Path parameter ${param}.`)
-        }),`,
-      });
-    });
-    const headers: ArgMapping[] = [];
-    for (const p of op.headers ?? []) {
-      const arg = argName(p.name, taken);
-      headers.push({ arg, wire: p.name });
-      fields.push({ arg, field: `    ${q(arg)}: ${em.param(p, p.optional)},` });
-    }
-    const query: ArgMapping[] = [];
-    for (const p of op.query) {
-      const arg = argName(p.name, taken);
-      query.push({ arg, wire: p.name });
-      fields.push({ arg, field: `    ${q(arg)}: ${em.param(p, p.optional)},` });
-    }
-    let bodyFields: ArgMapping[] | null = null;
-    let bodyArg: string | null = null;
-    if (withBody && op.body) {
-      const m = op.body.model ? em.model(op.body.type) : null;
-      if (m) {
-        bodyFields = [];
-        // A polymorphic body (a restore request keyed on objectType) offers
-        // every subtype's fields; one with different models per subtype
-        // accepts them all.
-        const byName = new Map<string, IrProp[]>();
-        for (const p of fieldsOf(m)) {
-          if (!isWritable(p) || op.query.some((x) => x.name === p.name)) {
-            continue;
-          }
-          const seen = byName.get(p.name) ?? [];
-          if (!seen.some((x) => x.type === p.type)) seen.push(p);
-          byName.set(p.name, seen);
-        }
-        for (const [name, ps] of byName) {
-          const arg = argName(name, taken);
-          bodyFields.push({ arg, wire: name });
-          fields.push({
-            arg,
-            field: `    ${q(arg)}: ${
-              ps.length === 1 ? em.prop(ps[0], "in", true) : em.decorate(
-                ps[0],
-                em.merged(ps.map((x) => x.type)),
-                "in",
-                true,
-              )
-            },`,
-          });
-        }
-      } else {
-        bodyArg = argName("body", taken);
-        fields.push({
-          arg: bodyArg,
-          field: `    ${q(bodyArg)}: ${
-            em.type(op.body.type, "in")
-          }.describe("Request body").optional(),`,
-        });
-      }
-    }
-    const desc: OpDescriptor = {
-      verb: op.verb,
-      path: op.path,
-      lro: op.lro,
-      query,
-      bodyFields,
-      bodyArg,
-      returnsBody: op.response !== undefined,
-      versions: opVersions(op),
-    };
-    if (Object.keys(pathArgs).length) desc.pathArgs = pathArgs;
-    if (headers.length) desc.headers = headers;
-    return { desc, fields };
-  };
+  ): { desc: OpDescriptor; fields: Field[] } =>
+    describeOperation(
+      { em, globalNames, pathParams, instanceByType, opVersions },
+      op,
+      withBody,
+      taken,
+    );
   // The read's required arguments (path, header and query), which every
   // method that re-reads the resource afterwards also needs.
   const readDescribed = describe(read, false);

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/edge"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Edge infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: config_template_metadata, config_template_version_config_template_schema, config_template, context, diagnostic, disconnected_operation_image_artifact, disconnected_operation_image, disconnected_operation, hierarchy_configuration_metadata_version, hierarchy_configuration_metadata, job, schema, site_at_subscription, site_at_tenant, site, solution_deployment, solution_metadata_version, solution_metadata, solution_template_version_solution_schema, solution_template, target_solution_instance_history, target_solution, target
+  - Updated: config_template_metadata, config_template_version_config_template_schema, config_template_version, config_template, configuration_dynamic_configuration_version, configuration_dynamic_configuration, configuration_reference, configuration, context_site_reference, context_workflow_version_execution, context_workflow_version, context_workflow, context, diagnostic, disconnected_operation_hardware_setting, disconnected_operation_image_artifact, disconnected_operation_image, disconnected_operation, hierarchy_configuration_metadata_version, hierarchy_configuration_metadata, job, schema_dynamic_schema_version, schema_dynamic_schema, schema_reference, schema_version, schema, site_at_subscription, site_at_tenant, site, solution_deployment, solution_metadata_version, solution_metadata, solution_template_version_solution_schema, solution_template_version, solution_template, target_solution_instance_history, target_solution_instance, target_solution_version, target_solution, target, workflow_version_execution, workflow_version, workflow
 models:
   - config_template.ts
   - config_template_metadata.ts

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/apicenter"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ApiCenter infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,9 +12,11 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: deleted_service, service
+  - Added: provider
+  - Updated: deleted_service, service_metadata_schema, service_workspace_api_deployment, service_workspace_api_source, service_workspace_api_version_definition, service_workspace_api_version, service_workspace_api, service_workspace_environment, service_workspace, service
 models:
   - deleted_service.ts
+  - provider.ts
   - service.ts
   - service_metadata_schema.ts
   - service_workspace.ts

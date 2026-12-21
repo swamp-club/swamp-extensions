@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/keyvault"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.KeyVault infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: location_deleted_managed_hs_m, location_deleted_vault, managed_hs_m_key_version, vault_key_version, vault_network_security_perimeter_configuration, vault_secret, vault
+  - Added: provider
+  - Updated: location_deleted_managed_hs_m, location_deleted_vault, managed_hs_m_key_version, managed_hs_m_key, managed_hs_m_private_endpoint_connection, managed_hs_m, vault_key_version, vault_key, vault_network_security_perimeter_configuration, vault_private_endpoint_connection, vault_secret, vault
 models:
   - location_deleted_managed_hs_m.ts
   - location_deleted_vault.ts
@@ -20,6 +21,7 @@ models:
   - managed_hs_m_key.ts
   - managed_hs_m_key_version.ts
   - managed_hs_m_private_endpoint_connection.ts
+  - provider.ts
   - vault.ts
   - vault_key.ts
   - vault_key_version.ts

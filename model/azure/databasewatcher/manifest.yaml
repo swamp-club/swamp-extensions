@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/databasewatcher"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DatabaseWatcher infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: watcher_health_validation, watcher
+  - Updated: watcher_alert_rule_resource, watcher_health_validation, watcher_shared_private_link_resource, watcher_target, watcher
 models:
   - watcher.ts
   - watcher_alert_rule_resource.ts

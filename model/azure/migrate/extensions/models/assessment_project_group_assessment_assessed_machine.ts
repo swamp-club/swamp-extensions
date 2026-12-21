@@ -427,7 +427,7 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/migrate/assessment-project-group-assessment-assessed-machine",
-  version: "2026.12.18.2",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -439,6 +439,11 @@ export const model = {
       toVersion: "2026.12.18.2",
       description:
         "Added: subscriptionId, resourceGroupName, projectName, groupName, assessmentName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

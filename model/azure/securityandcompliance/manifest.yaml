@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/securityandcompliance"
-version: "2026.12.18.2"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.SecurityAndCompliance infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: private_link_services_for_o365_management_activity_api_private_endpo_4cd2997c
+  - Updated: location_operationresult, private_link_services_for_edm_upload_private_endpoint_connection, private_link_services_for_edm_upload_resource, private_link_services_for_edm_upload, private_link_services_for_m365_compliance_center_private_endpoint_connection, private_link_services_for_m365_compliance_center_resource, private_link_services_for_m365_compliance_center, private_link_services_for_m365_security_center_private_endpoint_connection, private_link_services_for_m365_security_center_resource, private_link_services_for_m365_security_center, private_link_services_for_mip_policy_sync_private_endpoint_connection, private_link_services_for_mip_policy_sync_resource, private_link_services_for_mip_policy_sync, private_link_services_for_o365_management_activity_api_private_endpo_4cd2997c, private_link_services_for_o365_management_activity_api_resource, private_link_services_for_o365_management_activity_api, private_link_services_for_scc_powershell_private_endpoint_connection, private_link_services_for_scc_powershell_resource, private_link_services_for_scc_powershell
 models:
   - location_operationresult.ts
   - private_link_services_for_edm_upload.ts

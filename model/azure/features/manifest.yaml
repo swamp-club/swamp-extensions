@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/features"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Features infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,9 +12,11 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: feature_provider_subscription_feature_registration
+  - Added: provider
+  - Updated: feature_provider_subscription_feature_registration
 models:
   - feature_provider_subscription_feature_registration.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

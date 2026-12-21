@@ -633,12 +633,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/applicationGroups/applications. Registered at `@swamp/azure/desktopvirtualization/application-group-application`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/application-group-application",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, applicationGroupName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

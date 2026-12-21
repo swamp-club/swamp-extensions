@@ -739,12 +739,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Monitor/accounts/issues. Registered at `@swamp/azure/monitor/account-issue`. */
 export const model = {
   type: "@swamp/azure/monitor/account-issue",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, azureMonitorWorkspaceName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

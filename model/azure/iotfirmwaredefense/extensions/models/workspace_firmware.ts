@@ -662,7 +662,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.IoTFirmwareDefense/workspaces/firmwares. Registered at `@swamp/azure/iotfirmwaredefense/workspace-firmware`. */
 export const model = {
   type: "@swamp/azure/iotfirmwaredefense/workspace-firmware",
-  version: "2026.12.19.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -673,6 +673,11 @@ export const model = {
       toVersion: "2026.12.19.1",
       description:
         "Methods added: listByFirmware, cryptoCertificatesListByFirmware, cryptoKeysListByFirmware, cvesListByFirmware, generateBinaryHardeningDetails, listGenerateBinaryHardeningList, generateBinaryHardeningSummary, generateComponentDetails, listGenerateComponentList, listGenerateCryptoCertificateList, generateCryptoCertificateSummary, listGenerateCryptoKeyList, generateCryptoKeySummary, listGenerateCveList, generateCveSummary, generateDownloadUrl, generateFilesystemDownloadUrl, listGeneratePasswordHashList, generateSummary, passwordHashesListByFirmware, sbomComponentsListByFirmware",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -86,6 +86,39 @@ function renamed(t: IrType, rn: (r: IrTypeRef) => IrTypeRef): IrType {
   }
 }
 
+/**
+ * Operations whose types live in another project, with those types copied
+ * into `into` under a prefix (so they can't collide with its own) and the
+ * operations' references renamed to match.
+ */
+export function importOperationTypes(
+  ops: IrOperation[],
+  from: Record<IrTypeRef, IrType>,
+  into: Record<IrTypeRef, IrType>,
+  prefix: string,
+): IrOperation[] {
+  const rn = (r: IrTypeRef) => prefix + r;
+  const roots = ops.flatMap((o) => [
+    ...o.query.map((p) => p.type),
+    ...(o.headers ?? []).map((p) => p.type),
+    ...(o.body ? [o.body.type] : []),
+    ...(o.response ? [o.response] : []),
+  ]);
+  for (const ref of reachable(from, roots)) {
+    const t = from[ref];
+    if (t) into[rn(ref)] = renamed(t, rn);
+  }
+  return ops.map((o) => ({
+    ...o,
+    query: o.query.map((p) => ({ ...p, type: rn(p.type) })),
+    ...(o.headers
+      ? { headers: o.headers.map((p) => ({ ...p, type: rn(p.type) })) }
+      : {}),
+    ...(o.body ? { body: { ...o.body, type: rn(o.body.type) } } : {}),
+    ...(o.response ? { response: rn(o.response) } : {}),
+  }));
+}
+
 const PREFIX = "older:";
 
 /**
@@ -122,27 +155,8 @@ export function carryOlderOperations(
 
   // The Swagger types those operations use, renamed so they can't collide
   // with the project's own.
-  const rn = (r: IrTypeRef) => PREFIX + r;
-  const roots = carried.flatMap((o) => [
-    ...o.query.map((p) => p.type),
-    ...(o.headers ?? []).map((p) => p.type),
-    ...(o.body ? [o.body.type] : []),
-    ...(o.response ? [o.response] : []),
-  ]);
   const types = { ...target.ir.types };
-  for (const ref of reachable(older.ir.types, roots)) {
-    const t = older.ir.types[ref];
-    if (t) types[rn(ref)] = renamed(t, rn);
-  }
-  const ops = carried.map((o) => ({
-    ...o,
-    query: o.query.map((p) => ({ ...p, type: rn(p.type) })),
-    ...(o.headers
-      ? { headers: o.headers.map((p) => ({ ...p, type: rn(p.type) })) }
-      : {}),
-    ...(o.body ? { body: { ...o.body, type: rn(o.body.type) } } : {}),
-    ...(o.response ? { response: rn(o.response) } : {}),
-  }));
+  const ops = importOperationTypes(carried, older.ir.types, types, PREFIX);
   return {
     resource: {
       ...target.resource,

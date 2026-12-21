@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/apimanagement"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ApiManagement infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: service_api_diagnostic, service_api_operation, service_api, service_diagnostic, service_product, service_tenant, service
+  - Added: provider
+  - Updated: aigateway_api_key, aigateway_private_endpoint_connection, aigateway_private_link_resource, aigateway_workspace_alias, aigateway_workspace_model_provider_model, aigateway_workspace_model_provider, aigateway_workspace_telemetry_exporter, aigateway_workspace_tool_server, aigateway_workspace, aigateway, gateway_config_connection, gateway_hostname_binding, gateway, location_deletedservice, location_operation_status, service_api_diagnostic, service_api_issue_attachment, service_api_issue_comment, service_api_issue, service_api_operation_policy, service_api_operation_tag, service_api_operation, service_api_policy, service_api_release, service_api_resolver_policy, service_api_resolver, service_api_schema, service_api_tag_description, service_api_tag, service_api_tool, service_api_version_set, service_api_wiki, service_api, service_authorization_provider_authorization_access_policy, service_authorization_provider_authorization, service_authorization_provider, service_authorization_server, service_backend, service_cache, service_certificate, service_client_application_product_link, service_client_application, service_content_type_content_item, service_content_type, service_diagnostic, service_documentation, service_gateway_certificate_authority, service_gateway_hostname_configuration, service_gateway, service_group, service_identity_provider, service_issue, service_logger, service_named_value, service_notification, service_openid_connect_provider, service_policy_fragment, service_policy_restriction, service_policy, service_portal_revision, service_portalconfig, service_portalsetting_delegation, service_portalsetting_signin, service_portalsetting_signup, service_private_endpoint_connection, service_private_link_resource, service_product_api_link, service_product_group_link, service_product_policy, service_product_tag, service_product_wiki, service_product, service_property, service_quota_period, service_quota, service_report, service_schema, service_setting, service_subscription, service_tag_api_link, service_tag_operation_link, service_tag_product_link, service_tag, service_template, service_tenant_policy, service_tenant, service_user_subscription, service_user, service_workspace_api_diagnostic, service_workspace_api_operation_policy, service_workspace_api_operation, service_workspace_api_policy, service_workspace_api_release, service_workspace_api_schema, service_workspace_api_version_set, service_workspace_api, service_workspace_backend, service_workspace_certificate, service_workspace_diagnostic, service_workspace_group, service_workspace_link, service_workspace_logger, service_workspace_named_value, service_workspace_notification, service_workspace_policy_fragment, service_workspace_policy, service_workspace_product_api_link, service_workspace_product_group_link, service_workspace_product_policy, service_workspace_product, service_workspace_schema, service_workspace_subscription, service_workspace_tag_api_link, service_workspace_tag_operation_link, service_workspace_tag_product_link, service_workspace_tag, service_workspace, service
 models:
   - aigateway.ts
   - aigateway_api_key.ts
@@ -29,6 +30,7 @@ models:
   - gateway_hostname_binding.ts
   - location_deletedservice.ts
   - location_operation_status.ts
+  - provider.ts
   - service.ts
   - service_api.ts
   - service_api_diagnostic.ts

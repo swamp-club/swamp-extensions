@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/automation"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Automation infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: automation_account_job_stream, automation_account_job, automation_account_module_activity, automation_account_node_report, automation_account_source_control_sync_job_stream, automation_account_source_control_sync_job
+  - Added: provider
+  - Updated: automation_account_certificate, automation_account_compilationjob_stream, automation_account_compilationjob, automation_account_configuration, automation_account_connection_type, automation_account_connection, automation_account_credential, automation_account_hybrid_runbook_worker_group_worker, automation_account_hybrid_runbook_worker_group, automation_account_job_schedule, automation_account_job_stream, automation_account_job, automation_account_module_activity, automation_account_module, automation_account_node_configuration, automation_account_node_report, automation_account_node, automation_account_nodecount, automation_account_power_shell72_module, automation_account_private_endpoint_connection, automation_account_python2_package, automation_account_python3_package, automation_account_runbook_draft_content, automation_account_runbook_draft_stream, automation_account_runbook_draft_test_job, automation_account_runbook, automation_account_runtime_environment_package, automation_account_runtime_environment, automation_account_schedule, automation_account_software_update_configuration_machine_run, automation_account_software_update_configuration_run, automation_account_software_update_configuration, automation_account_source_control_sync_job_stream, automation_account_source_control_sync_job, automation_account_source_control, automation_account_variable, automation_account_watcher, automation_account_webhook, automation_account
 models:
   - automation_account.ts
   - automation_account_certificate.ts
@@ -53,6 +54,7 @@ models:
   - automation_account_variable.ts
   - automation_account_watcher.ts
   - automation_account_webhook.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

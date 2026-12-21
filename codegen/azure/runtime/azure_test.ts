@@ -1549,3 +1549,163 @@ Deno.test("a settled state that ends in 'ing' (Warning) is not waited on", async
     await arm.server.shutdown();
   }
 });
+
+// ------------------------------------------------- served-version retry
+
+/** A provider-level descriptor: a type the registration doesn't list. */
+const CHECK: ResourceDescriptor = {
+  provider: "Microsoft.Widget",
+  resourceType: "checkNameAvailability",
+  instancePath: "/providers/Microsoft.Widget/provider",
+  pathParams: { subscriptionId: "subscriptionId" },
+  knownApiVersions: ["2027-01-01", "2026-01-01", "2025-01-01"],
+  fieldVersions: [],
+};
+const CHECK_OP = op({
+  verb: "POST",
+  path:
+    "/subscriptions/{subscriptionId}/providers/Microsoft.Widget/checkNameAvailability",
+  versions: ["2027-01-01", "2026-06-01-preview", "2026-01-01", "2025-01-01"],
+  bodyFields: [{ arg: "name", wire: "name" }],
+});
+/** Refuses any version but 2025-01-01 and 2026-01-01, naming them, as ARM does. */
+const refuseUnserved: Handler = (_req, url) => {
+  if (!url.pathname.endsWith("/checkNameAvailability")) return null;
+  const v = url.searchParams.get("api-version") ?? "";
+  return ["2025-01-01", "2026-01-01"].includes(v)
+    ? json(200, { nameAvailable: true, apiVersion: v })
+    : json(400, {
+      error: {
+        code: "NoRegisteredProviderFound",
+        message:
+          `No registered resource provider found for location 'westus' and API version '${v}' for type 'checkNameAvailability'. The supported api-versions are '2024-01-01, 2025-01-01, 2026-01-01'. The supported locations are 'westus'.`,
+      },
+    });
+};
+
+Deno.test("an unserved API version is retried once with the newest the cloud and the model share", async () => {
+  // The registration lists no checkNameAvailability: the model's newest
+  // stable version is a guess the cloud refuses, naming what it serves.
+  const arm = fakeArm(["2026-01-01"], { extra: refuseUnserved });
+  try {
+    const { ctx, writes, logs } = context(arm.base);
+    await runAction(ctx, CHECK, CHECK_OP, "checkNameAvailability", {
+      name: "w1",
+    }, false);
+    const posts = arm.seen.filter((s) => s.method === "POST");
+    assertEquals(posts.map((p) => p.apiVersion), ["2027-01-01", "2026-01-01"]);
+    assertEquals(posts[1].body, { name: "w1" });
+    assertEquals(writes[0].data.apiVersion, "2026-01-01");
+    assert(
+      logs.some((l) =>
+        l.includes("2027-01-01 is not served") &&
+        l.includes("retrying with 2026-01-01")
+      ),
+      logs.join("\n"),
+    );
+  } finally {
+    await arm.server.shutdown();
+  }
+});
+
+Deno.test("no retry when the error names no versions, or none is shared", async () => {
+  const other = fakeArm(["2026-01-01"], {
+    extra: (_req, url) =>
+      url.pathname.endsWith("/checkNameAvailability")
+        ? json(400, {
+          error: { code: "InvalidRequestContent", message: "name is required" },
+        })
+        : null,
+  });
+  try {
+    const { ctx } = context(other.base);
+    await assertRejects(
+      () => runAction(ctx, CHECK, CHECK_OP, "checkNameAvailability", {}, false),
+      Error,
+      "name is required",
+    );
+    assertEquals(other.seen.filter((s) => s.method === "POST").length, 1);
+  } finally {
+    await other.server.shutdown();
+  }
+  // The cloud serves only versions the model doesn't know: its error stands.
+  const disjoint = fakeArm(["2026-01-01"], { extra: refuseUnserved });
+  try {
+    const { ctx } = context(disjoint.base);
+    await assertRejects(
+      () =>
+        runAction(
+          ctx,
+          CHECK,
+          { ...CHECK_OP, versions: ["2027-01-01", "2023-01-01"] },
+          "checkNameAvailability",
+          {},
+          false,
+        ),
+      Error,
+      "NoRegisteredProviderFound",
+    );
+    assertEquals(disjoint.seen.filter((s) => s.method === "POST").length, 1);
+  } finally {
+    await disjoint.server.shutdown();
+  }
+});
+
+Deno.test("a retry strips the body for its own version, not the refused one's", async () => {
+  // A field the newest version removed: stripped for the refused guess,
+  // sent again at the version the retry uses.
+  const GIZMO: ResourceDescriptor = {
+    ...RES,
+    resourceType: "gizmos",
+    instancePath: RES.instancePath.replace(
+      "widgets/{widgetName}",
+      "gizmos/{widgetName}",
+    ),
+    knownApiVersions: ["2027-01-01", "2026-01-01"],
+    fieldVersions: [["properties.legacy", null, "2027-01-01"]],
+  };
+  // Reads are served at either version; only the PUT refuses the guess.
+  const arm = fakeArm(["2026-01-01", "2027-01-01"], {
+    // The registration lists widgets only: gizmos is a guess.
+    registered: { widgets: ["2026-01-01"] },
+    extra: (req, url) => {
+      if (req.method !== "PUT" || !url.pathname.includes("/gizmos/")) {
+        return null;
+      }
+      return url.searchParams.get("api-version") === "2026-01-01"
+        ? null
+        : json(400, {
+          error: {
+            code: "NoRegisteredProviderFound",
+            message:
+              "No registered resource provider found for API version '2027-01-01' for type 'gizmos'. The supported api-versions are '2026-01-01'.",
+          },
+        });
+    },
+  });
+  try {
+    const { ctx } = context(arm.base, {
+      location: "westus",
+      properties: { legacy: true },
+    });
+    await createOrReplace(
+      ctx,
+      GIZMO,
+      op({
+        verb: "PUT",
+        path: GIZMO.instancePath,
+        versions: GIZMO.knownApiVersions,
+      }),
+      pickBody(["location", "properties"]),
+      ["location"],
+    );
+    const puts = arm.seen.filter((s) => s.method === "PUT");
+    assertEquals(puts.map((p) => p.apiVersion), ["2027-01-01", "2026-01-01"]);
+    assertEquals((puts[0].body as { properties: unknown }).properties, {});
+    assertEquals((puts[1].body as { properties: unknown }).properties, {
+      legacy: true,
+    });
+  } finally {
+    await arm.server.shutdown();
+  }
+});

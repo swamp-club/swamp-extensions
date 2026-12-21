@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/policyinsights"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.PolicyInsights infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,10 +12,12 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: policy_metadata
+  - Added: provider
+  - Updated: attestation, policy_metadata, remediation
 models:
   - attestation.ts
   - policy_metadata.ts
+  - provider.ts
   - remediation.ts
 additionalFiles:
   - LICENSE.txt

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/network-front-door"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Network infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: front_door_frontend_endpoint, front_door_rules_engine, front_door_web_application_firewall_policy, front_door, network_experiment_profile_experiment, network_experiment_profile
+  - Added: provider
+  - Updated: front_door_frontend_endpoint, front_door_rules_engine, front_door_web_application_firewall_policy, front_door, network_experiment_profile_experiment, network_experiment_profile
 models:
   - front_door.ts
   - front_door_frontend_endpoint.ts
@@ -20,6 +21,7 @@ models:
   - front_door_web_application_firewall_policy.ts
   - network_experiment_profile.ts
   - network_experiment_profile_experiment.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

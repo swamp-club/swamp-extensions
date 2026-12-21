@@ -1012,12 +1012,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/aigateways/workspaces/modelProviders/models. Registered at `@swamp/azure/apimanagement/aigateway-workspace-model-provider-model`. */
 export const model = {
   type: "@swamp/azure/apimanagement/aigateway-workspace-model-provider-model",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, aiGatewayName, workspaceName, modelProviderName, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

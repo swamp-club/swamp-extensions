@@ -251,7 +251,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppPlatform/Spring/buildServices/builds/results. Registered at `@swamp/azure/appplatform/spring-build-service-build-result`. */
 export const model = {
   type: "@swamp/azure/appplatform/spring-build-service-build-result",
-  version: "2026.12.18.2",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -263,6 +263,11 @@ export const model = {
       toVersion: "2026.12.18.2",
       description:
         "Added: subscriptionId, resourceGroupName, serviceName, buildServiceName, buildName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

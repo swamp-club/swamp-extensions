@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/codesigning"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.CodeSigning infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,10 +12,12 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: code_signing_account
+  - Added: provider
+  - Updated: code_signing_account_certificate_profile, code_signing_account
 models:
   - code_signing_account.ts
   - code_signing_account_certificate_profile.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

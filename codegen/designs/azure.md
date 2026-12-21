@@ -1192,3 +1192,106 @@ are generated (§2a), and polymorphic inputs keep subtype fields (§7))
   through the real swamp binary: 240 of 240 runs succeeded.
   `monitor/pipeline-group`, which Locally serves only at `2023-10-01-preview`,
   fell back to that preview version because no stable version was shared.
+
+## 16. Provider models (operations with no resource)
+
+Resource models (§6) call 18,202 of the 20,366 ARM operations in the specs
+(2026-12-18). The provider model covers the operations with no resource behind
+them: checking a name, a location's capabilities, usages and SKUs, subscription,
+tenant, resource-group and management-group queries (Resource Graph, cost
+queries, rate cards), metrics on any resource.
+
+### Which operations
+
+`providerOps.ts` classifies a path, for TypeSpec and Swagger alike. A provider
+operation is addressed at the tenant (`/providers/<Namespace>/...`), a
+management group, a subscription, a resource group or any scope
+(`/{resourceUri}/providers/<Namespace>/...`), and after the namespace it has
+literal segments, with a parameter only after `locations`. Not provider
+operations, checked first:
+
+- an operation below a resource (`mongoClusters/{name}/replicas`,
+  `sku/{sku}/regions`): a resource model's concern, out of scope here;
+- the provider's own `/operations` list;
+- operation status and results (`operationResults/{id}`,
+  `locations/{location}/operations/{id}`, `asyncOperations/{id}`), which the
+  runtime polls itself;
+- any operation a resource model already calls (a type's subscription-wide list
+  looks the same).
+
+The TypeSpec extractor takes the HTTP operations no resolved resource claims,
+typed as resource operations are, with versions from `@added`/`@removed`. A
+provider-action template (`ArmProviderActionSync`, 393 uses) spells the
+namespace in its raw route as a placeholder (`Microsoft.ThisWillBeReplaced`)
+that Azure's emitter replaces; the extractor puts the operation's own namespace
+in its place. Swagger folders add their paths no resource claims; older Swagger
+versions add their versions, and the operations only they have (§2b).
+
+### Shape: one model per extension
+
+`@swamp/azure/<ext>/provider` (`provider.ts`), next to the resource models; an
+operation goes to the extension its spec folder maps to, as a resource type
+would (`network-dns`, `web-site`).
+
+- **Methods only.** No `create`, `get`, `sync` or `delete`, and no `state`.
+- **Global arguments:** `accessToken`, `endpoint`, and `subscriptionId` when an
+  operation needs one. Everything else (`resourceGroupName`, `location`, a
+  `resourceUri`, query parameters, body fields) is a method argument, built by
+  the same code as resource actions (`operationShape.ts`).
+- **Results:** stored as `result` named `provider-<method>`, each run a new
+  version; a response that can hold secrets goes to the vault (`secretResult`).
+  Paged responses following `nextLink` are merged into one result; one with
+  another link name, or paging by a token in the request body (Resource Graph's
+  `$skipToken`), returns a page per call.
+- **Descriptors:** each method has its own, naming the provider and the type its
+  path names (the literal segments after the namespace: `checkNameAvailability`,
+  `locations/usages`) for the registration's API versions. Its instance path is
+  a fixed `/providers/<Namespace>/provider`, which names the result; a provider
+  method never reads a resource back.
+
+### Names
+
+Methods are named from the operation (`checkNameAvailability`); a name that two
+operations share, or that swamp or resource models use (`create`, `get`,
+`update`, `delete`, `list`, `sync`), takes the operation group as a prefix, less
+TypeSpec's group suffix (`usageList`, not `usageOperationGroupList`). The model
+and its methods are recorded in `model-names.json` under the identity
+`<namespace> provider <extension>`, and keep their names from then on. A
+provider model whose operations are all gone is retired and kept; one whose
+namespace's TypeSpec failed to compile is kept, not rebuilt from Swagger alone.
+
+### API version
+
+The runtime picks from the provider registration by the descriptor's type, then
+its nearest listed parent, then the operation's newest version. Specs often hold
+versions not deployed yet, so that last guess can be refused; ARM's refusal
+names the versions it serves ("The supported api-versions are '...'"), and the
+runtime retries once with the newest version the cloud and the operation share,
+stable first, logging the switch. Resource models get the same retry.
+
+### Generated (2026-12-21)
+
+905 methods in 196 provider models, nine of them in new extensions for
+namespaces with no resource types (`azureterraform`, `carbon`, `commerce`,
+`aiinfraoptimization`, `edgeorderpartner`, and the Azure Stack Hub admin
+`commerce-admin`, `containerregistry-setup`, `containerservice-admin`,
+`keyvault-admin`). The largest are Web and Compute (39), Authorization (35) and
+Network (34). The runtime change bumps every other model once; nothing is
+breaking.
+
+### Verified
+
+- A hand-written prototype, then the generated models, through the real swamp
+  binary against a fake ARM: Storage `checkNameAvailability` (POST, body,
+  registered type's version), Compute `usageList` (paged GET, registered version
+  over the operation's newer one, both pages in one result), Resource Graph
+  `resources` (tenant POST) and Insights `metricsList` (`{resourceUri}` GET;
+  unregistered type, so the operation's newest version).
+- Against Locally: Storage and Key Vault name checks, Network
+  `checkDnsNameAvailability` and Resource Graph succeed. Network's guessed
+  2026-05-01 was refused with the versions Locally serves, and the retry used
+  2026-01-01. Compute SKUs fails on Locally only: it answers an unserved version
+  with a bare 404, not ARM's 400 naming the versions (at 2021-07-01 it
+  succeeds).
+- Live registrations are not checked; the runtime logs the version it falls back
+  to.

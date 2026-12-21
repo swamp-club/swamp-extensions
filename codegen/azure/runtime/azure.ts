@@ -849,54 +849,111 @@ async function call(
   options: CallOptions = {},
 ): Promise<ArmResponse & { final: Json | null }> {
   const g = ctx.globalArgs;
-  const apiVersion = await resolveApiVersion(ctx, res, op);
-  if (
-    options.stripFields && options.body && typeof options.body === "object" &&
-    !Array.isArray(options.body)
-  ) {
-    const stripped = stripUnsupported(
-      options.body as Json,
-      apiVersion,
-      res.fieldVersions,
-    );
-    if (stripped.length) {
-      log(ctx, "API version {apiVersion} lacks fields {fields}; not sent", {
+  // Each attempt strips its own copy: a retry at another version must not
+  // lose fields stripped for the version the cloud refused.
+  const original = options.body;
+  const attempt = async (apiVersion: string): Promise<ArmResponse> => {
+    let body = original;
+    if (
+      options.stripFields && original &&
+      typeof original === "object" && !Array.isArray(original)
+    ) {
+      body = structuredClone(original);
+      const stripped = stripUnsupported(
+        body as Json,
         apiVersion,
-        fields: stripped.join(", "),
-      });
+        res.fieldVersions,
+      );
+      if (stripped.length) {
+        log(ctx, "API version {apiVersion} lacks fields {fields}; not sent", {
+          apiVersion,
+          fields: stripped.join(", "),
+        });
+      }
     }
-  }
-  const url = withQuery(
-    endpointOf(g) + fillPath(op.path, res, g, op, options.args),
-    apiVersion,
-    options.query,
-  );
-  log(ctx, "{verb} {path} (api-version {apiVersion})", {
-    verb: op.verb,
-    path: new URL(url).pathname,
-    apiVersion,
-  });
-  const headers = options.args && op.headers
-    ? Object.fromEntries(
-      Object.entries(mapArgs(options.args, op.headers)).map((
-        [k, v],
-      ) => [k, String(v)]),
-    )
-    : undefined;
+    const url = withQuery(
+      endpointOf(g) + fillPath(op.path, res, g, op, options.args),
+      apiVersion,
+      options.query,
+    );
+    log(ctx, "{verb} {path} (api-version {apiVersion})", {
+      verb: op.verb,
+      path: new URL(url).pathname,
+      apiVersion,
+    });
+    const headers = options.args && op.headers
+      ? Object.fromEntries(
+        Object.entries(mapArgs(options.args, op.headers)).map((
+          [k, v],
+        ) => [k, String(v)]),
+      )
+      : undefined;
+    try {
+      return await send(g, op.verb, url, body, {
+        ...options,
+        headers,
+      });
+    } catch (e) {
+      if (!(options.network && isNetworkFailure(e))) throw e;
+      return {
+        status: 503,
+        json: { error: { code: "NetworkError", message: String(e) } },
+        headers: new Headers(),
+      };
+    }
+  };
+  const apiVersion = await resolveApiVersion(ctx, res, op);
   let r: ArmResponse;
   try {
-    r = await send(g, op.verb, url, options.body, { ...options, headers });
+    r = await attempt(apiVersion);
   } catch (e) {
-    if (!(options.network && isNetworkFailure(e))) throw e;
-    r = {
-      status: 503,
-      json: { error: { code: "NetworkError", message: String(e) } },
-      headers: new Headers(),
-    };
+    // The cloud refused the version (a type its registration doesn't list,
+    // so the model's newest version was a guess, or one not deployed there)
+    // and named the ones it serves: retry once with the newest they share.
+    const retry = servedVersionRetry(
+      e,
+      apiVersion,
+      op.versions.length ? op.versions : res.knownApiVersions,
+    );
+    if (!retry) throw e;
+    log(
+      ctx,
+      "API version {apiVersion} is not served for {type}; retrying with {retry}",
+      {
+        apiVersion,
+        type: `${res.provider}/${res.resourceType}`,
+        retry,
+      },
+    );
+    r = await attempt(retry);
   }
   if (r.status === 404) return { ...r, final: null };
   const final = await waitForLro(g, r);
   return { ...r, final };
+}
+
+/**
+ * When an error says the API version isn't served and lists the versions that
+ * are ("The supported api-versions are '...'", or "The supported versions are
+ * '...'"), the newest of the model's versions it lists: stable first, then
+ * preview. Null for any other error, or when none is shared.
+ */
+export function servedVersionRetry(
+  e: unknown,
+  tried: string,
+  candidates: string[],
+): string | null {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (!/ -> 400 /.test(msg)) return null;
+  const listed = /supported (?:api-)?versions are '([^']+)'/i.exec(msg)?.[1];
+  if (!listed) return null;
+  const served = new Set(
+    listed.split(",").map((v) => v.trim().toLowerCase()).filter(Boolean),
+  );
+  const shared = candidates.filter((v) =>
+    served.has(v.toLowerCase()) && v.toLowerCase() !== tried.toLowerCase()
+  );
+  return shared.find(isStableVersion) ?? shared[0] ?? null;
 }
 
 /** Method arguments -> wire names. */

@@ -127,12 +127,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.RecoveryServices/vaults/backupFabrics/operationsStatus. Registered at `@swamp/azure/recoveryservices/vault-backup-fabric-operations-status`. */
 export const model = {
   type: "@swamp/azure/recoveryservices/vault-backup-fabric-operations-status",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, vaultName, fabricName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

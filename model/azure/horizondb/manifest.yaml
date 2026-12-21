@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/horizondb"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.HorizonDb infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: cluster, parameter_group
+  - Added: provider
+  - Updated: cluster_administrator, cluster_authentication_microsoft_entra, cluster_authentication_password_method, cluster_change_data_capture_configuration, cluster_change_data_capture_destination_identity_assignment, cluster_change_data_capture_destination, cluster_change_data_capture, cluster_endpoint, cluster_log_capture_configuration, cluster_log_file, cluster_microsoft_entra_administrator, cluster_pool_firewall_rule, cluster_pool_maintenance_event, cluster_pool_node, cluster_pool_replica, cluster_pool, cluster_private_endpoint_connection, cluster_private_link_resource, cluster, location_capability, location_parameter_group, parameter_group
 models:
   - cluster.ts
   - cluster_administrator.ts
@@ -36,6 +37,7 @@ models:
   - location_capability.ts
   - location_parameter_group.ts
   - parameter_group.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

@@ -1,0 +1,135 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/edgeorderpartner/provider
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.EdgeOrderPartner operations with no resource
+ * behind them: name checks, a location's capabilities and usages, queries.
+ *
+ * Methods only: each calls one operation and stores its response as
+ * provider-<method>, one version per run. The API version is chosen at run
+ * time from the provider registration.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type ModelContext,
+  type OpDescriptor,
+  type ResourceDescriptor,
+  runAction,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "searchInventories": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.EdgeOrderPartner/searchInventories",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "serialNumber",
+        "wire": "serialNumber",
+      },
+      {
+        "arg": "familyIdentifier",
+        "wire": "familyIdentifier",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-12-01-preview",
+    ],
+  },
+};
+
+/** One descriptor per method: the provider and the type its path names. */
+const RES: Record<string, ResourceDescriptor> = {
+  "searchInventories": {
+    "provider": "Microsoft.EdgeOrderPartner",
+    "resourceType": "searchInventories",
+    "instancePath": "/providers/Microsoft.EdgeOrderPartner/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2020-12-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+};
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.EdgeOrderPartner operations. Registered at `@swamp/azure/edgeorderpartner/provider`. */
+export const model = {
+  type: "@swamp/azure/edgeorderpartner/provider",
+  version: "2026.12.21.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    result: {
+      description:
+        "Response body of a method, stored as provider-<method>; each run is a new version",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of a method that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    "searchInventories": {
+      description: "API for Search inventories",
+      arguments: z.object({
+        "serialNumber": z.string().describe("Serial number of the inventory")
+          .nullish(),
+        "familyIdentifier": z.string().describe(
+          "Family identifier for inventory",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["searchInventories"],
+          OPS["searchInventories"],
+          "searchInventories",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+  },
+};

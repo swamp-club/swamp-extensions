@@ -21,6 +21,7 @@ import {
   formatFile,
 } from "../shared/version.ts";
 import {
+  type AzureModel,
   type AzureModelReport,
   buildAzureModel,
 } from "./extensionModelGenerator.ts";
@@ -36,6 +37,12 @@ import { SwaggerHistory } from "./swagger.ts";
 import { swaggerToIr } from "./swaggerIr.ts";
 import { ModelMerger } from "./merge.ts";
 import { carryOlderOperations, resourceKey } from "./carry.ts";
+import { classifyProviderPath } from "./providerOps.ts";
+import {
+  buildProviderModel,
+  providerIdentity,
+  type ProviderOperation,
+} from "./providerModelGenerator.ts";
 import { assignVariants } from "./variants.ts";
 import {
   type ChangeReport,
@@ -422,6 +429,12 @@ export async function generateAzureModels(options: {
     folderSlug: string;
   }
   const candidates: Candidate[] = [];
+  // Every project's and folder's provider operations (§16), TypeSpec first.
+  const providerSources: {
+    ir: IrProject;
+    history: SwaggerHistory;
+    source: "typespec" | "swagger";
+  }[] = [];
   const build = (
     resource: IrProject["resources"][number],
     ir: IrProject,
@@ -497,6 +510,7 @@ export async function generateAzureModels(options: {
     for (const resource of ir.resources) {
       build(resource, ir, history, "typespec", p.folderSlug);
     }
+    providerSources.push({ ir, history, source: "typespec" });
   }
 
   // Swagger: every namespace folder, including ones with TypeSpec (for types
@@ -513,6 +527,7 @@ export async function generateAzureModels(options: {
     for (const resource of ir.resources) {
       build(resource, ir, history, "swagger", f.folderSlug);
     }
+    providerSources.push({ ir, history, source: "swagger" });
     // Types the converter dropped are reported like any other skip.
     for (const w of ir.warnings) {
       skipped.push({
@@ -662,6 +677,117 @@ export async function generateAzureModels(options: {
       idOfType.set(m.modelType, m.identity);
     }
   }
+  // Provider models (§16): one per extension, for the operations with no
+  // resource behind them. TypeSpec first; Swagger adds its older versions,
+  // and the operations only older versions have.
+  const providerOps = new Map<string, Map<string, ProviderOperation>>();
+  for (const s of providerSources) {
+    const tsVersions = new Set(s.ir.namespaceVersions);
+    const folder = (s.ir.project ?? "").split("/")[0].toLowerCase();
+    for (const op of s.ir.providerOperations ?? []) {
+      const c = classifyProviderPath(op.path);
+      if (!c.provider) continue;
+      const ext = extensionSlug(c.namespace, c.resourceType.split("/"), folder);
+      const byKey = providerOps.get(ext) ??
+        new Map<string, ProviderOperation>();
+      providerOps.set(ext, byKey);
+      const key = `${op.verb} ${
+        op.path.replace(/\{[^}]+\}/g, "{}").toLowerCase()
+      }`;
+      const older = s.history.opVersions(op.verb, op.path)
+        .filter((v) => !tsVersions.has(v));
+      const versions = [...new Set([...op.versions, ...older])].sort()
+        .reverse();
+      const prev = byKey.get(key);
+      if (prev) {
+        prev.op = {
+          ...prev.op,
+          versions: [...new Set([...prev.op.versions, ...versions])].sort()
+            .reverse(),
+        };
+        continue;
+      }
+      if (!versions.length) continue;
+      byKey.set(key, {
+        op: { ...op, versions },
+        types: s.ir.types,
+        namespace: c.namespace,
+        resourceType: c.resourceType,
+        source: s.source,
+      });
+    }
+  }
+  const builtProviders = new Set<string>();
+  for (
+    const [ext, byKey] of [...providerOps].sort(([a], [b]) =>
+      a.localeCompare(b)
+    )
+  ) {
+    merger.seen.add(ext);
+    const first = [...byKey.values()].find((o) => o.source === "typespec") ??
+      [...byKey.values()][0];
+    const namespace = first.namespace;
+    const id = providerIdentity(namespace, ext);
+    const rec = record[id];
+    // Present in the specs whether or not this run writes it: a filtered run
+    // must not retire another extension's provider model.
+    builtProviders.add(id);
+    if (filter && !filter.has(ext)) continue;
+    if (rec?.replacedBy) continue;
+    // A namespace whose TypeSpec failed keeps its existing provider model:
+    // Swagger alone would drop its TypeSpec-only methods.
+    if (
+      anyCompileFailure || failedNamespaces.has(ext) ||
+      failedNamespaces.has(namespaceSlug(namespace))
+    ) {
+      skipped.push({
+        resource: `${namespace}/provider`,
+        reason:
+          "its namespace's TypeSpec failed this run; the existing model is kept",
+      });
+      builtProviders.add(id);
+      continue;
+    }
+    const proposed = `@swamp/azure/${ext}/provider`;
+    const owner = idOfType.get(rec?.type ?? proposed);
+    if (owner !== undefined && owner !== id) {
+      errors.push(
+        `${id} would be named ${proposed}, which is published for ${owner}; give it a name in codegen/azure/model-names.json`,
+      );
+      continue;
+    }
+    const built = buildProviderModel({
+      extension: ext,
+      namespace,
+      operations: [...byKey.values()],
+      ...(rec
+        ? {
+          name: { slug: rec.type.split("/")[3], fileName: rec.file },
+          ...(rec.methods ? { publishedMethods: rec.methods } : {}),
+        }
+        : {}),
+    });
+    const models = byNamespace.get(ext) ?? new Map<string, AzureModel>();
+    if (models.has(built.fileName)) {
+      errors.push(
+        `name clash in ${ext}: ${built.modelType} and ${
+          models.get(built.fileName)!.modelType
+        } both map to ${built.fileName}`,
+      );
+      continue;
+    }
+    models.set(built.fileName, built);
+    byNamespace.set(ext, models);
+    const methods = { ...rec?.methods, ...built.methodNames };
+    nextRecord[id] = {
+      type: built.modelType,
+      file: built.fileName,
+      ...(Object.keys(methods).length ? { methods } : {}),
+    };
+    idOfType.set(built.modelType, id);
+    builtProviders.add(id);
+  }
+
   // A model is retired only when its namespace's specs were read in full: a
   // project that failed to compile hides its models without removing them
   // (those files are kept anyway). Only files on disk are kept.
@@ -669,9 +795,12 @@ export async function generateAzureModels(options: {
   const newlyRetired: NameEntry[] = [];
   const retiredFiles = new Map<string, string[]>();
   for (const id of plan.retired) {
+    // A provider model is no candidate: it is retired only when no operation
+    // of its extension is left.
+    if (builtProviders.has(id)) continue;
     const e = record[id];
     const ext = extensionOf(e.type);
-    const base = namespaceSlug(id.split("/")[0]);
+    const base = namespaceSlug(id.split(/[/ ]/)[0]);
     if (
       anyCompileFailure || failedNamespaces.has(base) ||
       failedNamespaces.has(ext)
@@ -851,13 +980,16 @@ export async function generateAzureModels(options: {
       keptModelFileNames.sort();
     }
 
-    const armNamespace = sorted[0].key.split("/")[0];
+    // The README's example is a resource model when the extension has one.
+    const example = sorted.find((m) => !m.key.endsWith("/provider")) ??
+      sorted[0];
+    const armNamespace = example.key.split("/")[0];
     const readmeFile = {
       filePath: "README.md",
       sourceCode: generateAzureReadme(
         armNamespace,
         extensionName,
-        sorted[0].modelType,
+        example.modelType,
       ),
     };
     const licenseFile = {

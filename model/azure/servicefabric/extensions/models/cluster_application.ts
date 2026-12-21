@@ -931,12 +931,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceFabric/clusters/applications. Registered at `@swamp/azure/servicefabric/cluster-application`. */
 export const model = {
   type: "@swamp/azure/servicefabric/cluster-application",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, clusterName, name, properties, location, tags, identity, systemData",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/network-traffic-manager"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Network infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,10 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: traffic_manager_user_metrics_key, trafficmanagerprofile_heat_map, trafficmanagerprofile
+  - Added: provider
+  - Updated: traffic_manager_user_metrics_key, trafficmanagerprofile_heat_map, trafficmanagerprofile
 models:
+  - provider.ts
   - traffic_manager_user_metrics_key.ts
   - trafficmanagerprofile.ts
   - trafficmanagerprofile_heat_map.ts

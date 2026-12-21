@@ -1074,12 +1074,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.NetApp/netAppAccounts/capacityPools/caches. Registered at `@swamp/azure/netapp/net-app-account-capacity-pool-cache`. */
 export const model = {
   type: "@swamp/azure/netapp/net-app-account-capacity-pool-cache",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, accountName, poolName, name, tags, location, properties, zones",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

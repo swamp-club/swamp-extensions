@@ -258,11 +258,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/savingsPlanOrders. Registered at `@swamp/azure/billing/billing-account-savings-plan-order`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-savings-plan-order",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: billingAccountName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -337,11 +337,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.CognitiveServices/accounts/projects/capabilityHosts. Registered at `@swamp/azure/cognitiveservices/account-project-capability-host`. */
 export const model = {
   type: "@swamp/azure/cognitiveservices/account-project-capability-host",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

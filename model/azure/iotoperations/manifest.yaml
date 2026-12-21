@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/iotoperations"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.IoTOperations infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: instance_aio_application_definition_aio_connector_configuration, instance_aio_application_definition_configuration, instance_aio_application_definition, instance_akri_application_profile_akri_connector_application_configuration, instance_akri_application_profile_akri_edge_application_configuration, instance_akri_application_profile, instance_akri_connector_template_connector, instance_akri_connector_template, instance_akri_service, instance_broker_authentication, instance_broker_authorization, instance_broker_listener, instance_broker, instance_dataflow_endpoint, instance_dataflow_profile_dataflow_graph, instance_dataflow_profile_dataflow, instance_dataflow_profile, instance_edge_registry, instance_mcp_authorization_policy, instance_mcp_gateway, instance_mcp_server_connection, instance_registry_endpoint, instance
+  - Updated: instance_aio_application_definition_aio_connector_configuration, instance_aio_application_definition_configuration, instance_aio_application_definition, instance_akri_application_profile_akri_connector_application_configuration, instance_akri_application_profile_akri_edge_application_configuration, instance_akri_application_profile, instance_akri_connector_template_connector, instance_akri_connector_template, instance_akri_service, instance_broker_authentication, instance_broker_authorization, instance_broker_listener, instance_broker, instance_dataflow_endpoint, instance_dataflow_profile_dataflow_graph, instance_dataflow_profile_dataflow, instance_dataflow_profile, instance_edge_registry, instance_mcp_authorization_policy, instance_mcp_gateway, instance_mcp_server_connection, instance_registry_endpoint, instance
 models:
   - instance.ts
   - instance_aio_application_definition.ts

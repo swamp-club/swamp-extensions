@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/alertsmanagement"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.AlertsManagement infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,12 +12,14 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
+  - Added: provider
   - Updated: action_rule, alert, issue, prometheus_rule_group, smart_detector_alert_rule, smart_group, tenant_activity_log_alert
 models:
   - action_rule.ts
   - alert.ts
   - issue.ts
   - prometheus_rule_group.ts
+  - provider.ts
   - smart_detector_alert_rule.ts
   - smart_group.ts
   - tenant_activity_log_alert.ts

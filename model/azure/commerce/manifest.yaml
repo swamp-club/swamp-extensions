@@ -1,0 +1,21 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/commerce"
+version: "2026.12.21.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Commerce infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - commerce
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: provider
+models:
+  - provider.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

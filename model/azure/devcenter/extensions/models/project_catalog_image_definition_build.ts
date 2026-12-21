@@ -236,12 +236,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevCenter/projects/catalogs/imageDefinitions/builds. Registered at `@swamp/azure/devcenter/project-catalog-image-definition-build`. */
 export const model = {
   type: "@swamp/azure/devcenter/project-catalog-image-definition-build",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, projectName, catalogName, imageDefinitionName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

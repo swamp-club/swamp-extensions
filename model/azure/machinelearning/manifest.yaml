@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/machinelearning"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.MachineLearning infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,10 +12,12 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: commitment_plan_commitment_association, workspace
+  - Added: provider
+  - Updated: commitment_plan_commitment_association, commitment_plan, web_service, workspace
 models:
   - commitment_plan.ts
   - commitment_plan_commitment_association.ts
+  - provider.ts
   - web_service.ts
   - workspace.ts
 additionalFiles:

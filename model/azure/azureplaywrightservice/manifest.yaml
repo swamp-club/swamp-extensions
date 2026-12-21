@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/azureplaywrightservice"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.AzurePlaywrightService infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,11 +12,13 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
+  - Added: provider
   - Updated: account_quota, account, location_quota
 models:
   - account.ts
   - account_quota.ts
   - location_quota.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

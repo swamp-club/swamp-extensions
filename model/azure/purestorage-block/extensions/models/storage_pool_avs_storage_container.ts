@@ -217,12 +217,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for PureStorage.Block/storagePools/avsStorageContainers. Registered at `@swamp/azure/purestorage-block/storage-pool-avs-storage-container`. */
 export const model = {
   type: "@swamp/azure/purestorage-block/storage-pool-avs-storage-container",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, storagePoolName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/domainregistration"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DomainRegistration infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,11 +12,13 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: domain_operationresult, domain, top_level_domain
+  - Added: provider
+  - Updated: domain_domain_ownership_identifier, domain_operationresult, domain, top_level_domain
 models:
   - domain.ts
   - domain_domain_ownership_identifier.ts
   - domain_operationresult.ts
+  - provider.ts
   - top_level_domain.ts
 additionalFiles:
   - LICENSE.txt

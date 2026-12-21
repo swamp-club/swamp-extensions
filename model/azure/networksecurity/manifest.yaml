@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/networksecurity"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.NetworkSecurity infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: agent_fabric_cluster_association, agent_fabric_egress_trust_bundle, agent_fabric_member, location_neuro_shield_operation_status, location_operation_status, neuro_shield_protected_resource_finding, neuro_shield_protected_resource_mitigation, neuro_shield_summary, neuro_shield
+  - Updated: agent_fabric_cluster_association, agent_fabric_egress_trust_bundle, agent_fabric_member, agent_fabric, location_neuro_shield_operation_status, location_operation_status, neuro_shield_protected_resource_finding, neuro_shield_protected_resource_mitigation, neuro_shield_protected_resource, neuro_shield_summary, neuro_shield, policy_group
 models:
   - agent_fabric.ts
   - agent_fabric_cluster_association.ts

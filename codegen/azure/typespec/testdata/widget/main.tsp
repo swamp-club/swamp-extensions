@@ -110,3 +110,40 @@ interface Widgets {
 
   restart is ArmResourceActionSync<Widget, void, OkResponse>;
 }
+
+// Provider-level operations, with no resource behind them (provider model).
+interface NameAvailability {
+  checkName is checkGlobalNameAvailability;
+}
+
+model Usage {
+  name: string;
+  currentValue: int32;
+}
+
+model UsageList is Azure.Core.Page<Usage>;
+
+interface Usages {
+  @added(Versions.v2026_01_01)
+  @route("/subscriptions/{subscriptionId}/providers/Microsoft.Widget/locations/{location}/usages")
+  @get
+  list(
+    ...ApiVersionParameter,
+    ...SubscriptionIdParameter,
+    @path location: string,
+  ): ArmResponse<UsageList> | ErrorResponse;
+}
+
+model RedeemRequest {
+  code: string;
+}
+
+// A provider-action template: its raw path spells the namespace as a
+// placeholder (Microsoft.ThisWillBeReplaced) the ARM emitter replaces.
+@added(Versions.v2026_01_01)
+@autoRoute
+op redeemCode is ArmProviderActionSync<
+  Request = RedeemRequest,
+  Response = Usage,
+  Scope = SubscriptionActionScope
+>;

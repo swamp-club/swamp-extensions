@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/oracle-database"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Oracle.Database infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: autonomous_database_backup, autonomous_database, cloud_exadata_infrastructure_db_server, cloud_exadata_infrastructure, cloud_vm_cluster_db_node, cloud_vm_cluster, db_system, exadb_vm_cluster_db_node, exadb_vm_cluster, golden_gate_connection_assigned_deployment, golden_gate_connection, golden_gate_deployment_assigned_connection, golden_gate_deployment, location_autonomous_database_character_set, location_autonomous_database_national_character_set, location_autonomous_db_version, location_database_edition, location_database_system_shape, location_db_system_db_version, location_db_system_shape, location_dns_private_view, location_dns_private_zone, location_flex_component, location_gi_version_gi_minor_version, location_gi_version, location_system_version, network_anchor, oracle_subscription
+  - Updated: autonomous_database_backup, autonomous_database, cloud_exadata_infrastructure_db_server, cloud_exadata_infrastructure, cloud_vm_cluster_db_node, cloud_vm_cluster_virtual_network_address, cloud_vm_cluster, db_system, exadb_vm_cluster_db_node, exadb_vm_cluster, exascale_db_storage_vault, golden_gate_connection_assigned_deployment, golden_gate_connection, golden_gate_deployment_assigned_connection, golden_gate_deployment, location_autonomous_database_character_set, location_autonomous_database_national_character_set, location_autonomous_db_version, location_database_edition, location_database_system_shape, location_db_system_db_version, location_db_system_shape, location_dns_private_view, location_dns_private_zone, location_flex_component, location_gi_version_gi_minor_version, location_gi_version, location_system_version, managed_identity_resource, network_anchor, oracle_subscription, resource_anchor
 models:
   - autonomous_database.ts
   - autonomous_database_backup.ts

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/relationships"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Relationships infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,9 +12,11 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: dependency_of, service_group_member
+  - Added: provider
+  - Updated: dependency_of, service_group_member
 models:
   - dependency_of.ts
+  - provider.ts
   - service_group_member.ts
 additionalFiles:
   - LICENSE.txt

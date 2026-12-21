@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/peering"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Peering infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: peer_asn, peering_registered_asn, peering_registered_prefix, peering_service_connection_monitor_test, peering_service_prefix, peering_service, peering
+  - Added: provider
+  - Updated: peer_asn, peering_registered_asn, peering_registered_prefix, peering_service_connection_monitor_test, peering_service_prefix, peering_service, peering
 models:
   - peer_asn.ts
   - peering.ts
@@ -21,6 +22,7 @@ models:
   - peering_service.ts
   - peering_service_connection_monitor_test.ts
   - peering_service_prefix.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

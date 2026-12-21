@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/deviceupdate"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DeviceUpdate infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,13 +12,15 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: account_private_link_resource
+  - Added: provider
+  - Updated: account_instance, account_private_endpoint_connection_proxy, account_private_endpoint_connection, account_private_link_resource, account, update_instance
 models:
   - account.ts
   - account_instance.ts
   - account_private_endpoint_connection.ts
   - account_private_endpoint_connection_proxy.ts
   - account_private_link_resource.ts
+  - provider.ts
   - update_instance.ts
 additionalFiles:
   - LICENSE.txt

@@ -151,12 +151,17 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/recoveryservices/vault-backup-fabric-get-rp-extended-info-operation-result",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, vaultName, fabricName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

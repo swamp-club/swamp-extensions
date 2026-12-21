@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/appcomplianceautomation"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.AppComplianceAutomation infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,10 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: report_snapshot, report
+  - Added: provider
+  - Updated: report_evidence, report_scoping_configuration, report_snapshot, report_webhook, report
 models:
+  - provider.ts
   - report.ts
   - report_evidence.ts
   - report_scoping_configuration.ts

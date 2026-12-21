@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/dbformariadb"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.DBforMariaDB infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,10 +12,12 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: location_recommended_action_sessions_azure_async_operation, location_recommended_action_sessions_operation_result, server_advisor_recommended_action, server_advisor, server_private_link_resource, server_query_text, server_top_query_statistic, server_wait_statistic, server
+  - Added: provider
+  - Updated: location_recommended_action_sessions_azure_async_operation, location_recommended_action_sessions_operation_result, server_advisor_recommended_action, server_advisor, server_configuration, server_database, server_firewall_rule, server_key, server_private_endpoint_connection, server_private_link_resource, server_query_text, server_security_alert_policy, server_top_query_statistic, server_virtual_network_rule, server_wait_statistic, server
 models:
   - location_recommended_action_sessions_azure_async_operation.ts
   - location_recommended_action_sessions_operation_result.ts
+  - provider.ts
   - server.ts
   - server_advisor.ts
   - server_advisor_recommended_action.ts

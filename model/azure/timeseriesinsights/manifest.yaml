@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/timeseriesinsights"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.TimeSeriesInsights infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,13 +12,15 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: environment_access_policy, environment_event_source, environment
+  - Added: provider
+  - Updated: environment_access_policy, environment_event_source, environment_private_endpoint_connection, environment_reference_data_set, environment
 models:
   - environment.ts
   - environment_access_policy.ts
   - environment_event_source.ts
   - environment_private_endpoint_connection.ts
   - environment_reference_data_set.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

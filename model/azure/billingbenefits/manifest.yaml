@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/billingbenefits"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.BillingBenefits infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: catalog_group_at_tenant_by_billing_profile, catalog_group_at_tenant, catalog_group, conditional_credit_contributor, conditional_credit_transaction, conditional_credit, credit_transaction, credit, discount, free_service, macc_contributor, macc_transaction, macc, savings_plan_order
+  - Added: provider
+  - Updated: catalog_group_at_tenant_by_billing_profile, catalog_group_at_tenant, catalog_group, conditional_credit_contributor, conditional_credit_transaction, conditional_credit, credit_source, credit_transaction, credit, discount, free_service, macc_contributor, macc_transaction, macc, reservation_order_alias, savings_plan_order_alias, savings_plan_order_savings_plan, savings_plan_order
 models:
   - catalog_group.ts
   - catalog_group_at_tenant.ts
@@ -28,6 +29,7 @@ models:
   - macc.ts
   - macc_contributor.ts
   - macc_transaction.ts
+  - provider.ts
   - reservation_order_alias.ts
   - savings_plan_order.ts
   - savings_plan_order_alias.ts

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/app"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.App infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: container_app_auth_config, managed_environment
+  - Added: provider
+  - Updated: agent_connector, agent, builder_build, builder, connected_environment_certificate, connected_environment_dapr_component, connected_environment_storage, connected_environment, container_app_auth_config, container_app_build, container_app_detector_property_revision, container_app_detector_property, container_app_detector, container_app_function, container_app_label_history, container_app_patch, container_app_private_endpoint_connection, container_app_private_link_resource, container_app_resiliency_policy, container_app_revision_function, container_app_revision_replica, container_app_revision, container_app_sourcecontrol, container_app, job_detector_property, job_detector, job_execution, job, logic_app_workflow, logic_app, managed_environment_certificate, managed_environment_dapr_component_resiliency_policy, managed_environment_dapr_component, managed_environment_dapr_subscription, managed_environment_detector_property, managed_environment_detector, managed_environment_dot_net_component, managed_environment_http_route_config, managed_environment_java_component, managed_environment_maintenance_configuration, managed_environment_managed_certificate, managed_environment_private_endpoint_connection, managed_environment_private_link_resource, managed_environment_storage, managed_environment, sandbox_group_vnet_connection, sandbox_group, session_pool
 models:
   - agent.ts
   - agent_connector.ts
@@ -59,6 +60,7 @@ models:
   - managed_environment_private_endpoint_connection.ts
   - managed_environment_private_link_resource.ts
   - managed_environment_storage.ts
+  - provider.ts
   - sandbox_group.ts
   - sandbox_group_vnet_connection.ts
   - session_pool.ts

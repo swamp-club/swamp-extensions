@@ -155,12 +155,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StorageSync/locations/workflows/operations. Registered at `@swamp/azure/storagesync/location-workflow-operation`. */
 export const model = {
   type: "@swamp/azure/storagesync/location-workflow-operation",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, locationName, workflowId, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

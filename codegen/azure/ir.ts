@@ -124,6 +124,12 @@ export interface IrProject {
   project: string;
   namespaceVersions: string[];
   resources: IrResource[];
+  /**
+   * Operations with no resource behind them (codegen/designs/azure.md §16):
+   * name checks, a location's capabilities, tenant queries. For the provider
+   * model.
+   */
+  providerOperations?: IrOperation[];
   types: Record<IrTypeRef, IrType>;
   warnings: string[];
   /** Set instead of resources when the project fails to compile. */

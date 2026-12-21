@@ -1,0 +1,153 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/features/provider
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Features operations with no resource
+ * behind them: name checks, a location's capabilities and usages, queries.
+ *
+ * Methods only: each calls one operation and stores its response as
+ * provider-<method>, one version per run. The API version is chosen at run
+ * time from the provider registration.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type ModelContext,
+  type OpDescriptor,
+  type ResourceDescriptor,
+  runAction,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "listAll": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Features/features",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-07-01",
+      "2015-12-01",
+    ],
+  },
+  "listAllBySubscription": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.Features/subscriptionFeatureRegistrations",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-07-01",
+    ],
+  },
+};
+
+/** One descriptor per method: the provider and the type its path names. */
+const RES: Record<string, ResourceDescriptor> = {
+  "listAll": {
+    "provider": "Microsoft.Features",
+    "resourceType": "features",
+    "instancePath": "/providers/Microsoft.Features/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2021-07-01",
+      "2015-12-01",
+    ],
+    "fieldVersions": [],
+  },
+  "listAllBySubscription": {
+    "provider": "Microsoft.Features",
+    "resourceType": "subscriptionFeatureRegistrations",
+    "instancePath": "/providers/Microsoft.Features/provider",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+    },
+    "knownApiVersions": [
+      "2021-07-01",
+    ],
+    "fieldVersions": [],
+  },
+};
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.Features operations. Registered at `@swamp/azure/features/provider`. */
+export const model = {
+  type: "@swamp/azure/features/provider",
+  version: "2026.12.21.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    result: {
+      description:
+        "Response body of a method, stored as provider-<method>; each run is a new version",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    "listAll": {
+      description:
+        "Gets all the preview features that are available through AFEC for the subscription.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listAll"],
+          OPS["listAll"],
+          "listAll",
+          args,
+          false,
+        ),
+    },
+    "listAllBySubscription": {
+      description:
+        "Returns subscription feature registrations for given subscription.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RES["listAllBySubscription"],
+          OPS["listAllBySubscription"],
+          "listAllBySubscription",
+          args,
+          false,
+        ),
+    },
+  },
+};

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/streamanalytics"
-version: "2026.12.18.2"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.StreamAnalytics infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,10 +12,12 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: streamingjob_function, streamingjob
+  - Added: provider
+  - Updated: cluster_private_endpoint, cluster, streamingjob_function, streamingjob_input, streamingjob_output, streamingjob_transformation, streamingjob
 models:
   - cluster.ts
   - cluster_private_endpoint.ts
+  - provider.ts
   - streamingjob.ts
   - streamingjob_function.ts
   - streamingjob_input.ts

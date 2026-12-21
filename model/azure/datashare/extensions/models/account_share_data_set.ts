@@ -442,12 +442,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataShare/accounts/shares/dataSets. Registered at `@swamp/azure/datashare/account-share-data-set`. */
 export const model = {
   type: "@swamp/azure/datashare/account-share-data-set",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, accountName, shareName, name, kind, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

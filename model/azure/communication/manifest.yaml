@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/communication"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Communication infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: communication_service, email_service_domain, location_operation_status
+  - Added: provider
+  - Updated: communication_service_smtp_username, communication_service, email_service_domain_sender_username, email_service_domain_suppression_list_address, email_service_domain_suppression_list, email_service_domain, email_service, location_operation_status
 models:
   - communication_service.ts
   - communication_service_smtp_username.ts
@@ -22,6 +23,7 @@ models:
   - email_service_domain_suppression_list.ts
   - email_service_domain_suppression_list_address.ts
   - location_operation_status.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

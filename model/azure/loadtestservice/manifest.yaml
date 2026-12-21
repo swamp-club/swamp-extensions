@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/loadtestservice"
-version: "2026.12.18.2"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.LoadTestService infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: location_playwright_quota, playwright_workspace_quota, playwright_workspace
+  - Added: provider
+  - Updated: load_test_limit, load_test_mapping, load_test_profile_mapping, load_test, location_playwright_quota, location_quota, playwright_workspace_quota, playwright_workspace
 models:
   - load_test.ts
   - load_test_limit.ts
@@ -22,6 +23,7 @@ models:
   - location_quota.ts
   - playwright_workspace.ts
   - playwright_workspace_quota.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

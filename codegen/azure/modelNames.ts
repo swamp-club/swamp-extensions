@@ -326,6 +326,20 @@ export async function seedNames(azureModelDir: string): Promise<NameRecord> {
       const provider = /"provider":\s*"([^"]+)"/.exec(src)?.[1];
       const resourceType = /"resourceType":\s*"([^"]+)"/.exec(src)?.[1];
       const instancePath = /"instancePath":\s*"([^"]+)"/.exec(src)?.[1];
+      // A provider model (§16): one descriptor per method, no resource.
+      const providerNs = /^const RES: Record<string, ResourceDescriptor>/m
+          .test(file)
+        ? /"provider": "([^"]+)"/.exec(file)?.[1]
+        : undefined;
+      if (type && providerNs) {
+        const methods = seedMethods(file);
+        record[`${providerNs.toLowerCase()} provider ${type.split("/")[2]}`] = {
+          type,
+          file: f.name,
+          ...(Object.keys(methods).length ? { methods } : {}),
+        };
+        continue;
+      }
       if (!type || !provider || !resourceType || !instancePath) continue;
       const methods = seedMethods(file);
       record[identity(`${provider}/${resourceType}`, instancePath)] = {
@@ -348,7 +362,9 @@ const LIFECYCLE = new Set(["create", "get", "update", "delete"]);
  */
 export function seedMethods(src: string): Record<string, string> {
   const start = src.indexOf("const OPS");
-  const end = src.indexOf("const RESOURCE", start);
+  // A resource model's RESOURCE, or a provider model's RES.
+  const resource = src.indexOf("const RESOURCE", start);
+  const end = resource >= 0 ? resource : src.indexOf("const RES:", start);
   if (start < 0 || end < 0) return {};
   const ops = src.slice(start, end);
   const methods: Record<string, string> = {};

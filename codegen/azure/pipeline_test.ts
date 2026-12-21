@@ -663,3 +663,213 @@ Deno.test("a model replaced by another is removed, reported and keeps its name",
     await Deno.remove(outputDir, { recursive: true });
   }
 });
+
+/** The fixture's specs plus one provider operation (a name check). */
+async function fixtureWithProviderOp(): Promise<
+  { root: string; file: string }
+> {
+  const root = await fixtureSpecs();
+  const file = join(
+    root,
+    "azure-rest-api-specs/specification/gadget/resource-manager/Microsoft.Gadget/stable/2024-01-01/provider.json",
+  );
+  await Deno.writeTextFile(
+    file,
+    JSON.stringify({
+      swagger: "2.0",
+      paths: {
+        "/subscriptions/{subscriptionId}/providers/Microsoft.Gadget/checkNameAvailability":
+          {
+            post: {
+              operationId: "Gadgets_CheckNameAvailability",
+              description: "Checks a gadget name.",
+              parameters: [{
+                name: "body",
+                in: "body",
+                schema: { $ref: "#/definitions/NameCheck" },
+              }],
+              responses: {
+                "200": { schema: { $ref: "#/definitions/NameCheckResult" } },
+              },
+            },
+          },
+      },
+      definitions: {
+        NameCheck: { properties: { name: { type: "string" } } },
+        NameCheckResult: { properties: { nameAvailable: { type: "boolean" } } },
+      },
+    }),
+  );
+  return { root, file };
+}
+
+/** Writes and formats a namespace's output, as the generate command does. */
+async function writeNamespace(
+  outputDir: string,
+  ns: string,
+  r: Awaited<ReturnType<typeof generateAzureModels>>,
+) {
+  const n = r.namespaces.get(ns)!;
+  const out = join(outputDir, "azure", ns);
+  for (
+    const f of [
+      n.libFile,
+      ...n.models,
+      n.manifest,
+      n.readmeFile,
+      n.licenseFile,
+      n.denoConfigFile,
+    ]
+  ) {
+    const p = join(out, f.filePath);
+    await Deno.mkdir(p.slice(0, p.lastIndexOf("/")), { recursive: true });
+    await Deno.writeTextFile(p, f.sourceCode);
+  }
+  const fmt = await new Deno.Command(Deno.execPath(), {
+    args: ["fmt", "--no-config", out],
+  }).output();
+  assert(fmt.success, new TextDecoder().decode(fmt.stderr));
+}
+
+Deno.test("provider model: generated, recorded, stable, re-seeded, retired when its operations go", async () => {
+  const { root: schemaPath, file } = await fixtureWithProviderOp();
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    const first = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+    });
+    assertEquals(first.errors, []);
+    const ns = first.namespaces.get("gadget")!;
+    assertEquals(ns.models.map((m) => m.filePath), [
+      "extensions/models/gadget.ts",
+      "extensions/models/provider.ts",
+    ]);
+    const provider = ns.models[1].sourceCode;
+    assertStringIncludes(provider, `type: "@swamp/azure/gadget/provider"`);
+    assertStringIncludes(provider, `"resourceType": "checkNameAvailability"`);
+    assertStringIncludes(provider, `"checkNameAvailability": {`);
+    // The README's example stays the resource model.
+    assertStringIncludes(
+      ns.readmeFile.sourceCode,
+      "@swamp/azure/gadget/gadget",
+    );
+    const record = JSON.parse(first.names.sourceCode) as Record<
+      string,
+      { type: string; methods?: Record<string, string> }
+    >;
+    const id = "microsoft.gadget provider gadget";
+    assertEquals(record[id].type, "@swamp/azure/gadget/provider");
+    assertEquals(Object.values(record[id].methods ?? {}), [
+      "checkNameAvailability",
+    ]);
+
+    // Written out, with no record on disk: the second run seeds it from the
+    // files (provider model included) and changes nothing.
+    await writeNamespace(outputDir, "gadget", first);
+    const second = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+    });
+    assertEquals(second.errors, []);
+    assertEquals(
+      second.namespaces.get("gadget")!.modelChanges.map((c) => c.status),
+      ["unchanged", "unchanged"],
+    );
+    assertEquals(second.namespaces.get("gadget")!.hasChanges, false);
+    assertEquals(
+      (JSON.parse(second.names.sourceCode) as typeof record)[id].methods,
+      record[id].methods,
+    );
+
+    // The operation gone from the specs: the published model is retired and
+    // kept, not deleted.
+    await Deno.writeTextFile(namesPath, second.names.sourceCode);
+    await Deno.remove(file);
+    const third = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+    });
+    assertEquals(third.retired.map((e) => e.type), [
+      "@swamp/azure/gadget/provider",
+    ]);
+    assertEquals(third.namespaces.get("gadget")!.keptModelFileNames, [
+      "provider.ts",
+    ]);
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test("a filtered run leaves other extensions' provider models alone", async () => {
+  const { root: schemaPath } = await fixtureWithProviderOp();
+  // A second namespace with only a provider operation: a provider-only
+  // extension.
+  const dir = join(
+    schemaPath,
+    "azure-rest-api-specs/specification/rates/resource-manager/Microsoft.Rates/stable/2024-01-01",
+  );
+  await Deno.mkdir(dir, { recursive: true });
+  await Deno.writeTextFile(
+    join(dir, "rates.json"),
+    JSON.stringify({
+      swagger: "2.0",
+      paths: {
+        "/subscriptions/{subscriptionId}/providers/Microsoft.Rates/rateCard": {
+          get: {
+            operationId: "RateCard_Get",
+            responses: {
+              "200": { schema: { $ref: "#/definitions/RateCard" } },
+            },
+          },
+        },
+      },
+      definitions: {
+        RateCard: { properties: { currency: { type: "string" } } },
+      },
+    }),
+  );
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    const all = await generateAzureModels({ outputDir, schemaPath, namesPath });
+    assertEquals(all.errors, []);
+    // The provider-only namespace is an extension with just its provider model.
+    assertEquals(all.namespaces.get("rates")!.models.map((m) => m.filePath), [
+      "extensions/models/provider.ts",
+    ]);
+    // As published: its files on disk, so a wrongful retirement would show.
+    await writeNamespace(outputDir, "rates", all);
+    await Deno.writeTextFile(namesPath, all.names.sourceCode);
+    // Generating gadget only: the rates provider model is not retired.
+    const one = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+      services: ["gadget"],
+    });
+    assertEquals(one.errors, []);
+    assertEquals(one.retired, []);
+    const record = JSON.parse(one.names.sourceCode) as Record<
+      string,
+      { retired?: boolean }
+    >;
+    assertEquals(record["microsoft.rates provider rates"].retired, undefined);
+    // Naming a provider-only extension is no typo.
+    const rates = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+      services: ["rates"],
+    });
+    assertEquals([...rates.namespaces.keys()], ["rates"]);
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});

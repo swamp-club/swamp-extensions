@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/computeschedule"
-version: "2026.12.18.2"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ComputeSchedule infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,10 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: scheduled_action_occurrence
+  - Added: provider
+  - Updated: scheduled_action_occurrence, scheduled_action
 models:
+  - provider.ts
   - scheduled_action.ts
   - scheduled_action_occurrence.ts
 additionalFiles:

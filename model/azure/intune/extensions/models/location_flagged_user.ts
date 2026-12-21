@@ -162,11 +162,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Intune/locations/flaggedUsers. Registered at `@swamp/azure/intune/location-flagged-user`. */
 export const model = {
   type: "@swamp/azure/intune/location-flagged-user",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: hostName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

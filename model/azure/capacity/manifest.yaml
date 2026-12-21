@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/capacity"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Capacity infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,10 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: resource_provider_location_service_limits_request
+  - Added: provider
+  - Updated: reservation_order_reservation, reservation_order, resource_provider_location_service_limit, resource_provider_location_service_limits_request
 models:
+  - provider.ts
   - reservation_order.ts
   - reservation_order_reservation.ts
   - resource_provider_location_service_limit.ts

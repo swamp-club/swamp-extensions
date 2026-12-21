@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/providerhub"
-version: "2026.12.18.2"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ProviderHub infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider_registration_resourcetype_registration_resourcetype_registr_c305ac08, provider_registration_resourcetype_registration_resourcetype_registr_d2ebdbe1, provider_registration_resourcetype_registration_resourcetype_registr_e827c8d0, provider_registration_resourcetype_registration_resourcetype_registr_f5c44d99, provider_registration_resourcetype_registration_resourcetype_registr_f7560dce
+  - Updated: provider_monitor_setting, provider_registration_authorized_application, provider_registration_custom_rollout, provider_registration_default_rollout, provider_registration_manifest, provider_registration_notification_registration, provider_registration_operation, provider_registration_resourcetype_registration_endpoint, provider_registration_resourcetype_registration_resourcetype_registr_c305ac08, provider_registration_resourcetype_registration_resourcetype_registr_d2ebdbe1, provider_registration_resourcetype_registration_resourcetype_registr_e827c8d0, provider_registration_resourcetype_registration_resourcetype_registr_f5c44d99, provider_registration_resourcetype_registration_resourcetype_registr_f7560dce, provider_registration_resourcetype_registration_resourcetype_registration_sku, provider_registration_resourcetype_registration_resourcetype_registration, provider_registration_resourcetype_registration_sku, provider_registration_resourcetype_registration, provider_registration
 models:
   - provider_monitor_setting.ts
   - provider_registration.ts

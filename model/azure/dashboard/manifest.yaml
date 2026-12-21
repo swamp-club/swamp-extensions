@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/dashboard"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Dashboard infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: grafana_integration_fabric, grafana_private_link_resource, grafana
+  - Updated: dashboard_dashboard_definition, dashboard, grafana_integration_fabric, grafana_managed_private_endpoint, grafana_private_endpoint_connection, grafana_private_link_resource, grafana
 models:
   - dashboard.ts
   - dashboard_dashboard_definition.ts

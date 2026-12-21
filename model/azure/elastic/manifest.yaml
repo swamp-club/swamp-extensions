@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/elastic"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Elastic infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,12 +12,14 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: monitor_monitored_subscription, monitor_open_ai_integration, monitor_tag_rule, monitor
+  - Added: provider
+  - Updated: monitor_monitored_subscription, monitor_open_ai_integration, monitor_tag_rule, monitor
 models:
   - monitor.ts
   - monitor_monitored_subscription.ts
   - monitor_open_ai_integration.ts
   - monitor_tag_rule.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

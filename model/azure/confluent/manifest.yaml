@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/confluent"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Confluent infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: organization_api_key, organization_environment_schema_registry_cluster
+  - Added: provider
+  - Updated: organization_api_key, organization_environment_cluster_connector, organization_environment_cluster_topic, organization_environment_cluster, organization_environment_network_gateway_access_point, organization_environment_network_gateway, organization_environment_schema_registry_cluster, organization_environment, organization_monitor_tag_rule, organization_monitor, organization
 models:
   - organization.ts
   - organization_api_key.ts
@@ -25,6 +26,7 @@ models:
   - organization_environment_schema_registry_cluster.ts
   - organization_monitor.ts
   - organization_monitor_tag_rule.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

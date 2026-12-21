@@ -396,12 +396,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.StoragePool/diskPools/iscsiTargets. Registered at `@swamp/azure/storagepool/disk-pool-iscsi-target`. */
 export const model = {
   type: "@swamp/azure/storagepool/disk-pool-iscsi-target",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, diskPoolName, name, properties, managedBy, managedByExtended",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

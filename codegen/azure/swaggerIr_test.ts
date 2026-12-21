@@ -372,3 +372,107 @@ Deno.test("subtypes come from allOf by x-ms-discriminator-value; typeless schema
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test("swaggerToIr: provider operations, with no resource behind them", async () => {
+  const dir = await Deno.makeTempDir();
+  const SUBP = "/subscriptions/{subscriptionId}/providers/Microsoft.Gadget";
+  try {
+    const v = join(dir, "stable", "2023-01-01");
+    await Deno.mkdir(v, { recursive: true });
+    await Deno.writeTextFile(join(v, "gadget.json"), JSON.stringify(spec({})));
+    await Deno.writeTextFile(
+      join(v, "provider.json"),
+      JSON.stringify({
+        swagger: "2.0",
+        paths: {
+          [`${SUBP}/checkNameAvailability`]: {
+            post: {
+              operationId: "Gadgets_CheckNameAvailability",
+              description: "Checks a gadget name.",
+              parameters: [body("#/definitions/NameCheck")],
+              responses: ok("#/definitions/NameCheckResult"),
+            },
+          },
+          [`${SUBP}/locations/{location}/capabilities`]: {
+            get: {
+              operationId: "Capabilities_ListByLocation",
+              parameters: [{
+                name: "location",
+                in: "path",
+                required: true,
+                type: "string",
+              }],
+              "x-ms-pageable": { nextLinkName: "nextLink" },
+              responses: ok("#/definitions/UsageList"),
+            },
+          },
+          // Not provider operations: the operations list and a status endpoint.
+          "/providers/Microsoft.Gadget/operations": {
+            get: {
+              operationId: "Operations_List",
+              responses: ok("#/definitions/UsageList"),
+            },
+          },
+          [`${SUBP}/locations/{location}/operationResults/{operationId}`]: {
+            get: {
+              operationId: "OperationResults_Get",
+              responses: { "200": {} },
+            },
+          },
+        },
+        definitions: {
+          NameCheck: {
+            properties: { name: { type: "string" }, type: { type: "string" } },
+          },
+          NameCheckResult: {
+            properties: { nameAvailable: { type: "boolean" } },
+          },
+          UsageList: {
+            properties: {
+              value: {
+                type: "array",
+                items: { properties: { currentValue: { type: "integer" } } },
+              },
+              nextLink: { type: "string" },
+            },
+          },
+        },
+      }),
+    );
+    const ir = swaggerToIr(
+      SwaggerHistory.load([join(dir, "stable")]),
+      "gadget",
+    );
+    // The subscription-wide gadgets list and the location's usages belong to
+    // resources (the gadget, and the usage type spec() declares).
+    assertEquals(
+      (ir.providerOperations ?? []).map((
+        o,
+      ) => [o.name, o.group, o.verb, o.path]),
+      [
+        [
+          "checkNameAvailability",
+          "Gadgets",
+          "POST",
+          `${SUBP}/checkNameAvailability`,
+        ],
+        [
+          "listByLocation",
+          "Capabilities",
+          "GET",
+          `${SUBP}/locations/{location}/capabilities`,
+        ],
+      ],
+    );
+    const [check] = ir.providerOperations!;
+    assert(check.body?.model, "the name check takes a body model");
+    assertEquals(check.doc, "Checks a gadget name.");
+    // The provider file adds no resources: the same as spec() on its own.
+    assertEquals(
+      ir.resources.map((r) => r.instancePath).sort(),
+      (await convert()).resources.map((r) => r.instancePath).sort(),
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

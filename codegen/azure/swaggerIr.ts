@@ -7,6 +7,7 @@
 // or preview) that defines it; versions are left empty here because the
 // generator reads them, per operation, from the same SwaggerHistory.
 
+import { classifyProviderPath } from "./providerOps.ts";
 import type {
   IrModel,
   IrOperation,
@@ -442,12 +443,43 @@ export function swaggerToIr(
     resources.push(resource);
   }
 
+  // ------------------------------------------------------------ provider
+
+  // Operations no resource claims and that have no resource behind them (name
+  // checks, a location's capabilities, tenant queries): the provider model
+  // (codegen/designs/azure.md §16). Versions come from the history later.
+  const claimed = new Set(
+    resources.flatMap((r) => r.operations.map((o) => opShape(o.verb, o.path))),
+  );
+  const providerOperations: IrOperation[] = [];
+  for (const key of keys) {
+    const { entry } = latest.get(key)!;
+    if (!classifyProviderPath(entry.path).provider) continue;
+    for (const verb of Object.keys(entry.verbs).sort()) {
+      const at = verbAt(key, verb);
+      if (!at || claimed.has(opShape(verb, at.path))) continue;
+      try {
+        providerOperations.push(operation(at, "action", verb.toLowerCase()));
+      } catch (e) {
+        warnings.push(`${at.path}: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+  }
+
   return {
     schemaVersion: 1,
     project,
     namespaceVersions: [],
     resources,
+    ...(providerOperations.length ? { providerOperations } : {}),
     types,
     warnings,
   };
+}
+
+/** An operation's identity: verb and path shape. */
+function opShape(verb: string, path: string): string {
+  return `${verb.toUpperCase()} ${
+    path.replace(/\{[^}]+\}/g, "{}").toLowerCase()
+  }`;
 }

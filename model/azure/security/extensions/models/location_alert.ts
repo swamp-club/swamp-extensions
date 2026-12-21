@@ -325,7 +325,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Security/locations/alerts. Registered at `@swamp/azure/security/location-alert`. */
 export const model = {
   type: "@swamp/azure/security/location-alert",
-  version: "2026.12.19.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -337,6 +337,11 @@ export const model = {
       toVersion: "2026.12.19.1",
       description:
         "Methods added: updateResourceGroupLevelAlertStateToReactivate",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

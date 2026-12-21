@@ -142,3 +142,49 @@ Deno.test("extract: a field replaced by rename is one wire field in every versio
     [["mode", undefined, undefined]],
   );
 });
+
+Deno.test("extract: provider operations, with no resource behind them", async () => {
+  const ir = await extract(`${here}testdata/widget/main.tsp`);
+  assertEquals(ir.warnings, []);
+  // The provider's own operations list is not one; the resource keeps its own.
+  assertEquals(
+    (ir.providerOperations ?? []).map((
+      o,
+    ) => [o.name, o.group, o.verb, o.path, o.versions]),
+    [
+      // A provider-action template: the namespace placeholder in its raw
+      // route is replaced by the operation's own namespace.
+      [
+        "redeemCode",
+        "Operations",
+        "POST",
+        "/subscriptions/{subscriptionId}/providers/Microsoft.Widget/redeemCode",
+        ["2026-01-01"],
+      ],
+      [
+        "checkName",
+        "NameAvailability",
+        "POST",
+        "/subscriptions/{subscriptionId}/providers/Microsoft.Widget/checkNameAvailability",
+        ["2025-01-01", "2026-01-01"],
+      ],
+      [
+        "list",
+        "Usages",
+        "GET",
+        "/subscriptions/{subscriptionId}/providers/Microsoft.Widget/locations/{location}/usages",
+        ["2026-01-01"],
+      ],
+    ],
+  );
+  const [, check, usages] = ir.providerOperations!;
+  // Typed as resource operations are: a body model and responses.
+  assert(check.body?.model, "the name check takes a body model");
+  assert(check.response && ir.types[check.response], "its response is typed");
+  assertEquals(usages.body, undefined);
+  assert(
+    usages.response && ir.types[usages.response],
+    "the usages list is typed",
+  );
+  assertEquals(ir.resources[0].operations.length, 6);
+});

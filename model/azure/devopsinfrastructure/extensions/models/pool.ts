@@ -1077,7 +1077,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DevOpsInfrastructure/pools. Registered at `@swamp/azure/devopsinfrastructure/pool`. */
 export const model = {
   type: "@swamp/azure/devopsinfrastructure/pool",
-  version: "2026.12.19.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1088,6 +1088,11 @@ export const model = {
     {
       toVersion: "2026.12.19.1",
       description: "Methods added: listByPool",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

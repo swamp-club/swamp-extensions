@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/notificationhubs"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.NotificationHubs infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: namespace_notification_hub, namespace
+  - Added: provider
+  - Updated: namespace_authorization_rule, namespace_notification_hub_authorization_rule, namespace_notification_hub, namespace_private_endpoint_connection, namespace_private_link_resource, namespace
 models:
   - namespace.ts
   - namespace_authorization_rule.ts
@@ -20,6 +21,7 @@ models:
   - namespace_notification_hub_authorization_rule.ts
   - namespace_private_endpoint_connection.ts
   - namespace_private_link_resource.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

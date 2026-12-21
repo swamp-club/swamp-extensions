@@ -396,11 +396,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.KubernetesRuntime/storageClasses. Registered at `@swamp/azure/kubernetesruntime/storage-class`. */
 export const model = {
   type: "@swamp/azure/kubernetesruntime/storage-class",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: resourceUri, name, properties",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

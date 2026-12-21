@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/mysqldiscovery"
-version: "2026.12.18.2"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.MySQLDiscovery infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: my_sql_site_error_summary, my_sql_site_server, my_sql_site_summary
+  - Updated: my_sql_site_error_summary, my_sql_site_server, my_sql_site_summary, my_sql_site
 models:
   - my_sql_site.ts
   - my_sql_site_error_summary.ts

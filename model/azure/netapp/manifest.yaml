@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/netapp"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.NetApp infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: net_app_account_capacity_pool_volume, net_app_account_snapshot_policy, net_app_account_volume_group, net_app_account
+  - Added: provider
+  - Updated: active_directory_config, elastic_account_elastic_backup_policy, elastic_account_elastic_backup_vault_elastic_backup, elastic_account_elastic_backup_vault, elastic_account_elastic_capacity_pool_elastic_volume_elastic_snapshot, elastic_account_elastic_capacity_pool_elastic_volume, elastic_account_elastic_capacity_pool, elastic_account_elastic_snapshot_policy, elastic_account, external_cache_connection, external_cluster_cluster_peer_svm_peer, external_cluster_cluster_peer, external_cluster_external_svm_external_cache, external_cluster_external_svm, external_cluster, location_quota_limit, location_region_info, location_usage, net_app_account_account_backup, net_app_account_backup_policy, net_app_account_backup_vault_backup, net_app_account_backup_vault, net_app_account_capacity_pool_cache, net_app_account_capacity_pool_volume_backup, net_app_account_capacity_pool_volume_bucket, net_app_account_capacity_pool_volume_ransomware_report, net_app_account_capacity_pool_volume_snapshot, net_app_account_capacity_pool_volume_subvolume, net_app_account_capacity_pool_volume_volume_quota_rule, net_app_account_capacity_pool_volume, net_app_account_capacity_pool, net_app_account_quota_limit, net_app_account_snapshot_policy, net_app_account_volume_group, net_app_account
 models:
   - active_directory_config.ts
   - elastic_account.ts
@@ -49,6 +50,7 @@ models:
   - net_app_account_quota_limit.ts
   - net_app_account_snapshot_policy.ts
   - net_app_account_volume_group.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

@@ -15,6 +15,7 @@ import {
   getDiscriminator,
   getDoc,
   getLifecycleVisibilityEnum,
+  getNamespaceFullName,
   getVisibilityForClass,
   isArrayModelType,
   isKey,
@@ -55,6 +56,7 @@ import type {
   IrTypeRef,
   IrVisibility,
 } from "../ir.ts";
+import { classifyProviderPath } from "../providerOps.ts";
 
 const [mainFile, outFile] = Deno.args;
 if (!mainFile || !outFile) {
@@ -682,11 +684,83 @@ for (const r of all) {
   }
 }
 
+// Operations no resource claims and that have no resource behind them (name
+// checks, a location's capabilities, tenant queries), for the provider model
+// (codegen/designs/azure.md §16).
+const claimed = new Set(
+  all.flatMap((r) =>
+    [...operationsOf(r), ...Object.values(unattributed(r))].map((o) =>
+      o!.operation
+    )
+  ),
+);
+/** The project's versions the operation (or its interface) exists in. */
+function versionsOf(h: (typeof httpOps)[number]): string[] {
+  const of = (t: Parameters<typeof getAddedOnVersions>[1] | undefined) => ({
+    added: t ? (getAddedOnVersions(program, t) ?? [])[0]?.value : undefined,
+    removed: t
+      ? (getRemovedOnVersions(program, t) ?? []).slice(-1)[0]?.value
+      : undefined,
+  });
+  const op = of(h.operation);
+  const iface = of(h.operation.interface);
+  const added = [op.added, iface.added].filter(Boolean).sort().pop();
+  const removed = [op.removed, iface.removed].filter(Boolean).sort()[0];
+  return namespaceVersions.filter((v) =>
+    (!added || v >= added) && (!removed || v < removed)
+  ).sort();
+}
+const providerOperations: IrOperation[] = [];
+const seenProviderOps = new Set<string>();
+/**
+ * A provider-action template (ArmProviderActionSync) spells the namespace as
+ * a placeholder the ARM emitter replaces; the operation's own namespace is
+ * the real one (Microsoft.Education's redeemInvitationCode).
+ */
+const PLACEHOLDER = "Microsoft.ThisWillBeReplaced";
+function realPath(h: (typeof httpOps)[number]): string {
+  if (!h.path.includes(PLACEHOLDER) || !h.operation.namespace) return h.path;
+  return h.path.replace(
+    PLACEHOLDER,
+    getNamespaceFullName(h.operation.namespace),
+  );
+}
+for (const h0 of httpOps) {
+  if (claimed.has(h0.operation)) continue;
+  const h = { ...h0, path: realPath(h0) };
+  if (h.path.includes(PLACEHOLDER)) continue;
+  if (!classifyProviderPath(h.path).provider) continue;
+  const key = `${h.verb} ${h.path.replace(/\{[^}]+\}/g, "{}").toLowerCase()}`;
+  if (seenProviderOps.has(key)) continue;
+  seenProviderOps.add(key);
+  try {
+    // Wrapped as the resolver wraps an operation, so it is typed the same way.
+    const ir = operationIr("provider", {
+      name: h.operation.name,
+      kind: "action",
+      operation: h.operation,
+      // An operation outside any interface: grouped as Swagger groups one
+      // with no group in its operationId.
+      operationGroup: h.operation.interface?.name ?? "Operations",
+      resourceModelName: "",
+      path: h.path,
+      httpOperation: h,
+    } as ArmResourceOperation, "action");
+    ir.versions = versionsOf(h);
+    providerOperations.push(ir);
+  } catch (e) {
+    warnings.push(
+      `provider operation ${h.path}: ${e instanceof Error ? e.message : e}`,
+    );
+  }
+}
+
 write({
   schemaVersion: 1,
   project: projectName,
   namespaceVersions,
   resources,
+  ...(providerOperations.length ? { providerOperations } : {}),
   types,
   warnings,
 });

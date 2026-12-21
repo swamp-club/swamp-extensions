@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/agfoodplatform"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.AgFoodPlatform infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: farm_beat_private_link_resource, farm_beat, farm_beats_extension_definition, farm_beats_solution_definition, location_operation_result
+  - Added: provider
+  - Updated: farm_beat_data_connector, farm_beat_extension, farm_beat_private_endpoint_connection, farm_beat_private_link_resource, farm_beat_solution, farm_beat, farm_beats_extension_definition, farm_beats_solution_definition, location_operation_result
 models:
   - farm_beat.ts
   - farm_beat_data_connector.ts
@@ -23,6 +24,7 @@ models:
   - farm_beats_extension_definition.ts
   - farm_beats_solution_definition.ts
   - location_operation_result.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

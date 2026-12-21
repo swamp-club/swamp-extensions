@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/kusto"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Kusto infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: cluster_database_data_connection, cluster_database, cluster_private_link_resource
+  - Added: provider
+  - Updated: cluster_attached_database_configuration, cluster_database_data_connection, cluster_database_eventhubconnection, cluster_database_principal_assignment, cluster_database_script, cluster_database, cluster_managed_private_endpoint, cluster_principal_assignment, cluster_private_endpoint_connection, cluster_private_link_resource, cluster_sandbox_custom_image, cluster
 models:
   - cluster.ts
   - cluster_attached_database_configuration.ts
@@ -26,6 +27,7 @@ models:
   - cluster_private_endpoint_connection.ts
   - cluster_private_link_resource.ts
   - cluster_sandbox_custom_image.ts
+  - provider.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

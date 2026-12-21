@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/devices"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Devices infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: iot_hub_job, iot_hub
+  - Added: provider
+  - Updated: iot_hub_certificate, iot_hub_event_hub_endpoint_consumer_group, iot_hub_job, iot_hub_private_endpoint_connection, iot_hub_private_link_resource, iot_hub, provisioning_service_certificate, provisioning_service_operationresult, provisioning_service_private_endpoint_connection, provisioning_service_private_link_resource, provisioning_service
 models:
   - iot_hub.ts
   - iot_hub_certificate.ts
@@ -20,6 +21,7 @@ models:
   - iot_hub_job.ts
   - iot_hub_private_endpoint_connection.ts
   - iot_hub_private_link_resource.ts
+  - provider.ts
   - provisioning_service.ts
   - provisioning_service_certificate.ts
   - provisioning_service_operationresult.ts

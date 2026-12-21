@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/storagesync"
-version: "2026.12.18.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.StorageSync infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,10 +12,12 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: location_operation, location_workflow_operation, storage_sync_service_registered_server, storage_sync_service_sync_group_cloud_endpoint, storage_sync_service_sync_group_server_endpoint, storage_sync_service_workflow, storage_sync_service
+  - Added: provider
+  - Updated: location_operation, location_workflow_operation, storage_sync_service_private_endpoint_connection, storage_sync_service_registered_server, storage_sync_service_sync_group_cloud_endpoint, storage_sync_service_sync_group_server_endpoint, storage_sync_service_sync_group, storage_sync_service_workflow, storage_sync_service
 models:
   - location_operation.ts
   - location_workflow_operation.ts
+  - provider.ts
   - storage_sync_service.ts
   - storage_sync_service_private_endpoint_connection.ts
   - storage_sync_service_registered_server.ts

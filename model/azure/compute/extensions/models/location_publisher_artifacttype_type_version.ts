@@ -295,11 +295,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/locations/publishers/artifacttypes/types/versions. Registered at `@swamp/azure/compute/location-publisher-artifacttype-type-version`. */
 export const model = {
   type: "@swamp/azure/compute/location-publisher-artifacttype-type-version",
-  version: "2026.12.18.1",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: subscriptionId, location, publisherName, type, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

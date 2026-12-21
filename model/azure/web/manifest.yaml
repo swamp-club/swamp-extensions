@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/web"
-version: "2026.12.19.1"
+version: "2026.12.21.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Web infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: hosting_environment_multi_role_pool, hosting_environment_recommendation, hosting_environment_worker_pool, hosting_environment, serverfarm
+  - Added: provider
+  - Updated: aigateway, certificate, classic_mobile_service, connection_gateway, connection, container_app_revision, container_app, csr, custom_api, deleted_site, hosting_environment_capacity, hosting_environment_configuration_customdnssuffix, hosting_environment_configuration_networking, hosting_environment_detector, hosting_environment_diagnostic, hosting_environment_multi_role_pool, hosting_environment_operation, hosting_environment_private_endpoint_connection, hosting_environment_recommendation, hosting_environment_worker_pool, hosting_environment, ishostingenvironmentnameavailable, kube_environment, location_connection_gateway_installation, location_deleted_site, location_managed_api, location_static_sites_operation_result, location_static_sites_operation_status, managed_hosting_environment_operation, managed_hosting_environment, publishing_user, serverfarm_hybrid_connection_namespace_relay, serverfarm_hybrid_connection_plan_limit, serverfarm_operationresult, serverfarm_silo, serverfarm_virtual_network_connection_gateway, serverfarm_virtual_network_connection_route, serverfarm_virtual_network_connection, serverfarm, sourcecontrol, static_site_basic_auth, static_site_build_database_connection, static_site_build_linked_backend, static_site_build_user_provided_function_app, static_site_build, static_site_custom_domain, static_site_database_connection, static_site_linked_backend, static_site_private_endpoint_connection, static_site_user_provided_function_app, static_site
 models:
   - aigateway.ts
   - certificate.ts
@@ -44,6 +45,7 @@ models:
   - location_static_sites_operation_status.ts
   - managed_hosting_environment.ts
   - managed_hosting_environment_operation.ts
+  - provider.ts
   - publishing_user.ts
   - serverfarm.ts
   - serverfarm_hybrid_connection_namespace_relay.ts
