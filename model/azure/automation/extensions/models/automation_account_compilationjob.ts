@@ -36,6 +36,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -94,6 +95,25 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-01-15",
       "2015-10-31",
     ],
+  },
+  "listByJob": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Automation/automationAccounts/{automationAccountName}/compilationjobs/{jobId}/streams",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-05-15-preview",
+      "2020-01-13-preview",
+      "2019-06-01",
+      "2018-01-15",
+    ],
+    "pathArgs": {
+      "jobId": "name",
+    },
   },
 };
 
@@ -265,7 +285,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/compilationjobs. Registered at `@swamp/azure/automation/automation-account-compilationjob`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-compilationjob",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -275,6 +295,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listByJob",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -350,6 +375,19 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listByJob": {
+      description: "Retrieve all the job streams for the compilation Job.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByJob"],
+          "listByJob",
+          args,
+          false,
         ),
     },
   },

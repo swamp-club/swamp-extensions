@@ -533,6 +533,29 @@ const OPS: Record<string, OpDescriptor> = {
       "2026-06-02-preview",
     ],
   },
+  "deleteRoleBinding": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/access/default/deleteRoleBinding/{roleBindingId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-12-10-preview",
+      "2026-10-21-preview",
+      "2026-06-02-preview",
+      "2026-05-01-preview",
+      "2025-08-18-preview",
+      "2025-07-17-preview",
+      "2024-07-01",
+      "2024-02-13",
+    ],
+    "pathArgs": {
+      "roleBindingId": "roleBindingId",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -822,7 +845,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Confluent/organizations. Registered at `@swamp/azure/confluent/organization`. */
 export const model = {
   type: "@swamp/azure/confluent/organization",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -832,6 +855,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: deleteRoleBinding",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1147,6 +1175,21 @@ export const model = {
           RESOURCE,
           OPS["latestLinkedSaaS"],
           "latestLinkedSaaS",
+          args,
+          true,
+        ),
+    },
+    "deleteRoleBinding": {
+      description: "Organization role bindings",
+      arguments: z.object({
+        "roleBindingId": z.string().describe("Path parameter roleBindingId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["deleteRoleBinding"],
+          "deleteRoleBinding",
           args,
           true,
         ),

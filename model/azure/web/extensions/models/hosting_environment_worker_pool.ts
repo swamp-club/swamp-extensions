@@ -363,6 +363,33 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-08-01",
     ],
   },
+  "listWorkerPoolInstanceMetrics": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/hostingEnvironments/{name}/workerPools/{workerPoolName}/instances/{instance}/metrics",
+    "lro": false,
+    "query": [
+      {
+        "arg": "details",
+        "wire": "details",
+      },
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-02-01",
+      "2016-09-01",
+      "2015-08-01",
+    ],
+    "pathArgs": {
+      "instance": "instance",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -728,7 +755,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/hostingEnvironments/workerPools. Registered at `@swamp/azure/web/hosting-environment-worker-pool`. */
 export const model = {
   type: "@swamp/azure/web/hosting-environment-worker-pool",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -743,6 +770,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listWorkerPoolInstanceMetrics",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -896,6 +928,28 @@ export const model = {
           RESOURCE,
           OPS["listWebWorkerMetrics"],
           "listWebWorkerMetrics",
+          args,
+          false,
+        ),
+    },
+    "listWorkerPoolInstanceMetrics": {
+      description:
+        "Get metrics for a specific instance of a worker pool of an App Service Environment.",
+      arguments: z.object({
+        "instance": z.string().describe("Path parameter instance."),
+        "details": z.boolean().describe(
+          "Specify <code>true</code> to include instance details. The default is <code>false</code>.",
+        ).optional(),
+        "$filter": z.string().describe(
+          "Return only usages/metrics specified in the filter. Filter conforms to odata syntax. Example: $filter=(name.value eq 'Metric1' or name.value eq 'Metric2') and startTime eq 2014-01-01T00:00:00Z and endTime eq 2014-12-31T23:59:59Z and timeGrain eq duration'[Hour|Minute|Day]'.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listWorkerPoolInstanceMetrics"],
+          "listWorkerPoolInstanceMetrics",
           args,
           false,
         ),

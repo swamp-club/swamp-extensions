@@ -583,6 +583,22 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-09-01-preview",
     ],
   },
+  "cancelPipelineRun": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataFactory/factories/{factoryName}/cancelpipelinerun/{runId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2017-09-01-preview",
+    ],
+    "pathArgs": {
+      "runId": "runId",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1281,7 +1297,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataFactory/factories. Registered at `@swamp/azure/datafactory/factory`. */
 export const model = {
   type: "@swamp/azure/datafactory/factory",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1297,6 +1313,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: cancelPipelineRun",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1769,6 +1790,21 @@ export const model = {
           RESOURCE,
           OPS["pipelineRunsQueryByFactory"],
           "pipelineRunsQueryByFactory",
+          args,
+          true,
+        ),
+    },
+    "cancelPipelineRun": {
+      description: "Cancel a pipeline run by its run ID.",
+      arguments: z.object({
+        "runId": z.string().describe("Path parameter runId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["cancelPipelineRun"],
+          "cancelPipelineRun",
           args,
           true,
         ),

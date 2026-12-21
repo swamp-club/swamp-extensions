@@ -369,6 +369,55 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-04-01",
     ],
   },
+  "getBlobReferenceSAS": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/registries/{registryName}/datareferences/{name}/versions/{version}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "assetId",
+        "wire": "assetId",
+      },
+      {
+        "arg": "blobUri",
+        "wire": "blobUri",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-15-preview",
+      "2026-09-01",
+      "2026-07-15-preview",
+      "2026-07-01",
+      "2026-05-15-preview",
+      "2026-05-01",
+      "2026-03-15-preview",
+      "2026-03-01",
+      "2026-01-15-preview",
+      "2025-12-01",
+      "2025-10-01-preview",
+      "2025-09-01",
+      "2025-07-01-preview",
+      "2025-06-01",
+      "2025-04-01-preview",
+      "2025-04-01",
+      "2025-01-01-preview",
+      "2024-10-01-preview",
+      "2024-10-01",
+      "2024-07-01-preview",
+      "2024-04-01-preview",
+      "2024-04-01",
+      "2024-01-01-preview",
+      "2023-10-01",
+    ],
+    "pathArgs": {
+      "name": "nameArg",
+      "version": "version",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1138,7 +1187,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/registries. Registered at `@swamp/azure/machinelearningservices/registry`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/registry",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1149,6 +1198,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: getBlobReferenceSAS",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1170,6 +1224,14 @@ export const model = {
     item: {
       description: "A registry found by list, named from its ARM ID",
       schema: Registry,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -1265,6 +1327,29 @@ export const model = {
           "removeRegions",
           args,
           true,
+        ),
+    },
+    "getBlobReferenceSAS": {
+      description: "Get blob reference SAS Uri.",
+      arguments: z.object({
+        "nameArg": z.string().describe("Path parameter name."),
+        "version": z.string().describe("Path parameter version."),
+        "assetId": z.string().nullable().describe(
+          "Id of the asset to be accessed",
+        ).nullish(),
+        "blobUri": z.string().nullable().describe(
+          "Blob uri of the asset to be accessed",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getBlobReferenceSAS"],
+          "getBlobReferenceSAS",
+          args,
+          false,
+          "secretResult",
         ),
     },
   },

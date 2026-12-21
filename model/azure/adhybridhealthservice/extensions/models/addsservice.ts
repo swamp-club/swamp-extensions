@@ -422,6 +422,59 @@ const OPS: Record<string, OpDescriptor> = {
       "2014-01-01",
     ],
   },
+  "addsServicesUserPreferenceDelete": {
+    "verb": "DELETE",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/features/{featureName}/userpreference",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2014-01-01",
+    ],
+    "pathArgs": {
+      "featureName": "featureName",
+    },
+  },
+  "addsServicesUserPreferenceGet": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/features/{featureName}/userpreference",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+    "pathArgs": {
+      "featureName": "featureName",
+    },
+  },
+  "addsServicesUserPreferenceAdd": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/features/{featureName}/userpreference",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "metricNames",
+        "wire": "metricNames",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2014-01-01",
+    ],
+    "pathArgs": {
+      "featureName": "featureName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -611,7 +664,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ADHybridHealthService/addsservices. Registered at `@swamp/azure/adhybridhealthservice/addsservice`. */
 export const model = {
   type: "@swamp/azure/adhybridhealthservice/addsservice",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -621,6 +674,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: addsServicesUserPreferenceDelete, addsServicesUserPreferenceGet, addsServicesUserPreferenceAdd",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -948,6 +1007,53 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["add"], "add", args, true),
+    },
+    "addsServicesUserPreferenceDelete": {
+      description: "Deletes the user preferences for a given feature.",
+      arguments: z.object({
+        "featureName": z.string().describe("Path parameter featureName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addsServicesUserPreferenceDelete"],
+          "addsServicesUserPreferenceDelete",
+          args,
+          true,
+        ),
+    },
+    "addsServicesUserPreferenceGet": {
+      description: "Gets the user preferences for a given feature.",
+      arguments: z.object({
+        "featureName": z.string().describe("Path parameter featureName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addsServicesUserPreferenceGet"],
+          "addsServicesUserPreferenceGet",
+          args,
+          false,
+        ),
+    },
+    "addsServicesUserPreferenceAdd": {
+      description: "Adds the user preferences for a given feature.",
+      arguments: z.object({
+        "featureName": z.string().describe("Path parameter featureName."),
+        "metricNames": z.array(z.string()).describe("The name of the metric.")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addsServicesUserPreferenceAdd"],
+          "addsServicesUserPreferenceAdd",
+          args,
+          true,
+        ),
     },
   },
 };

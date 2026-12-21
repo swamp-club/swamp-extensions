@@ -316,6 +316,46 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-04-01",
     ],
   },
+  "listByNamespace": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ServiceBus/namespaces/{namespaceName}/eventhubs",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-01-01-preview",
+      "2017-04-01",
+    ],
+  },
+  "messagingPlanCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ServiceBus/namespaces/{namespaceName}/messagingplan",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "locationArg",
+        "wire": "location",
+      },
+      {
+        "arg": "tagsArg",
+        "wire": "tags",
+      },
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-09-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -804,6 +844,13 @@ const FailOverPropertiesInput = z.object({
   ).nullish(),
 });
 
+const MessagingPlanpropertiesInput = z.object({
+  "sku": z.number().int().describe("Sku type").nullish(),
+  "selectedEventHubUnit": z.number().int().describe("Selected event hub unit")
+    .nullish(),
+  "revision": z.number().int().describe("revision number").nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -1091,7 +1138,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ServiceBus/namespaces. Registered at `@swamp/azure/servicebus/namespace`. */
 export const model = {
   type: "@swamp/azure/servicebus/namespace",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1108,6 +1155,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listByNamespace, messagingPlanCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1281,6 +1334,40 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["migrate"], "migrate", args, true),
+    },
+    "listByNamespace": {
+      description: "Gets all the Event Hubs in a service bus Namespace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByNamespace"],
+          "listByNamespace",
+          args,
+          false,
+        ),
+    },
+    "messagingPlanCreateOrUpdate": {
+      description: "Creates or updates a Messaging Plan for a namespace",
+      arguments: z.object({
+        "locationArg": z.string().describe("Resource location").nullish(),
+        "tagsArg": z.record(z.string(), z.string().nullable()).describe(
+          "Resource tags",
+        ).nullish(),
+        "propertiesArg": MessagingPlanpropertiesInput.describe(
+          "Premium Messaging Region",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["messagingPlanCreateOrUpdate"],
+          "messagingPlanCreateOrUpdate",
+          args,
+          true,
+        ),
     },
   },
 };

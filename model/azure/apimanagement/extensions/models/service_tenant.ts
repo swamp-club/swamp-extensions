@@ -542,6 +542,20 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-03-01",
     ],
   },
+  "tenantAccessGitListSecrets": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/{accessName}/git/listSecrets",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-12-01-preview",
+      "2019-12-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -737,7 +751,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/tenant. Registered at `@swamp/azure/apimanagement/service-tenant`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-tenant",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -753,6 +767,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: tenantAccessGitListSecrets",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -970,6 +989,20 @@ export const model = {
           RESOURCE,
           OPS["tenantAccessGitGet"],
           "tenantAccessGitGet",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "tenantAccessGitListSecrets": {
+      description: "Gets the Git access configuration for the tenant.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["tenantAccessGitListSecrets"],
+          "tenantAccessGitListSecrets",
           args,
           false,
           "secretResult",

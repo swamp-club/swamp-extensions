@@ -34,6 +34,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -78,6 +79,43 @@ const OPS: Record<string, OpDescriptor> = {
     "verb": "GET",
     "path":
       "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/serverfarms/{name}/virtualNetworkConnections",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01",
+      "2026-08-01",
+      "2026-07-15",
+      "2026-03-15",
+      "2026-03-01-preview",
+      "2025-05-01",
+      "2025-03-01",
+      "2024-11-01",
+      "2024-04-01",
+      "2023-12-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-03-01",
+      "2021-02-01",
+      "2021-01-15",
+      "2021-01-01",
+      "2020-12-01",
+      "2020-10-01",
+      "2020-09-01",
+      "2020-06-01",
+      "2019-08-01",
+      "2018-02-01",
+      "2016-09-01",
+      "2015-08-01",
+    ],
+  },
+  "listRoutesForVnet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/serverfarms/{name}/virtualNetworkConnections/{vnetName}/routes",
     "lro": false,
     "query": [],
     "bodyFields": null,
@@ -263,7 +301,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/serverfarms/virtualNetworkConnections. Registered at `@swamp/azure/web/serverfarm-virtual-network-connection`. */
 export const model = {
   type: "@swamp/azure/web/serverfarm-virtual-network-connection",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -274,6 +312,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listRoutesForVnet",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -331,6 +374,20 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listRoutesForVnet": {
+      description:
+        "Description for Get all routes that are associated with a Virtual Network in an App Service plan.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listRoutesForVnet"],
+          "listRoutesForVnet",
+          args,
+          false,
         ),
     },
   },

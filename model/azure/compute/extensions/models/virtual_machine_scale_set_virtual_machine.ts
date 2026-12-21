@@ -798,6 +798,44 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-04-01",
     ],
   },
+  "virtualMachineScaleSetVMExtensionsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Compute/virtualMachineScaleSets/{vmScaleSetName}/virtualMachines/{instanceId}/extensions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-04-01",
+      "2026-03-01",
+      "2025-11-01",
+      "2025-04-01",
+      "2024-11-01",
+      "2024-07-01",
+      "2024-03-01",
+      "2023-09-01",
+      "2023-07-01",
+      "2023-03-01",
+      "2022-11-01",
+      "2022-08-01",
+      "2022-03-01",
+      "2021-11-01",
+      "2021-07-01",
+      "2021-04-01",
+      "2021-03-01",
+      "2020-12-01",
+      "2020-06-01",
+      "2019-12-01",
+      "2019-07-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -5403,7 +5441,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/virtualMachineScaleSets/virtualMachines. Registered at `@swamp/azure/compute/virtual-machine-scale-set-virtual-machine`. */
 export const model = {
   type: "@swamp/azure/compute/virtual-machine-scale-set-virtual-machine",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -5413,6 +5451,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: virtualMachineScaleSetVMExtensionsList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -5724,6 +5767,24 @@ export const model = {
           "runCommand",
           args,
           true,
+        ),
+    },
+    "virtualMachineScaleSetVMExtensionsList": {
+      description:
+        "The operation to get all extensions of an instance in Virtual Machine Scaleset.",
+      arguments: z.object({
+        "$expand": z.string().describe(
+          "The expand expression to apply on the operation.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["virtualMachineScaleSetVMExtensionsList"],
+          "virtualMachineScaleSetVMExtensionsList",
+          args,
+          false,
         ),
     },
   },

@@ -1153,6 +1153,33 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-04-01-preview",
     ],
   },
+  "linkedServicesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/linkedServices",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-09-01-preview",
+    ],
+  },
+  "linkedWorkspacesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.MachineLearningServices/workspaces/{workspaceName}/linkedWorkspaces",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-05-15-preview",
+      "2020-05-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -2764,7 +2791,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces. Registered at `@swamp/azure/machinelearningservices/workspace`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -2775,6 +2802,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: linkedServicesList, linkedWorkspacesList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -3059,6 +3091,32 @@ export const model = {
           "provisionManagedNetwork",
           args,
           true,
+        ),
+    },
+    "linkedServicesList": {
+      description: "List all linked services under an AML workspace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["linkedServicesList"],
+          "linkedServicesList",
+          args,
+          false,
+        ),
+    },
+    "linkedWorkspacesList": {
+      description: "List all linked workspaces under a AML workspace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["linkedWorkspacesList"],
+          "linkedWorkspacesList",
+          args,
+          false,
         ),
     },
   },

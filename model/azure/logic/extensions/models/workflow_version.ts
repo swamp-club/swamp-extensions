@@ -34,6 +34,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -72,6 +73,33 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-07-01-preview",
       "2016-06-01",
     ],
+  },
+  "listCallbackUrl": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Logic/workflows/{workflowName}/versions/{versionId}/triggers/{triggerName}/listCallbackUrl",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "notAfter",
+        "wire": "notAfter",
+      },
+      {
+        "arg": "keyType",
+        "wire": "keyType",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-05-01",
+      "2018-07-01-preview",
+      "2016-06-01",
+    ],
+    "pathArgs": {
+      "triggerName": "triggerName",
+    },
   },
 };
 
@@ -235,7 +263,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Logic/workflows/versions. Registered at `@swamp/azure/logic/workflow-version`. */
 export const model = {
   type: "@swamp/azure/logic/workflow-version",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -246,6 +274,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listCallbackUrl",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -266,6 +299,14 @@ export const model = {
     item: {
       description: "A workflow-version found by list, named from its ARM ID",
       schema: WorkflowVersion,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -303,6 +344,26 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listCallbackUrl": {
+      description: "Get the callback url for a trigger of a workflow version.",
+      arguments: z.object({
+        "triggerName": z.string().describe("Path parameter triggerName."),
+        "notAfter": z.string().describe("The expiry time.").nullish(),
+        "keyType": z.string().describe(
+          "The key type. Known values: NotSpecified, Primary, Secondary.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listCallbackUrl"],
+          "listCallbackUrl",
+          args,
+          false,
+          "secretResult",
         ),
     },
   },

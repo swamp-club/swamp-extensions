@@ -275,6 +275,40 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-03-01",
     ],
   },
+  "diagnosticLoggerDelete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/diagnostics/{diagnosticId}/loggers/{loggerid}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2018-01-01",
+      "2017-03-01",
+    ],
+    "pathArgs": {
+      "loggerid": "loggerid",
+    },
+  },
+  "diagnosticLoggerCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/diagnostics/{diagnosticId}/loggers/{loggerid}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-01-01",
+      "2017-03-01",
+    ],
+    "pathArgs": {
+      "loggerid": "loggerid",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1026,7 +1060,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/diagnostics. Registered at `@swamp/azure/apimanagement/service-diagnostic`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-diagnostic",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1041,6 +1075,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: diagnosticLoggerDelete, diagnosticLoggerCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1165,6 +1205,36 @@ export const model = {
           "listByService",
           args,
           false,
+        ),
+    },
+    "diagnosticLoggerDelete": {
+      description: "Deletes the specified Logger from Diagnostic.",
+      arguments: z.object({
+        "loggerid": z.string().describe("Path parameter loggerid."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["diagnosticLoggerDelete"],
+          "diagnosticLoggerDelete",
+          args,
+          true,
+        ),
+    },
+    "diagnosticLoggerCreateOrUpdate": {
+      description: "Attaches a logger to a diagnostic.",
+      arguments: z.object({
+        "loggerid": z.string().describe("Path parameter loggerid."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["diagnosticLoggerCreateOrUpdate"],
+          "diagnosticLoggerCreateOrUpdate",
+          args,
+          true,
         ),
     },
   },

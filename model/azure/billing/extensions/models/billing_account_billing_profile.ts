@@ -513,6 +513,96 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-10-01-preview",
     ],
   },
+  "getByBillingProfile": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/availableBalance/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01",
+      "2020-05-01",
+      "2019-10-01-preview",
+      "2018-11-01-preview",
+    ],
+  },
+  "downloadByBillingProfile": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/pricesheet/default/download",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+    ],
+  },
+  "billingPermissionsListByBillingProfile": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/providers/Microsoft.Billing/billingPermissions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "listByBillingProfileName": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/providers/Microsoft.Billing/billingRoleAssignments",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "billingRoleDefinitionsListByBillingProfileName": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/providers/Microsoft.Billing/billingRoleDefinitions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "addByBillingProfileName": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/providers/Microsoft.Billing/createBillingRoleAssignment",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "principalId",
+        "wire": "principalId",
+      },
+      {
+        "arg": "billingRoleDefinitionId",
+        "wire": "billingRoleDefinitionId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1464,7 +1554,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/billingProfiles. Registered at `@swamp/azure/billing/billing-account-billing-profile`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-billing-profile",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1480,6 +1570,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: getByBillingProfile, downloadByBillingProfile, billingPermissionsListByBillingProfile, listByBillingProfileName, billingRoleDefinitionsListByBillingProfileName, addByBillingProfileName",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1914,6 +2010,94 @@ export const model = {
           "getEligibilityToDetachPaymentMethod",
           args,
           false,
+        ),
+    },
+    "getByBillingProfile": {
+      description:
+        "The Available Credit or Payment on Account Balance for a billing profile. The credit balance can be used to settle due or past due invoices and is supported for billing accounts with agreement type Microsoft Customer Agreement. The payment on account balance is supported for billing accounts with agreement type Microsoft Customer Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getByBillingProfile"],
+          "getByBillingProfile",
+          args,
+          false,
+        ),
+    },
+    "downloadByBillingProfile": {
+      description:
+        "Gets a URL to download the current month's pricesheet for a billing profile. The operation is supported for billing accounts with agreement type Microsoft Partner Agreement or Microsoft Customer Agreement.This API is hereby deprecated in favor of https://docs.microsoft.com/en-us/rest/api/cost-management/2022-02-01-preview/price-sheet/download-by-billing-profile. We highly recommend you move to the new preview version, as the csv file in the current preview version will have 500k max size that cannot scale with Azure product growth.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["downloadByBillingProfile"],
+          "downloadByBillingProfile",
+          args,
+          true,
+        ),
+    },
+    "billingPermissionsListByBillingProfile": {
+      description:
+        "Lists all billingPermissions for the caller has for a billing account.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["billingPermissionsListByBillingProfile"],
+          "billingPermissionsListByBillingProfile",
+          args,
+          false,
+        ),
+    },
+    "listByBillingProfileName": {
+      description: "Get the role assignments on the Billing Profile",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByBillingProfileName"],
+          "listByBillingProfileName",
+          args,
+          false,
+        ),
+    },
+    "billingRoleDefinitionsListByBillingProfileName": {
+      description: "Lists the role definition for a Billing Profile",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["billingRoleDefinitionsListByBillingProfileName"],
+          "billingRoleDefinitionsListByBillingProfileName",
+          args,
+          false,
+        ),
+    },
+    "addByBillingProfileName": {
+      description:
+        "The operation to add a role assignment to a billing profile.",
+      arguments: z.object({
+        "principalId": z.string().describe(
+          "The user's principal id that the role gets assigned to",
+        ).nullish(),
+        "billingRoleDefinitionId": z.string().describe("The role definition id")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addByBillingProfileName"],
+          "addByBillingProfileName",
+          args,
+          true,
         ),
     },
   },

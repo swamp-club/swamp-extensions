@@ -488,6 +488,28 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-10-31",
     ],
   },
+  "listFieldsByType": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Automation/automationAccounts/{automationAccountName}/objectDataTypes/{typeName}/fields",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-10-23",
+      "2023-11-01",
+      "2023-05-15-preview",
+      "2022-08-08",
+      "2020-01-13-preview",
+      "2019-06-01",
+      "2015-10-31",
+    ],
+    "pathArgs": {
+      "typeName": "typeName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -954,7 +976,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts. Registered at `@swamp/azure/automation/automation-account`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -965,6 +987,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listFieldsByType",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1293,6 +1320,22 @@ export const model = {
           "generateUri",
           args,
           true,
+        ),
+    },
+    "listFieldsByType": {
+      description:
+        "Retrieve a list of fields of a given type across all accessible modules.",
+      arguments: z.object({
+        "typeName": z.string().describe("Path parameter typeName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listFieldsByType"],
+          "listFieldsByType",
+          args,
+          false,
         ),
     },
   },

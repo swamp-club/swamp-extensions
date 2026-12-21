@@ -226,6 +226,24 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-01-01",
     ],
   },
+  "post": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Marketplace/privateStores/{privateStoreId}/collections/{collectionId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": "body",
+    "returnsBody": false,
+    "versions": [
+      "2025-01-01",
+      "2023-01-01",
+      "2022-09-01",
+      "2022-03-01",
+      "2021-12-01",
+      "2021-06-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -402,7 +420,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Marketplace/privateStores/collections. Registered at `@swamp/azure/marketplace/private-store-collection`. */
 export const model = {
   type: "@swamp/azure/marketplace/private-store-collection",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -412,6 +430,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: post",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -584,6 +607,14 @@ export const model = {
           args,
           false,
         ),
+    },
+    "post": {
+      description: "Delete Private store collection. This is a workaround.",
+      arguments: z.object({
+        "body": z.string().describe("Request body").optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["post"], "post", args, true),
     },
   },
 };

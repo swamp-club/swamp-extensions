@@ -147,3 +147,15 @@ op redeemCode is ArmProviderActionSync<
   Response = Usage,
   Scope = SubscriptionActionScope
 >;
+
+// An operation below the widget no resource claims (a nested method, §17).
+interface WidgetParts {
+  @route("/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Widget/widgets/{widgetName}/parts/inspect")
+  @post
+  inspect(
+    ...ApiVersionParameter,
+    ...SubscriptionIdParameter,
+    ...ResourceGroupParameter,
+    @path widgetName: string,
+  ): ArmResponse<Usage> | ErrorResponse;
+}

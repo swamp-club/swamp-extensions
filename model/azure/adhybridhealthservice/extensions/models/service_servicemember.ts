@@ -196,6 +196,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2014-01-01",
     ],
   },
+  "deleteData": {
+    "verb": "DELETE",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/servicemembers/{serviceMemberId}/data",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -302,7 +315,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ADHybridHealthService/services/servicemembers. Registered at `@swamp/azure/adhybridhealthservice/service-servicemember`. */
 export const model = {
   type: "@swamp/azure/adhybridhealthservice/service-servicemember",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -312,6 +325,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: deleteData",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -487,6 +505,20 @@ export const model = {
           "getServiceConfiguration",
           args,
           false,
+        ),
+    },
+    "deleteData": {
+      description:
+        "Deletes the data uploaded by the server to Azure Active Directory Connect Health Service.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["deleteData"],
+          "deleteData",
+          args,
+          true,
         ),
     },
   },

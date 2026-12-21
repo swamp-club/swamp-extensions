@@ -1,5 +1,9 @@
 import { assertEquals } from "@std/assert";
-import { classifyProviderPath, type ProviderScope } from "./providerOps.ts";
+import {
+  classifyProviderPath,
+  isNestedOperation,
+  type ProviderScope,
+} from "./providerOps.ts";
 
 const SUB = "/subscriptions/{subscriptionId}";
 const RG = `${SUB}/resourceGroups/{resourceGroupName}`;
@@ -96,5 +100,44 @@ Deno.test("not provider operations: below resources, operations lists, status", 
   for (const [path, reason] of cases) {
     const c = classifyProviderPath(path);
     assertEquals(c.provider ? "provider" : c.reason, reason, path);
+  }
+});
+
+Deno.test("nested operations: below a resource, not HEAD, not status or provider-level", () => {
+  const cases: [string, string, boolean][] = [
+    [
+      "GET",
+      `${RG}/providers/Microsoft.DocumentDB/mongoClusters/{mongoClusterName}/privateLinkResources`,
+      true,
+    ],
+    [
+      "POST",
+      `${RG}/providers/Microsoft.RecoveryServices/vaults/{vaultName}/backupFabrics/{fabricName}/refreshContainers`,
+      true,
+    ],
+    [
+      "PUT",
+      `${RG}/providers/Microsoft.ApiManagement/service/{serviceName}/apis/{apiId}/policy`,
+      true,
+    ],
+    [
+      "POST",
+      `${RG}/providers/Microsoft.Compute/virtualMachines/{vmName}/providers/Microsoft.Insights/diagnose`,
+      true,
+    ],
+    [
+      "HEAD",
+      `${RG}/providers/Microsoft.ApiManagement/service/{serviceName}/apis/{apiId}`,
+      false,
+    ],
+    [
+      "GET",
+      `${SUB}/providers/Microsoft.Web/locations/{location}/operations/{operationId}`,
+      false,
+    ],
+    ["POST", `${SUB}/providers/Microsoft.Storage/checkNameAvailability`, false],
+  ];
+  for (const [verb, path, nested] of cases) {
+    assertEquals(isNestedOperation(verb, path), nested, `${verb} ${path}`);
   }
 });

@@ -143,6 +143,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-05-01-preview",
     ],
   },
+  "migrateAgentList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Migrate/modernizeProjects/{modernizeProjectName}/migrateAgents",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-05-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -368,7 +381,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Migrate/modernizeProjects. Registered at `@swamp/azure/migrate/modernize-project`. */
 export const model = {
   type: "@swamp/azure/migrate/modernize-project",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -378,6 +391,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: migrateAgentList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -473,6 +491,20 @@ export const model = {
           RESOURCE,
           OPS["modernizeProjectStatisticsGet"],
           "modernizeProjectStatisticsGet",
+          args,
+          false,
+        ),
+    },
+    "migrateAgentList": {
+      description:
+        "Gets the list of modernizeProject agents in the given modernizeProject.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["migrateAgentList"],
+          "migrateAgentList",
           args,
           false,
         ),

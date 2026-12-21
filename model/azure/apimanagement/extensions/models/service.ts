@@ -1739,6 +1739,198 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-10-10",
     ],
   },
+  "tenantAccessGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/access",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "tenantAccessUpdate": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/access",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "enabled",
+        "wire": "enabled",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "tenantAccessGitGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/access/git",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "regeneratePrimaryKey": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/access/git/regeneratePrimaryKey",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "regenerateSecondaryKey": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/access/git/regenerateSecondaryKey",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "tenantAccessRegeneratePrimaryKey": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/access/regeneratePrimaryKey",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "tenantAccessRegenerateSecondaryKey": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/access/regenerateSecondaryKey",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "deploy": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/configuration/deploy",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "branch",
+        "wire": "branch",
+      },
+      {
+        "arg": "force",
+        "wire": "force",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "save": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/configuration/save",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "branch",
+        "wire": "branch",
+      },
+      {
+        "arg": "force",
+        "wire": "force",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "tenantConfigurationSyncStateGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/configuration/syncState",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
+  "validate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/tenant/configuration/validate",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "branch",
+        "wire": "branch",
+      },
+      {
+        "arg": "force",
+        "wire": "force",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-10-10",
+      "2016-07-07",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -3016,7 +3208,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service. Registered at `@swamp/azure/apimanagement/service`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -3033,6 +3225,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: tenantAccessGet, tenantAccessUpdate, tenantAccessGitGet, regeneratePrimaryKey, regenerateSecondaryKey, tenantAccessRegeneratePrimaryKey, tenantAccessRegenerateSecondaryKey, deploy, save, tenantConfigurationSyncStateGet, validate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -3889,6 +4087,162 @@ export const model = {
           args,
           true,
         ),
+    },
+    "tenantAccessGet": {
+      description: "Get tenant access information details.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["tenantAccessGet"],
+          "tenantAccessGet",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "tenantAccessUpdate": {
+      description: "Update tenant access information details.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The entity state (Etag) version of the tenant access settings to update. A value of "*" can be used for If-Match to unconditionally apply the operation.',
+        ),
+        "enabled": z.boolean().describe(
+          "Tenant access information of the API Management service.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["tenantAccessUpdate"],
+          "tenantAccessUpdate",
+          args,
+          true,
+        ),
+    },
+    "tenantAccessGitGet": {
+      description: "Gets the Git access configuration for the tenant.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["tenantAccessGitGet"],
+          "tenantAccessGitGet",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "regeneratePrimaryKey": {
+      description: "Regenerate primary access key for GIT.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["regeneratePrimaryKey"],
+          "regeneratePrimaryKey",
+          args,
+          true,
+        ),
+    },
+    "regenerateSecondaryKey": {
+      description: "Regenerate secondary access key for GIT.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["regenerateSecondaryKey"],
+          "regenerateSecondaryKey",
+          args,
+          true,
+        ),
+    },
+    "tenantAccessRegeneratePrimaryKey": {
+      description: "Regenerate primary access key.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["tenantAccessRegeneratePrimaryKey"],
+          "tenantAccessRegeneratePrimaryKey",
+          args,
+          true,
+        ),
+    },
+    "tenantAccessRegenerateSecondaryKey": {
+      description: "Regenerate secondary access key.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["tenantAccessRegenerateSecondaryKey"],
+          "tenantAccessRegenerateSecondaryKey",
+          args,
+          true,
+        ),
+    },
+    "deploy": {
+      description:
+        "This operation applies changes from the specified Git branch to the configuration database. This is a long running operation and could take several minutes to complete.",
+      arguments: z.object({
+        "branch": z.string().describe(
+          "The name of the Git branch from which the configuration is to be deployed to the configuration database.",
+        ).nullish(),
+        "force": z.boolean().describe(
+          "The value enforcing deleting subscriptions to products that are deleted in this update.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["deploy"], "deploy", args, true),
+    },
+    "save": {
+      description:
+        "This operation creates a commit with the current configuration snapshot to the specified branch in the repository. This is a long running operation and could take several minutes to complete.",
+      arguments: z.object({
+        "branch": z.string().describe(
+          "The name of the Git branch in which to commit the current configuration snapshot.",
+        ).nullish(),
+        "force": z.boolean().describe(
+          "The value if true, the current configuration database is committed to the Git repository, even if the Git repository has newer changes that would be overwritten.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["save"], "save", args, true),
+    },
+    "tenantConfigurationSyncStateGet": {
+      description:
+        "Gets the status of the most recent synchronization between the configuration database and the Git repository.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["tenantConfigurationSyncStateGet"],
+          "tenantConfigurationSyncStateGet",
+          args,
+          false,
+        ),
+    },
+    "validate": {
+      description:
+        "This operation validates the changes in the specified Git branch. This is a long running operation and could take several minutes to complete.",
+      arguments: z.object({
+        "branch": z.string().describe(
+          "The name of the Git branch from which the configuration is to be deployed to the configuration database.",
+        ).nullish(),
+        "force": z.boolean().describe(
+          "The value enforcing deleting subscriptions to products that are deleted in this update.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["validate"], "validate", args, true),
     },
   },
 };

@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -115,6 +116,20 @@ const OPS: Record<string, OpDescriptor> = {
     "verb": "GET",
     "path":
       "/subscriptions/{subscriptionId}/providers/Microsoft.SecurityAndCompliance/privateLinkServicesForM365ComplianceCenter",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-03-08",
+      "2021-01-11",
+    ],
+  },
+  "listByService": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.SecurityAndCompliance/privateLinkServicesForM365ComplianceCenter/{resourceName}/privateLinkResources",
     "lro": false,
     "query": [],
     "bodyFields": null,
@@ -533,7 +548,7 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/securityandcompliance/private-link-services-for-m365-compliance-center",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -544,6 +559,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listByService",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -630,6 +650,20 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listByService": {
+      description:
+        "Gets the private link resources that need to be created for a service.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByService"],
+          "listByService",
+          args,
+          false,
         ),
     },
   },

@@ -570,8 +570,12 @@ ${fields.join("\n")}
 
   const secretResultActions: string[] = [];
   const reservedActions = publishedNames("action");
+  // createOrUpdate on a resource is never the resource's own (that is
+  // create): an operation below it (an API's policy) takes its group, as
+  // reserved names do. Published names are kept whatever these rules say.
   const actionClashes = (n: string) =>
-    RESERVED.has(n) || !!ops[n] || reservedActions.has(n);
+    RESERVED.has(n) || n === "createOrUpdate" || n === "createOrReplace" ||
+    !!ops[n] || reservedActions.has(n);
   // Published names first, so a rule-named operation never takes one.
   const { keys: actionKeys, names: actionNames } = operationNames(
     actions.map((op) => ({ ...op, kind: "action" as const })),
@@ -584,7 +588,11 @@ ${fields.join("\n")}
     let name = fixedAction.get(op) ?? op.name;
     if (!fixedAction.get(op)) {
       if (actionClashes(name)) {
-        name = `${lowerFirst(op.group)}${upperFirst(name)}`;
+        // TypeSpec's group names (ApiExportOperationGroup) say nothing in a
+        // method name: apiExportGet, not apiExportOperationGroupGet.
+        const group = op.group.replace(/(OperationGroup|Operations)$/, "") ||
+          op.group;
+        name = `${lowerFirst(group)}${upperFirst(name)}`;
       }
       for (let i = 2; actionClashes(name); i++) {
         name = `${name.replace(/\d+$/, "")}${i}`;

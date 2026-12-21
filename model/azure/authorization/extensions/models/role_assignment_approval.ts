@@ -34,6 +34,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -61,6 +62,19 @@ const OPS: Record<string, OpDescriptor> = {
         "wire": "$filter",
       },
     ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-01-01-preview",
+    ],
+  },
+  "scopeRoleAssignmentApprovalStepsList": {
+    "verb": "GET",
+    "path":
+      "/{scope}/providers/Microsoft.Authorization/roleAssignmentApprovals/{approvalId}/stages",
+    "lro": false,
+    "query": [],
     "bodyFields": null,
     "bodyArg": null,
     "returnsBody": true,
@@ -165,7 +179,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization/roleAssignmentApprovals. Registered at `@swamp/azure/authorization/role-assignment-approval`. */
 export const model = {
   type: "@swamp/azure/authorization/role-assignment-approval",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -175,6 +189,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: scopeRoleAssignmentApprovalStepsList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -234,6 +253,19 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "scopeRoleAssignmentApprovalStepsList": {
+      description: "Get role assignment approval.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["scopeRoleAssignmentApprovalStepsList"],
+          "scopeRoleAssignmentApprovalStepsList",
+          args,
+          false,
         ),
     },
   },

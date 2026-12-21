@@ -35,6 +35,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -82,6 +83,42 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2026-09-01-preview",
+      "2026-04-01-preview",
+    ],
+  },
+  "restore": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/locations/{location}/softDeletedDatabaseAccounts/{accountName}/softDeletedSqlDatabases/{databaseName}?softDeleteActionKind=RestoreSoftDeletedResource",
+    "lro": true,
+    "query": [
+      {
+        "arg": "softDeleteActionKind",
+        "wire": "softDeleteActionKind",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-04-01-preview",
+    ],
+  },
+  "purge": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/locations/{location}/softDeletedDatabaseAccounts/{accountName}/softDeletedSqlDatabases/{databaseName}?softDeleteActionKind=PermanentDeleteResource",
+    "lro": true,
+    "query": [
+      {
+        "arg": "softDeleteActionKind",
+        "wire": "softDeleteActionKind",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
       "2026-04-01-preview",
     ],
   },
@@ -196,7 +233,7 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/documentdb/location-soft-deleted-database-account-sql-database",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -207,6 +244,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: restore, purge",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -275,6 +317,27 @@ export const model = {
           OPS["list:" + args.listOperation],
           args,
         ),
+    },
+    "restore": {
+      description: "Restores a soft-deleted Azure Cosmos DB SQL database.",
+      arguments: z.object({
+        "softDeleteActionKind": z.string().describe(
+          "The kind of soft delete action to perform. Known values: RestoreSoftDeletedResource, PermanentDeleteResource.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["restore"], "restore", args, true),
+    },
+    "purge": {
+      description:
+        "Permanently deletes a soft-deleted Azure Cosmos DB SQL database.",
+      arguments: z.object({
+        "softDeleteActionKind": z.string().describe(
+          "The kind of soft delete action to perform. Known values: RestoreSoftDeletedResource, PermanentDeleteResource.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["purge"], "purge", args, true),
     },
   },
 };

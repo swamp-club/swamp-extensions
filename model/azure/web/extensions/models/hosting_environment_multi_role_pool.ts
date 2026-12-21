@@ -375,6 +375,29 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-08-01",
     ],
   },
+  "listMultiRolePoolInstanceMetrics": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/hostingEnvironments/{name}/multiRolePools/default/instances/{instance}/metrics",
+    "lro": false,
+    "query": [
+      {
+        "arg": "details",
+        "wire": "details",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-02-01",
+      "2016-09-01",
+      "2015-08-01",
+    ],
+    "pathArgs": {
+      "instance": "instance",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -737,7 +760,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/hostingEnvironments/multiRolePools. Registered at `@swamp/azure/web/hosting-environment-multi-role-pool`. */
 export const model = {
   type: "@swamp/azure/web/hosting-environment-multi-role-pool",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -752,6 +775,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listMultiRolePoolInstanceMetrics",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -914,6 +942,25 @@ export const model = {
           RESOURCE,
           OPS["listMultiRoleMetrics"],
           "listMultiRoleMetrics",
+          args,
+          false,
+        ),
+    },
+    "listMultiRolePoolInstanceMetrics": {
+      description:
+        "Get metrics for a specific instance of a multi-role pool of an App Service Environment.",
+      arguments: z.object({
+        "instance": z.string().describe("Path parameter instance."),
+        "details": z.boolean().describe(
+          "Specify <code>true</code> to include instance details. The default is <code>false</code>.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listMultiRolePoolInstanceMetrics"],
+          "listMultiRolePoolInstanceMetrics",
           args,
           false,
         ),

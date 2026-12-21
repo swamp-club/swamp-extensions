@@ -38,6 +38,7 @@ import { swaggerToIr } from "./swaggerIr.ts";
 import { ModelMerger } from "./merge.ts";
 import { carryOlderOperations, resourceKey } from "./carry.ts";
 import { classifyProviderPath } from "./providerOps.ts";
+import { attachNestedOperations } from "./nested.ts";
 import {
   buildProviderModel,
   providerIdentity,
@@ -572,6 +573,21 @@ export async function generateAzureModels(options: {
     carriedOps += kept.carried.length;
   }
   console.log(`Operations kept from older API versions: ${carriedOps}`);
+  // Operations below a resource that no resource claims: methods of the
+  // nearest modelled resource (§17).
+  const nested = attachNestedOperations(candidates, providerSources);
+  if (Deno.env.get("AZURE_NESTED_SAMPLES")) {
+    console.log(JSON.stringify(nested.samples, null, 1));
+  }
+  console.log(
+    `Operations below resources added as methods: ${nested.attached}` +
+      (Object.keys(nested.skipped).length
+        ? ` (left out: ${
+          Object.entries(nested.skipped).map(([why, n]) => `${n} ${why}`)
+            .join(", ")
+        })`
+        : ""),
+  );
   const suffixes = assignVariants(
     candidates.map((c) => ({
       key: `${c.resource.provider}/${c.resource.types.join("/")}`,

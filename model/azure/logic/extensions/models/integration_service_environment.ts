@@ -156,6 +156,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-05-01",
     ],
   },
+  "integrationServiceEnvironmentNetworkHealthGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Logic/integrationServiceEnvironments/{integrationServiceEnvironmentName}/health/network",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-05-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -577,7 +590,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Logic/integrationServiceEnvironments. Registered at `@swamp/azure/logic/integration-service-environment`. */
 export const model = {
   type: "@swamp/azure/logic/integration-service-environment",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -587,6 +600,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: integrationServiceEnvironmentNetworkHealthGet",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -690,6 +709,19 @@ export const model = {
           RESOURCE,
           OPS["integrationServiceEnvironmentSkusList"],
           "integrationServiceEnvironmentSkusList",
+          args,
+          false,
+        ),
+    },
+    "integrationServiceEnvironmentNetworkHealthGet": {
+      description: "Gets the integration service environment network health.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["integrationServiceEnvironmentNetworkHealthGet"],
+          "integrationServiceEnvironmentNetworkHealthGet",
           args,
           false,
         ),

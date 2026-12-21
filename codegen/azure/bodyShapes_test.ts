@@ -765,3 +765,29 @@ Deno.test("two operations on one route keep both their names", () => {
   const onlyB = renderWith([op("read", "GET"), b], recorded).methodNames;
   assertEquals(Object.values(onlyB), ["listWithSecretsV1"]);
 });
+
+Deno.test("new action names: createOrUpdate takes its group; TypeSpec group suffixes are dropped", () => {
+  const built = renderWith([
+    op("read", "GET"),
+    // An API's policy, below the resource: not the resource's own create.
+    action("createOrUpdate", "ApiPolicy", `${PATH}/policy`),
+    action("get", "ApiExportOperationGroup", `${PATH}/export`),
+  ]);
+  assertEquals(Object.values(built.methodNames).sort(), [
+    "apiExportGet",
+    "apiPolicyCreateOrUpdate",
+  ]);
+  // A published name is kept whatever the rules say.
+  const kept = renderWith(
+    [
+      op("read", "GET"),
+      action("createOrUpdate", "ApiPolicy", `${PATH}/policy`),
+    ],
+    Object.fromEntries(
+      Object.entries(built.methodNames).map((
+        [k, v],
+      ) => [k, v === "apiPolicyCreateOrUpdate" ? "createOrUpdate" : v]),
+    ),
+  );
+  assertEquals(Object.values(kept.methodNames), ["createOrUpdate"]);
+});

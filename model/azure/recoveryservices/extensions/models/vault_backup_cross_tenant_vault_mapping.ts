@@ -183,6 +183,99 @@ const OPS: Record<string, OpDescriptor> = {
       "certificateName": "certificateName",
     },
   },
+  "bulkRestoresFromCrossTenantVaultTrigger": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.RecoveryServices/vaults/{vaultName}/backupCrossTenantVaultMappings/{crossTenantVaultMappingName}/backupFabrics/{fabricName}/restore",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "location",
+        "wire": "location",
+      },
+      {
+        "arg": "tags",
+        "wire": "tags",
+      },
+      {
+        "arg": "eTag",
+        "wire": "eTag",
+      },
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-10-31-preview",
+      "2026-10-01",
+      "2026-08-31-preview",
+    ],
+    "pathArgs": {
+      "fabricName": "fabricName",
+    },
+  },
+  "preCheck": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.RecoveryServices/vaults/{vaultName}/backupCrossTenantVaultMappings/{crossTenantVaultMappingName}/backupFabrics/{fabricName}/preCheckRestore",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "location",
+        "wire": "location",
+      },
+      {
+        "arg": "tags",
+        "wire": "tags",
+      },
+      {
+        "arg": "eTag",
+        "wire": "eTag",
+      },
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-10-31-preview",
+      "2026-10-01",
+      "2026-08-31-preview",
+    ],
+    "pathArgs": {
+      "fabricName": "fabricName",
+    },
+  },
+  "recoveryPointsFromCrossTenantVaultList": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.RecoveryServices/vaults/{vaultName}/backupCrossTenantVaultMappings/{crossTenantVaultMappingName}/backupFabrics/{fabricName}/getRecoveryPoints",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "protectedItemIds",
+        "wire": "protectedItemIds",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-10-31-preview",
+      "2026-10-01",
+      "2026-08-31-preview",
+    ],
+    "pathArgs": {
+      "fabricName": "fabricName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -229,6 +322,24 @@ const ValidateOperationRequestInput = z.looseObject({
 const VaultCredentialCertificateCreateOptionsInput = z.object({
   "validityInHours": z.number().int().describe(
     "Validity period of the generated certificate in hours.",
+  ).nullish(),
+});
+
+const RestoreRequestInput = z.looseObject({
+  "objectType": z.string().describe(
+    "This property will be used as the discriminator for deciding the specific types in the polymorphic chain of types.",
+  ),
+  "resourceGuardOperationRequests": z.array(z.string()).describe(
+    "ResourceGuardOperationRequests on which LAC check will be performed",
+  ).nullish(),
+});
+
+const RestoreRequestInput2 = z.looseObject({
+  "objectType": z.string().describe(
+    "This property will be used as the discriminator for deciding the specific types in the polymorphic chain of types.",
+  ),
+  "resourceGuardOperationRequests": z.array(z.string()).describe(
+    "ResourceGuardOperationRequests on which LAC check will be performed",
   ).nullish(),
 });
 
@@ -322,7 +433,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.RecoveryServices/vaults/backupCrossTenantVaultMappings. Registered at `@swamp/azure/recoveryservices/vault-backup-cross-tenant-vault-mapping`. */
 export const model = {
   type: "@swamp/azure/recoveryservices/vault-backup-cross-tenant-vault-mapping",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -332,6 +443,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: bulkRestoresFromCrossTenantVaultTrigger, preCheck, recoveryPointsFromCrossTenantVaultList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -451,6 +568,66 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["generate"], "generate", args, true),
+    },
+    "bulkRestoresFromCrossTenantVaultTrigger": {
+      description:
+        "Triggers a bulk restore from the source vault in a different tenant. This is an asynchronous operation.",
+      arguments: z.object({
+        "fabricName": z.string().describe("Path parameter fabricName."),
+        "location": z.string().describe("Resource location.").nullish(),
+        "tags": z.record(z.string(), z.string().nullable()).describe(
+          "Resource tags.",
+        ).nullish(),
+        "eTag": z.string().describe("Optional ETag.").nullish(),
+        "propertiesArg": RestoreRequestInput.describe(
+          "RestoreRequestResource properties",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["bulkRestoresFromCrossTenantVaultTrigger"],
+          "bulkRestoresFromCrossTenantVaultTrigger",
+          args,
+          true,
+        ),
+    },
+    "preCheck": {
+      description:
+        "Triggers a bulk restore pre-check from the source vault in a different tenant. This is an asynchronous operation.",
+      arguments: z.object({
+        "fabricName": z.string().describe("Path parameter fabricName."),
+        "location": z.string().describe("Resource location.").nullish(),
+        "tags": z.record(z.string(), z.string().nullable()).describe(
+          "Resource tags.",
+        ).nullish(),
+        "eTag": z.string().describe("Optional ETag.").nullish(),
+        "propertiesArg": RestoreRequestInput2.describe(
+          "RestoreRequestResource properties",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["preCheck"], "preCheck", args, true),
+    },
+    "recoveryPointsFromCrossTenantVaultList": {
+      description:
+        "Triggers recovery point discovery for bulk restore from the source vault in a different tenant. This is an asynchronous operation.",
+      arguments: z.object({
+        "fabricName": z.string().describe("Path parameter fabricName."),
+        "protectedItemIds": z.array(z.string()).describe(
+          "Protected item IDs for which recovery points should be fetched.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["recoveryPointsFromCrossTenantVaultList"],
+          "recoveryPointsFromCrossTenantVaultList",
+          args,
+          false,
+        ),
     },
   },
 };

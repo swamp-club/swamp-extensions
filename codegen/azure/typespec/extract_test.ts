@@ -188,3 +188,24 @@ Deno.test("extract: provider operations, with no resource behind them", async ()
   );
   assertEquals(ir.resources[0].operations.length, 6);
 });
+
+Deno.test("extract: operations below a resource that no resource claims", async () => {
+  const ir = await extract(`${here}testdata/widget/main.tsp`);
+  assertEquals(ir.warnings, []);
+  assertEquals(
+    (ir.nestedOperations ?? []).map((
+      o,
+    ) => [o.name, o.group, o.verb, o.path, o.versions]),
+    [[
+      "inspect",
+      "WidgetParts",
+      "POST",
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Widget/widgets/{widgetName}/parts/inspect",
+      ["2025-01-01", "2026-01-01"],
+    ]],
+  );
+  assert(ir.nestedOperations![0].response, "typed");
+  // Not a provider operation, and the resource keeps its own.
+  assert(!(ir.providerOperations ?? []).some((o) => o.name === "inspect"));
+  assertEquals(ir.resources[0].operations.length, 6);
+});

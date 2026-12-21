@@ -130,6 +130,11 @@ export interface IrProject {
    * model.
    */
   providerOperations?: IrOperation[];
+  /**
+   * Operations below a resource that no resource claims (§17): lists,
+   * actions and nested singletons, for the nearest modelled resource.
+   */
+  nestedOperations?: IrOperation[];
   types: Record<IrTypeRef, IrType>;
   warnings: string[];
   /** Set instead of resources when the project fails to compile. */

@@ -434,6 +434,66 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-10-10",
     ],
   },
+  "apiExportGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/apis/{apiId}?export=true",
+    "lro": false,
+    "query": [
+      {
+        "arg": "format",
+        "wire": "format",
+      },
+      {
+        "arg": "export",
+        "wire": "export",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+    ],
+  },
+  "apiPolicyDelete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/apis/{apiId}/policy",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "apiPolicyCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/apis/{apiId}/policy",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": "body",
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1342,7 +1402,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/apis. Registered at `@swamp/azure/apimanagement/service-api`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-api",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1358,6 +1418,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: apiExportGet, apiPolicyDelete, apiPolicyCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1546,6 +1612,62 @@ export const model = {
           "apiPolicyGet",
           args,
           false,
+        ),
+    },
+    "apiExportGet": {
+      description:
+        "Gets the details of the API specified by its identifier in the format specified to the Storage Blob with SAS Key valid for 5 minutes.",
+      arguments: z.object({
+        "format": z.string().describe(
+          "Format in which to export the Api Details to the Storage Blob with Sas Key valid for 5 minutes. New formats can be added in the future. Known values: swagger-link, wsdl-link, wadl-link, openapi-link, openapi+json-link.",
+        ),
+        "export": z.string().describe(
+          "Query parameter required to export the API details. Known values: true.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["apiExportGet"],
+          "apiExportGet",
+          args,
+          false,
+        ),
+    },
+    "apiPolicyDelete": {
+      description: "Deletes the policy configuration at the Api.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The entity state (Etag) version of the Api policy to update. A value of "*" can be used for If-Match to unconditionally apply the operation.',
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["apiPolicyDelete"],
+          "apiPolicyDelete",
+          args,
+          true,
+        ),
+    },
+    "apiPolicyCreateOrUpdate": {
+      description: "Creates or updates policy configuration for the API.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The entity state (Etag) version of the Api Policy to update. A value of "*" can be used for If-Match to unconditionally apply the operation.',
+        ),
+        "body": z.unknown().describe("Request body").optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["apiPolicyCreateOrUpdate"],
+          "apiPolicyCreateOrUpdate",
+          args,
+          true,
         ),
     },
   },

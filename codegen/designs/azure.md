@@ -1295,3 +1295,45 @@ breaking.
   succeeds).
 - Live registrations are not checked; the runtime logs the version it falls back
   to.
+
+## 17. Methods below resources (swamp-club#6168)
+
+Some operations sit below a resource a model manages but match none of the
+resource rules (§6): a read-only list (`backupProtectedItems`), an action more
+than one segment down (`replicationJobs/export`, `draft/publish`), a nested
+singleton (`apis/{id}/policy`), an action below a parameter that names no
+resource (`backupFabrics/{fabricName}/refreshContainers`), or a variant of the
+resource's own route told apart by a query it spells
+(`?softDeleteActionKind=RestoreSoftDeletedResource`). Each becomes an action of
+the nearest modelled resource (`nested.ts`):
+
+- **Which operations.** The extractor and `swaggerToIr` collect the operations
+  no resource claims that sit below a resource (`isNestedOperation`), leaving
+  out HEAD existence checks (`get` reads the resource).
+- **Which model.** The deepest modelled resource whose instance path contains
+  the operation's path without its query, or is that path: a slot's operations
+  go to the slot model, a soft-deleted database's restore to the database.
+- **Left out, for phase 2:** an operation reaching a child instance something
+  reads with GET (a resource the rules skip), one a resource type the rules skip
+  already claims, one whose nearest model belongs to another provider (usually
+  the resource group: Advisor configurations, Authorization on any resource; an
+  extension would resolve its API version from the wrong registration), and one
+  with no modelled resource above it (Microsoft Sentinel's
+  `{operationalInsightsResourceProvider}` paths among them). The run logs the
+  count per reason; `AZURE_NESTED_SAMPLES` prints examples.
+- **As actions.** Instance-path parameters fill from the model's global
+  arguments, matched by the type segment before them (so `{resourceName}` and
+  `{vaultName}` both take the vault's name); any other is a method argument. A
+  GET stores its response (pages merged); any other verb also re-reads the
+  resource. Names follow the action rules; a new `createOrUpdate` or
+  `createOrReplace` takes its group as a prefix, and the prefix drops TypeSpec's
+  `OperationGroup` suffix (`apiPolicyCreateOrUpdate`, `apiExportGet`). Published
+  names are recorded and kept: a nested method, once published, stays on its
+  model, whatever phase 2 adds.
+
+Generated 2026-12-21: 85 models gain 196 methods, none breaking. Through the
+real swamp binary against a fake ARM, the Recovery Services vault's
+`backupProtectedItemsList` (paged), `refresh` (`fabricName` argument, then the
+vault re-read) and `replicationJobsExport` (two segments down, the vault's name
+filling `{resourceName}`) each called the right route at the vault's registered
+version.

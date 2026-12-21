@@ -144,6 +144,21 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-06-01",
     ],
   },
+  "getSchemaJson": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Logic/workflows/{workflowName}/triggers/{triggerName}/schemas/json",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-05-01",
+      "2018-07-01-preview",
+      "2016-06-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -256,7 +271,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Logic/workflows/triggers. Registered at `@swamp/azure/logic/workflow-trigger`. */
 export const model = {
   type: "@swamp/azure/logic/workflow-trigger",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -267,6 +282,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: getSchemaJson",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -370,6 +390,19 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["setState"], "setState", args, true),
+    },
+    "getSchemaJson": {
+      description: "Get the trigger schema as JSON.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getSchemaJson"],
+          "getSchemaJson",
+          args,
+          false,
+        ),
     },
   },
 };

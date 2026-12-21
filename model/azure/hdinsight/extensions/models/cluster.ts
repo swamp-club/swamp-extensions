@@ -665,6 +665,28 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-03-01-preview",
     ],
   },
+  "scriptActionsDelete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HDInsight/clusters/{clusterName}/scriptActions/{scriptName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-01-15-preview",
+      "2024-08-01-preview",
+      "2023-08-15-preview",
+      "2023-04-15-preview",
+      "2021-06-01",
+      "2018-06-01-preview",
+      "2015-03-01-preview",
+    ],
+    "pathArgs": {
+      "scriptName": "scriptName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -2442,7 +2464,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HDInsight/clusters. Registered at `@swamp/azure/hdinsight/cluster`. */
 export const model = {
   type: "@swamp/azure/hdinsight/cluster",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -2452,6 +2474,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: scriptActionsDelete",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2897,6 +2924,22 @@ export const model = {
           RESOURCE,
           OPS["restartHosts"],
           "restartHosts",
+          args,
+          true,
+        ),
+    },
+    "scriptActionsDelete": {
+      description:
+        "Deletes a specified persisted script action of the cluster.",
+      arguments: z.object({
+        "scriptName": z.string().describe("Path parameter scriptName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["scriptActionsDelete"],
+          "scriptActionsDelete",
           args,
           true,
         ),

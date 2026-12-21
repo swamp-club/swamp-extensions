@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -133,6 +134,32 @@ const OPS: Record<string, OpDescriptor> = {
     "versions": [
       "2019-08-01",
       "2017-08-01-preview",
+    ],
+  },
+  "iotAlertTypesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Security/iotSecuritySolutions/{solutionName}/iotAlertTypes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-08-01",
+    ],
+  },
+  "iotRecommendationTypesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Security/iotSecuritySolutions/{solutionName}/iotRecommendationTypes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-08-01",
     ],
   },
 };
@@ -504,7 +531,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Security/iotSecuritySolutions. Registered at `@swamp/azure/security/iot-security-solution`. */
 export const model = {
   type: "@swamp/azure/security/iot-security-solution",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -515,6 +542,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: iotAlertTypesList, iotRecommendationTypesList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -603,6 +636,32 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "iotAlertTypesList": {
+      description: "List IoT alert types",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["iotAlertTypesList"],
+          "iotAlertTypesList",
+          args,
+          false,
+        ),
+    },
+    "iotRecommendationTypesList": {
+      description: "List IoT recommendation types",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["iotRecommendationTypesList"],
+          "iotRecommendationTypesList",
+          args,
+          false,
         ),
     },
   },

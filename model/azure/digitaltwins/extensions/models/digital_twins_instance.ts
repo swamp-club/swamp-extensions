@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -153,6 +154,40 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-12-01",
       "2020-10-31",
       "2020-03-01-preview",
+    ],
+  },
+  "privateEndpointConnectionsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DigitalTwins/digitalTwinsInstances/{resourceName}/privateEndpointConnections",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-31",
+      "2022-10-31",
+      "2022-05-31",
+      "2021-06-30-preview",
+      "2020-12-01",
+    ],
+  },
+  "privateLinkResourcesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DigitalTwins/digitalTwinsInstances/{resourceName}/privateLinkResources",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-31",
+      "2022-10-31",
+      "2022-05-31",
+      "2021-06-30-preview",
+      "2020-12-01",
     ],
   },
 };
@@ -521,7 +556,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DigitalTwins/digitalTwinsInstances. Registered at `@swamp/azure/digitaltwins/digital-twins-instance`. */
 export const model = {
   type: "@swamp/azure/digitaltwins/digital-twins-instance",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -532,6 +567,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: privateEndpointConnectionsList, privateLinkResourcesList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -616,6 +657,32 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "privateEndpointConnectionsList": {
+      description: "List private endpoint connection properties.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["privateEndpointConnectionsList"],
+          "privateEndpointConnectionsList",
+          args,
+          false,
+        ),
+    },
+    "privateLinkResourcesList": {
+      description: "List private link resources for given Digital Twin.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["privateLinkResourcesList"],
+          "privateLinkResourcesList",
+          args,
+          false,
         ),
     },
   },

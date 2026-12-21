@@ -230,6 +230,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-11-01-preview",
     ],
   },
+  "listByCustomers": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/customers/{customerName}/providers/Microsoft.Billing/billingPermissions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -346,7 +359,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/customers. Registered at `@swamp/azure/billing/billing-account-customer`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-customer",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -361,6 +374,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listByCustomers",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -549,6 +567,20 @@ export const model = {
           RESOURCE,
           OPS["transactionsListByCustomer"],
           "transactionsListByCustomer",
+          args,
+          false,
+        ),
+    },
+    "listByCustomers": {
+      description:
+        "Lists all billing permissions for the caller under customer.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByCustomers"],
+          "listByCustomers",
           args,
           false,
         ),

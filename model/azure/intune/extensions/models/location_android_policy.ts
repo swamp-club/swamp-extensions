@@ -170,6 +170,84 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-01-14-preview",
     ],
   },
+  "deleteAppForMAMPolicy": {
+    "verb": "DELETE",
+    "path":
+      "/providers/Microsoft.Intune/locations/{hostName}/androidPolicies/{policyName}/apps/{appName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2015-01-14-privatepreview",
+      "2015-01-14-preview",
+    ],
+    "pathArgs": {
+      "appName": "appName",
+    },
+  },
+  "addAppForMAMPolicy": {
+    "verb": "PUT",
+    "path":
+      "/providers/Microsoft.Intune/locations/{hostName}/androidPolicies/{policyName}/apps/{appName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2015-01-14-privatepreview",
+      "2015-01-14-preview",
+    ],
+    "pathArgs": {
+      "appName": "appName",
+    },
+  },
+  "deleteGroupForMAMPolicy": {
+    "verb": "DELETE",
+    "path":
+      "/providers/Microsoft.Intune/locations/{hostName}/androidPolicies/{policyName}/groups/{groupId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2015-01-14-privatepreview",
+      "2015-01-14-preview",
+    ],
+    "pathArgs": {
+      "groupId": "groupId",
+    },
+  },
+  "addGroupForMAMPolicy": {
+    "verb": "PUT",
+    "path":
+      "/providers/Microsoft.Intune/locations/{hostName}/androidPolicies/{policyName}/groups/{groupId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2015-01-14-privatepreview",
+      "2015-01-14-preview",
+    ],
+    "pathArgs": {
+      "groupId": "groupId",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -262,6 +340,14 @@ const AndroidMAMPolicyPropertiesUpdate: z.ZodType = z.object({
   "fileEncryption": z.string().nullish(),
 });
 
+const MAMPolicyAppOrGroupIdPropertiesInput = z.object({
+  "url": z.string(),
+});
+
+const MAMPolicyAppOrGroupIdPropertiesInput2 = z.object({
+  "url": z.string(),
+});
+
 const AndroidMAMPolicyProperties = z.looseObject({
   "friendlyName": z.string().nullish(),
   "description": z.string().nullish(),
@@ -339,7 +425,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Intune/locations/androidPolicies. Registered at `@swamp/azure/intune/location-android-policy`. */
 export const model = {
   type: "@swamp/azure/intune/location-android-policy",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -349,6 +435,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: deleteAppForMAMPolicy, addAppForMAMPolicy, deleteGroupForMAMPolicy, addGroupForMAMPolicy",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -474,6 +566,72 @@ export const model = {
           "getGroupsForMAMPolicy",
           args,
           false,
+        ),
+    },
+    "deleteAppForMAMPolicy": {
+      description: "Delete App for Android Policy",
+      arguments: z.object({
+        "appName": z.string().describe("Path parameter appName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["deleteAppForMAMPolicy"],
+          "deleteAppForMAMPolicy",
+          args,
+          true,
+        ),
+    },
+    "addAppForMAMPolicy": {
+      description: "Add app to an AndroidMAMPolicy.",
+      arguments: z.object({
+        "appName": z.string().describe("Path parameter appName."),
+        "propertiesArg": MAMPolicyAppOrGroupIdPropertiesInput.describe(
+          "Android Policy request body for Intune MAM.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addAppForMAMPolicy"],
+          "addAppForMAMPolicy",
+          args,
+          true,
+        ),
+    },
+    "deleteGroupForMAMPolicy": {
+      description: "Delete Group for Android Policy",
+      arguments: z.object({
+        "groupId": z.string().describe("Path parameter groupId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["deleteGroupForMAMPolicy"],
+          "deleteGroupForMAMPolicy",
+          args,
+          true,
+        ),
+    },
+    "addGroupForMAMPolicy": {
+      description: "Add group to an AndroidMAMPolicy.",
+      arguments: z.object({
+        "groupId": z.string().describe("Path parameter groupId."),
+        "propertiesArg": MAMPolicyAppOrGroupIdPropertiesInput2.describe(
+          "Android Policy request body for Intune MAM.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addGroupForMAMPolicy"],
+          "addGroupForMAMPolicy",
+          args,
+          true,
         ),
     },
   },

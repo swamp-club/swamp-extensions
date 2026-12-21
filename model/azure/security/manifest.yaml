@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/security"
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Security infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: provider
-  - Updated: advanced_threat_protection_setting, alerts_suppression_rule, api_collection, application_at_resource, application, assessment_governance_assignment, assessment_metadata_at_tenant, assessment_metadata, assessment_sub_assessment, assessment, assignment, auto_provisioning_setting, automation, batch_pricing, compliance_result, compliance, custom_recommendation, data_scanner, defender_for_storage_setting_malware_scan, defender_for_storage_setting, device_security_group, governance_rule_operation_result, governance_rule, health_report, information_protection_policy, iot_security_solution_analytics_model_aggregated_alert, iot_security_solution_analytics_model_aggregated_recommendation, iot_security_solution_analytics_model, iot_security_solution_iot_alert_type, iot_security_solution_iot_alert, iot_security_solution_iot_recommendation_type, iot_security_solution_iot_recommendation, iot_security_solution, location_alert_at_subscription, location_alert, location_allowed_connection, location_at_subscription, location_discovered_security_solution, location_external_security_solution, location_jit_network_access_policy, location_operation_status, location_security_solution, location_task_at_subscription, location_task, location_topology, mde_onboarding, pricing_security_operator, pricing, private_link_private_endpoint_connection, private_link_resource, private_link, regulatory_compliance_standard_control_assessment, regulatory_compliance_standard_control, regulatory_compliance_standard, secure_score, security_connector_devop_azure_dev_ops_org_project_repo, security_connector_devop_azure_dev_ops_org_project, security_connector_devop_azure_dev_ops_org, security_connector_devop_git_hub_owner_repo, security_connector_devop_git_hub_owner, security_connector_devop_git_lab_group_project, security_connector_devop_git_lab_group, security_connector_devop_operation_result, security_connector_devop_policy_assignment, security_connector_devop_policy, security_connector_devop, security_connector, security_contact, security_standard, sensitivity_setting, server_vulnerability_assessment, server_vulnerability_assessments_setting, service_entitlement_operation_result, service_entitlement_setting, service_entitlement, setting, software_inventory, sql_vulnerability_assessment_baseline_rule, sql_vulnerability_assessment_scan_scan_result, sql_vulnerability_assessment_scan, sql_vulnerability_assessment, standard_assignment, standard, workspace_setting
+  - Updated: iot_security_solution
 models:
   - advanced_threat_protection_setting.ts
   - alerts_suppression_rule.ts

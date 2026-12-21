@@ -535,6 +535,98 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-11-01-preview",
     ],
   },
+  "getByBillingAccount": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/availableBalance/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01",
+    ],
+  },
+  "listByBillingAccountName": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/invoiceSections",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "billingPermissionsListByBillingAccount": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/providers/Microsoft.Billing/billingPermissions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "billingRoleAssignmentsListByBillingAccountName": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/providers/Microsoft.Billing/billingRoleAssignments",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "billingRoleDefinitionsListByBillingAccountName": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/providers/Microsoft.Billing/billingRoleDefinitions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "addByBillingAccountName": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/providers/Microsoft.Billing/createBillingRoleAssignment",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "principalId",
+        "wire": "principalId",
+      },
+      {
+        "arg": "billingRoleDefinitionId",
+        "wire": "billingRoleDefinitionId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -962,7 +1054,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts. Registered at `@swamp/azure/billing/billing-account`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -978,6 +1070,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: getByBillingAccount, listByBillingAccountName, billingPermissionsListByBillingAccount, billingRoleAssignmentsListByBillingAccountName, billingRoleDefinitionsListByBillingAccountName, addByBillingAccountName",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1440,6 +1538,97 @@ export const model = {
           "transactionsListByBillingAccount",
           args,
           false,
+        ),
+    },
+    "getByBillingAccount": {
+      description:
+        "The Available Credit or Payment on Account Balance for a billing account. The credit balance can be used to settle due or past due invoices and is supported for billing accounts with agreement type Microsoft Customer Agreement. The payment on account balance is supported for billing accounts with agreement type Microsoft Customer Agreement or Microsoft Online Services Program.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getByBillingAccount"],
+          "getByBillingAccount",
+          args,
+          false,
+        ),
+    },
+    "listByBillingAccountName": {
+      description: "Lists all invoice sections for which a user has access.",
+      arguments: z.object({
+        "$expand": z.string().describe(
+          "May be used to expand the billingProfiles.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByBillingAccountName"],
+          "listByBillingAccountName",
+          args,
+          false,
+        ),
+    },
+    "billingPermissionsListByBillingAccount": {
+      description:
+        "Lists all billing permissions for the caller under a billing account.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["billingPermissionsListByBillingAccount"],
+          "billingPermissionsListByBillingAccount",
+          args,
+          false,
+        ),
+    },
+    "billingRoleAssignmentsListByBillingAccountName": {
+      description: "Get the role assignments on the Billing Account",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["billingRoleAssignmentsListByBillingAccountName"],
+          "billingRoleAssignmentsListByBillingAccountName",
+          args,
+          false,
+        ),
+    },
+    "billingRoleDefinitionsListByBillingAccountName": {
+      description: "Lists the role definition for a billing account",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["billingRoleDefinitionsListByBillingAccountName"],
+          "billingRoleDefinitionsListByBillingAccountName",
+          args,
+          false,
+        ),
+    },
+    "addByBillingAccountName": {
+      description:
+        "The operation to add a role assignment to a billing account.",
+      arguments: z.object({
+        "principalId": z.string().describe(
+          "The user's principal id that the role gets assigned to",
+        ).nullish(),
+        "billingRoleDefinitionId": z.string().describe("The role definition id")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addByBillingAccountName"],
+          "addByBillingAccountName",
+          args,
+          true,
         ),
     },
   },

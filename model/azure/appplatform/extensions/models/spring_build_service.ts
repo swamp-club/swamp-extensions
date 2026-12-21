@@ -144,6 +144,62 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-01-01-preview",
     ],
   },
+  "listSupportedBuildpacks": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AppPlatform/Spring/{serviceName}/buildServices/{buildServiceName}/supportedBuildpacks",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-05-01-preview",
+      "2024-01-01-preview",
+      "2023-12-01",
+      "2023-11-01-preview",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2023-01-01-preview",
+      "2022-12-01",
+      "2022-11-01-preview",
+      "2022-09-01-preview",
+      "2022-05-01-preview",
+      "2022-04-01",
+      "2022-03-01-preview",
+      "2022-01-01-preview",
+    ],
+  },
+  "listSupportedStacks": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AppPlatform/Spring/{serviceName}/buildServices/{buildServiceName}/supportedStacks",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-05-01-preview",
+      "2024-01-01-preview",
+      "2023-12-01",
+      "2023-11-01-preview",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2023-01-01-preview",
+      "2022-12-01",
+      "2022-11-01-preview",
+      "2022-09-01-preview",
+      "2022-05-01-preview",
+      "2022-04-01",
+      "2022-03-01-preview",
+      "2022-01-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -297,7 +353,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppPlatform/Spring/buildServices. Registered at `@swamp/azure/appplatform/spring-build-service`. */
 export const model = {
   type: "@swamp/azure/appplatform/spring-build-service",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -307,6 +363,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listSupportedBuildpacks, listSupportedStacks",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -391,6 +453,32 @@ export const model = {
           RESOURCE,
           OPS["getResourceUploadUrl"],
           "getResourceUploadUrl",
+          args,
+          false,
+        ),
+    },
+    "listSupportedBuildpacks": {
+      description: "Get all supported buildpacks.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listSupportedBuildpacks"],
+          "listSupportedBuildpacks",
+          args,
+          false,
+        ),
+    },
+    "listSupportedStacks": {
+      description: "Get all supported stacks.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listSupportedStacks"],
+          "listSupportedStacks",
           args,
           false,
         ),

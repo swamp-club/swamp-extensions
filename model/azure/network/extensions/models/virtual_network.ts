@@ -820,6 +820,87 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-05-01",
     ],
   },
+  "listByVirtualNetwork": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/virtualNetworks/{virtualNetworkName}/listDnsResolvers",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+      "2025-05-01",
+      "2023-07-01-preview",
+      "2022-07-01",
+      "2020-04-01-preview",
+    ],
+  },
+  "dnsForwardingRulesetsListByVirtualNetwork": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/virtualNetworks/{virtualNetworkName}/listDnsForwardingRulesets",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+      "2025-05-01",
+      "2023-07-01-preview",
+      "2022-07-01",
+      "2020-04-01-preview",
+    ],
+  },
+  "dnsResolverPoliciesListByVirtualNetwork": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/virtualNetworks/{virtualNetworkName}/listDnsResolverPolicies",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-10-01-preview",
+      "2025-05-01",
+      "2023-07-01-preview",
+    ],
+  },
+  "listNetworkGroupMemberships": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/virtualNetworks/{virtualNetworkName}/providers/Microsoft.Network/networkGroupMemberships",
+    "lro": false,
+    "query": [
+      {
+        "arg": "firstIndex",
+        "wire": "firstIndex",
+      },
+      {
+        "arg": "pageSize",
+        "wire": "pageSize",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2022-06-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -4375,7 +4456,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/virtualNetworks. Registered at `@swamp/azure/network/virtual-network`. */
 export const model = {
   type: "@swamp/azure/network/virtual-network",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -4390,6 +4471,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listByVirtualNetwork, dnsForwardingRulesetsListByVirtualNetwork, dnsResolverPoliciesListByVirtualNetwork, listNetworkGroupMemberships",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -4598,6 +4685,76 @@ export const model = {
           RESOURCE,
           OPS["getBastionHosts"],
           "getBastionHosts",
+          args,
+          false,
+        ),
+    },
+    "listByVirtualNetwork": {
+      description:
+        "Lists DNS resolver resource IDs linked to a virtual network.",
+      arguments: z.object({
+        "$top": z.number().int().describe(
+          "The maximum number of results to return. If not specified, returns up to 100 results.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByVirtualNetwork"],
+          "listByVirtualNetwork",
+          args,
+          false,
+        ),
+    },
+    "dnsForwardingRulesetsListByVirtualNetwork": {
+      description:
+        "Lists DNS forwarding ruleset resource IDs attached to a virtual network.",
+      arguments: z.object({
+        "$top": z.number().int().describe(
+          "The maximum number of results to return. If not specified, returns up to 100 results.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["dnsForwardingRulesetsListByVirtualNetwork"],
+          "dnsForwardingRulesetsListByVirtualNetwork",
+          args,
+          false,
+        ),
+    },
+    "dnsResolverPoliciesListByVirtualNetwork": {
+      description:
+        "Lists DNS resolver policy resource IDs linked to a virtual network.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["dnsResolverPoliciesListByVirtualNetwork"],
+          "dnsResolverPoliciesListByVirtualNetwork",
+          args,
+          false,
+        ),
+    },
+    "listNetworkGroupMemberships": {
+      description: "List networkGroupMemberships applied on a virtual network.",
+      arguments: z.object({
+        "firstIndex": z.number().int().describe(
+          "An optional query parameter which specifies the first index of records to be returned by the server.",
+        ).optional(),
+        "pageSize": z.number().int().describe(
+          "An optional query parameter which specifies the maximum number of records to be returned by the server.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listNetworkGroupMemberships"],
+          "listNetworkGroupMemberships",
           args,
           false,
         ),

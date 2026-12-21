@@ -2941,6 +2941,29 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-08-01",
     ],
   },
+  "discoverRestoreSlot": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Web/sites/{name}/slots/{slot}/backups/discover",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "kindArg",
+        "wire": "kind",
+      },
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-08-01",
+      "2015-08-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -6381,6 +6404,19 @@ const SiteConfigInput2 = z.object({
   "healthCheckPath": z.string().describe("Health check path").nullish(),
 });
 
+const DatabaseBackupSettingInput2 = z.object({
+  "databaseType": z.string().describe(
+    "Database type (e.g. SqlAzure / MySql). Known values: SqlAzure, MySql, LocalMySql, PostgreSql.",
+  ),
+  "name": z.string().nullish(),
+  "connectionStringName": z.string().describe(
+    "Contains a connection string name that is linked to the SiteConfig.ConnectionStrings.\nThis is used during restore with overwrite connection strings options.",
+  ).nullish(),
+  "connectionString": z.string().meta({ sensitive: true }).describe(
+    "Contains a connection string to a database which is being backed up or restored. If the restore should happen to a new database, the database name inside is the new one.",
+  ).nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -7512,7 +7548,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Web/sites/slots. Registered at `@swamp/azure/web-site/site-slot`. */
 export const model = {
   type: "@swamp/azure/web-site/site-slot",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.19.1",
@@ -7523,6 +7559,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: discoverRestoreSlot",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -8759,6 +8800,57 @@ export const model = {
           "copySlotSlot",
           args,
           true,
+        ),
+    },
+    "discoverRestoreSlot": {
+      description:
+        "Discovers an existing app backup that can be restored from a blob in Azure storage.",
+      arguments: z.object({
+        "kindArg": z.string().describe("Kind of resource.").nullish(),
+        "propertiesArg": z.object({
+          "storageAccountUrl": z.string().describe("SAS URL to the container."),
+          "blobName": z.string().describe(
+            "Name of a blob which contains the backup.",
+          ).nullish(),
+          "overwrite": z.boolean().describe(
+            "<code>true</code> if the restore operation can overwrite target app; otherwise, <code>false</code>. <code>true</code> is needed if trying to restore over an existing app.",
+          ),
+          "siteName": z.string().describe("Name of an app.").nullish(),
+          "databases": z.array(DatabaseBackupSettingInput2).describe(
+            "Collection of databases which should be restored. This list has to match the list of databases included in the backup.",
+          ).nullish(),
+          "ignoreConflictingHostNames": z.boolean().describe(
+            "Changes a logic when restoring an app with custom domains. <code>true</code> to remove custom domains automatically. If <code>false</code>, custom domains are added to \nthe app's object when it is being restored, but that might fail due to conflicts during the operation.",
+          ).nullish(),
+          "ignoreDatabases": z.boolean().describe(
+            "Ignore the databases and only restore the site content",
+          ).nullish(),
+          "appServicePlan": z.string().describe(
+            "Specify app service plan that will own restored site.",
+          ).nullish(),
+          "operationType": z.enum([
+            "Default",
+            "Clone",
+            "Relocation",
+            "Snapshot",
+          ]).describe("Operation type.").nullish(),
+          "adjustConnectionStrings": z.boolean().describe(
+            "<code>true</code> if SiteConfig.ConnectionStrings should be set in new app; otherwise, <code>false</code>.",
+          ).nullish(),
+          "hostingEnvironment": z.string().describe(
+            "App Service Environment name, if needed (only when restoring an app to an App Service Environment).",
+          ).nullish(),
+        }).describe("RestoreRequest resource specific properties").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["discoverRestoreSlot"],
+          "discoverRestoreSlot",
+          args,
+          true,
+          "secretResult",
         ),
     },
   },

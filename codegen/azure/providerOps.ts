@@ -105,3 +105,18 @@ export function classifyProviderPath(path: string): ProviderPath {
     resourceType: rest.filter((s) => !isParam(s)).join("/"),
   };
 }
+
+/**
+ * Whether an operation no resource claims belongs below a resource
+ * (codegen/designs/azure.md §17): a list, action or nested singleton under a
+ * resource's instance path, which becomes a method of the nearest modelled
+ * resource. HEAD (existence and ETag checks) is left out: get already reads
+ * the resource, and HEAD returns no body.
+ */
+export function isNestedOperation(verb: string, path: string): boolean {
+  if (verb.toUpperCase() === "HEAD") return false;
+  const c = classifyProviderPath(path);
+  return !c.provider &&
+    (c.reason === "below a resource" ||
+      c.reason === "below a resource of another type");
+}

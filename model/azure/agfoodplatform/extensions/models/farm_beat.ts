@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -147,6 +148,34 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-06-01-preview",
       "2021-09-01-preview",
       "2020-05-12-preview",
+    ],
+  },
+  "listByResource": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AgFoodPlatform/farmBeats/{dataManagerForAgricultureResourceName}/privateEndpointConnections",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
+      "2021-09-01-preview",
+    ],
+  },
+  "privateLinkResourcesListByResource": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AgFoodPlatform/farmBeats/{dataManagerForAgricultureResourceName}/privateLinkResources",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
+      "2021-09-01-preview",
     ],
   },
 };
@@ -468,7 +497,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AgFoodPlatform/farmBeats. Registered at `@swamp/azure/agfoodplatform/farm-beat`. */
 export const model = {
   type: "@swamp/azure/agfoodplatform/farm-beat",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -479,6 +508,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listByResource, privateLinkResourcesListByResource",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -566,6 +601,32 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "listByResource": {
+      description: "Get list of Private endpoint connections.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByResource"],
+          "listByResource",
+          args,
+          false,
+        ),
+    },
+    "privateLinkResourcesListByResource": {
+      description: "Get list of Private link resources.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["privateLinkResourcesListByResource"],
+          "privateLinkResourcesListByResource",
+          args,
+          false,
         ),
     },
   },

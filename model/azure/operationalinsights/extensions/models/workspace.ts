@@ -439,6 +439,118 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-03-20",
     ],
   },
+  "gatewaysDelete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OperationalInsights/workspaces/{workspaceName}/gateways/{gatewayId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-03-01",
+      "2025-07-01",
+      "2025-02-01",
+      "2023-09-01",
+      "2020-08-01",
+      "2020-03-01-preview",
+      "2015-03-20",
+    ],
+    "pathArgs": {
+      "gatewayId": "gatewayId",
+    },
+  },
+  "generate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OperationalInsights/workspaces/{workspaceName}/features/serviceMap/generateMap",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "startTime",
+        "wire": "startTime",
+      },
+      {
+        "arg": "endTime",
+        "wire": "endTime",
+      },
+      {
+        "arg": "kind",
+        "wire": "kind",
+      },
+      {
+        "arg": "machineId",
+        "wire": "machineId",
+      },
+      {
+        "arg": "filterProcesses",
+        "wire": "filterProcesses",
+      },
+      {
+        "arg": "machineIds",
+        "wire": "machineIds",
+      },
+      {
+        "arg": "machineGroupId",
+        "wire": "machineGroupId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-11-01-preview",
+    ],
+  },
+  "machineGroupsCreate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OperationalInsights/workspaces/{workspaceName}/features/serviceMap/machineGroups",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "etagArg",
+        "wire": "etag",
+      },
+      {
+        "arg": "kind",
+        "wire": "kind",
+      },
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-11-01-preview",
+    ],
+  },
+  "getMachines": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.OperationalInsights/workspaces/{workspaceName}/features/serviceMap/summaries/machines",
+    "lro": false,
+    "query": [
+      {
+        "arg": "startTime",
+        "wire": "startTime",
+      },
+      {
+        "arg": "endTime",
+        "wire": "endTime",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2015-11-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -834,6 +946,16 @@ const WorkspacePurgeLakeDataTimeRangeInput = z.object({
   ),
 });
 
+const MachineReferenceWithHintsInput = z.looseObject({
+  "id": z.string().describe("Resource URI."),
+  "kind": z.string().describe(
+    "Specifies the sub-class of the reference. Known values: ref:machine, ref:machinewithhints, ref:process, ref:port, ref:onmachine, ref:clientgroup.",
+  ),
+  "properties": z.object({}).describe(
+    "Machine reference with name and os hints.",
+  ).nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -1067,7 +1189,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.OperationalInsights/workspaces. Registered at `@swamp/azure/operationalinsights/workspace`. */
 export const model = {
   type: "@swamp/azure/operationalinsights/workspace",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1082,6 +1204,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: gatewaysDelete, generate, machineGroupsCreate, getMachines",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1346,6 +1474,96 @@ export const model = {
           RESOURCE,
           OPS["schemaGet"],
           "schemaGet",
+          args,
+          false,
+        ),
+    },
+    "gatewaysDelete": {
+      description: "Delete a Log Analytics gateway.",
+      arguments: z.object({
+        "gatewayId": z.string().describe("Path parameter gatewayId."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["gatewaysDelete"],
+          "gatewaysDelete",
+          args,
+          true,
+        ),
+    },
+    "generate": {
+      description: "Generates the specified map.",
+      arguments: z.object({
+        "startTime": z.string().describe("Map interval start time.").nullish(),
+        "endTime": z.string().describe("Map interval end time.").nullish(),
+        "kind": z.string().describe(
+          "The type of map to create. Known values: map:single-machine-dependency, map:machine-group-dependency, map:machine-list-dependency.",
+        ).nullish(),
+        "machineId": z.string().describe(
+          "URI of machine resource for which to generate the map.",
+        ).nullish(),
+        "filterProcesses": z.boolean().describe(
+          "If true, only processes between specified machines will be included. Any connections in or out of those processes will be included.",
+        ).nullish(),
+        "machineIds": z.array(z.string()).describe(
+          "a list of URIs of machine resources for which to generate the map.",
+        ).nullish(),
+        "machineGroupId": z.string().describe(
+          "URI of machine group resource for which to generate the map.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["generate"], "generate", args, true),
+    },
+    "machineGroupsCreate": {
+      description: "Creates a new machine group.",
+      arguments: z.object({
+        "etagArg": z.string().describe("Resource ETAG.").nullish(),
+        "kind": z.string().describe(
+          "Additional resource type qualifier. Known values: machine, process, port, clientGroup, machineGroup.",
+        ).nullish(),
+        "propertiesArg": z.object({
+          "groupType": z.string().describe(
+            "Type of the machine group Known values: unknown, azure-cs, azure-sf, azure-vmss, user-static.",
+          ).nullish(),
+          "displayName": z.string().describe("User defined name for the group"),
+          "count": z.number().int().describe(
+            "Count of machines in this group. The value of count may be bigger than the number of machines in case of the group has been truncated due to exceeding the max number of machines a group can handle.",
+          ).nullish(),
+          "machines": z.array(MachineReferenceWithHintsInput).describe(
+            "References of the machines in this group. The hints within each reference do not represent the current value of the corresponding fields. They are a snapshot created during the last time the machine group was updated.",
+          ).nullish(),
+        }).describe("Resource properties.").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["machineGroupsCreate"],
+          "machineGroupsCreate",
+          args,
+          true,
+        ),
+    },
+    "getMachines": {
+      description:
+        "Returns summary information about the machines in the workspace.",
+      arguments: z.object({
+        "startTime": z.string().describe(
+          "UTC date and time specifying the start time of an interval. When not specified the service uses DateTime.UtcNow - 10m",
+        ).optional(),
+        "endTime": z.string().describe(
+          "UTC date and time specifying the end time of an interval. When not specified the service uses DateTime.UtcNow",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getMachines"],
+          "getMachines",
           args,
           false,
         ),

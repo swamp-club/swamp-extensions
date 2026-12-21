@@ -607,6 +607,61 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-09-01-preview",
     ],
   },
+  "validate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AppPlatform/Spring/{serviceName}/configServers/validate",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "gitProperty",
+        "wire": "gitProperty",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-05-01-preview",
+      "2024-01-01-preview",
+      "2023-12-01",
+      "2023-11-01-preview",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2023-01-01-preview",
+      "2022-12-01",
+      "2022-11-01-preview",
+      "2022-09-01-preview",
+      "2022-05-01-preview",
+      "2022-04-01",
+      "2022-03-01-preview",
+      "2022-01-01-preview",
+      "2021-09-01-preview",
+      "2021-06-01-preview",
+      "2020-11-01-preview",
+      "2020-07-01",
+    ],
+  },
+  "eurekaServersList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AppPlatform/Spring/{serviceName}/eurekaServers",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-05-01-preview",
+      "2024-01-01-preview",
+      "2023-11-01-preview",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+      "2023-05-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -963,6 +1018,57 @@ const SkuUpdate: z.ZodType = z.object({
   "capacity": z.number().int().nullish(),
 });
 
+const GitPatternRepositoryInput = z.object({
+  "name": z.string().describe("Name of the repository"),
+  "pattern": z.array(z.string()).describe(
+    "Collection of pattern of the repository",
+  ).nullish(),
+  "uri": z.string().describe("URI of the repository"),
+  "label": z.string().describe("Label of the repository").nullish(),
+  "searchPaths": z.array(z.string()).describe(
+    "Searching path of the repository",
+  ).nullish(),
+  "username": z.string().describe("Username of git repository basic auth.")
+    .nullish(),
+  "password": z.string().meta({ sensitive: true }).describe(
+    "Password of git repository basic auth.",
+  ).nullish(),
+  "hostKey": z.string().describe("Public sshKey of git repository.").nullish(),
+  "hostKeyAlgorithm": z.string().describe("SshKey algorithm of git repository.")
+    .nullish(),
+  "privateKey": z.string().describe(
+    "Private sshKey algorithm of git repository.",
+  ).nullish(),
+  "strictHostKeyChecking": z.boolean().describe(
+    "Strict host key checking or not.",
+  ).nullish(),
+});
+
+const ConfigServerGitPropertyInput = z.object({
+  "repositories": z.array(GitPatternRepositoryInput).describe(
+    "Repositories of git.",
+  ).nullish(),
+  "uri": z.string().describe("URI of the repository"),
+  "label": z.string().describe("Label of the repository").nullish(),
+  "searchPaths": z.array(z.string()).describe(
+    "Searching path of the repository",
+  ).nullish(),
+  "username": z.string().describe("Username of git repository basic auth.")
+    .nullish(),
+  "password": z.string().meta({ sensitive: true }).describe(
+    "Password of git repository basic auth.",
+  ).nullish(),
+  "hostKey": z.string().describe("Public sshKey of git repository.").nullish(),
+  "hostKeyAlgorithm": z.string().describe("SshKey algorithm of git repository.")
+    .nullish(),
+  "privateKey": z.string().describe(
+    "Private sshKey algorithm of git repository.",
+  ).nullish(),
+  "strictHostKeyChecking": z.boolean().describe(
+    "Strict host key checking or not.",
+  ).nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -1191,7 +1297,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.AppPlatform/Spring. Registered at `@swamp/azure/appplatform/spring`. */
 export const model = {
   type: "@swamp/azure/appplatform/spring",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1201,6 +1307,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: validate, eurekaServersList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1476,6 +1587,29 @@ export const model = {
           RESOURCE,
           OPS["listSupportedServerVersions"],
           "listSupportedServerVersions",
+          args,
+          false,
+        ),
+    },
+    "validate": {
+      description: "Check if the config server settings are valid.",
+      arguments: z.object({
+        "gitProperty": ConfigServerGitPropertyInput.describe(
+          "Property of git environment.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["validate"], "validate", args, true),
+    },
+    "eurekaServersList": {
+      description: "List the eureka server settings.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["eurekaServersList"],
+          "eurekaServersList",
           args,
           false,
         ),

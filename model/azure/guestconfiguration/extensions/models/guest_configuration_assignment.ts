@@ -37,6 +37,7 @@ import {
   type OpDescriptor,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -112,6 +113,25 @@ const OPS: Record<string, OpDescriptor> = {
       "2020-06-25",
       "2018-11-20",
       "2018-06-30-preview",
+    ],
+  },
+  "guestConfigurationAssignmentReportsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Compute/virtualMachines/{vmName}/providers/Microsoft.GuestConfiguration/guestConfigurationAssignments/{guestConfigurationAssignmentName}/reports",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-05",
+      "2022-01-25",
+      "2021-01-25",
+      "2020-06-25",
+      "2018-11-20",
+      "2018-06-30-preview",
+      "2018-01-20-preview",
     ],
   },
 };
@@ -648,7 +668,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.GuestConfiguration/guestConfigurationAssignments. Registered at `@swamp/azure/guestconfiguration/guest-configuration-assignment`. */
 export const model = {
   type: "@swamp/azure/guestconfiguration/guest-configuration-assignment",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -658,6 +678,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: guestConfigurationAssignmentReportsList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -734,6 +759,20 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "guestConfigurationAssignmentReportsList": {
+      description:
+        "List all reports for the guest configuration assignment, latest report first.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["guestConfigurationAssignmentReportsList"],
+          "guestConfigurationAssignmentReportsList",
+          args,
+          false,
         ),
     },
   },

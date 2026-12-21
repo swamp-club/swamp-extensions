@@ -199,6 +199,50 @@ const OPS: Record<string, OpDescriptor> = {
       "location": "location",
     },
   },
+  "groupQuotaLimitsRequestUpdate": {
+    "verb": "PATCH",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.Quota/groupQuotas/{groupQuotaName}/resourceProviders/{resourceProviderName}/groupQuotaRequests/{resourceName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
+    ],
+    "pathArgs": {
+      "resourceProviderName": "resourceProviderName",
+      "resourceName": "resourceName",
+    },
+  },
+  "groupQuotaLimitsRequestCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.Quota/groupQuotas/{groupQuotaName}/resourceProviders/{resourceProviderName}/groupQuotaRequests/{resourceName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-06-01-preview",
+    ],
+    "pathArgs": {
+      "resourceProviderName": "resourceProviderName",
+      "resourceName": "resourceName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -249,6 +293,34 @@ const GroupQuotasEntityPropertiesCreate: z.ZodType = z.object({
 
 const GroupQuotasEntityPatchPropertiesUpdate: z.ZodType = z.object({
   "displayName": z.string().nullish(),
+});
+
+const GroupQuotaRequestBaseInput = z.object({
+  "properties": z.object({
+    "limit": z.number().int().describe(
+      "The new quota limit for the subscription. The incremental quota will be allocated from pre-approved group quota.",
+    ).nullish(),
+    "region": z.string().describe(
+      "Location/Azure region for the quota requested for resource.",
+    ).nullish(),
+    "comments": z.string().describe(
+      "GroupQuota Request comments and details for request. This is optional paramter to provide more details related to the requested resource.",
+    ).nullish(),
+  }).nullish(),
+});
+
+const GroupQuotaRequestBaseInput2 = z.object({
+  "properties": z.object({
+    "limit": z.number().int().describe(
+      "The new quota limit for the subscription. The incremental quota will be allocated from pre-approved group quota.",
+    ).nullish(),
+    "region": z.string().describe(
+      "Location/Azure region for the quota requested for resource.",
+    ).nullish(),
+    "comments": z.string().describe(
+      "GroupQuota Request comments and details for request. This is optional paramter to provide more details related to the requested resource.",
+    ).nullish(),
+  }).nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -332,7 +404,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Quota/groupQuotas. Registered at `@swamp/azure/quota/group-quota`. */
 export const model = {
   type: "@swamp/azure/quota/group-quota",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -347,6 +419,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: groupQuotaLimitsRequestUpdate, groupQuotaLimitsRequestCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -470,6 +548,54 @@ export const model = {
           "groupQuotaUsagesList",
           args,
           false,
+        ),
+    },
+    "groupQuotaLimitsRequestUpdate": {
+      description:
+        "Create the GroupQuota requests for a specific ResourceProvider/Location/Resource. the location and resourceName properties are specified in the request body. Only 1 resource quota can be requested. Please note that patch request creates a new groupQuota request.",
+      arguments: z.object({
+        "resourceProviderName": z.string().describe(
+          "Path parameter resourceProviderName.",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "propertiesArg": z.object({
+          "requestedResource": GroupQuotaRequestBaseInput.describe(
+            "Requested Resource.",
+          ).nullish(),
+        }).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["groupQuotaLimitsRequestUpdate"],
+          "groupQuotaLimitsRequestUpdate",
+          args,
+          true,
+        ),
+    },
+    "groupQuotaLimitsRequestCreateOrUpdate": {
+      description:
+        'Put the GroupQuota requests for a specific ResourceProvider/Location/Resource. the location and resourceName ("name": {"value" : "resourceName") properties are specified in the request body. Only 1 resource quota can be requested.',
+      arguments: z.object({
+        "resourceProviderName": z.string().describe(
+          "Path parameter resourceProviderName.",
+        ),
+        "resourceName": z.string().describe("Path parameter resourceName."),
+        "propertiesArg": z.object({
+          "requestedResource": GroupQuotaRequestBaseInput2.describe(
+            "Requested Resource.",
+          ).nullish(),
+        }).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["groupQuotaLimitsRequestCreateOrUpdate"],
+          "groupQuotaLimitsRequestCreateOrUpdate",
+          args,
+          true,
         ),
     },
   },

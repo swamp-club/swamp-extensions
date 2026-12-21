@@ -243,6 +243,33 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-04-15",
     ],
   },
+  "updateState": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridNetwork/publishers/{publisherName}/artifactStores/{artifactStoreName}/artifactVersions/{artifactVersionName}",
+    "lro": true,
+    "query": [
+      {
+        "arg": "artifactName",
+        "wire": "artifactName",
+      },
+    ],
+    "bodyFields": [
+      {
+        "arg": "propertiesArg",
+        "wire": "properties",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-15",
+      "2023-09-01",
+    ],
+    "pathArgs": {
+      "artifactVersionName": "artifactVersionName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -304,6 +331,12 @@ const ArtifactStorePropertiesFormatCreate: z.ZodType = z.object({
 
 const ReferencedResourceInput = z.object({
   "id": z.string().describe("Resource ID.").nullish(),
+});
+
+const ArtifactChangeStatePropertiesInput = z.object({
+  "artifactState": z.string().describe(
+    "The artifact state Known values: Unknown, Preview, Active, Deprecated.",
+  ).nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -412,7 +445,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.HybridNetwork/publishers/artifactStores. Registered at `@swamp/azure/hybridnetwork/publisher-artifact-store`. */
 export const model = {
   type: "@swamp/azure/hybridnetwork/publisher-artifact-store",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -422,6 +455,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: updateState",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -623,6 +661,27 @@ export const model = {
           RESOURCE,
           OPS["removePrivateEndPoints"],
           "removePrivateEndPoints",
+          args,
+          true,
+        ),
+    },
+    "updateState": {
+      description: "Change artifact state defined in artifact store.",
+      arguments: z.object({
+        "artifactVersionName": z.string().describe(
+          "Path parameter artifactVersionName.",
+        ),
+        "artifactName": z.string().describe("The name of the artifact."),
+        "propertiesArg": ArtifactChangeStatePropertiesInput.describe(
+          "Artifact update state properties.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateState"],
+          "updateState",
           args,
           true,
         ),

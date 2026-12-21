@@ -225,6 +225,28 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-09-01-preview",
     ],
   },
+  "workspaceApiExportGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/workspaces/{workspaceId}/apis/{apiId}?export=true",
+    "lro": false,
+    "query": [
+      {
+        "arg": "format",
+        "wire": "format",
+      },
+      {
+        "arg": "export",
+        "wire": "export",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1120,7 +1142,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/workspaces/apis. Registered at `@swamp/azure/apimanagement/service-workspace-api`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-workspace-api",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1131,6 +1153,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: workspaceApiExportGet",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1260,6 +1287,27 @@ export const model = {
           RESOURCE,
           OPS["workspaceApiRevisionListByService"],
           "workspaceApiRevisionListByService",
+          args,
+          false,
+        ),
+    },
+    "workspaceApiExportGet": {
+      description:
+        "Gets the details of the API specified by its identifier in the format specified to the Storage Blob with SAS Key valid for 5 minutes.",
+      arguments: z.object({
+        "format": z.string().describe(
+          "Format in which to export the Api Details to the Storage Blob with Sas Key valid for 5 minutes. Known values: swagger-link, wsdl-link, wadl-link, openapi-link, openapi+json-link.",
+        ),
+        "export": z.string().describe(
+          "Query parameter required to export the API details. Known values: true.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["workspaceApiExportGet"],
+          "workspaceApiExportGet",
           args,
           false,
         ),

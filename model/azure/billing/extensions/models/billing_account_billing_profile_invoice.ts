@@ -114,6 +114,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-10-01-preview",
     ],
   },
+  "download": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/billingProfiles/{billingProfileName}/invoices/{invoiceName}/pricesheet/default/download",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-10-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -259,7 +272,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/billingProfiles/invoices. Registered at `@swamp/azure/billing/billing-account-billing-profile-invoice`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-billing-profile-invoice",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -269,6 +282,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: download",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -367,6 +385,13 @@ export const model = {
           args,
           false,
         ),
+    },
+    "download": {
+      description:
+        "Gets a URL to download the pricesheet for an invoice. The operation is supported for billing accounts with agreement type Microsoft Partner Agreement or Microsoft Customer Agreement.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["download"], "download", args, true),
     },
   },
 };

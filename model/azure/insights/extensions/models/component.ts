@@ -373,6 +373,128 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-05-01",
     ],
   },
+  "annotationsCreate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Insights/components/{resourceName}/Annotations",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "AnnotationName",
+        "wire": "AnnotationName",
+      },
+      {
+        "arg": "Category",
+        "wire": "Category",
+      },
+      {
+        "arg": "EventTime",
+        "wire": "EventTime",
+      },
+      {
+        "arg": "Id",
+        "wire": "Id",
+      },
+      {
+        "arg": "Properties",
+        "wire": "Properties",
+      },
+      {
+        "arg": "RelatedAnnotation",
+        "wire": "RelatedAnnotation",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-03-01-preview",
+      "2015-05-01",
+    ],
+  },
+  "exportConfigurationsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Insights/components/{resourceName}/exportconfiguration",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-03-01-preview",
+      "2015-05-01",
+    ],
+  },
+  "componentCurrentBillingFeaturesUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Insights/components/{resourceName}/currentbillingfeatures",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "DataVolumeCap",
+        "wire": "DataVolumeCap",
+      },
+      {
+        "arg": "CurrentBillingFeatures",
+        "wire": "CurrentBillingFeatures",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-03-01-preview",
+      "2015-05-01",
+    ],
+  },
+  "proactiveDetectionConfigurationsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Insights/components/{resourceName}/ProactiveDetectionConfigs",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-03-01-preview",
+      "2018-05-01-preview",
+      "2015-05-01",
+    ],
+  },
+  "favoritesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Insights/components/{resourceName}/favorites",
+    "lro": false,
+    "query": [
+      {
+        "arg": "favoriteType",
+        "wire": "favoriteType",
+      },
+      {
+        "arg": "sourceType",
+        "wire": "sourceType",
+      },
+      {
+        "arg": "canFetchContent",
+        "wire": "canFetchContent",
+      },
+      {
+        "arg": "tagsArg",
+        "wire": "tags",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-03-01-preview",
+      "2015-05-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -517,6 +639,18 @@ const ComponentPurgeBodyFiltersInput = z.object({
   ).nullish(),
   "key": z.string().describe(
     "When filtering over custom dimensions, this key will be used as the name of the custom dimension.",
+  ).nullish(),
+});
+
+const ApplicationInsightsComponentDataVolumeCapInput = z.object({
+  "Cap": z.number().describe("Daily data volume cap in GB.").nullish(),
+  "WarningThreshold": z.number().int().describe("Reserved, not used for now.")
+    .nullish(),
+  "StopSendNotificationWhenHitThreshold": z.boolean().describe(
+    "Reserved, not used for now.",
+  ).nullish(),
+  "StopSendNotificationWhenHitCap": z.boolean().describe(
+    "Do not send a notification email when the daily data volume cap is met.",
   ).nullish(),
 });
 
@@ -683,7 +817,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/components. Registered at `@swamp/azure/insights/component`. */
 export const model = {
   type: "@swamp/azure/insights/component",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -693,6 +827,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: annotationsCreate, exportConfigurationsList, componentCurrentBillingFeaturesUpdate, proactiveDetectionConfigurationsList, favoritesList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -969,6 +1109,107 @@ export const model = {
           "workItemConfigurationsCreate",
           args,
           true,
+        ),
+    },
+    "annotationsCreate": {
+      description: "Create an Annotation of an Application Insights component.",
+      arguments: z.object({
+        "AnnotationName": z.string().describe("Name of annotation").nullish(),
+        "Category": z.string().describe("Category of annotation, free form")
+          .nullish(),
+        "EventTime": z.string().describe("Time when event occurred").nullish(),
+        "Id": z.string().describe("Unique Id for annotation").nullish(),
+        "Properties": z.string().describe(
+          "Serialized JSON object for detailed properties",
+        ).nullish(),
+        "RelatedAnnotation": z.string().describe(
+          "Related parent annotation if any",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["annotationsCreate"],
+          "annotationsCreate",
+          args,
+          true,
+        ),
+    },
+    "exportConfigurationsList": {
+      description:
+        "Gets a list of Continuous Export configuration of an Application Insights component.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["exportConfigurationsList"],
+          "exportConfigurationsList",
+          args,
+          false,
+        ),
+    },
+    "componentCurrentBillingFeaturesUpdate": {
+      description:
+        "Update current billing features for an Application Insights component.",
+      arguments: z.object({
+        "DataVolumeCap": ApplicationInsightsComponentDataVolumeCapInput
+          .describe("An Application Insights component daily data volume cap")
+          .nullish(),
+        "CurrentBillingFeatures": z.array(z.string()).describe(
+          "Current enabled pricing plan. When the component is in the Enterprise plan, this will list both 'Basic' and 'Application Insights Enterprise'.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["componentCurrentBillingFeaturesUpdate"],
+          "componentCurrentBillingFeaturesUpdate",
+          args,
+          true,
+        ),
+    },
+    "proactiveDetectionConfigurationsList": {
+      description:
+        "Gets a list of ProactiveDetection configurations of an Application Insights component.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["proactiveDetectionConfigurationsList"],
+          "proactiveDetectionConfigurationsList",
+          args,
+          false,
+        ),
+    },
+    "favoritesList": {
+      description:
+        "Gets a list of favorites defined within an Application Insights component.",
+      arguments: z.object({
+        "favoriteType": z.enum(["shared", "user"]).describe(
+          "The type of favorite. Value can be either shared or user.",
+        ).optional(),
+        "sourceType": z.string().describe(
+          "Source type of favorite to return. When left out, the source type defaults to 'other' (not present in this enum). Known values: retention, notebook, sessions, events, userflows, funnel, impact, segmentation.",
+        ).optional(),
+        "canFetchContent": z.boolean().describe(
+          "Flag indicating whether or not to return the full content for each applicable favorite. If false, only return summary content for favorites.",
+        ).optional(),
+        "tagsArg": z.array(z.string()).describe(
+          "Tags that must be present on each favorite returned.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["favoritesList"],
+          "favoritesList",
+          args,
+          false,
         ),
     },
   },

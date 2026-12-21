@@ -56,7 +56,7 @@ import type {
   IrTypeRef,
   IrVisibility,
 } from "../ir.ts";
-import { classifyProviderPath } from "../providerOps.ts";
+import { classifyProviderPath, isNestedOperation } from "../providerOps.ts";
 
 const [mainFile, outFile] = Deno.args;
 if (!mainFile || !outFile) {
@@ -711,6 +711,7 @@ function versionsOf(h: (typeof httpOps)[number]): string[] {
   ).sort();
 }
 const providerOperations: IrOperation[] = [];
+const nestedOperations: IrOperation[] = [];
 const seenProviderOps = new Set<string>();
 /**
  * A provider-action template (ArmProviderActionSync) spells the namespace as
@@ -729,7 +730,10 @@ for (const h0 of httpOps) {
   if (claimed.has(h0.operation)) continue;
   const h = { ...h0, path: realPath(h0) };
   if (h.path.includes(PLACEHOLDER)) continue;
-  if (!classifyProviderPath(h.path).provider) continue;
+  const provider = classifyProviderPath(h.path).provider;
+  // Below a resource: a method of the nearest modelled resource (§17).
+  const nested = !provider && isNestedOperation(h.verb, h.path);
+  if (!provider && !nested) continue;
   const key = `${h.verb} ${h.path.replace(/\{[^}]+\}/g, "{}").toLowerCase()}`;
   if (seenProviderOps.has(key)) continue;
   seenProviderOps.add(key);
@@ -747,7 +751,7 @@ for (const h0 of httpOps) {
       httpOperation: h,
     } as ArmResourceOperation, "action");
     ir.versions = versionsOf(h);
-    providerOperations.push(ir);
+    (provider ? providerOperations : nestedOperations).push(ir);
   } catch (e) {
     warnings.push(
       `provider operation ${h.path}: ${e instanceof Error ? e.message : e}`,
@@ -761,6 +765,7 @@ write({
   namespaceVersions,
   resources,
   ...(providerOperations.length ? { providerOperations } : {}),
+  ...(nestedOperations.length ? { nestedOperations } : {}),
   types,
   warnings,
 });

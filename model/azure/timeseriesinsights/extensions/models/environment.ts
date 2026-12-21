@@ -131,6 +131,73 @@ const OPS: Record<string, OpDescriptor> = {
       "2021-03-31-preview",
     ],
   },
+  "listByEnvironment": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.TimeSeriesInsights/environments/{environmentName}/accessPolicies",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-30-preview",
+      "2021-03-31-preview",
+      "2020-05-15",
+      "2018-08-15-preview",
+      "2017-11-15",
+      "2017-02-28-preview",
+    ],
+  },
+  "eventSourcesListByEnvironment": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.TimeSeriesInsights/environments/{environmentName}/eventSources",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-30-preview",
+      "2021-03-31-preview",
+      "2020-05-15",
+      "2018-08-15-preview",
+      "2017-11-15",
+      "2017-02-28-preview",
+    ],
+  },
+  "privateEndpointConnectionsListByEnvironment": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.TimeSeriesInsights/environments/{environmentName}/privateEndpointConnections",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-03-31-preview",
+    ],
+  },
+  "referenceDataSetsListByEnvironment": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.TimeSeriesInsights/environments/{environmentName}/referenceDataSets",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-30-preview",
+      "2021-03-31-preview",
+      "2020-05-15",
+      "2018-08-15-preview",
+      "2017-11-15",
+      "2017-02-28-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -392,7 +459,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.TimeSeriesInsights/environments. Registered at `@swamp/azure/timeseriesinsights/environment`. */
 export const model = {
   type: "@swamp/azure/timeseriesinsights/environment",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -403,6 +470,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listByEnvironment, eventSourcesListByEnvironment, privateEndpointConnectionsListByEnvironment, referenceDataSetsListByEnvironment",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -483,6 +556,62 @@ export const model = {
           RESOURCE,
           OPS["listSupported"],
           "listSupported",
+          args,
+          false,
+        ),
+    },
+    "listByEnvironment": {
+      description:
+        "Lists all the available access policies associated with the environment.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByEnvironment"],
+          "listByEnvironment",
+          args,
+          false,
+        ),
+    },
+    "eventSourcesListByEnvironment": {
+      description:
+        "Lists all the available event sources associated with the subscription and within the specified resource group and environment.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["eventSourcesListByEnvironment"],
+          "eventSourcesListByEnvironment",
+          args,
+          false,
+        ),
+    },
+    "privateEndpointConnectionsListByEnvironment": {
+      description:
+        "Gets a list of all private endpoint connections in the given environment.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["privateEndpointConnectionsListByEnvironment"],
+          "privateEndpointConnectionsListByEnvironment",
+          args,
+          false,
+        ),
+    },
+    "referenceDataSetsListByEnvironment": {
+      description:
+        "Lists all the available reference data sets associated with the subscription and within the specified resource group and environment.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["referenceDataSetsListByEnvironment"],
+          "referenceDataSetsListByEnvironment",
           args,
           false,
         ),

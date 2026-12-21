@@ -590,6 +590,44 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-10-10",
     ],
   },
+  "productPolicyDelete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/products/{productId}/policy",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "productPolicyCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/products/{productId}/policy",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": "body",
+    "returnsBody": false,
+    "versions": [
+      "2016-10-10",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -903,7 +941,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ApiManagement/service/products. Registered at `@swamp/azure/apimanagement/service-product`. */
 export const model = {
   type: "@swamp/azure/apimanagement/service-product",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -919,6 +957,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: productPolicyDelete, productPolicyCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1179,6 +1223,41 @@ export const model = {
           "productPolicyGet",
           args,
           false,
+        ),
+    },
+    "productPolicyDelete": {
+      description: "Deletes the policy configuration at the Product.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The entity state (Etag) version of the product policy to update. A value of "*" can be used for If-Match to unconditionally apply the operation.',
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["productPolicyDelete"],
+          "productPolicyDelete",
+          args,
+          true,
+        ),
+    },
+    "productPolicyCreateOrUpdate": {
+      description: "Creates or updates policy configuration for the Product.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The entity state (Etag) version of the product policy to update. A value of "*" can be used for If-Match to unconditionally apply the operation.',
+        ),
+        "body": z.unknown().describe("Request body").optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["productPolicyCreateOrUpdate"],
+          "productPolicyCreateOrUpdate",
+          args,
+          true,
         ),
     },
   },

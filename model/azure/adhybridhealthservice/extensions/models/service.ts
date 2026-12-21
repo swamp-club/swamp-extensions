@@ -316,6 +316,203 @@ const OPS: Record<string, OpDescriptor> = {
       "2014-01-01",
     ],
   },
+  "listExportErrors": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/exporterrors/counts",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listExportErrorsV2": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/exporterrors/listV2",
+    "lro": false,
+    "query": [
+      {
+        "arg": "errorBucket",
+        "wire": "errorBucket",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "addAlertFeedback": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/feedbacktype/alerts/feedback",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "level",
+        "wire": "level",
+      },
+      {
+        "arg": "state",
+        "wire": "state",
+      },
+      {
+        "arg": "shortName",
+        "wire": "shortName",
+      },
+      {
+        "arg": "feedback",
+        "wire": "feedback",
+      },
+      {
+        "arg": "comment",
+        "wire": "comment",
+      },
+      {
+        "arg": "consentedToShare",
+        "wire": "consentedToShare",
+      },
+      {
+        "arg": "serviceMemberId",
+        "wire": "serviceMemberId",
+      },
+      {
+        "arg": "createdDateArg",
+        "wire": "createdDate",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listAlertFeedback": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/feedbacktype/alerts/{shortName}/alertfeedback",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+    "pathArgs": {
+      "shortName": "shortName",
+    },
+  },
+  "updateIPAddressAggregateSettings": {
+    "verb": "PATCH",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/ipAddressAggregateSettings",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "idArg",
+        "wire": "id",
+      },
+      {
+        "arg": "badPasswordAndExtranetLockoutCombinedDailyThreshold",
+        "wire": "badPasswordAndExtranetLockoutCombinedDailyThreshold",
+      },
+      {
+        "arg": "badPasswordAndExtranetLockoutCombinedHourlyThreshold",
+        "wire": "badPasswordAndExtranetLockoutCombinedHourlyThreshold",
+      },
+      {
+        "arg": "extranetLockoutDailyThreshold",
+        "wire": "extranetLockoutDailyThreshold",
+      },
+      {
+        "arg": "extranetLockoutHourlyThreshold",
+        "wire": "extranetLockoutHourlyThreshold",
+      },
+      {
+        "arg": "emailNotificationEnabled",
+        "wire": "emailNotificationEnabled",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "updateMonitoringConfiguration": {
+    "verb": "PATCH",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/monitoringconfiguration",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "key",
+        "wire": "key",
+      },
+      {
+        "arg": "value",
+        "wire": "value",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listUserBadPasswordReport": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/reports/badpassword/details/user",
+    "lro": false,
+    "query": [
+      {
+        "arg": "dataSource",
+        "wire": "dataSource",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listAllRiskyIpDownloadReport": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/reports/riskyIp/blobUris",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listCurrentRiskyIpDownloadReport": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/services/{serviceName}/reports/riskyIp/generateBlobUri",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -505,7 +702,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ADHybridHealthService/services. Registered at `@swamp/azure/adhybridhealthservice/service`. */
 export const model = {
   type: "@swamp/azure/adhybridhealthservice/service",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -515,6 +712,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listExportErrors, listExportErrorsV2, addAlertFeedback, listAlertFeedback, updateIPAddressAggregateSettings, updateMonitoringConfiguration, listUserBadPasswordReport, listAllRiskyIpDownloadReport, listCurrentRiskyIpDownloadReport",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -536,6 +739,14 @@ export const model = {
     item: {
       description: "A service found by list, named from its ARM ID",
       schema: ServiceProperties,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -755,6 +966,180 @@ export const model = {
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["add"], "add", args, true),
+    },
+    "listExportErrors": {
+      description: "Gets the count of latest AAD export errors.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listExportErrors"],
+          "listExportErrors",
+          args,
+          false,
+        ),
+    },
+    "listExportErrorsV2": {
+      description: "Gets the categorized export errors.",
+      arguments: z.object({
+        "errorBucket": z.string().describe("The error category to query for."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listExportErrorsV2"],
+          "listExportErrorsV2",
+          args,
+          false,
+        ),
+    },
+    "addAlertFeedback": {
+      description: "Adds an alert feedback submitted by customer.",
+      arguments: z.object({
+        "level": z.string().describe(
+          "The alert level which indicates the severity of the alert.",
+        ).nullish(),
+        "state": z.string().describe(
+          "The alert state which can be either active or resolved with multiple resolution types.",
+        ).nullish(),
+        "shortName": z.string().describe("The alert short name.").nullish(),
+        "feedback": z.string().describe(
+          "The feedback for the alert which indicates if the customer likes or dislikes the alert.",
+        ).nullish(),
+        "comment": z.string().describe(
+          "Additional comments related to the alert.",
+        ).nullish(),
+        "consentedToShare": z.boolean().describe(
+          "Indicates if the alert feedback can be shared from product team.",
+        ).nullish(),
+        "serviceMemberId": z.string().describe("The server Id of the alert.")
+          .nullish(),
+        "createdDateArg": z.string().describe(
+          "The date and time,in UTC,when the alert was created.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addAlertFeedback"],
+          "addAlertFeedback",
+          args,
+          true,
+        ),
+    },
+    "listAlertFeedback": {
+      description:
+        "Gets a list of all alert feedback for a given tenant and alert type.",
+      arguments: z.object({
+        "shortName": z.string().describe("Path parameter shortName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listAlertFeedback"],
+          "listAlertFeedback",
+          args,
+          false,
+        ),
+    },
+    "updateIPAddressAggregateSettings": {
+      description:
+        "Updates the IP address aggregate settings alert thresholds.",
+      arguments: z.object({
+        "idArg": z.string().describe("Unique ID for the entree").nullish(),
+        "badPasswordAndExtranetLockoutCombinedDailyThreshold": z.number().int()
+          .describe(
+            "This threshold setting defines the per day trigger for a new event to be generated in the report.",
+          ).nullish(),
+        "badPasswordAndExtranetLockoutCombinedHourlyThreshold": z.number().int()
+          .describe(
+            "This threshold setting defines the per hour trigger for a new event to be generated in the report.",
+          ).nullish(),
+        "extranetLockoutDailyThreshold": z.number().int().describe(
+          "This threshold setting defines the per hour trigger for a new event to be generated in the report.",
+        ).nullish(),
+        "extranetLockoutHourlyThreshold": z.number().int().describe(
+          "This threshold setting defines the per hour trigger for a new event to be generated in the report.",
+        ).nullish(),
+        "emailNotificationEnabled": z.boolean().describe(
+          "A value indicating whether email notification has been enabled.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateIPAddressAggregateSettings"],
+          "updateIPAddressAggregateSettings",
+          args,
+          true,
+        ),
+    },
+    "updateMonitoringConfiguration": {
+      description: "Updates the service level monitoring configuration.",
+      arguments: z.object({
+        "key": z.string().describe("The key for the property.").nullish(),
+        "value": z.string().describe("The value for the key.").nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["updateMonitoringConfiguration"],
+          "updateMonitoringConfiguration",
+          args,
+          true,
+        ),
+    },
+    "listUserBadPasswordReport": {
+      description: "Gets the bad password login attempt report for an user",
+      arguments: z.object({
+        "dataSource": z.string().describe(
+          "The source of data, if its test data or customer data.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listUserBadPasswordReport"],
+          "listUserBadPasswordReport",
+          args,
+          false,
+        ),
+    },
+    "listAllRiskyIpDownloadReport": {
+      description: "Gets all Risky IP report URIs for the last 7 days.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listAllRiskyIpDownloadReport"],
+          "listAllRiskyIpDownloadReport",
+          args,
+          false,
+          "secretResult",
+        ),
+    },
+    "listCurrentRiskyIpDownloadReport": {
+      description:
+        "Initiate the generation of a new Risky IP report. Returns the URI for the new one.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listCurrentRiskyIpDownloadReport"],
+          "listCurrentRiskyIpDownloadReport",
+          args,
+          false,
+          "secretResult",
+        ),
     },
   },
 };

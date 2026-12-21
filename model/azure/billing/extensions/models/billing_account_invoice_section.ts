@@ -127,6 +127,67 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-11-01-preview",
     ],
   },
+  "listByInvoiceSections": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/invoiceSections/{invoiceSectionName}/providers/Microsoft.Billing/billingPermissions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "billingRoleAssignmentsListByInvoiceSectionName": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/invoiceSections/{invoiceSectionName}/providers/Microsoft.Billing/billingRoleAssignments",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "billingRoleDefinitionsListByInvoiceSectionName": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/invoiceSections/{invoiceSectionName}/providers/Microsoft.Billing/billingRoleDefinitions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
+  "addByInvoiceSectionName": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountName}/invoiceSections/{invoiceSectionName}/providers/Microsoft.Billing/createBillingRoleAssignment",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "principalId",
+        "wire": "principalId",
+      },
+      {
+        "arg": "billingRoleDefinitionId",
+        "wire": "billingRoleDefinitionId",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2018-11-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -335,7 +396,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Billing/billingAccounts/invoiceSections. Registered at `@swamp/azure/billing/billing-account-invoice-section`. */
 export const model = {
   type: "@swamp/azure/billing/billing-account-invoice-section",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -345,6 +406,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listByInvoiceSections, billingRoleAssignmentsListByInvoiceSectionName, billingRoleDefinitionsListByInvoiceSectionName, addByInvoiceSectionName",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -443,6 +510,66 @@ export const model = {
           "listByInvoiceSectionName",
           args,
           false,
+        ),
+    },
+    "listByInvoiceSections": {
+      description:
+        "Lists all billing permissions for the caller under invoice section.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByInvoiceSections"],
+          "listByInvoiceSections",
+          args,
+          false,
+        ),
+    },
+    "billingRoleAssignmentsListByInvoiceSectionName": {
+      description: "Get the role assignments on the invoice Section",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["billingRoleAssignmentsListByInvoiceSectionName"],
+          "billingRoleAssignmentsListByInvoiceSectionName",
+          args,
+          false,
+        ),
+    },
+    "billingRoleDefinitionsListByInvoiceSectionName": {
+      description: "Lists the role definition for an invoice Section",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["billingRoleDefinitionsListByInvoiceSectionName"],
+          "billingRoleDefinitionsListByInvoiceSectionName",
+          args,
+          false,
+        ),
+    },
+    "addByInvoiceSectionName": {
+      description:
+        "The operation to add a role assignment to a invoice Section.",
+      arguments: z.object({
+        "principalId": z.string().describe(
+          "The user's principal id that the role gets assigned to",
+        ).nullish(),
+        "billingRoleDefinitionId": z.string().describe("The role definition id")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addByInvoiceSectionName"],
+          "addByInvoiceSectionName",
+          args,
+          true,
         ),
     },
   },

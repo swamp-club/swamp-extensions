@@ -7,7 +7,7 @@
 // or preview) that defines it; versions are left empty here because the
 // generator reads them, per operation, from the same SwaggerHistory.
 
-import { classifyProviderPath } from "./providerOps.ts";
+import { classifyProviderPath, isNestedOperation } from "./providerOps.ts";
 import type {
   IrModel,
   IrOperation,
@@ -452,14 +452,23 @@ export function swaggerToIr(
     resources.flatMap((r) => r.operations.map((o) => opShape(o.verb, o.path))),
   );
   const providerOperations: IrOperation[] = [];
+  // Below a resource and claimed by none: a method of the nearest modelled
+  // resource (§17).
+  const nestedOperations: IrOperation[] = [];
   for (const key of keys) {
     const { entry } = latest.get(key)!;
-    if (!classifyProviderPath(entry.path).provider) continue;
+    const provider = classifyProviderPath(entry.path).provider;
     for (const verb of Object.keys(entry.verbs).sort()) {
+      const into = provider
+        ? providerOperations
+        : isNestedOperation(verb, entry.path)
+        ? nestedOperations
+        : null;
+      if (!into) continue;
       const at = verbAt(key, verb);
       if (!at || claimed.has(opShape(verb, at.path))) continue;
       try {
-        providerOperations.push(operation(at, "action", verb.toLowerCase()));
+        into.push(operation(at, "action", verb.toLowerCase()));
       } catch (e) {
         warnings.push(`${at.path}: ${e instanceof Error ? e.message : e}`);
       }
@@ -472,6 +481,7 @@ export function swaggerToIr(
     namespaceVersions: [],
     resources,
     ...(providerOperations.length ? { providerOperations } : {}),
+    ...(nestedOperations.length ? { nestedOperations } : {}),
     types,
     warnings,
   };

@@ -873,3 +873,52 @@ Deno.test("a filtered run leaves other extensions' provider models alone", async
     await Deno.remove(outputDir, { recursive: true });
   }
 });
+
+Deno.test("an operation below a resource becomes a method of its model, and is recorded", async () => {
+  const schemaPath = await fixtureSpecs();
+  const dir = join(
+    schemaPath,
+    "azure-rest-api-specs/specification/gadget/resource-manager/Microsoft.Gadget/stable/2024-01-01",
+  );
+  await Deno.writeTextFile(
+    join(dir, "nested.json"),
+    JSON.stringify({
+      swagger: "2.0",
+      paths: {
+        [`${GADGET}/fabrics/{fabricName}/refreshContainers`]: {
+          post: {
+            operationId: "Fabrics_RefreshContainers",
+            description: "Refreshes a fabric's containers.",
+            responses: { "202": {} },
+          },
+        },
+      },
+    }),
+  );
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    const run = await generateAzureModels({ outputDir, schemaPath, namesPath });
+    assertEquals(run.errors, []);
+    const gadget = run.namespaces.get("gadget")!.models[0].sourceCode;
+    assertStringIncludes(gadget, `"refreshContainers": {`);
+    // The fabric is a method argument; the gadget's own path fills from its
+    // global arguments.
+    assertStringIncludes(gadget, `"fabricName": z.string()`);
+    assertStringIncludes(gadget, "Refreshes a fabric's containers.");
+    const record = JSON.parse(run.names.sourceCode) as Record<
+      string,
+      { type: string; methods?: Record<string, string> }
+    >;
+    const gadgetMethods = Object.values(record).find((e) =>
+      e.type === "@swamp/azure/gadget/gadget"
+    )!.methods!;
+    assert(
+      Object.values(gadgetMethods).includes("refreshContainers"),
+      JSON.stringify(gadgetMethods),
+    );
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});

@@ -476,3 +476,46 @@ Deno.test("swaggerToIr: provider operations, with no resource behind them", asyn
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test("swaggerToIr: operations below a resource no resource claims", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const v = join(dir, "stable", "2023-01-01");
+    await Deno.mkdir(v, { recursive: true });
+    await Deno.writeTextFile(join(v, "gadget.json"), JSON.stringify(spec({})));
+    await Deno.writeTextFile(
+      join(v, "nested.json"),
+      JSON.stringify({
+        swagger: "2.0",
+        paths: {
+          // Two literal segments below the gadget: no resource rule takes it.
+          [`${GADGET}/parts/inspect`]: {
+            post: {
+              operationId: "GadgetParts_Inspect",
+              responses: ok("#/definitions/Inspection"),
+            },
+            head: {
+              operationId: "GadgetParts_Exists",
+              responses: { "200": {} },
+            },
+          },
+        },
+        definitions: {
+          Inspection: { properties: { ok: { type: "boolean" } } },
+        },
+      }),
+    );
+    const ir = swaggerToIr(
+      SwaggerHistory.load([join(dir, "stable")]),
+      "gadget",
+    );
+    // HEAD is left out; POST is kept.
+    assertEquals(
+      (ir.nestedOperations ?? []).map((o) => [o.name, o.group, o.verb, o.path]),
+      [["inspect", "GadgetParts", "POST", `${GADGET}/parts/inspect`]],
+    );
+    assertEquals(ir.providerOperations, undefined);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

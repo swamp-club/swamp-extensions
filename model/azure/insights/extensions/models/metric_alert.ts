@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -127,6 +128,22 @@ const OPS: Record<string, OpDescriptor> = {
     "returnsBody": true,
     "versions": [
       "2026-01-01",
+      "2024-03-01-preview",
+      "2018-03-01",
+    ],
+  },
+  "metricAlertResourcesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourcegroups/{resourceGroupName}/providers/Microsoft.Insights/metricAlerts/{ruleName}/status",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-01-01",
+      "2024-03-11",
       "2024-03-01-preview",
       "2018-03-01",
     ],
@@ -889,7 +906,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Insights/metricAlerts. Registered at `@swamp/azure/insights/metric-alert`. */
 export const model = {
   type: "@swamp/azure/insights/metric-alert",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -900,6 +917,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: metricAlertResourcesList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -981,6 +1003,19 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "metricAlertResourcesList": {
+      description: "Retrieve an alert rule status.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["metricAlertResourcesList"],
+          "metricAlertResourcesList",
+          args,
+          false,
         ),
     },
   },

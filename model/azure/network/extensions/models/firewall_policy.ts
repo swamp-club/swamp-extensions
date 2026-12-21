@@ -485,6 +485,44 @@ const OPS: Record<string, OpDescriptor> = {
       "2023-11-01",
     ],
   },
+  "firewallPolicyIdpsSignaturesOverridesList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/firewallPolicies/{firewallPolicyName}/signatureOverrides",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-03-01",
+      "2024-01-01",
+      "2023-11-01",
+      "2023-09-01",
+      "2023-06-01",
+      "2023-05-01",
+      "2023-04-01",
+      "2023-02-01",
+      "2022-11-01",
+      "2022-09-01",
+      "2022-07-01",
+      "2022-05-01",
+      "2022-01-01",
+      "2021-08-01",
+      "2021-05-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1484,7 +1522,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/firewallPolicies. Registered at `@swamp/azure/network/firewall-policy`. */
 export const model = {
   type: "@swamp/azure/network/firewall-policy",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1494,6 +1532,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: firewallPolicyIdpsSignaturesOverridesList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1637,6 +1680,20 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["deploy"], "deploy", args, true),
+    },
+    "firewallPolicyIdpsSignaturesOverridesList": {
+      description:
+        "Returns all signatures overrides objects for a specific policy as a list containing a single value.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["firewallPolicyIdpsSignaturesOverridesList"],
+          "firewallPolicyIdpsSignaturesOverridesList",
+          args,
+          false,
+        ),
     },
   },
 };

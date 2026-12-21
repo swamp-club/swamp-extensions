@@ -577,6 +577,55 @@ const OPS: Record<string, OpDescriptor> = {
       "2022-12-01-preview",
     ],
   },
+  "listPublishers": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataBoxEdge/dataBoxEdgeDevices/{deviceName}/publishers",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-01-preview",
+      "2022-12-01-preview",
+    ],
+  },
+  "listOffersbyPublisher": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataBoxEdge/dataBoxEdgeDevices/{deviceName}/publishers/{publisherName}/offers",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-01-preview",
+      "2022-12-01-preview",
+    ],
+    "pathArgs": {
+      "publisherName": "publisherName",
+    },
+  },
+  "listSKUsWithinOffer": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataBoxEdge/dataBoxEdgeDevices/{deviceName}/publishers/{publisherName}/offers/{offerName}/skus",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-01-01-preview",
+      "2022-12-01-preview",
+    ],
+    "pathArgs": {
+      "publisherName": "publisherName",
+      "offerName": "offerName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -977,7 +1026,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DataBoxEdge/dataBoxEdgeDevices. Registered at `@swamp/azure/databoxedge/data-box-edge-device`. */
 export const model = {
   type: "@swamp/azure/databoxedge/data-box-edge-device",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -993,6 +1042,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listPublishers, listOffersbyPublisher, listSKUsWithinOffer",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1286,6 +1341,50 @@ export const model = {
           RESOURCE,
           OPS["listOffers"],
           "listOffers",
+          args,
+          false,
+        ),
+    },
+    "listPublishers": {
+      description: "Returns list of publishers",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listPublishers"],
+          "listPublishers",
+          args,
+          false,
+        ),
+    },
+    "listOffersbyPublisher": {
+      description: "Returns List of Offers by Publisher name",
+      arguments: z.object({
+        "publisherName": z.string().describe("Path parameter publisherName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listOffersbyPublisher"],
+          "listOffersbyPublisher",
+          args,
+          false,
+        ),
+    },
+    "listSKUsWithinOffer": {
+      description: "Returns List of SKUs Within Offer",
+      arguments: z.object({
+        "publisherName": z.string().describe("Path parameter publisherName."),
+        "offerName": z.string().describe("Path parameter offerName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listSKUsWithinOffer"],
+          "listSKUsWithinOffer",
           args,
           false,
         ),

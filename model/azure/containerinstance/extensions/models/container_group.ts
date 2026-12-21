@@ -401,6 +401,138 @@ const OPS: Record<string, OpDescriptor> = {
       "2018-06-01",
     ],
   },
+  "listLogs": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ContainerInstance/containerGroups/{containerGroupName}/containers/{containerName}/logs",
+    "lro": false,
+    "query": [
+      {
+        "arg": "tail",
+        "wire": "tail",
+      },
+      {
+        "arg": "timestamps",
+        "wire": "timestamps",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01-preview",
+      "2026-08-01-preview",
+      "2026-07-01",
+      "2026-06-01-preview",
+      "2025-09-01",
+      "2024-11-01-preview",
+      "2024-10-01-preview",
+      "2024-09-01-preview",
+      "2024-05-01-preview",
+      "2023-05-01",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-09-01",
+      "2021-10-01",
+      "2021-09-01",
+      "2021-07-01",
+      "2021-03-01",
+      "2020-11-01",
+      "2019-12-01",
+      "2018-10-01",
+      "2018-09-01",
+      "2018-06-01",
+      "2018-04-01",
+      "2018-02-01-preview",
+      "2017-12-01-preview",
+      "2017-10-01-preview",
+      "2017-08-01-preview",
+    ],
+    "pathArgs": {
+      "containerName": "containerName",
+    },
+  },
+  "executeCommand": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ContainerInstance/containerGroups/{containerGroupName}/containers/{containerName}/exec",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "command",
+        "wire": "command",
+      },
+      {
+        "arg": "terminalSize",
+        "wire": "terminalSize",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01-preview",
+      "2026-08-01-preview",
+      "2026-07-01",
+      "2026-06-01-preview",
+      "2025-09-01",
+      "2024-11-01-preview",
+      "2024-10-01-preview",
+      "2024-09-01-preview",
+      "2024-05-01-preview",
+      "2023-05-01",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-09-01",
+      "2021-10-01",
+      "2021-09-01",
+      "2021-07-01",
+      "2021-03-01",
+      "2020-11-01",
+      "2019-12-01",
+      "2018-10-01",
+      "2018-09-01",
+      "2018-06-01",
+      "2018-04-01",
+      "2018-02-01-preview",
+    ],
+    "pathArgs": {
+      "containerName": "containerName",
+    },
+  },
+  "attach": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ContainerInstance/containerGroups/{containerGroupName}/containers/{containerName}/attach",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01-preview",
+      "2026-08-01-preview",
+      "2026-07-01",
+      "2026-06-01-preview",
+      "2025-09-01",
+      "2024-11-01-preview",
+      "2024-10-01-preview",
+      "2024-09-01-preview",
+      "2024-05-01-preview",
+      "2023-05-01",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-09-01",
+      "2021-10-01",
+      "2021-09-01",
+      "2021-07-01",
+      "2021-03-01",
+      "2020-11-01",
+    ],
+    "pathArgs": {
+      "containerName": "containerName",
+    },
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -2082,6 +2214,12 @@ const ContainerGroupPropertiesPropertiesCreate: z.ZodType = z.object({
   "standbyPoolProfile": StandbyPoolProfileDefinitionCreate.nullish(),
 });
 
+const ContainerExecRequestTerminalSizeInput = z.object({
+  "rows": z.number().int().describe("The row size of the terminal").nullish(),
+  "cols": z.number().int().describe("The column size of the terminal")
+    .nullish(),
+});
+
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
     .nullish(),
@@ -2728,7 +2866,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerInstance/containerGroups. Registered at `@swamp/azure/containerinstance/container-group`. */
 export const model = {
   type: "@swamp/azure/containerinstance/container-group",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -2738,6 +2876,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: listLogs, executeCommand, attach",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2759,6 +2902,14 @@ export const model = {
     item: {
       description: "A container-group found by list, named from its ARM ID",
       schema: ContainerGroup,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -2859,6 +3010,59 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["stop"], "stop", args, true),
+    },
+    "listLogs": {
+      description:
+        "Get the logs for a specified container instance in a specified resource group and container group.",
+      arguments: z.object({
+        "containerName": z.string().describe("Path parameter containerName."),
+        "tail": z.number().int().describe(
+          "The number of lines to show from the tail of the container instance log. If not provided, all available logs are shown up to 4mb.",
+        ).optional(),
+        "timestamps": z.boolean().describe(
+          "If true, adds a timestamp at the beginning of every line of log output. If not provided, defaults to false.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["listLogs"], "listLogs", args, false),
+    },
+    "executeCommand": {
+      description:
+        "Executes a command for a specific container instance in a specified resource group and container group.",
+      arguments: z.object({
+        "containerName": z.string().describe("Path parameter containerName."),
+        "command": z.string().describe("The command to be executed.").nullish(),
+        "terminalSize": ContainerExecRequestTerminalSizeInput.describe(
+          "The size of the terminal.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["executeCommand"],
+          "executeCommand",
+          args,
+          true,
+          "secretResult",
+        ),
+    },
+    "attach": {
+      description:
+        "Attach to the output stream of a specific container instance in a specified resource group and container group.",
+      arguments: z.object({
+        "containerName": z.string().describe("Path parameter containerName."),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["attach"],
+          "attach",
+          args,
+          true,
+          "secretResult",
+        ),
     },
   },
 };

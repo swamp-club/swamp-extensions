@@ -941,6 +941,41 @@ const OPS: Record<string, OpDescriptor> = {
       "2016-02-03",
     ],
   },
+  "groupIdInformationsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Devices/iotHubs/{resourceName}/privateLinkResources",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-11-01",
+      "2026-10-01-preview",
+      "2026-05-01-preview",
+      "2026-03-01-preview",
+      "2025-08-01-preview",
+      "2023-06-30-preview",
+      "2023-06-30",
+      "2022-11-15-preview",
+      "2022-04-30-preview",
+      "2021-07-02-preview",
+      "2021-07-02",
+      "2021-07-01-preview",
+      "2021-07-01",
+      "2021-03-31",
+      "2021-03-03-preview",
+      "2021-02-01-preview",
+      "2020-08-31-preview",
+      "2020-08-31",
+      "2020-08-01",
+      "2020-07-10-preview",
+      "2020-06-15",
+      "2020-04-01",
+      "2020-03-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -3376,7 +3411,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Devices/IotHubs. Registered at `@swamp/azure/devices/iot-hub`. */
 export const model = {
   type: "@swamp/azure/devices/iot-hub",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -3391,6 +3426,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: groupIdInformationsList",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -3692,6 +3732,19 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["getStats"], "getStats", args, false),
+    },
+    "groupIdInformationsList": {
+      description: "List private link resources for the given IotHub",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["groupIdInformationsList"],
+          "groupIdInformationsList",
+          args,
+          false,
+        ),
     },
   },
 };

@@ -262,6 +262,53 @@ const OPS: Record<string, OpDescriptor> = {
       "2025-03-01-preview",
     ],
   },
+  "sessionHostManagementUpdateStatusesGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DesktopVirtualization/hostPools/{hostPoolName}/sessionHostManagements/default/sessionHostUpdateStatuses/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01-preview",
+      "2026-08-01-preview",
+      "2026-04-01-preview",
+      "2026-03-01-preview",
+      "2026-01-01-preview",
+      "2025-11-01-preview",
+      "2025-09-01-preview",
+      "2025-08-01-preview",
+      "2025-04-01-preview",
+      "2025-03-01-preview",
+      "2024-11-01-preview",
+      "2024-08-08-preview",
+      "2024-04-08-preview",
+    ],
+  },
+  "sessionHostManagementProvisioningStatusesGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DesktopVirtualization/hostPools/{hostPoolName}/sessionHostManagements/default/sessionHostProvisioningStatuses/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01-preview",
+      "2026-08-01-preview",
+      "2026-04-01-preview",
+      "2026-03-01-preview",
+      "2026-01-01-preview",
+      "2025-11-01-preview",
+      "2025-09-01-preview",
+      "2025-08-01-preview",
+      "2025-04-01-preview",
+      "2025-03-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -570,7 +617,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.DesktopVirtualization/hostPools/sessionHostManagements. Registered at `@swamp/azure/desktopvirtualization/host-pool-session-host-management`. */
 export const model = {
   type: "@swamp/azure/desktopvirtualization/host-pool-session-host-management",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -581,6 +628,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: sessionHostManagementUpdateStatusesGet, sessionHostManagementProvisioningStatusesGet",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -714,6 +767,33 @@ export const model = {
           "controlSessionHostProvisioningPost",
           args,
           true,
+        ),
+    },
+    "sessionHostManagementUpdateStatusesGet": {
+      description: "Get a SessionHostManagementUpdateStatus.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["sessionHostManagementUpdateStatusesGet"],
+          "sessionHostManagementUpdateStatusesGet",
+          args,
+          false,
+        ),
+    },
+    "sessionHostManagementProvisioningStatusesGet": {
+      description:
+        "Get the session host provisioning status for a given hostpool.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["sessionHostManagementProvisioningStatusesGet"],
+          "sessionHostManagementProvisioningStatusesGet",
+          args,
+          false,
         ),
     },
   },

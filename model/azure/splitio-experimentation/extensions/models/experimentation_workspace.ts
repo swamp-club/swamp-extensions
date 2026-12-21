@@ -38,6 +38,7 @@ import {
   patchResource,
   readState,
   type ResourceDescriptor,
+  runAction,
 } from "./_lib/azure.ts";
 
 const OPS: Record<string, OpDescriptor> = {
@@ -124,6 +125,32 @@ const OPS: Record<string, OpDescriptor> = {
       "2024-07-01-preview",
       "2024-03-01-preview",
     ],
+  },
+  "exchangeToken": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/SplitIO.Experimentation/experimentationWorkspaces/{workspaceName}/dataPlaneApplications/{applicationId}/exchangeToken",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "token",
+        "wire": "token",
+      },
+      {
+        "arg": "resource",
+        "wire": "resource",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-07-01-preview",
+      "2024-03-01-preview",
+    ],
+    "pathArgs": {
+      "applicationId": "applicationId",
+    },
   },
 };
 
@@ -464,7 +491,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for SplitIO.Experimentation/experimentationWorkspaces. Registered at `@swamp/azure/splitio-experimentation/experimentation-workspace`. */
 export const model = {
   type: "@swamp/azure/splitio-experimentation/experimentation-workspace",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -475,6 +502,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: exchangeToken",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -497,6 +529,14 @@ export const model = {
       description:
         "A experimentation-workspace found by list, named from its ARM ID",
       schema: ExperimentationWorkspace,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    secretResult: {
+      description:
+        "Response body of an action that can return secrets; stored in a vault",
+      schema: z.looseObject({}),
+      sensitiveOutput: true,
       lifetime: "infinite" as const,
       garbageCollection: 10,
     },
@@ -558,6 +598,29 @@ export const model = {
           RESOURCE,
           OPS["list:" + args.listOperation],
           args,
+        ),
+    },
+    "exchangeToken": {
+      description:
+        "The action to exchange Split.IO data plane authentication token.",
+      arguments: z.object({
+        "applicationId": z.string().describe("Path parameter applicationId."),
+        "token": z.string().meta({ sensitive: true }).describe(
+          "The bearer token that is used for exchanging Split.IO data plane authentication token.",
+        ).nullish(),
+        "resource": z.string().describe(
+          "The application ID URI of Split.IO data plane authentication application.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["exchangeToken"],
+          "exchangeToken",
+          args,
+          true,
+          "secretResult",
         ),
     },
   },

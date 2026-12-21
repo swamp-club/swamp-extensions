@@ -313,6 +313,94 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-06-01-preview",
     ],
   },
+  "sqlPoolSensitivityLabelsUpdate": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/sqlPools/{sqlPoolName}/currentSensitivityLabels",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "operations",
+        "wire": "operations",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2021-06-01-preview",
+      "2021-06-01",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2021-03-01",
+      "2020-12-01",
+      "2019-06-01-preview",
+    ],
+  },
+  "sqlPoolsDatawareHouseQueriesStepsList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/sqlPools/{sqlPoolName}/dataWarehouseQueries/{dataWarehouseQueriesId}/steps",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+    ],
+    "pathArgs": {
+      "dataWarehouseQueriesId": "dataWarehouseQueriesId",
+    },
+  },
+  "sqlPoolMaintenanceWindowOptionsGet": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/sqlPools/{sqlPoolName}/maintenanceWindowOptions/current",
+    "lro": false,
+    "query": [
+      {
+        "arg": "maintenanceWindowOptionsName",
+        "wire": "maintenanceWindowOptionsName",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+      "2021-06-01",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2021-03-01",
+      "2020-12-01",
+      "2019-06-01-preview",
+    ],
+  },
+  "sqlPoolRecommendedSensitivityLabelsUpdate": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/sqlPools/{sqlPoolName}/recommendedSensitivityLabels",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "operations",
+        "wire": "operations",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2021-06-01-preview",
+      "2021-06-01",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2021-03-01",
+      "2020-12-01",
+      "2019-06-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -489,6 +577,49 @@ const SqlPoolResourcePropertiesUpdate: z.ZodType = z.object({
   "storageAccountType": z.string().nullish(),
 });
 
+const SensitivityLabelPropertiesInput = z.object({
+  "labelName": z.string().describe("The label name.").nullish(),
+  "labelId": z.string().describe("The label ID.").nullish(),
+  "informationType": z.string().describe("The information type.").nullish(),
+  "informationTypeId": z.string().describe("The information type ID.")
+    .nullish(),
+  "rank": z.enum(["None", "Low", "Medium", "High", "Critical"]).nullish(),
+});
+
+const SensitivityLabelInput = z.object({
+  "properties": SensitivityLabelPropertiesInput.describe("Resource properties.")
+    .nullish(),
+});
+
+const SensitivityLabelUpdatePropertiesInput = z.object({
+  "op": z.enum(["set", "remove"]),
+  "schema": z.string().describe("Schema name of the column to update."),
+  "table": z.string().describe("Table name of the column to update."),
+  "column": z.string().describe("Column name to update."),
+  "sensitivityLabel": SensitivityLabelInput.describe(
+    "The sensitivity label information to apply on a column.",
+  ).nullish(),
+});
+
+const SensitivityLabelUpdateInput = z.object({
+  "properties": SensitivityLabelUpdatePropertiesInput.describe(
+    "Resource properties.",
+  ).nullish(),
+});
+
+const RecommendedSensitivityLabelUpdatePropertiesInput = z.object({
+  "op": z.enum(["enable", "disable"]),
+  "schema": z.string().describe("Schema name of the column to update."),
+  "table": z.string().describe("Table name of the column to update."),
+  "column": z.string().describe("Column name to update."),
+});
+
+const RecommendedSensitivityLabelUpdateInput = z.object({
+  "properties": RecommendedSensitivityLabelUpdatePropertiesInput.describe(
+    "Resource properties.",
+  ).nullish(),
+});
+
 const Sku = z.looseObject({
   "tier": z.string().describe("The service tier").nullish(),
   "name": z.string().describe("The SKU name").nullish(),
@@ -591,7 +722,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Synapse/workspaces/sqlPools. Registered at `@swamp/azure/synapse/workspace-sql-pool`. */
 export const model = {
   type: "@swamp/azure/synapse/workspace-sql-pool",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -601,6 +732,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: sqlPoolSensitivityLabelsUpdate, sqlPoolsDatawareHouseQueriesStepsList, sqlPoolMaintenanceWindowOptionsGet, sqlPoolRecommendedSensitivityLabelsUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -790,6 +927,72 @@ export const model = {
           "sqlPoolUsagesList",
           args,
           false,
+        ),
+    },
+    "sqlPoolSensitivityLabelsUpdate": {
+      description:
+        "Update sensitivity labels of a given SQL Pool using an operations batch.",
+      arguments: z.object({
+        "operations": z.array(SensitivityLabelUpdateInput).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["sqlPoolSensitivityLabelsUpdate"],
+          "sqlPoolSensitivityLabelsUpdate",
+          args,
+          true,
+        ),
+    },
+    "sqlPoolsDatawareHouseQueriesStepsList": {
+      description: "SQL pool datawareHouse queries steps",
+      arguments: z.object({
+        "dataWarehouseQueriesId": z.string().describe(
+          "Path parameter dataWarehouseQueriesId.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["sqlPoolsDatawareHouseQueriesStepsList"],
+          "sqlPoolsDatawareHouseQueriesStepsList",
+          args,
+          false,
+        ),
+    },
+    "sqlPoolMaintenanceWindowOptionsGet": {
+      description: "Get list of SQL pool's available maintenance windows.",
+      arguments: z.object({
+        "maintenanceWindowOptionsName": z.string().describe(
+          "Maintenance window options name.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["sqlPoolMaintenanceWindowOptionsGet"],
+          "sqlPoolMaintenanceWindowOptionsGet",
+          args,
+          false,
+        ),
+    },
+    "sqlPoolRecommendedSensitivityLabelsUpdate": {
+      description:
+        "Update recommended sensitivity labels states of a given SQL Pool using an operations batch.",
+      arguments: z.object({
+        "operations": z.array(RecommendedSensitivityLabelUpdateInput).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["sqlPoolRecommendedSensitivityLabelsUpdate"],
+          "sqlPoolRecommendedSensitivityLabelsUpdate",
+          args,
+          true,
         ),
     },
   },

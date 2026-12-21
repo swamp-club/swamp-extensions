@@ -404,6 +404,19 @@ const OPS: Record<string, OpDescriptor> = {
       "2015-10-31",
     ],
   },
+  "runbookDraftPublish": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Automation/automationAccounts/{automationAccountName}/runbooks/{runbookName}/draft/publish",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2015-10-31",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -742,7 +755,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Automation/automationAccounts/runbooks. Registered at `@swamp/azure/automation/automation-account-runbook`. */
 export const model = {
   type: "@swamp/azure/automation/automation-account-runbook",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -753,6 +766,11 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description: "Methods added: runbookDraftPublish",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -994,6 +1012,19 @@ export const model = {
       arguments: z.object({}),
       execute: (args: Record<string, unknown>, context: ModelContext) =>
         runAction(context, RESOURCE, OPS["suspend"], "suspend", args, true),
+    },
+    "runbookDraftPublish": {
+      description: "Publish runbook draft.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["runbookDraftPublish"],
+          "runbookDraftPublish",
+          args,
+          true,
+        ),
     },
   },
 };

@@ -225,6 +225,33 @@ const OPS: Record<string, OpDescriptor> = {
       "2019-06-01-preview",
     ],
   },
+  "listByWorkspace": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/kustoPools",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+      "2021-04-01-preview",
+    ],
+  },
+  "workspaceTrustedServiceByPassConfigurationCreateOrUpdate": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/trustedServiceByPassConfiguration/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": "body",
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -1119,7 +1146,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Synapse/workspaces. Registered at `@swamp/azure/synapse/workspace`. */
 export const model = {
   type: "@swamp/azure/synapse/workspace",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1130,6 +1157,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: listByWorkspace, workspaceTrustedServiceByPassConfigurationCreateOrUpdate",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1272,6 +1305,34 @@ export const model = {
           "workspaceManagedSqlServerUsagesList",
           args,
           false,
+        ),
+    },
+    "listByWorkspace": {
+      description: "List all Kusto pools",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listByWorkspace"],
+          "listByWorkspace",
+          args,
+          false,
+        ),
+    },
+    "workspaceTrustedServiceByPassConfigurationCreateOrUpdate": {
+      description: "Create or update Trusted Service By Pass Configuration",
+      arguments: z.object({
+        "body": z.unknown().describe("Request body").optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["workspaceTrustedServiceByPassConfigurationCreateOrUpdate"],
+          "workspaceTrustedServiceByPassConfigurationCreateOrUpdate",
+          args,
+          true,
         ),
     },
   },

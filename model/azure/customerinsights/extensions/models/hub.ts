@@ -140,6 +140,60 @@ const OPS: Record<string, OpDescriptor> = {
       "2017-01-01",
     ],
   },
+  "getUploadUrlForData": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.CustomerInsights/hubs/{hubName}/images/getDataImageUploadUrl",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "entityType",
+        "wire": "entityType",
+      },
+      {
+        "arg": "entityTypeName",
+        "wire": "entityTypeName",
+      },
+      {
+        "arg": "relativePath",
+        "wire": "relativePath",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-04-26",
+      "2017-01-01",
+    ],
+  },
+  "getUploadUrlForEntityType": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.CustomerInsights/hubs/{hubName}/images/getEntityTypeImageUploadUrl",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "entityType",
+        "wire": "entityType",
+      },
+      {
+        "arg": "entityTypeName",
+        "wire": "entityTypeName",
+      },
+      {
+        "arg": "relativePath",
+        "wire": "relativePath",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2017-04-26",
+      "2017-01-01",
+    ],
+  },
 };
 
 const RESOURCE: ResourceDescriptor = {
@@ -280,7 +334,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.CustomerInsights/hubs. Registered at `@swamp/azure/customerinsights/hub`. */
 export const model = {
   type: "@swamp/azure/customerinsights/hub",
-  version: "2026.12.21.1",
+  version: "2026.12.21.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -290,6 +344,12 @@ export const model = {
     {
       toVersion: "2026.12.21.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.2",
+      description:
+        "Methods added: getUploadUrlForData, getUploadUrlForEntityType",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -383,6 +443,49 @@ export const model = {
           RESOURCE,
           OPS["listByHub"],
           "listByHub",
+          args,
+          false,
+        ),
+    },
+    "getUploadUrlForData": {
+      description: "Gets data image upload URL.",
+      arguments: z.object({
+        "entityType": z.string().describe(
+          "Type of entity. Can be Profile or Interaction.",
+        ).nullish(),
+        "entityTypeName": z.string().describe("Name of the entity type.")
+          .nullish(),
+        "relativePath": z.string().describe("Relative path of the image.")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getUploadUrlForData"],
+          "getUploadUrlForData",
+          args,
+          false,
+        ),
+    },
+    "getUploadUrlForEntityType": {
+      description:
+        "Gets entity type (profile or interaction) image upload URL.",
+      arguments: z.object({
+        "entityType": z.string().describe(
+          "Type of entity. Can be Profile or Interaction.",
+        ).nullish(),
+        "entityTypeName": z.string().describe("Name of the entity type.")
+          .nullish(),
+        "relativePath": z.string().describe("Relative path of the image.")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getUploadUrlForEntityType"],
+          "getUploadUrlForEntityType",
           args,
           false,
         ),
