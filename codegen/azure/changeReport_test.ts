@@ -8,6 +8,8 @@ import {
   upgradeNote,
 } from "./changeReport.ts";
 import { buildAzureModel } from "./extensionModelGenerator.ts";
+import { extractGlobalArgsFieldNames } from "../shared/upgradesGenerator.ts";
+import { formatCode } from "../shared/version.ts";
 import type { IrOperation, IrProp, IrType } from "./ir.ts";
 
 const PATH =
@@ -247,5 +249,82 @@ Deno.test("a removed model is breaking and names its replacement", () => {
   assertStringIncludes(
     md,
     "- `@swamp/azure/widget/old`: use `@swamp/azure/widget/new`",
+  );
+});
+
+Deno.test("compareModel: a formatted model and its unformatted render are the same", async () => {
+  // An inline (anonymous) nested object, as compute's disk has: unformatted,
+  // its keys sit at the top level's indent.
+  const vis: IrProp["visibility"] = ["Create", "Read", "Update"];
+  const built = buildAzureModel({
+    resource: {
+      provider: "Microsoft.Widget",
+      types: ["widgets"],
+      kind: "Tracked",
+      singleton: false,
+      instancePath: PATH,
+      model: "model:Widget",
+      versions: V,
+      operations: [
+        {
+          name: "get",
+          group: "Widgets",
+          kind: "read",
+          verb: "GET",
+          path: PATH,
+          lro: false,
+          query: [],
+          versions: V,
+        },
+        {
+          name: "createOrUpdate",
+          group: "Widgets",
+          kind: "createOrUpdate",
+          verb: "PUT",
+          path: PATH,
+          lro: false,
+          query: [],
+          versions: V,
+          body: { type: "model:Widget", model: true },
+        },
+      ],
+    },
+    types: {
+      "scalar:string": { kind: "scalar", scalar: "string" },
+      "model:anon": {
+        kind: "model",
+        name: "",
+        polymorphic: false,
+        props: ["osType", "tier"].map((name) => ({
+          name,
+          type: "scalar:string",
+          optional: true,
+          visibility: vis,
+          secret: false,
+        })),
+      },
+      "model:Widget": {
+        kind: "model",
+        name: "Widget",
+        polymorphic: false,
+        props: [{
+          name: "properties",
+          type: "model:anon",
+          optional: true,
+          visibility: vis,
+          secret: false,
+        }],
+      },
+    },
+    namespaceVersions: V,
+    history: null,
+  });
+  assert(!("skipped" in built));
+  const raw = built.render("2026.01.01.1");
+  const formatted = await formatCode(raw);
+  assertEquals(compareModel("w", formatted, raw), null);
+  assertEquals(
+    extractGlobalArgsFieldNames(raw),
+    extractGlobalArgsFieldNames(formatted),
   );
 });

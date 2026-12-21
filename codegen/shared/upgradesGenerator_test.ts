@@ -619,3 +619,26 @@ export const model = {
   assertEquals(block?.includes(`description: "Added: zone_id"`), true);
   assertEquals(block?.includes("Removed"), false);
 });
+
+Deno.test("extractGlobalArgsFieldNames - reads by nesting depth, not indent (unformatted source)", () => {
+  // A pipeline's render before formatting: the inline object's keys sit at
+  // the same two-space indent as the top-level ones.
+  const content = `const GlobalArgsSchema = z.object({
+  accessToken: z.string().optional(),
+  "properties": z.object({
+  "osType": z.enum(["Windows", "Linux"]).optional(),
+  "nested": z.object({
+  "deep": z.string(),
+}).optional(),
+}).optional(),
+  "tags": z.record(z.string(), z.string()).describe("Has a { brace and a \\"quote\\":").optional(),
+  "aVeryLongArgumentName":
+    z.string().optional(),
+});`;
+  assertEquals(extractGlobalArgsFieldNames(content), [
+    "accessToken",
+    "properties",
+    "tags",
+    "aVeryLongArgumentName",
+  ]);
+});

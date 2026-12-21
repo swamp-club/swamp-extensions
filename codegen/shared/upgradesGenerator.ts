@@ -217,22 +217,42 @@ export function extractGlobalArgsFieldNames(content: string): string[] {
 
   const body = content.slice(bodyStart, bodyEnd);
 
-  // Extract field names: lines that start with `  fieldName:` at 2-space
-  // indent, or `  "fieldName":` (Azure quotes its keys; without this only
-  // accessToken and endpoint were seen, and upgrade entries listed every
-  // other field as added and none as removed).
-  const fieldNames: string[] = [];
+  // Extract field names: lines that start with `fieldName:` or
+  // `"fieldName":` (Azure quotes its keys; without this only accessToken and
+  // endpoint were seen, and upgrade entries listed every other field as added
+  // and none as removed), at the schema's top nesting level. Depth, not
+  // indentation: unformatted source (a pipeline's render, compared with the
+  // formatted file on disk) puts an inline nested object's keys at the same
+  // indent as the top-level ones.
   const lines = body.split("\n");
-  for (const line of lines) {
+  // Nesting depth at the start of each line, or null for a line that starts
+  // inside a string, template or comment.
+  const lineDepth: (number | null)[] = [0];
+  let nesting = 0;
+  for (const span of sourceSpans(body)) {
+    for (let i = span.start; i < span.end; i++) {
+      const ch = body[i];
+      if (span.code) {
+        if (ch === "(" || ch === "{" || ch === "[") nesting++;
+        else if (ch === ")" || ch === "}" || ch === "]") nesting--;
+      }
+      if (ch === "\n") {
+        lineDepth.push(span.code || i + 1 >= span.end ? nesting : null);
+      }
+    }
+  }
+  const fieldNames: string[] = [];
+  lines.forEach((line, n) => {
+    if (lineDepth[n] !== 0) return;
     // A quoted key may end its line: the formatter wraps a long one's
     // value onto the next.
     const match = line.match(
-      /^ {2}(?:"([^"]+)":(?:\s|$)|([a-zA-Z_$][a-zA-Z0-9_$]*):\s)/,
+      /^\s*(?:"([^"]+)":(?:\s|$)|([a-zA-Z_$][a-zA-Z0-9_$]*):\s)/,
     );
     if (match) {
       fieldNames.push(match[1] ?? match[2]);
     }
-  }
+  });
 
   return fieldNames;
 }
