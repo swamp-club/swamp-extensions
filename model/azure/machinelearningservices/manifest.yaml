@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/machinelearningservices"
-version: "2026.12.21.3"
+version: "2026.12.22.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.MachineLearningServices infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: capacity_reserveration_group, provider, registry_code_version, registry_code, registry_component_version, registry_component, registry_data_version, registry_data, registry_environment_version, registry_environment, registry_model_version, registry_model, registry, workspace_batch_endpoint_deployment, workspace_batch_endpoint, workspace_capability_host, workspace_code_version, workspace_code, workspace_component_version, workspace_component, workspace_compute, workspace_connection_deployment, workspace_connection_rai_blocklist_item, workspace_connection_rai_blocklist, workspace_connection_rai_policy, workspace_connection, workspace_data_version, workspace_data, workspace_dataset, workspace_datastore, workspace_endpoint_deployment, workspace_endpoint_rai_policy, workspace_endpoint, workspace_environment_version, workspace_environment, workspace_featureset_version_feature, workspace_featureset_version, workspace_featureset, workspace_featurestore_entity_version, workspace_featurestore_entity, workspace_inference_pool_endpoint, workspace_inference_pool_group, workspace_inference_pool, workspace_job, workspace_labeling_job, workspace_linked_service, workspace_linked_workspace, workspace_managed_network_outbound_rule, workspace_managed_network, workspace_marketplace_subscription, workspace_model_version, workspace_model, workspace_online_endpoint_deployment, workspace_online_endpoint, workspace_outbound_rule, workspace_private_endpoint_connection, workspace_schedule, workspace_serverless_endpoint, workspace_service, workspace
+  - Updated: provider, registry_code_version, registry_code, registry_component_version, registry_component, registry_data_version, registry_data, registry_environment_version, registry_environment, registry_model_version, registry_model, registry, workspace_batch_endpoint_deployment, workspace_batch_endpoint, workspace_capability_host, workspace_code_version, workspace_code, workspace_component_version, workspace_component, workspace_compute, workspace_connection, workspace_data_version, workspace_data, workspace_datastore, workspace_endpoint, workspace_environment_version, workspace_environment, workspace_featureset_version_feature, workspace_featureset_version, workspace_featureset, workspace_featurestore_entity_version, workspace_featurestore_entity, workspace_job, workspace_marketplace_subscription, workspace_model_version, workspace_model, workspace_online_endpoint_deployment, workspace_online_endpoint, workspace_outbound_rule, workspace_private_endpoint_connection, workspace_schedule, workspace_serverless_endpoint, workspace
 models:
   - capacity_reserveration_group.ts
   - provider.ts

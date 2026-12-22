@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/containerservice"
-version: "2026.12.21.2"
+version: "2026.12.22.1"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.ContainerService infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: ai_manager_custom_ai_model, ai_manager_model_source, ai_manager_namespace_model_deployment, ai_manager_namespace, ai_manager, container_service, deployment_safeguard, fleet_auto_upgrade_profile, fleet_cluster_mesh_profile, fleet_gate, fleet_identity_binding_profile, fleet_managed_namespace, fleet_member, fleet_update_run, fleet_update_strategy, fleet, location_ai_model, location_guardrails_version, location_mesh_revision_profile, location_safeguards_version, maintenance_window, managed_cluster_access_profile, managed_cluster_agent_fabric_membership, managed_cluster_agent_pool_machine, managed_cluster_agent_pool_operation, managed_cluster_agent_pool_upgrade_profile, managed_cluster_agent_pool, managed_cluster_alert_configuration, managed_cluster_command_result, managed_cluster_identity_binding, managed_cluster_jwt_authenticator, managed_cluster_load_balancer, managed_cluster_maintenance_configuration, managed_cluster_managed_namespace, managed_cluster_mesh_membership, managed_cluster_mesh_upgrade_profile, managed_cluster_namespace, managed_cluster_operation, managed_cluster_private_endpoint_connection, managed_cluster_trusted_access_role_binding, managed_cluster_upgrade_insight, managed_cluster_upgrade_profile, managed_cluster, managedclustersnapshot, node_customization_version, node_customization, open_shift_managed_cluster, prepared_image_specification_version, prepared_image_specification, provider, snapshot
+  - Updated: location_guardrails_version, location_mesh_revision_profile, location_safeguards_version, maintenance_window, managed_cluster_access_profile, managed_cluster_agent_fabric_membership, managed_cluster_agent_pool_machine, managed_cluster_agent_pool_operation, managed_cluster_agent_pool_upgrade_profile, managed_cluster_agent_pool, managed_cluster_alert_configuration, managed_cluster_command_result, managed_cluster_identity_binding, managed_cluster_jwt_authenticator, managed_cluster_load_balancer, managed_cluster_maintenance_configuration, managed_cluster_managed_namespace, managed_cluster_mesh_membership, managed_cluster_mesh_upgrade_profile, managed_cluster_operation, managed_cluster_private_endpoint_connection, managed_cluster_trusted_access_role_binding, managed_cluster_upgrade_insight, managed_cluster_upgrade_profile, managed_cluster, managedclustersnapshot, provider, snapshot
 models:
   - ai_manager.ts
   - ai_manager_custom_ai_model.ts

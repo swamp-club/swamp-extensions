@@ -52,6 +52,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -119,6 +120,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -186,6 +188,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -258,6 +261,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -338,6 +342,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -418,6 +423,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -485,6 +491,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -553,6 +560,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -602,6 +610,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -669,6 +678,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -721,6 +731,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -774,6 +785,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -826,6 +838,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -875,6 +888,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -932,6 +946,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -1057,6 +1072,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -1124,6 +1140,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -1194,6 +1211,7 @@ const RESOURCE: ResourceDescriptor = {
       "workspaceName": "name",
     },
     "knownApiVersions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -1269,7 +1287,7 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.allowRoleAssignmentOnRG",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.applicationInsights",
@@ -1284,7 +1302,7 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.containerRegistries",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.containerRegistry",
@@ -1314,12 +1332,12 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.enableSimplifiedCmk",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.enableSoftwareBillOfMaterials",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.encryption",
@@ -1379,7 +1397,7 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.existingWorkspaces",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.featureStoreSettings",
@@ -1429,7 +1447,7 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.ipAllowlist",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.keyVault",
@@ -1439,7 +1457,7 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.keyVaults",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.managedNetwork",
@@ -1489,7 +1507,7 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.networkAcls",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.networkAcls.defaultAction",
@@ -1589,7 +1607,7 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.softDeleteRetentionInDays",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.storageAccount",
@@ -1599,7 +1617,7 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.storageAccounts",
         "2026-03-01",
-        null,
+        "2026-11-01",
       ],
       [
         "properties.systemDatastoresAuthMode",
@@ -2791,7 +2809,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/workspaces. Registered at `@swamp/azure/machinelearningservices/workspace`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/workspace",
-  version: "2026.12.21.3",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -2812,6 +2830,12 @@ export const model = {
     {
       toVersion: "2026.12.21.3",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
+      description:
+        "API versions added: 2026-11-01. Nested fields removed in the new API versions: properties.allowRoleAssignmentOnRG, properties.containerRegistries, properties.enableSimplifiedCmk, properties.enableSoftwareBillOfMaterials, properties.existingWorkspaces, properties.ipAllowlist, properties.keyVaults, properties.networkAcls, properties.softDeleteRetentionInDays, properties.storageAccounts",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

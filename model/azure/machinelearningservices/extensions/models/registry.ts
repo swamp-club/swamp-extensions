@@ -52,6 +52,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -95,6 +96,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -138,6 +140,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -181,6 +184,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -224,6 +228,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -267,6 +272,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -339,6 +345,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -388,6 +395,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -432,6 +440,7 @@ const RESOURCE: ResourceDescriptor = {
       "registryName": "name",
     },
     "knownApiVersions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -625,9 +634,6 @@ const RegistryPrivateEndpointConnectionPropertiesInput = z.object({
     RegistryPrivateLinkServiceConnectionStateInput.nullable().describe(
       "The connection state.",
     ).nullish(),
-  "provisioningState": z.string().nullable().describe(
-    'One of null, "Succeeded", "Provisioning", "Failed". While not approved, it\'s null.',
-  ).nullish(),
 });
 
 const RegistryPrivateEndpointConnectionInput = z.object({
@@ -750,7 +756,6 @@ const RegistryPrivateEndpointConnectionPropertiesCreate: z.ZodType = z.object({
   "privateEndpoint": PrivateEndpointResourceCreate.nullable().nullish(),
   "registryPrivateLinkServiceConnectionState":
     RegistryPrivateLinkServiceConnectionStateCreate.nullable().nullish(),
-  "provisioningState": z.string().nullable().nullish(),
 });
 
 const RegistryPrivateEndpointConnectionCreate: z.ZodType = z.object({
@@ -1187,7 +1192,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.MachineLearningServices/registries. Registered at `@swamp/azure/machinelearningservices/registry`. */
 export const model = {
   type: "@swamp/azure/machinelearningservices/registry",
-  version: "2026.12.21.3",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1208,6 +1213,11 @@ export const model = {
     {
       toVersion: "2026.12.21.3",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
+      description: "API versions added: 2026-11-01",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

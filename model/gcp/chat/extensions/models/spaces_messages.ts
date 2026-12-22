@@ -605,7 +605,7 @@ const GlobalArgsSchema = z.object({
         "Output only. The user's display name. Populated for both app authentication and user authentication. This field is always populated for requests made with [app authentication](https://developers.google.com/workspace/chat/authenticate-authorize-chat-app). When calling the Messages and Memberships APIs with [user authentication](https://developers.google.com/workspace/chat/authenticate-authorize-chat-user), this field is populated for both internal and external users for the `sender` of a message, users within `annotations` (such as user mentions), and within `Membership` resources, provided the user is a member of the space or has prior affinity with the calling user.",
       ).optional(),
       domainId: z.string().describe(
-        "Unique identifier of the user's Google Workspace domain.",
+        "Unique, opaque identifier of the user's Google Workspace domain, rather than a human-readable domain name such as `example.com`. This field is populated only for non-anonymous human Google Workspace users. It's empty in gRPC and omitted in JSON for Chat apps, personal Google Accounts, and anonymous users.",
       ).optional(),
       email: z.string().describe(
         "Output only. The user's email address. When calling the Messages and Memberships APIs with [user authentication](https://developers.google.com/workspace/chat/authenticate-authorize-chat-user), this field is populated for both internal and external users for the `sender` of a message, users within `annotations` (such as user mentions), and within `Membership` resources, provided the user is a member of the space or has prior affinity with the calling user.",
@@ -1395,6 +1395,18 @@ const StateSchema = z.object({
     sessionState: z.string(),
     singleUserBotDm: z.boolean(),
     spaceDetails: z.object({
+      avatar: z.object({
+        emoji: z.object({
+          customEmoji: z.object({
+            emojiName: z.unknown(),
+            name: z.unknown(),
+            payload: z.unknown(),
+            temporaryImageUri: z.unknown(),
+            uid: z.unknown(),
+          }).partial(),
+          unicode: z.string(),
+        }).partial(),
+      }).partial(),
       description: z.string(),
       guidelines: z.string(),
     }).partial(),
@@ -1808,7 +1820,7 @@ const InputsSchema = z.object({
         "Output only. The user's display name. Populated for both app authentication and user authentication. This field is always populated for requests made with [app authentication](https://developers.google.com/workspace/chat/authenticate-authorize-chat-app). When calling the Messages and Memberships APIs with [user authentication](https://developers.google.com/workspace/chat/authenticate-authorize-chat-user), this field is populated for both internal and external users for the `sender` of a message, users within `annotations` (such as user mentions), and within `Membership` resources, provided the user is a member of the space or has prior affinity with the calling user.",
       ).optional(),
       domainId: z.string().describe(
-        "Unique identifier of the user's Google Workspace domain.",
+        "Unique, opaque identifier of the user's Google Workspace domain, rather than a human-readable domain name such as `example.com`. This field is populated only for non-anonymous human Google Workspace users. It's empty in gRPC and omitted in JSON for Chat apps, personal Google Accounts, and anonymous users.",
       ).optional(),
       email: z.string().describe(
         "Output only. The user's email address. When calling the Messages and Memberships APIs with [user authentication](https://developers.google.com/workspace/chat/authenticate-authorize-chat-user), this field is populated for both internal and external users for the `sender` of a message, users within `annotations` (such as user mentions), and within `Membership` resources, provided the user is a member of the space or has prior affinity with the calling user.",
@@ -2125,7 +2137,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Chat Spaces.Messages. Registered at `@swamp/gcp/chat/spaces-messages`. */
 export const model = {
   type: "@swamp/gcp/chat/spaces-messages",
-  version: "2026.12.11.1",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2391,6 +2403,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

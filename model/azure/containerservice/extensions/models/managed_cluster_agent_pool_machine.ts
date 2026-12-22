@@ -49,6 +49,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -87,6 +88,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -154,6 +157,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -227,6 +232,8 @@ const RESOURCE: ResourceDescriptor = {
       "machineName": "name",
     },
     "knownApiVersions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -301,32 +308,32 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.network.vnetSubnetID",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.network.podSubnetID",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.network.podIPAllocationMode",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.network.enableNodePublicIP",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.network.nodePublicIPPrefixID",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.network.nodePublicIPTags",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -341,7 +348,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.hardware",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -366,7 +373,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.hardware.gpuProfile.driverType",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -381,17 +388,17 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.hardware.gpuProfile.nvidia.driverMode",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.hardware.gpuProfile.nvidia.migStrategy",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.hardware.gpuProfile.nvidia.migProfiles",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -401,7 +408,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.operatingSystem",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -616,7 +623,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubernetes",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -696,12 +703,12 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubernetes.kubeletConfig.seccompDefault",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.kubernetes.kubeletConfig.kubeReserved",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -716,7 +723,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubernetes.kubeletConfig.hardEvictionThreshold",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -736,7 +743,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubernetes.kubeletConfig.softEvictionThreshold",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -756,7 +763,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubernetes.kubeletConfig.softEvictionGracePeriod",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -776,7 +783,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubernetes.kubeletConfig.evictionMaxPodGracePeriodInSeconds",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -811,12 +818,12 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.mode",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.security",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -841,17 +848,17 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.priority",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.evictionPolicy",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.billing",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -861,12 +868,12 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.tags",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.localDNSProfile",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -886,7 +893,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.capacityReservation",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -2039,6 +2046,18 @@ const CapacityReservation: z.ZodType = z.looseObject({
   ).nullish(),
 });
 
+const DisconnectToleranceProfile: z.ZodType = z.looseObject({
+  "enabled": z.boolean().describe(
+    "Whether nodes keep running their local workloads when disconnected from the API server. The default is true for FlexNode agent pools. Turn it off to keep standard Kubernetes behavior, where pods on an unreachable node are evicted and rescheduled on other nodes.",
+  ).nullish(),
+});
+
+const MachineFlexNodesProfile: z.ZodType = z.looseObject({
+  "disconnectTolerance": DisconnectToleranceProfile.describe(
+    "Disconnect-tolerance settings.",
+  ).nullish(),
+});
+
 const MachineProperties: z.ZodType = z.looseObject({
   "network": MachineNetworkProperties.describe(
     "network properties of the machine",
@@ -2088,6 +2107,9 @@ const MachineProperties: z.ZodType = z.looseObject({
   ).nullish(),
   "capacityReservation": CapacityReservation.describe(
     "The Capacity Reservation Group to provide virtual machines from a reserved group of Machines",
+  ).nullish(),
+  "flexNodesProfile": MachineFlexNodesProfile.describe(
+    "The effective FlexNode-only settings for this machine. Returned only for FlexNode machines.",
   ).nullish(),
 });
 
@@ -2148,7 +2170,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerService/managedClusters/agentPools/machines. Registered at `@swamp/azure/containerservice/managed-cluster-agent-pool-machine`. */
 export const model = {
   type: "@swamp/azure/containerservice/managed-cluster-agent-pool-machine",
-  version: "2026.12.21.2",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -2163,6 +2185,11 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
+      description: "API versions added: 2026-10-02-preview, 2026-10-01",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

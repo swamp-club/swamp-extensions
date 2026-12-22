@@ -71,7 +71,7 @@ const GlobalArgsSchema = z.object({
     "A list of AWS service identifiers visible to the account in the AWS Console.",
   ).optional(),
   VisibleRegions: z.array(
-    z.string().regex(new RegExp("^[a-z]{2}(-[a-z]{1,10}){1,2}-[1-9]$")),
+    z.string().regex(new RegExp("^[a-z]{2,4}(-[a-z]{1,10}){1,2}-[1-9]$")),
   ).describe(
     "A list of AWS region identifiers visible to the account in the AWS Console.",
   ).optional(),
@@ -110,7 +110,7 @@ const InputsSchema = z.object({
     "A list of AWS service identifiers visible to the account in the AWS Console.",
   ).optional(),
   VisibleRegions: z.array(
-    z.string().regex(new RegExp("^[a-z]{2}(-[a-z]{1,10}){1,2}-[1-9]$")),
+    z.string().regex(new RegExp("^[a-z]{2,4}(-[a-z]{1,10}){1,2}-[1-9]$")),
   ).describe(
     "A list of AWS region identifiers visible to the account in the AWS Console.",
   ).optional(),
@@ -135,7 +135,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for UXC AccountCustomization. Registered at `@swamp/aws/uxc/account-customization`. */
 export const model = {
   type: "@swamp/aws/uxc/account-customization",
-  version: "2026.11.08.1",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -194,6 +194,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -187,7 +187,7 @@ const GlobalArgsSchema = z.object({
     "Defines whether the VPC endpoints configured for the environment are created, and managed, by the customer or by Amazon MWAA.",
   ).optional(),
   WorkerReplacementStrategy: z.enum(["FORCED", "GRACEFUL"]).describe(
-    "The worker replacement strategy to use when updating the environment. Valid values: `FORCED`, `GRACEFUL`. FORCED means Apache Airflow workers will be stopped and replaced without waiting for tasks to complete before an update. GRACEFUL means Apache Airflow workers will be able to complete running tasks for up to 12 hours during an update before being stopped and replaced.",
+    "The worker replacement strategy to use when updating the environment. Valid values: `FORCED`, `GRACEFUL`. FORCED means Apache Airflow workers will be stopped and replaced without waiting for tasks to complete before an update. GRACEFUL means Apache Airflow workers will be able to complete running tasks for up to 12 hours during an update before being stopped and replaced. An update that changes only the Tags of the environment does not call UpdateEnvironment. Changing this property, like any other property of the environment, does.",
   ).optional(),
   IdentityCenterConfiguration: z.object({
     StartUrl: z.string().min(1).max(512).regex(new RegExp("^https://.+$"))
@@ -374,7 +374,7 @@ const InputsSchema = z.object({
     "Defines whether the VPC endpoints configured for the environment are created, and managed, by the customer or by Amazon MWAA.",
   ).optional(),
   WorkerReplacementStrategy: z.enum(["FORCED", "GRACEFUL"]).describe(
-    "The worker replacement strategy to use when updating the environment. Valid values: `FORCED`, `GRACEFUL`. FORCED means Apache Airflow workers will be stopped and replaced without waiting for tasks to complete before an update. GRACEFUL means Apache Airflow workers will be able to complete running tasks for up to 12 hours during an update before being stopped and replaced.",
+    "The worker replacement strategy to use when updating the environment. Valid values: `FORCED`, `GRACEFUL`. FORCED means Apache Airflow workers will be stopped and replaced without waiting for tasks to complete before an update. GRACEFUL means Apache Airflow workers will be able to complete running tasks for up to 12 hours during an update before being stopped and replaced. An update that changes only the Tags of the environment does not call UpdateEnvironment. Changing this property, like any other property of the environment, does.",
   ).optional(),
   IdentityCenterConfiguration: z.object({
     StartUrl: z.string().min(1).max(512).regex(new RegExp("^https://.+$"))
@@ -414,7 +414,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MWAA Environment. Registered at `@swamp/aws/mwaa/environment`. */
 export const model = {
   type: "@swamp/aws/mwaa/environment",
-  version: "2026.12.18.1",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -509,6 +509,11 @@ export const model = {
     {
       toVersion: "2026.12.18.1",
       description: "Added: IdentityCenterConfiguration, Teams",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -47,6 +47,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -94,6 +95,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -116,6 +118,7 @@ const RESOURCE: ResourceDescriptor = {
       "operationId": "name",
     },
     "knownApiVersions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -216,7 +219,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerService/managedClusters/agentPools/operations. Registered at `@swamp/azure/containerservice/managed-cluster-agent-pool-operation`. */
 export const model = {
   type: "@swamp/azure/containerservice/managed-cluster-agent-pool-operation",
-  version: "2026.12.21.2",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -232,6 +235,11 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
+      description: "API versions added: 2026-10-02-preview",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

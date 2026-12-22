@@ -50,6 +50,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -90,6 +91,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -130,6 +132,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -207,6 +210,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -253,6 +257,7 @@ const RESOURCE: ResourceDescriptor = {
       "version": "name",
     },
     "knownApiVersions": [
+      "2026-11-01",
       "2026-09-15-preview",
       "2026-09-01",
       "2026-07-15-preview",
@@ -478,7 +483,7 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/machinelearningservices/workspace-featurestore-entity-version",
-  version: "2026.12.21.2",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -493,6 +498,11 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
+      description: "API versions added: 2026-11-01",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

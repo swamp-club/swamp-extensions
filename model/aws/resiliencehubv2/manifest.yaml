@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/resiliencehubv2"
-version: "2026.12.19.1"
+version: "2026.12.22.1"
 license: "AGPL-3.0-or-later"
 description: "AWS RESILIENCEHUBV2 infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,9 +11,10 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: test_template
+  - Added: scoring_configuration
 models:
   - policy.ts
+  - scoring_configuration.ts
   - service.ts
   - service_function.ts
   - system.ts

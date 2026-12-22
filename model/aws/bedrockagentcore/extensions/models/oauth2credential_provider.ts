@@ -79,6 +79,12 @@ const TokenExchangeGrantTypeConfigSchema = z.object({
   ).optional(),
 });
 
+const OnBehalfOfAuthenticationConfigSchema = z.object({
+  ClientAuthenticationMethod: z.enum(["NO_CLIENT"]).describe(
+    "The client authentication method to use during the on-behalf-of token exchange. NO_CLIENT omits the clientId and clientSecret during the on-behalf-of token exchange with the identity provider.",
+  ),
+});
+
 const OnBehalfOfTokenExchangeConfigSchema = z.object({
   GrantType: z.enum(["TOKEN_EXCHANGE", "JWT_AUTHORIZATION_GRANT"]).describe(
     "The grant type for on-behalf-of token exchange",
@@ -86,6 +92,15 @@ const OnBehalfOfTokenExchangeConfigSchema = z.object({
   TokenExchangeGrantTypeConfig: TokenExchangeGrantTypeConfigSchema.describe(
     "Configuration for RFC 8693 Token Exchange",
   ).optional(),
+  OnBehalfOfAuthenticationConfig: OnBehalfOfAuthenticationConfigSchema.describe(
+    "Specifies the client authentication method to use for the on-behalf-of token exchange. Overrides the provider level client authentication method for the on-behalf-of exchange with the identity provider. If not specified, the provider level client authentication method is used.",
+  ).optional(),
+});
+
+const TokenRefreshConfigSchema = z.object({
+  RefreshBeforeExpirySeconds: z.number().int().min(0).max(3600).describe(
+    "The number of seconds before the access token expires at which AgentCore Identity attempts to obtain a new access token. When the remaining lifetime of a stored access token is at or below this value, the stored token is no longer returned from the token vault and a new access token is requested.",
+  ),
 });
 
 const KmsKeySourceTypeSchema = z.object({
@@ -219,6 +234,9 @@ const CustomOauth2ProviderConfigInputSchema = z.object({
   ).optional(),
   OnBehalfOfTokenExchangeConfig: OnBehalfOfTokenExchangeConfigSchema.describe(
     "Configuration for on-behalf-of token exchange",
+  ).optional(),
+  TokenRefreshConfig: TokenRefreshConfigSchema.describe(
+    "Configuration for access token refresh",
   ).optional(),
   ClientAuthenticationMethod: z.enum([
     "CLIENT_SECRET_BASIC",
@@ -357,9 +375,18 @@ const TokenExchangeGrantTypeConfigStateSchema = z.object({
   ActorTokenScopes: z.array(z.string()),
 }).partial();
 
+const OnBehalfOfAuthenticationConfigStateSchema = z.object({
+  ClientAuthenticationMethod: z.string(),
+}).partial();
+
 const OnBehalfOfTokenExchangeConfigStateSchema = z.object({
   GrantType: z.string(),
   TokenExchangeGrantTypeConfig: TokenExchangeGrantTypeConfigStateSchema,
+  OnBehalfOfAuthenticationConfig: OnBehalfOfAuthenticationConfigStateSchema,
+}).partial();
+
+const TokenRefreshConfigStateSchema = z.object({
+  RefreshBeforeExpirySeconds: z.number(),
 }).partial();
 
 const KmsKeySourceTypeStateSchema = z.object({
@@ -421,6 +448,7 @@ const CustomOauth2ProviderConfigInputStateSchema = z.object({
   ClientSecretConfig: SecretReferenceStateSchema,
   ClientSecretSource: z.string(),
   OnBehalfOfTokenExchangeConfig: OnBehalfOfTokenExchangeConfigStateSchema,
+  TokenRefreshConfig: TokenRefreshConfigStateSchema,
   ClientAuthenticationMethod: z.string(),
   PrivateKeyJwtConfig: PrivateKeyJwtConfigStateSchema,
   PrivateEndpoint: PrivateEndpointStateSchema,
@@ -583,6 +611,9 @@ const GlobalArgsSchema = z.object({
     OnBehalfOfTokenExchangeConfig: OnBehalfOfTokenExchangeConfigSchema.describe(
       "Configuration for on-behalf-of token exchange",
     ).optional(),
+    TokenRefreshConfig: TokenRefreshConfigSchema.describe(
+      "Configuration for access token refresh",
+    ).optional(),
     ClientAuthenticationMethod: z.enum([
       "CLIENT_SECRET_BASIC",
       "CLIENT_SECRET_POST",
@@ -637,6 +668,7 @@ const StateSchema = z.object({
     OauthDiscovery: Oauth2DiscoveryStateSchema,
     ClientId: z.string(),
     OnBehalfOfTokenExchangeConfig: OnBehalfOfTokenExchangeConfigStateSchema,
+    TokenRefreshConfig: TokenRefreshConfigStateSchema,
     ClientAuthenticationMethod: z.string(),
     PrivateKeyJwtConfig: PrivateKeyJwtConfigStateSchema,
     PrivateEndpoint: PrivateEndpointStateSchema,
@@ -731,6 +763,9 @@ const InputsSchema = z.object({
     OnBehalfOfTokenExchangeConfig: OnBehalfOfTokenExchangeConfigSchema.describe(
       "Configuration for on-behalf-of token exchange",
     ).optional(),
+    TokenRefreshConfig: TokenRefreshConfigSchema.describe(
+      "Configuration for access token refresh",
+    ).optional(),
     ClientAuthenticationMethod: z.enum([
       "CLIENT_SECRET_BASIC",
       "CLIENT_SECRET_POST",
@@ -776,7 +811,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore OAuth2CredentialProvider. Registered at `@swamp/aws/bedrockagentcore/oauth2credential-provider`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/oauth2credential-provider",
-  version: "2026.11.17.1",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.04.23.1",
@@ -865,6 +900,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

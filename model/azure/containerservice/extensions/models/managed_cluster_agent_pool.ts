@@ -52,6 +52,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -192,6 +194,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -322,6 +326,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -349,6 +354,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -485,6 +492,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -615,6 +624,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -708,6 +719,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -738,6 +750,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -802,6 +816,8 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -921,6 +937,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -943,6 +960,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -959,6 +977,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-10-02-preview",
       "2026-09-02-preview",
       "2026-08-02-preview",
       "2026-07-02-preview",
@@ -1009,6 +1028,8 @@ const RESOURCE: ResourceDescriptor = {
       "agentPoolName": "name",
     },
     "knownApiVersions": [
+      "2026-10-02-preview",
+      "2026-10-01",
       "2026-09-02-preview",
       "2026-09-01",
       "2026-08-02-preview",
@@ -1186,12 +1207,12 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.upgradeStrategy",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.enableOSDiskFullCaching",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1211,7 +1232,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.upgradeSettings.maxBlockedNodes",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1231,7 +1252,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.upgradeSettings.upgradeGateSettings",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1241,7 +1262,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.upgradeSettingsBlueGreen",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1316,7 +1337,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.nodeInitializationTaints",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1386,12 +1407,12 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubeletConfig.seccompDefault",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.kubeletConfig.kubeReserved",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1406,7 +1427,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubeletConfig.hardEvictionThreshold",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1426,7 +1447,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubeletConfig.softEvictionThreshold",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1446,7 +1467,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubeletConfig.softEvictionGracePeriod",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1466,7 +1487,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.kubeletConfig.evictionMaxPodGracePeriodInSeconds",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1696,7 +1717,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.networkProfile.nodePublicIPPrefixIDs",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1726,7 +1747,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.networkProfile.secondaryNetworkInterfaces",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1745,32 +1766,32 @@ const RESOURCE: ResourceDescriptor = {
         null,
       ],
       [
-        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfiguration",
-        "2026-09-02-preview",
+        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfigurations",
+        "2026-10-02-preview",
         null,
       ],
       [
-        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfiguration.publicIPAddressVersion",
+        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfigurations[].publicIPAddressVersion",
         "2025-10-01",
         null,
       ],
       [
-        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfiguration.ipTags",
+        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfigurations[].ipTags",
         "2025-10-01",
         null,
       ],
       [
-        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfiguration.ipTags[].ipTagType",
+        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfigurations[].ipTags[].ipTagType",
         "2025-10-01",
         null,
       ],
       [
-        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfiguration.ipTags[].tag",
+        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfigurations[].ipTags[].tag",
         "2025-10-01",
         null,
       ],
       [
-        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfiguration.publicIPPrefixID",
+        "properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfigurations[].publicIPPrefixID",
         "2025-10-01",
         null,
       ],
@@ -1826,7 +1847,7 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.gpuProfile.driverType",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1841,17 +1862,17 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.gpuProfile.nvidia.driverMode",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.gpuProfile.nvidia.migStrategy",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.gpuProfile.nvidia.migProfiles",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
@@ -1961,11 +1982,26 @@ const RESOURCE: ResourceDescriptor = {
       ],
       [
         "properties.preparedImageSpecificationProfile",
-        "2026-09-02-preview",
+        "2026-10-02-preview",
         null,
       ],
       [
         "properties.preparedImageSpecificationProfile.preparedImageSpecificationId",
+        "2025-10-01",
+        null,
+      ],
+      [
+        "properties.flexNodesProfile",
+        "2026-10-02-preview",
+        null,
+      ],
+      [
+        "properties.flexNodesProfile.disconnectTolerance",
+        "2025-10-01",
+        null,
+      ],
+      [
+        "properties.flexNodesProfile.disconnectTolerance.enabled",
         "2025-10-01",
         null,
       ],
@@ -2249,13 +2285,13 @@ const PortRangeInput: z.ZodType = z.object({
 
 const AgentPoolNICPublicIPAddressConfigurationInput: z.ZodType = z.object({
   "publicIPAddressVersion": z.string().describe(
-    "IP version of the public IP provisioned for this NIC. Required: its presence is what enables public IP provisioning, so an empty configuration allocates nothing. `IPv4` is the only accepted value. Known values: IPv4.",
+    "Address family of this public IP configuration. IPv4 is required on the NIC; an additional IPv6 configuration requires a dual-stack cluster and secondary subnet. Each family may appear at most once. Known values: IPv4, IPv6. Set at create; cannot change.",
   ),
   "ipTags": z.array(IPTagInput).describe(
-    "IP tags to attach to the public IP allocated for this NIC. Each tag's `ipTagType` must be `FirstPartyUsage`, `NetworkDomain`, or `RoutingPreference`. Mutually exclusive with `publicIPPrefixID`.",
+    "IP tags supported for the address family of this public IP configuration. Each tag's `ipTagType` must be `FirstPartyUsage`, `NetworkDomain`, or `RoutingPreference`. RoutingPreference=Internet is supported only for IPv4. No configuration on the same NIC may use a public IP prefix when tags are specified.",
   ).nullish(),
   "publicIPPrefixID": z.string().describe(
-    "The resource ID of a public IP prefix to draw this NIC's public IP from. Mutually exclusive with `ipTags`.",
+    "The resource ID of a public IP prefix with the same address family as this configuration. An IPv6 prefix requires an IPv4 prefix on the same NIC. No configuration on that NIC may use IP tags when a prefix is specified.",
   ).nullish(),
 });
 
@@ -2269,10 +2305,11 @@ const AgentPoolNetworkInterfaceInput: z.ZodType = z.object({
   "enableAcceleratedNetworking": z.boolean().describe(
     "Whether accelerated networking is enabled on this secondary NIC. If omitted, this defaults to true only when the agent pool VM SKU supports accelerated networking. Validation will fail if it is enabled on an unsupported SKU or NIC configuration.",
   ).nullish(),
-  "publicIPAddressConfiguration": AgentPoolNICPublicIPAddressConfigurationInput
-    .describe(
-      "Public IP configuration for this secondary NIC. Only valid when `type` is `Standard`. Set `publicIPAddressVersion` to provision a per-VM instance-level public IP for the NIC, then optionally shape it with `ipTags` or `publicIPPrefixID`. If omitted, no public IP is provisioned. Idle timeout is not configurable. For more information, see https://aka.ms/aks/multi-nic",
-    ).nullish(),
+  "publicIPAddressConfigurations": z.array(
+    AgentPoolNICPublicIPAddressConfigurationInput,
+  ).describe(
+    "Public IP configurations for a Standard secondary NIC on a VirtualMachineScaleSets pool. Specify IPv4 alone, or IPv4 and IPv6 in either order. IPv6 requires a dual-stack cluster and secondary subnet. AKS Automatic and node auto-provisioning are unsupported. Configurations are immutable after creation. If omitted on creation, no public IP is provisioned. Older APIs expose IPv4 only; unchanged GET/PUT round trips preserve the full stored configuration. For more information, see https://aka.ms/aks/multi-nic",
+  ).nullish(),
 });
 
 const DRANETProfileInput: z.ZodType = z.object({
@@ -2440,6 +2477,18 @@ const PreparedImageSpecificationProfileInput: z.ZodType = z.object({
   ).nullish(),
 });
 
+const DisconnectToleranceProfileInput: z.ZodType = z.object({
+  "enabled": z.boolean().describe(
+    "Whether nodes keep running their local workloads when disconnected from the API server. The default is true for FlexNode agent pools. Turn it off to keep standard Kubernetes behavior, where pods on an unreachable node are evicted and rescheduled on other nodes.",
+  ).nullish(),
+});
+
+const AgentPoolFlexNodesProfileInput: z.ZodType = z.object({
+  "disconnectTolerance": DisconnectToleranceProfileInput.describe(
+    "Disconnect-tolerance settings.",
+  ).nullish(),
+});
+
 const UpgradeGateSettingsCreate: z.ZodType = z.object({
   "enabled": z.boolean().nullish(),
 });
@@ -2571,8 +2620,9 @@ const AgentPoolNetworkInterfaceCreate: z.ZodType = z.object({
   "type": z.string().nullish(),
   "vnetSubnetId": z.string().nullish(),
   "enableAcceleratedNetworking": z.boolean().nullish(),
-  "publicIPAddressConfiguration": AgentPoolNICPublicIPAddressConfigurationCreate
-    .nullish(),
+  "publicIPAddressConfigurations": z.array(
+    AgentPoolNICPublicIPAddressConfigurationCreate,
+  ).nullish(),
 });
 
 const DRANETProfileCreate: z.ZodType = z.object({
@@ -2670,6 +2720,14 @@ const PreparedImageSpecificationProfileCreate: z.ZodType = z.object({
   "preparedImageSpecificationId": z.string().nullish(),
 });
 
+const DisconnectToleranceProfileCreate: z.ZodType = z.object({
+  "enabled": z.boolean().nullish(),
+});
+
+const AgentPoolFlexNodesProfileCreate: z.ZodType = z.object({
+  "disconnectTolerance": DisconnectToleranceProfileCreate.nullish(),
+});
+
 const ManagedClusterAgentPoolProfilePropertiesCreate: z.ZodType = z.object({
   "count": z.number().int().nullish(),
   "vmSize": z.string().nullish(),
@@ -2729,6 +2787,7 @@ const ManagedClusterAgentPoolProfilePropertiesCreate: z.ZodType = z.object({
   "localDNSProfile": LocalDNSProfileCreate.nullish(),
   "preparedImageSpecificationProfile": PreparedImageSpecificationProfileCreate
     .nullish(),
+  "flexNodesProfile": AgentPoolFlexNodesProfileCreate.nullish(),
 });
 
 const AgentPoolUpdateManualScaleProfileUpdate: z.ZodType = z.object({
@@ -3041,13 +3100,13 @@ const PortRange: z.ZodType = z.looseObject({
 
 const AgentPoolNICPublicIPAddressConfiguration: z.ZodType = z.looseObject({
   "publicIPAddressVersion": z.string().describe(
-    "IP version of the public IP provisioned for this NIC. Required: its presence is what enables public IP provisioning, so an empty configuration allocates nothing. `IPv4` is the only accepted value.",
+    "Address family of this public IP configuration. IPv4 is required on the NIC; an additional IPv6 configuration requires a dual-stack cluster and secondary subnet. Each family may appear at most once.",
   ).nullish(),
   "ipTags": z.array(IPTag).describe(
-    "IP tags to attach to the public IP allocated for this NIC. Each tag's `ipTagType` must be `FirstPartyUsage`, `NetworkDomain`, or `RoutingPreference`. Mutually exclusive with `publicIPPrefixID`.",
+    "IP tags supported for the address family of this public IP configuration. Each tag's `ipTagType` must be `FirstPartyUsage`, `NetworkDomain`, or `RoutingPreference`. RoutingPreference=Internet is supported only for IPv4. No configuration on the same NIC may use a public IP prefix when tags are specified.",
   ).nullish(),
   "publicIPPrefixID": z.string().describe(
-    "The resource ID of a public IP prefix to draw this NIC's public IP from. Mutually exclusive with `ipTags`.",
+    "The resource ID of a public IP prefix with the same address family as this configuration. An IPv6 prefix requires an IPv4 prefix on the same NIC. No configuration on that NIC may use IP tags when a prefix is specified.",
   ).nullish(),
 });
 
@@ -3060,10 +3119,11 @@ const AgentPoolNetworkInterface: z.ZodType = z.looseObject({
   "enableAcceleratedNetworking": z.boolean().describe(
     "Whether accelerated networking is enabled on this secondary NIC. If omitted, this defaults to true only when the agent pool VM SKU supports accelerated networking. Validation will fail if it is enabled on an unsupported SKU or NIC configuration.",
   ).nullish(),
-  "publicIPAddressConfiguration": AgentPoolNICPublicIPAddressConfiguration
-    .describe(
-      "Public IP configuration for this secondary NIC. Only valid when `type` is `Standard`. Set `publicIPAddressVersion` to provision a per-VM instance-level public IP for the NIC, then optionally shape it with `ipTags` or `publicIPPrefixID`. If omitted, no public IP is provisioned. Idle timeout is not configurable. For more information, see https://aka.ms/aks/multi-nic",
-    ).nullish(),
+  "publicIPAddressConfigurations": z.array(
+    AgentPoolNICPublicIPAddressConfiguration,
+  ).describe(
+    "Public IP configurations for a Standard secondary NIC on a VirtualMachineScaleSets pool. Specify IPv4 alone, or IPv4 and IPv6 in either order. IPv6 requires a dual-stack cluster and secondary subnet. AKS Automatic and node auto-provisioning are unsupported. Configurations are immutable after creation. If omitted on creation, no public IP is provisioned. Older APIs expose IPv4 only; unchanged GET/PUT round trips preserve the full stored configuration. For more information, see https://aka.ms/aks/multi-nic",
+  ).nullish(),
 });
 
 const DRANETProfile: z.ZodType = z.looseObject({
@@ -3253,6 +3313,18 @@ const PreparedImageSpecificationProfile: z.ZodType = z.looseObject({
   ).nullish(),
 });
 
+const DisconnectToleranceProfile: z.ZodType = z.looseObject({
+  "enabled": z.boolean().describe(
+    "Whether nodes keep running their local workloads when disconnected from the API server. The default is true for FlexNode agent pools. Turn it off to keep standard Kubernetes behavior, where pods on an unreachable node are evicted and rescheduled on other nodes.",
+  ).nullish(),
+});
+
+const AgentPoolFlexNodesProfile: z.ZodType = z.looseObject({
+  "disconnectTolerance": DisconnectToleranceProfile.describe(
+    "Disconnect-tolerance settings.",
+  ).nullish(),
+});
+
 const ManagedClusterAgentPoolProfileProperties: z.ZodType = z.looseObject({
   "eTag": z.string().describe(
     "Unique read-only string used to implement optimistic concurrency. The eTag value will change when the resource is updated. Specify an if-match or if-none-match header with the eTag value for a subsequent request to enable optimistic concurrency per the normal eTag convention.",
@@ -3430,6 +3502,9 @@ const ManagedClusterAgentPoolProfileProperties: z.ZodType = z.looseObject({
     .describe(
       "Settings to determine the prepared image specification used to provision nodes in a pool.",
     ).nullish(),
+  "flexNodesProfile": AgentPoolFlexNodesProfile.describe(
+    "FlexNode-only settings. Only valid when the pool type is FlexNodes.",
+  ).nullish(),
 });
 
 const AgentPool: z.ZodType = z.looseObject({
@@ -3663,13 +3738,16 @@ const GlobalArgsSchema = z.object({
       .describe(
         "Settings to determine the prepared image specification used to provision nodes in a pool.",
       ).nullish(),
+    "flexNodesProfile": AgentPoolFlexNodesProfileInput.describe(
+      "FlexNode-only settings. Only valid when the pool type is FlexNodes.",
+    ).nullish(),
   }).describe("Properties of an agent pool.").nullish(),
 });
 
 /** Swamp extension model for Microsoft.ContainerService/managedClusters/agentPools. Registered at `@swamp/azure/containerservice/managed-cluster-agent-pool`. */
 export const model = {
   type: "@swamp/azure/containerservice/managed-cluster-agent-pool",
-  version: "2026.12.21.2",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -3685,6 +3763,12 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
+      description:
+        "API versions added: 2026-10-02-preview, 2026-10-01. Nested fields added: properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfigurations, properties.flexNodesProfile",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

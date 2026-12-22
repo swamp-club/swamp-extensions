@@ -368,6 +368,41 @@ const GlobalArgsSchema = z.object({
     "Optional. Whether the space is a DM between a Chat app and a single human.",
   ).optional(),
   spaceDetails: z.object({
+    avatar: z.object({
+      emoji: z.object({
+        customEmoji: z.object({
+          emojiName: z.string().describe(
+            "Optional. Immutable. User-provided name for the custom emoji, which is unique within the organization. Required when the custom emoji is created, output only otherwise. Emoji names must start and end with colons, must be lowercase and can only contain alphanumeric characters, hyphens, and underscores. Hyphens and underscores should be used to separate words and cannot be used consecutively. Example: `:valid-emoji-name:`",
+          ).optional(),
+          name: z.string().describe(
+            "Identifier. The resource name of the custom emoji, assigned by the server. Format: `customEmojis/{customEmoji}`",
+          ).optional(),
+          payload: z.object({
+            fileContent: z.unknown().describe(
+              "Required. Input only. The image used for the custom emoji. The payload must be under 256 KB and the dimension of the image must be square and between 64 and 500 pixels. The restrictions are subject to change.",
+            ).optional(),
+            filename: z.unknown().describe(
+              "Required. Input only. The image file name. Supported file extensions: `.png`, `.jpg`, `.gif`.",
+            ).optional(),
+          }).describe(
+            "Optional. Input only. Payload data. Required when the custom emoji is created.",
+          ).optional(),
+          temporaryImageUri: z.string().describe(
+            "Output only. A temporary image URL for the custom emoji, valid for at least 10 minutes. Note that this is not populated in the response when the custom emoji is created.",
+          ).optional(),
+          uid: z.string().describe(
+            "Output only. Unique key for the custom emoji resource.",
+          ).optional(),
+        }).describe("A custom emoji.").optional(),
+        unicode: z.string().describe(
+          "Optional. A basic emoji represented by a unicode string.",
+        ).optional(),
+      }).describe(
+        "An emoji that represents the avatar. Only Unicode emojis are supported.",
+      ).optional(),
+    }).describe(
+      "Optional. An avatar that displays next to the space's display name. Only supported for spaces where `spaceType` is `SPACE`. When unset, Google Chat displays a default monogram. Only Unicode emojis are supported; custom emoji avatars aren't supported.",
+    ).optional(),
     description: z.string().describe(
       "Optional. A description of the space. For example, describe the space's discussion topic, functional purpose, or participants. Supports up to 4,096 characters.",
     ).optional(),
@@ -375,7 +410,7 @@ const GlobalArgsSchema = z.object({
       "Optional. The space's rules, expectations, and etiquette. Supports up to 5,000 characters.",
     ).optional(),
   }).describe(
-    "Optional. Details about the space including description and rules.",
+    "Optional. Details about the space including description, rules, and avatar.",
   ).optional(),
   spaceHistoryState: z.enum([
     "HISTORY_STATE_UNSPECIFIED",
@@ -485,6 +520,21 @@ const StateSchema = z.object({
   sessionState: z.string().optional(),
   singleUserBotDm: z.boolean().optional(),
   spaceDetails: z.object({
+    avatar: z.object({
+      emoji: z.object({
+        customEmoji: z.object({
+          emojiName: z.string(),
+          name: z.string(),
+          payload: z.object({
+            fileContent: z.unknown(),
+            filename: z.unknown(),
+          }).partial(),
+          temporaryImageUri: z.string(),
+          uid: z.string(),
+        }).partial(),
+        unicode: z.string(),
+      }).partial(),
+    }).partial(),
     description: z.string(),
     guidelines: z.string(),
   }).partial().optional(),
@@ -680,6 +730,41 @@ const InputsSchema = z.object({
     "Optional. Whether the space is a DM between a Chat app and a single human.",
   ).optional(),
   spaceDetails: z.object({
+    avatar: z.object({
+      emoji: z.object({
+        customEmoji: z.object({
+          emojiName: z.string().describe(
+            "Optional. Immutable. User-provided name for the custom emoji, which is unique within the organization. Required when the custom emoji is created, output only otherwise. Emoji names must start and end with colons, must be lowercase and can only contain alphanumeric characters, hyphens, and underscores. Hyphens and underscores should be used to separate words and cannot be used consecutively. Example: `:valid-emoji-name:`",
+          ).optional(),
+          name: z.string().describe(
+            "Identifier. The resource name of the custom emoji, assigned by the server. Format: `customEmojis/{customEmoji}`",
+          ).optional(),
+          payload: z.object({
+            fileContent: z.unknown().describe(
+              "Required. Input only. The image used for the custom emoji. The payload must be under 256 KB and the dimension of the image must be square and between 64 and 500 pixels. The restrictions are subject to change.",
+            ).optional(),
+            filename: z.unknown().describe(
+              "Required. Input only. The image file name. Supported file extensions: `.png`, `.jpg`, `.gif`.",
+            ).optional(),
+          }).describe(
+            "Optional. Input only. Payload data. Required when the custom emoji is created.",
+          ).optional(),
+          temporaryImageUri: z.string().describe(
+            "Output only. A temporary image URL for the custom emoji, valid for at least 10 minutes. Note that this is not populated in the response when the custom emoji is created.",
+          ).optional(),
+          uid: z.string().describe(
+            "Output only. Unique key for the custom emoji resource.",
+          ).optional(),
+        }).describe("A custom emoji.").optional(),
+        unicode: z.string().describe(
+          "Optional. A basic emoji represented by a unicode string.",
+        ).optional(),
+      }).describe(
+        "An emoji that represents the avatar. Only Unicode emojis are supported.",
+      ).optional(),
+    }).describe(
+      "Optional. An avatar that displays next to the space's display name. Only supported for spaces where `spaceType` is `SPACE`. When unset, Google Chat displays a default monogram. Only Unicode emojis are supported; custom emoji avatars aren't supported.",
+    ).optional(),
     description: z.string().describe(
       "Optional. A description of the space. For example, describe the space's discussion topic, functional purpose, or participants. Supports up to 4,096 characters.",
     ).optional(),
@@ -687,7 +772,7 @@ const InputsSchema = z.object({
       "Optional. The space's rules, expectations, and etiquette. Supports up to 5,000 characters.",
     ).optional(),
   }).describe(
-    "Optional. Details about the space including description and rules.",
+    "Optional. Details about the space including description, rules, and avatar.",
   ).optional(),
   spaceHistoryState: z.enum([
     "HISTORY_STATE_UNSPECIFIED",
@@ -730,7 +815,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Chat Spaces. Registered at `@swamp/gcp/chat/spaces`. */
 export const model = {
   type: "@swamp/gcp/chat/spaces",
-  version: "2026.12.06.1",
+  version: "2026.12.22.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -952,6 +1037,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.06.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.22.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
