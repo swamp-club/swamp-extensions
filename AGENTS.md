@@ -68,6 +68,24 @@ deno task test        # bun test, in a temporary copy of the app
 See `serve-hub/README.md` for what an app build needs (bun through mise, a
 recent swamp).
 
+### Factory kit (`factory/`)
+
+Extensions sit one level deeper than elsewhere: `factory/ledgers/<name>` and
+`factory/slots/<name>`. Read `factory/README.md` first. They share code by copy:
+edit `factory/_shared/lib/`, never an extension's `_lib/factory/`, then
+regenerate:
+
+```bash
+cd factory/_shared
+deno task generate        # copy lib/ into every factory extension
+deno task generate:check  # fail if a copy was edited, is missing or is extra
+deno task test
+```
+
+A new factory extension's target in `verification/checks.yaml` also triggers on
+`factory/_shared/lib/`. A ledger passes `assertLedgerConformance` and a factory's
+process passes `assertProcessConformance`, both in `factory/_shared/testing/`.
+
 ### Code generation (run from codegen/)
 
 ```bash

@@ -1,0 +1,69 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+/** The parts of swamp's method context the kit uses. */
+
+export interface CelProgram {
+  (variables: Record<string, unknown>): unknown;
+  readonly ast: unknown;
+}
+
+export interface CelContext {
+  createCelEnvironment(): { parse(expression: string): CelProgram };
+}
+
+export interface ResourceHandle {
+  name: string;
+  attributes?: Record<string, unknown>;
+}
+
+export type RunModelResult =
+  | { ok: true; resources: ResourceHandle[] }
+  | { ok: false; error: { message: string } };
+
+export interface ItemContext {
+  runModel?(options: {
+    definition: string;
+    method: string;
+    arguments?: Record<string, unknown>;
+  }): Promise<RunModelResult>;
+}
+
+export interface ProcessContext {
+  /** Set by swamp when a lifecycle applies to the behavior. */
+  readonly lifecycle?: { readonly state: string };
+}
+
+export interface InitiatorContext {
+  initiatedBy?: string;
+}
+
+export interface ReadContext {
+  readResource(name: string): Promise<Record<string, unknown> | null>;
+}
+
+export interface WriteContext {
+  writeResource(
+    specName: string,
+    name: string,
+    data: Record<string, unknown>,
+  ): Promise<ResourceHandle>;
+}
+
+export interface LedgerContext
+  extends CelContext, ItemContext, InitiatorContext, ReadContext, WriteContext {
+  globalArgs: Record<string, unknown>;
+  definition: { name: string };
+}

@@ -48,23 +48,29 @@ const attestation = parseAttestationConfig(
 );
 const pinned = pinnedFiles(attestation);
 
+/**
+ * How many levels below the root an extension may sit: factory/ledgers/<name>
+ * is three down.
+ */
+const MAX_DEPTH = 3;
+
 /** Directories holding an extension manifest, outside generated model/. */
-async function extensionDirs(): Promise<string[]> {
+async function extensionDirs(base = root): Promise<string[]> {
   const found: string[] = [];
   async function walk(rel: string, depth: number) {
-    for await (const entry of Deno.readDir(`${root}${rel || "."}`)) {
+    for await (const entry of Deno.readDir(`${base}${rel || "."}`)) {
       if (!entry.isDirectory || entry.name.startsWith(".")) continue;
       const dir = rel ? `${rel}/${entry.name}` : entry.name;
       if (dir === "model" || entry.name === "node_modules") continue;
       try {
-        await Deno.stat(`${root}${dir}/manifest.yaml`);
+        await Deno.stat(`${base}${dir}/manifest.yaml`);
         found.push(dir);
       } catch {
-        if (depth < 1) await walk(dir, depth + 1);
+        if (depth < MAX_DEPTH) await walk(dir, depth + 1);
       }
     }
   }
-  await walk("", 0);
+  await walk("", 1);
   return found.sort();
 }
 
@@ -82,6 +88,23 @@ Deno.test("harness: every extension has a check target", async () => {
     !fsProbes(root).hasFile(`${d}/deno.json`)
   );
   assertEquals(stale, [], "check targets with no deno.json");
+});
+
+Deno.test("harness: extensions grouped in folders are found", async () => {
+  const base = `${await Deno.makeTempDir()}/`;
+  try {
+    const dirs = ["cve/one", "factory/ledgers/item", "model/aws/s3", "ssh"];
+    for (const dir of dirs) {
+      await Deno.mkdir(`${base}${dir}`, { recursive: true });
+      await Deno.writeTextFile(`${base}${dir}/manifest.yaml`, "");
+    }
+    assertEquals(
+      await extensionDirs(base),
+      dirs.filter((dir) => !dir.startsWith("model/")),
+    );
+  } finally {
+    await Deno.remove(base, { recursive: true });
+  }
 });
 
 Deno.test("harness: verify-build runs every check group once", async () => {

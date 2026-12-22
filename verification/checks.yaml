@@ -58,6 +58,19 @@ groups:
           check: extensions/models/
           paths: extensions/models/
           testFlags: --allow-read --allow-write --allow-env --allow-run --allow-sys
+      # The code every factory extension copies, its generator and the ledger
+      # and process suites. Any change under factory/ runs the drift check.
+      # An extension's own target must also trigger on factory/_shared/lib/, so
+      # its tests run against new shared code.
+      - dir: factory/_shared
+        triggers: [factory/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-write --allow-env
+        commands:
+          fmt: deno fmt --check . ../README.md
+          drift: deno task generate:check
       - dir: issue-lifecycle
         vars:
           check: extensions/models/issue_lifecycle.ts
