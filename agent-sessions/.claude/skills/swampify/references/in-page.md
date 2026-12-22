@@ -24,9 +24,9 @@ options with their figures, and each comparison, as you write them.
 - Print exactly three status lines before the offer: the opening line, the
   reading line and the offer line. Nothing between them: no line for reading a
   reference, preparing prompts, scratch files, scripts, retries, or a command
-  that failed and was recovered. When `assessed` finds an empty or thin set, its
-  message and its offer to widen the window take the offer line's place; never
-  hold them back.
+  that failed and was recovered, and none for waiting. When `assessed` finds an
+  empty or thin set, its message and its offer to widen the window take the
+  offer line's place; never hold them back.
 
 ## disclosed
 
@@ -49,6 +49,13 @@ nothing more, and print one line:
 ```text
 Reading <n> example sessions for the top <k> with <model>.
 ```
+
+Run the readers the way reading.md says, in the foreground, with a 10-minute
+timeout, and wait for them; they usually take a few minutes. A background run
+ends your turn, and a turn ends with a message, so the user would read a line
+about waiting. Only if they are still running when the timeout ends, let them
+finish in the background and end that turn with no text. Print nothing more
+until the offer line.
 
 ## offered
 
