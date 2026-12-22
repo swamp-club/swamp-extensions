@@ -71,6 +71,32 @@ groups:
         commands:
           fmt: deno fmt --check . ../README.md
           drift: deno task generate:check
+      - dir: factory/ledgers/item
+        triggers: [factory/ledgers/item/, factory/_shared/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
+      - dir: factory/ledgers/findings
+        triggers: [factory/ledgers/findings/, factory/_shared/, factory/ledgers/item/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
+      - dir: factory/ledgers/evidence
+        triggers: [factory/ledgers/evidence/, factory/_shared/, factory/ledgers/item/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
+      # The ledgers and a process on the installed swamp, one temporary repo per
+      # test file. Nothing reaches the network or a live service.
+      - dir: factory/integration
+        triggers: [factory/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=swamp
       - dir: issue-lifecycle
         vars:
           check: extensions/models/issue_lifecycle.ts

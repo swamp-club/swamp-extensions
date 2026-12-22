@@ -26,6 +26,8 @@ export const SETTINGS_NAME = "settings-main";
 export const PinnedSettingsSchema = AttributionSchema.extend({
   settingsVersion: z.number().int().min(1),
   settings: z.record(z.string(), z.unknown()),
+  /** What the ledger was opened or created with, which `repin` keeps. */
+  firstSettings: z.record(z.string(), z.unknown()).optional(),
   at: z.string(),
 });
 
@@ -36,7 +38,14 @@ export interface EffectiveSettings<T> {
   readonly settingsVersion: number;
 }
 
-/** Parses settings and compiles their rules, throwing on either. */
+/**
+ * Compiles parsed settings, throwing when they cannot be used.
+ *
+ * A ledger that needs a setting passes `openSettings` and `repinSettings` a
+ * compiler that also refuses settings without it, and `settingsCheck` one that
+ * does not. Swamp runs that check before every method, so a ledger created
+ * with nothing could otherwise never be opened.
+ */
 export type SettingsCompiler<T> = (context: CelContext, settings: T) => unknown;
 
 export function parseSettings<T>(schema: z.ZodType<T>, settings: unknown): T {
@@ -76,6 +85,10 @@ export async function effectiveSettings<T>(
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** The same JSON, whatever the order of its keys. */
 function sameJson(a: unknown, b: unknown): boolean {
   const ordered = (value: unknown): unknown => {
@@ -93,9 +106,9 @@ function sameJson(a: unknown, b: unknown): boolean {
 
 /**
  * Gives a new ledger its settings, before its first entry. Opening it again
- * with the settings it has changes nothing, so a stage can be tried again.
- * Anything that would change settings already in use is refused: that is what
- * `repin` is for.
+ * with the settings it has, or with its first ones after a `repin`, changes
+ * nothing, so a stage can be tried again. Anything else is refused: only
+ * `repin` changes settings.
  *
  * The schema must accept an empty object: swamp parses a ledger's creation
  * arguments before any method runs, so one with a required setting could never
@@ -119,7 +132,11 @@ export async function openSettings<T>(
     unset.success && created.success && sameJson(unset.data, created.data);
   if (!fresh) {
     const current = await effectiveSettings(context, schema);
-    if (sameJson(current.settings, parsed)) return current;
+    const first = schema.safeParse(stored?.firstSettings);
+    if (
+      sameJson(current.settings, parsed) ||
+      (first.success && sameJson(first.data, parsed))
+    ) return current;
     throw new FactoryError(
       "already_open",
       `"${context.definition.name}" already has other settings; use repin to change them`,
@@ -129,6 +146,7 @@ export async function openSettings<T>(
     ...attribution,
     settingsVersion: 1,
     settings,
+    firstSettings: settings,
     at: new Date().toISOString(),
   });
   return { settings: parsed, settingsVersion: 1 };
@@ -156,12 +174,15 @@ export async function repinSettings<T>(
   const stored = await context.readResource(SETTINGS_NAME);
   // A damaged record must not stop a repin, which is what repairs it.
   const previous = Number(stored?.settingsVersion);
+  const first = stored ? stored.firstSettings : context.globalArgs;
   const settingsVersion =
     (Number.isSafeInteger(previous) && previous > 0 ? previous : 1) + 1;
   await context.writeResource(SETTINGS_RESOURCE, SETTINGS_NAME, {
     ...attribution,
     settingsVersion,
     settings,
+    // Left out when a damaged record no longer says.
+    ...(isRecord(first) ? { firstSettings: first } : {}),
     at: new Date().toISOString(),
   });
   return { settings: parsed, settingsVersion };

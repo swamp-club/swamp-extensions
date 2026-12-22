@@ -38,6 +38,16 @@ export interface LedgerCase {
   stricterSettings: Record<string, unknown>;
   /** Settings the ledger refuses, and the code it refuses them with. */
   badSettings: { settings: Record<string, unknown>; code: string }[];
+  /**
+   * Settings without something the ledger must be told. It can be created with
+   * them, as with none, but `open`, `repin` and every write refuse them.
+   */
+  incompleteSettings?: Record<string, unknown>[];
+  /**
+   * Valid settings that say nothing about `kind`. Set it when the ledger needs
+   * to be told about each kind of subject: a repin may not drop one it judged.
+   */
+  settingsWithoutKind?: Record<string, unknown>;
   /** A CEL rule the ledger takes. Leave it out only when it takes none. */
   rule?: {
     /** Whether the rule closes a gate when true, or must be true to open it. */
@@ -298,6 +308,33 @@ export async function assertLedgerConformance(test: LedgerCase): Promise<void> {
     }
   }
 
+  // incomplete: a ledger can wait for its settings, and does nothing until then.
+  for (const settings of test.incompleteSettings ?? []) {
+    const shown = JSON.stringify(settings);
+    const { item, host } = setUp(settings);
+    const subject = await item.advance(kind, "v1");
+    assertEquals(
+      await host.checkErrors(),
+      [],
+      `incomplete: ${shown} cannot be created, so it cannot be opened`,
+    );
+    for (
+      const [what, call] of [
+        ["open", { method: "open", arguments: { settings } }],
+        ["repin", { method: "repin", arguments: { settings } }],
+        ["a write", test.clean(subject)],
+      ] as const
+    ) {
+      const message = await refusal(host.run(call));
+      assertEquals(
+        message && errorCodeOf(message),
+        "settings_invalid",
+        `incomplete: ${what} accepted ${shown}`,
+      );
+    }
+    assertEquals(host.data.size, 0, "incomplete: a refused call saved data");
+  }
+
   // open: a new ledger takes its settings, once.
   {
     const { item, host } = setUp({});
@@ -354,6 +391,24 @@ export async function assertLedgerConformance(test: LedgerCase): Promise<void> {
       );
     }
     assertEquals((await view(host)).settingsVersion, 1);
+    if (test.settingsWithoutKind) {
+      const notes = () =>
+        JSON.stringify(
+          [kind, test.otherKind ?? kind].map((k) => item.noteOf(ledger, k)),
+        );
+      const before = [JSON.stringify([...host.data]), notes()];
+      const message = await refusal(repin(test.settingsWithoutKind));
+      assertEquals(
+        message && errorCodeOf(message),
+        "settings_invalid",
+        `repin: dropped ${kind}, which it has judged`,
+      );
+      assertEquals(
+        [JSON.stringify([...host.data]), notes()],
+        before,
+        "repin: a refused one changed data or a note",
+      );
+    }
     await repin(test.stricterSettings);
     assert(
       test.isBlocked(noted(item, "repin")),
@@ -374,6 +429,28 @@ export async function assertLedgerConformance(test: LedgerCase): Promise<void> {
         ?.settingsVersion,
       2,
       "repin: a new entry names the old settings",
+    );
+    // A stage tried again opens the ledger with the settings it always had.
+    const saved = JSON.stringify([...host.data]);
+    const open = (settings: Record<string, unknown>) =>
+      host.run({ method: "open", arguments: { settings } });
+    for (const settings of [test.settings, test.stricterSettings]) {
+      assertEquals(
+        await refusal(open(settings)),
+        undefined,
+        `repin: open was refused after it with ${JSON.stringify(settings)}`,
+      );
+    }
+    const other = await refusal(open(test.pair.settings));
+    assertEquals(
+      other && errorCodeOf(other),
+      "already_open",
+      "repin: open changed the settings after it",
+    );
+    assertEquals(
+      JSON.stringify([...host.data]),
+      saved,
+      "repin: open changed something after it",
     );
     // lock order: a ledger calls its item and nothing else.
     for (const call of host.called) {

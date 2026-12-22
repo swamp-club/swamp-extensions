@@ -26,7 +26,12 @@ export type FactoryErrorCode =
   | "already_open"
   | "schema_unsupported"
   | "data_invalid"
-  | "by_invalid";
+  | "by_invalid"
+  | "item_not_open"
+  | "answer_invalid"
+  | "finding_unknown"
+  | "not_allowed"
+  | "receipt_invalid";
 
 /**
  * Only at the end, where FactoryError puts it: a message may quote a subject,

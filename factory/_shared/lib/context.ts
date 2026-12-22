@@ -62,6 +62,21 @@ export interface WriteContext {
   ): Promise<ResourceHandle>;
 }
 
+/** A record of another behavior, as swamp stored it. */
+export interface DataRecord {
+  name: string;
+  version: number;
+  modelType: string;
+  createdAt: string | Date;
+  workflowRunId?: string;
+  attributes: Record<string, unknown>;
+}
+
+export interface RecordsContext {
+  /** The latest version of each of a behavior's records; empty for none. */
+  readModelData?(behavior: string): Promise<DataRecord[]>;
+}
+
 export interface LedgerContext
   extends CelContext, ItemContext, InitiatorContext, ReadContext, WriteContext {
   globalArgs: Record<string, unknown>;

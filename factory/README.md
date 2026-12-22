@@ -11,9 +11,9 @@ one your team actually runs.
 
 **Slots do the work. Ledgers keep the score.** Your process ties them together.
 
-> **Status.** The foundations are here: the shared code, its generator and the
-> `ledger@1` and `process@1` suites. No extension has landed yet. Everything
-> named `@swamp/factory/...` below is planned, and this page changes as each one
+> **Status.** Three ledgers are ready: **item**, **findings** and **evidence**,
+> with the shared code and the `ledger@1` and `process@1` suites. Every other
+> `@swamp/factory/...` named below is planned, and this page changes as each one
 > lands.
 
 ## Contents
@@ -71,6 +71,10 @@ and takes **your rules** and **your data** on top.
 | **lease**       | `@swamp/factory/lease`       | Exclusive use of something shared: a worktree, an environment, a deploy slot.                                 |
 | **outcome**     | `@swamp/factory/outcome`     | What happened after the work finished: it held up, was reverted, or came back.                                |
 
+The first three have their own pages: [item](ledgers/item/README.md),
+[findings](ledgers/findings/README.md) and
+[evidence](ledgers/evidence/README.md).
+
 Every ledger:
 
 - **names exactly what it judged,** a _subject_ such as `plan:wi-42@v3#1` or
@@ -123,11 +127,13 @@ judgedAt != null && (lifecycle.since == null || judgedAt > lifecycle.since)
 
 Each item has its own instance of each ledger, named `<item>-<ledger>`, such as
 `wi-42-findings`. Your factory gives it its settings with `open(settings)`
-before anything is judged. Opening it again with the same settings does nothing,
-and with others is refused. They stay as they were, so changing your factory
-does not change items already moving through it. To change one on purpose, call
-the ledger's `repin` with the new settings. Every entry records which version of
-the settings it was judged under.
+before anything is judged. Opening it again with the settings it has, or with
+its first ones, does nothing, so a stage can be tried again even after someone
+changed them. Any others are refused. They stay as they were, so changing your
+factory does not change items already moving through it. To change one on
+purpose, call the ledger's `repin` with the new settings, which cannot leave out
+a kind of subject the ledger has already judged. Every entry records which
+version of the settings it was judged under.
 
 Ledgers call the item; the item never calls a ledger. Calls in both directions
 could each wait for the other's lock until they time out.
@@ -294,16 +300,38 @@ export const extension = {
 };
 ```
 
-The gate reads the summary fields agreed for the findings and approval ledgers,
-which are not built yet. Helpers that write these conditions for you are
-planned.
+The approval ledger this gate reads is not built yet. Helpers that write these
+conditions for you are planned.
 
 - **Check more than `blocking == 0`.** Nothing blocks when no checker has
   reported, or when one failed to run, so also require `missingVerifiers` and
   `errored` to be 0.
-- **List your working states.** Each needs a timer and the `<name>_stalled`
-  transition to `needs_attention`, so a stage that fails or goes quiet always
-  ends up in front of a person.
+- **Leave notes to the ledgers.** A workflow should not call the item's `note`
+  itself: it cannot set `judgedAt`, since a workflow expression refuses
+  `string(now())`, and a gate would read a claim nobody recorded.
+- **Limit who can run the parts directly.** Swamp cannot yet tell an item which
+  behavior is calling it, so anyone who can run the item can write a note by
+  hand and open a gate, and anyone who can run `findings.record` can write under
+  any checker's name. Under `swamp serve`, grant people `run` on your workflows
+  and not on the item or its ledgers: by default a workflow's own steps are not
+  checked again. With `--steps-require-explicit-grant` they are, so whoever runs
+  the workflow needs both. Someone using the repository locally has no such
+  limit.
+- **Ask for proof where it matters.** Where a gate needs to know a check really
+  ran, also gate on evidence, and name the behavior `type` that must have run
+  it.
+- **Compare `judgedAt`, never `createdAt`,** to ask for fresh work. `summary`
+  and `repin` write the note again without anything being judged again.
+- **An empty list has nothing to judge.** For a kind whose settings require
+  nothing, `judgedAt` stays null until something is recorded, so leave the
+  freshness condition out of its gate. Run the ledger's `summary` once so that
+  there is a note to read.
+- **List your working states.** A state that waits is one too when its stage
+  first does something that can fail, such as sending the request. If a signal
+  only copies the state somewhere, list that state in `nonWorkingStages`. Each
+  working state needs a timer and the `<name>_stalled` transition to
+  `needs_attention`, so a stage that fails or goes quiet always ends up in front
+  of a person.
 - **Let people resume.** `needs_attention` is not a final state and has a way
   back to work. Every `limit` lists it in `resetOn`, so a person who steps in
   gets a fresh set of tries.

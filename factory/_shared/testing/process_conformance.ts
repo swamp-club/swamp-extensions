@@ -30,13 +30,22 @@ export interface Process {
     final?: readonly string[];
     transitions: Readonly<Record<string, ProcessTransition>>;
     timers?: readonly { in: string; after: string; run: string }[];
+    triggers?: readonly {
+      on: { schedule: string } | { transition: { to: string; type?: string } };
+      signal?: unknown;
+    }[];
   };
   /**
    * The states in which the factory itself is doing something, and so can get
-   * stuck. Waiting for a person or watching a finished item is not one. The
-   * suite cannot tell from the lifecycle, so the factory says.
+   * stuck. Waiting for a person is one when the stage first does something that
+   * can fail, such as sending the request.
    */
   workingStates: readonly string[];
+  /**
+   * States that send a signal and still are not working ones, as when a signal
+   * only copies the state to a tracker.
+   */
+  nonWorkingStages?: readonly string[];
 }
 
 /** Where an item goes when a stage fails, for a person to look at. */
@@ -47,7 +56,22 @@ const ITEM_METHODS: readonly string[] = [...ITEM_HOUSEKEEPING, "open"];
 
 const NOTE_READ = /self\.data\[\s*["'](note-[^"']*)["']\s*\]/g;
 const NOTE_NAME = /^note-[a-z][a-z0-9]*(-[a-z0-9]+)*-[a-z][a-z0-9_]*$/;
+const CREATED_AT = /\.\s*createdAt\b|\[\s*["']createdAt["']\s*\]/;
 const HAS_ON_INDEX = /\bhas\(\s*self\s*\.\s*data\s*\[/;
+
+/** Whether a condition that asks for fresh work misses a case that throws. */
+function freshnessGap(when: string): string | undefined {
+  if (!/\bjudgedAt\b/.test(when) || !/\blifecycle\.since\b/.test(when)) return;
+  const text = when.replaceAll(/\s+/g, "");
+  const reads = new Set(
+    [...text.matchAll(/self\.data\[["'][^"']*["']\]\.attributes\.judgedAt/g)]
+      .map((m) => m[0]),
+  );
+  for (const read of reads) {
+    if (!text.includes(`${read}!=null`)) return "judgedAt != null";
+  }
+  if (!text.includes("lifecycle.since==null")) return "lifecycle.since == null";
+}
 
 /** Whether the condition compares this field of the note's summary with 0. */
 function requiresZero(when: string, note: string, field: string): boolean {
@@ -71,7 +95,8 @@ export function assertProcessConformance(
   process: Process,
   prefix: string,
 ): void {
-  const { states, transitions, final = [], timers = [] } = process.lifecycle;
+  const { states, transitions, final = [], timers = [], triggers = [] } =
+    process.lifecycle;
 
   // housekeeping: ledgers can write to the item in every state.
   for (const method of ITEM_HOUSEKEEPING) {
@@ -108,6 +133,15 @@ export function assertProcessConformance(
       !HAS_ON_INDEX.test(when),
       `gates: "${method}" uses has() on self.data["..."], which always fails; test for the note with != null`,
     );
+    assert(
+      !CREATED_AT.test(when),
+      `gates: "${method}" reads createdAt, which summary and repin move without anything being judged again; use judgedAt`,
+    );
+    const gap = freshnessGap(when);
+    assert(
+      !gap,
+      `gates: "${method}" compares judgedAt with lifecycle.since without ${gap}`,
+    );
     const notes = new Set([...when.matchAll(NOTE_READ)].map((m) => m[1]));
     for (const note of notes) {
       assert(
@@ -130,7 +164,26 @@ export function assertProcessConformance(
 
   // stalls: a failed or silent stage always ends up in front of a person.
   const stalled = `${prefix}_stalled`;
-  for (const state of process.workingStates) {
+  const { workingStates, nonWorkingStages = [] } = process;
+  assert(
+    workingStates.length > 0,
+    "stalls: workingStates is empty, so nothing notices a stage that is stuck",
+  );
+  for (const state of nonWorkingStages) {
+    assert(
+      states.includes(state) && !workingStates.includes(state),
+      `stalls: "${state}" in nonWorkingStages is not a state, or is a working one`,
+    );
+  }
+  for (const { on, signal } of triggers) {
+    if (!signal || !("transition" in on) || on.transition.type) continue;
+    const { to } = on.transition;
+    assert(
+      workingStates.includes(to) || nonWorkingStages.includes(to),
+      `stalls: entering "${to}" signals a stage, so list it in workingStates, or in nonWorkingStages if nothing there can get stuck`,
+    );
+  }
+  for (const state of workingStates) {
     assert(states.includes(state), `stalls: "${state}" is not a state`);
     assert(!final.includes(state), `stalls: "${state}" is final`);
     const transition = transitions[stalled];

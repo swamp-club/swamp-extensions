@@ -17,7 +17,7 @@ import { assertEquals, assertRejects } from "@std/assert";
 import { z } from "zod";
 import type { LedgerContext } from "./context.ts";
 import { FactoryError } from "./errors.ts";
-import { openSettings } from "./settings.ts";
+import { openSettings, repinSettings } from "./settings.ts";
 
 const Schema = z.object({
   block: z.record(z.string(), z.unknown()).optional(),
@@ -39,11 +39,15 @@ function ledger(globalArgs: Record<string, unknown> = {}) {
       return Promise.resolve({ name });
     },
   } as unknown as LedgerContext;
-  return (settings: Record<string, unknown>, hasEntries = false) =>
-    openSettings(context, Schema, () => {}, settings, {
-      by: { kind: "person", id: "tester" },
-      verified: false,
-    }, hasEntries);
+  const who = {
+    by: { kind: "person" as const, id: "tester" },
+    verified: false,
+  };
+  const open = (settings: Record<string, unknown>, hasEntries = false) =>
+    openSettings(context, Schema, () => {}, settings, who, hasEntries);
+  const repin = (settings: Record<string, unknown>) =>
+    repinSettings(context, Schema, () => {}, settings, who);
+  return Object.assign(open, { repin, data });
 }
 
 async function refused(run: Promise<unknown>): Promise<void> {
@@ -64,4 +68,29 @@ Deno.test("openSettings: settings from creation, or entries, are already in use"
   await refused(ledger({ names: ["a"] })({ names: ["b"] }));
   await ledger({ names: ["a"] })({ names: ["a"] });
   await refused(ledger()({ names: ["b"] }, true));
+});
+
+Deno.test("openSettings: after repins, the first settings change nothing", async () => {
+  const opened = ledger();
+  await opened({ names: ["a"] });
+  const created = ledger({ names: ["a"] });
+  for (const open of [opened, created]) {
+    await open.repin({ names: ["b"] });
+    await open.repin({ names: ["c"] });
+    assertEquals(await open({ names: ["a"] }), {
+      settings: { names: ["c"] },
+      settingsVersion: 3,
+    });
+    await refused(open({ names: ["b"] }));
+  }
+});
+
+Deno.test("openSettings: a record that lost its first settings matches nothing", async () => {
+  const open = ledger();
+  await open({ names: ["a"] });
+  const { firstSettings: _, ...rest } = open.data.get("settings-main")!;
+  open.data.set("settings-main", rest);
+  await open.repin({ names: ["b"] });
+  await refused(open({ names: ["a"] }));
+  await refused(open({}));
 });

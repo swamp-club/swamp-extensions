@@ -108,6 +108,22 @@ Deno.test("process@1: only a gate that takes findings as clean needs all three",
   ) assertProcessConformance(gate(condition), "demo");
 });
 
+const note = 'self.data["note-findings-plan"].attributes';
+const fresh = `${note}.judgedAt != null && ` +
+  `(lifecycle.since == null || ${note}.judgedAt > lifecycle.since)`;
+const signals = (...to: string[]) => ({
+  triggers: to.map((state) => ({
+    on: { transition: { to: state } },
+    signal: { workflow: `demo-${state}`, key: "enter" },
+  })),
+});
+
+Deno.test("process@1: a gate on fresh work and signals for its stages pass", () => {
+  assertProcessConformance(gate(`${clean} && ${fresh}`), "demo");
+  const mirrored = process({}, signals("planning", "building", "done"));
+  assertProcessConformance({ ...mirrored, nonWorkingStages: ["done"] }, "demo");
+});
+
 Deno.test("process@1: new and a watching state with its own timer are not working states", () => {
   const all = [...states, "watching"];
   const watched = process({
@@ -159,6 +175,30 @@ const BROKEN: Record<string, [Process, string]> = {
     gate(`has(self.data["note-findings-plan"].attributes) && ${clean}`),
     "uses has()",
   ],
+  "judges freshness by createdAt": [
+    gate(`${clean} && ${note}.createdAt > lifecycle.since`),
+    "reads createdAt",
+  ],
+  "judges freshness by an indexed createdAt": [
+    gate(`${clean} && ${note}["createdAt"] > lifecycle.since`),
+    "reads createdAt",
+  ],
+  "compares a judgedAt that can be null": [
+    gate(`lifecycle.since == null || ${note}.judgedAt > lifecycle.since`),
+    "without judgedAt != null",
+  ],
+  "guards another note's judgedAt": [
+    gate(
+      `${fresh} && ${
+        fresh.replaceAll("findings", "evidence").replace(/^.*?&& /, "")
+      }`,
+    ),
+    "without judgedAt != null",
+  ],
+  "forgets an item that has not moved": [
+    gate(`${note}.judgedAt != null && ${note}.judgedAt > lifecycle.since`),
+    "without lifecycle.since == null",
+  ],
   "ignores missing verifiers": [
     gate(`${summary}.blocking == 0 && ${summary}.errored == 0`),
     "without checking missingVerifiers",
@@ -188,6 +228,18 @@ const BROKEN: Record<string, [Process, string]> = {
   "has a working state without a timer": [
     process({}, { timers: good.lifecycle.timers?.slice(1) }),
     'stalls: "planning" has no timer',
+  ],
+  "has no working states": [
+    { ...good, workingStates: [] },
+    "workingStates is empty",
+  ],
+  "signals a stage it does not call working": [
+    { ...process({}, signals("building")), workingStates: ["planning"] },
+    'entering "building" signals a stage',
+  ],
+  "calls a state both working and not": [
+    { ...good, nonWorkingStages: ["building"] },
+    "or is a working one",
   ],
   "names a working state it does not have": [
     { ...good, workingStates: ["plannning"] },

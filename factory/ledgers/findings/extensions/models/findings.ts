@@ -1,0 +1,624 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type Attribution,
+  attributionFrom,
+  AttributionSchema,
+  type By,
+  BySchema,
+} from "./_lib/factory/by.ts";
+import type { CelContext, LedgerContext } from "./_lib/factory/context.ts";
+import { FactoryError } from "./_lib/factory/errors.ts";
+import { type Judged, kept, SubjectStore } from "./_lib/factory/ledger.ts";
+import {
+  type Judgement,
+  oldestOf,
+  saveAndNote,
+  saveAndNoteAll,
+} from "./_lib/factory/note.ts";
+import { RuleSet, type RuleSpec } from "./_lib/factory/rules.ts";
+import {
+  effectiveSettings,
+  openSettings,
+  parseSettings,
+  PinnedSettingsSchema,
+  repinSettings,
+  settingsCheck,
+} from "./_lib/factory/settings.ts";
+import {
+  formatSubject,
+  parseOwnSubject,
+  parseSubject,
+  type Subject,
+} from "./_lib/factory/subject.ts";
+import { TeamData, TeamSchemaSchema } from "./_lib/factory/team_data.ts";
+import { findingIds } from "./_lib/finding_id.ts";
+
+const LEDGER = "findings";
+
+/** Safe in a data name and, as `verifiers.<name>`, in a gate. */
+const VerifierName = z.string().regex(
+  /^[a-z][a-z0-9_-]*$/,
+  "lowercase letters, digits, underscores and hyphens",
+);
+const SubjectKind = z.string().regex(/^[a-z][a-z0-9_]*$/);
+
+const SettingsSchema = z.object({
+  /** Who must report on each kind of subject. An empty list is a choice. */
+  requiredVerifiers: z.record(SubjectKind, z.array(VerifierName)).optional(),
+  /** The scale, worst first. */
+  severities: z.array(z.string().min(1)).min(1).default([
+    "critical",
+    "high",
+    "medium",
+    "low",
+  ]),
+  /** Which severities block. */
+  blocking: z.array(z.string()).default(["critical", "high"]),
+  /** Also block an open finding when this is true. */
+  blockWhen: z.string().optional(),
+  /** Who may dispose of a finding, and how. Nobody can without it. */
+  acceptWhen: z.string().optional(),
+  /** `stop` reports `repeated` when a round has the last one's blockers. */
+  sameBlockersTwice: z.enum(["allow", "stop"]).default("allow"),
+  /** The shape of a finding's `data`. */
+  dataSchema: TeamSchemaSchema.optional(),
+  /** The same for one verifier's findings, by verifier. */
+  kindSchemas: z.record(VerifierName, TeamSchemaSchema).optional(),
+}).strict();
+type Settings = z.infer<typeof SettingsSchema>;
+
+const RULES: Record<"blockWhen" | "acceptWhen", RuleSpec> = {
+  blockWhen: { variables: ["finding", "subject", "verifier"], failsAs: true },
+  acceptWhen: {
+    variables: ["finding", "subject", "verifier", "actor", "disposition"],
+    failsAs: false,
+  },
+};
+
+const DISPOSITIONS = [
+  "open",
+  "accepted",
+  "wont_fix",
+  "deferred",
+  "rejected",
+  "resolved",
+] as const;
+type Disposition = typeof DISPOSITIONS[number];
+
+const LocationSchema = z.object({
+  path: z.string().min(1),
+  line: z.number().int().min(1).optional(),
+}).strict();
+
+/** A finding as a checker reports it. */
+const ReportedSchema = z.object({
+  rule: z.string().min(1).optional().describe(
+    "The checker's own name for the problem, the same every time",
+  ),
+  severity: z.string(),
+  title: z.string().min(1),
+  detail: z.string().optional(),
+  location: LocationSchema.optional(),
+  tags: z.array(z.string()).default([]),
+  evidenceRefs: z.array(z.string()).default([]),
+  data: z.record(z.string(), z.unknown()).default({}),
+}).strict();
+
+const DisposedSchema = AttributionSchema.extend({
+  disposition: z.enum(DISPOSITIONS),
+  reason: z.string(),
+  at: z.string(),
+});
+
+const FindingSchema = ReportedSchema.extend({
+  id: z.string(),
+  dataSchemaVersion: z.string().optional(),
+  disposition: z.enum(DISPOSITIONS),
+  /** Who disposed of it, and why. */
+  disposed: DisposedSchema.optional(),
+  /** What was decided about it on an earlier version. It no longer counts. */
+  previousDisposition: DisposedSchema.extend({ subject: z.string() })
+    .optional(),
+});
+type Finding = z.infer<typeof FindingSchema>;
+
+const VERDICTS = ["pass", "fail", "error", "skipped"] as const;
+
+/** One verifier's full answer about a subject. */
+const AnswerSchema = AttributionSchema.extend({
+  verifier: z.string(),
+  verdict: z.enum(VERDICTS),
+  reason: z.string().optional(),
+  findings: z.array(FindingSchema),
+  settingsVersion: z.number().int(),
+  at: z.string(),
+});
+type Answer = z.infer<typeof AnswerSchema>;
+
+const store = new SubjectStore(AnswerSchema);
+
+interface Rules {
+  readonly settings: Settings;
+  readonly rules: RuleSet;
+  readonly data: TeamData;
+}
+
+function compile(context: CelContext, settings: Settings): Rules {
+  const unknown = settings.blocking.filter((s) =>
+    !settings.severities.includes(s)
+  );
+  if (unknown.length > 0) {
+    throw new FactoryError(
+      "settings_invalid",
+      `Settings are refused: blocking has ${
+        unknown.join(", ")
+      }, which severities does not`,
+    );
+  }
+  return {
+    settings,
+    rules: RuleSet.compile(context, RULES, {
+      blockWhen: settings.blockWhen,
+      acceptWhen: settings.acceptWhen,
+    }),
+    data: TeamData.compile(settings),
+  };
+}
+
+/** The same, for `open` and `repin`, which must say who has to report. */
+function compileComplete(context: CelContext, settings: Settings): Rules {
+  if (Object.keys(settings.requiredVerifiers ?? {}).length === 0) {
+    throw new FactoryError(
+      "settings_invalid",
+      "Settings are refused: requiredVerifiers must name each kind of subject to judge",
+    );
+  }
+  return compile(context, settings);
+}
+
+/**
+ * The verifiers a kind needs. A kind the settings leave out is refused, since
+ * with nobody required it would look clean before anyone had checked it.
+ */
+function requiredFor(settings: Settings, kind: string): string[] {
+  const required = settings.requiredVerifiers;
+  if (!required || !Object.hasOwn(required, kind)) {
+    throw new FactoryError(
+      "settings_invalid",
+      `requiredVerifiers says nothing about "${kind}"; list who must check it, or an empty list for nobody`,
+    );
+  }
+  return required[kind];
+}
+
+async function current(context: LedgerContext) {
+  const { settings, settingsVersion } = await effectiveSettings(
+    context,
+    SettingsSchema,
+  );
+  return { ...compile(context, settings), settingsVersion };
+}
+
+function blocks(
+  { settings, rules }: Rules,
+  subject: Subject,
+  verifier: string,
+  finding: Finding,
+): boolean {
+  if (finding.disposition !== "open") return false;
+  return settings.blocking.includes(finding.severity) ||
+    // Judged on a scale the team has since replaced.
+    !settings.severities.includes(finding.severity) ||
+    rules.evaluate("blockWhen", { finding, subject, verifier })?.value === true;
+}
+
+function blockers(
+  rules: Rules,
+  subject: Subject,
+  answers: readonly Answer[],
+): Set<string> {
+  return new Set(
+    answers.flatMap(({ verifier, findings }) =>
+      findings.filter((f) => blocks(rules, subject, verifier, f))
+        .map((f) => `${verifier}:${f.id}`)
+    ),
+  );
+}
+
+/** The newest subject of the same kind judged in an earlier round. */
+function lastRound(
+  all: readonly Judged<Answer>[],
+  subject: Subject,
+): Judged<Answer> | undefined {
+  let last: { round: number; judged: Judged<Answer> } | undefined;
+  for (const judged of all) {
+    const { kind, round } = parseSubject(judged.subject);
+    if (kind !== subject.kind || round >= subject.round) continue;
+    if (!last || round > last.round) last = { round, judged };
+  }
+  return last?.judged;
+}
+
+/** What the answers about a subject come to, for a gate to read. */
+function judge(
+  rules: Rules,
+  all: readonly Judged<Answer>[],
+  subject: Subject,
+): Judgement {
+  const required = requiredFor(rules.settings, subject.kind);
+  const text = formatSubject(subject);
+  const answers = all.find((j) => j.subject === text)?.entries ?? [];
+  const counted = required.map((name) =>
+    answers.find((a) => a.verifier === name && a.verdict !== "skipped")
+  );
+  const missing = counted.filter((answer) => !answer).length;
+  const blocking = blockers(rules, subject, answers);
+
+  let repeated = false;
+  if (
+    rules.settings.sameBlockersTwice === "stop" && missing === 0 &&
+    blocking.size > 0
+  ) {
+    const last = lastRound(all, subject);
+    const before = last &&
+      blockers(rules, parseSubject(last.subject), last.entries);
+    repeated = before?.size === blocking.size && before.isSupersetOf(blocking);
+  }
+  return {
+    summary: {
+      blocking: blocking.size,
+      open: answers.flatMap((a) => a.findings)
+        .filter((f) => f.disposition === "open").length,
+      missingVerifiers: missing,
+      errored: answers.filter((a) => a.verdict === "error").length,
+      verifiers: Object.fromEntries(
+        answers.map((a) => [a.verifier, a.verdict]),
+      ),
+      ...(repeated ? { repeated: true } : {}),
+    },
+    judgedAt: oldestOf(
+      (required.length > 0 ? counted : answers).map((a) => a?.at),
+    ),
+  };
+}
+
+/** Saves, then writes what the subject comes to onto the item. */
+function report(
+  context: LedgerContext,
+  rules: Rules,
+  subject: Subject,
+  save: () => Promise<void> = () => Promise.resolve(),
+): Promise<void> {
+  return saveAndNote(context, LEDGER, subject, async () => {
+    await save();
+    return judge(rules, await store.all(context), subject);
+  });
+}
+
+function own(text: string, context: LedgerContext): Subject {
+  return parseOwnSubject(text, context.definition.name, LEDGER);
+}
+
+interface Report {
+  subject: string;
+  verifier: string;
+  verdict: typeof VERDICTS[number];
+  reason?: string;
+  findings: z.infer<typeof ReportedSchema>[];
+  by?: By;
+}
+
+/** Refuses an answer that contradicts itself, rather than guessing. */
+function requireSound(answer: Report, settings: Settings): void {
+  const { verdict, findings } = answer;
+  const refuse = (why: string) =>
+    new FactoryError("answer_invalid", `"${answer.verifier}" ${why}`);
+  if (verdict === "fail" && findings.length === 0) {
+    throw refuse("failed without a finding, so nothing would block");
+  }
+  if (verdict === "error" || verdict === "skipped") {
+    if (findings.length > 0) throw refuse(`has findings with "${verdict}"`);
+    if (!answer.reason) throw refuse(`gives no reason for "${verdict}"`);
+  }
+  const scale = settings.severities;
+  const unknown = findings.find((f) => !scale.includes(f.severity));
+  if (unknown) {
+    throw refuse(
+      `uses the severity "${unknown.severity}"; the scale is ${
+        scale.join(", ")
+      }`,
+    );
+  }
+}
+
+/** Whether a verifier that ran again on the same version means the same thing. */
+function unchanged(a: Finding, b: z.infer<typeof ReportedSchema>): boolean {
+  return a.severity === b.severity && a.title === b.title &&
+    a.location?.path === b.location?.path &&
+    a.location?.line === b.location?.line;
+}
+
+/** The answer's findings with ids, and what was decided about each before. */
+async function identified(
+  answer: Report,
+  data: TeamData,
+  all: readonly Judged<Answer>[],
+  subject: Subject,
+): Promise<Finding[]> {
+  const ids = await findingIds(answer.verifier, answer.findings);
+  const last = lastRound(all, subject);
+  const find = (judged: Judged<Answer> | undefined, id: string) =>
+    judged?.entries.find((a) => a.verifier === answer.verifier)
+      ?.findings.find((f) => f.id === id);
+  const now = all.find((j) => j.subject === formatSubject(subject));
+  return answer.findings.map((reported, i) => {
+    const id = ids[i];
+    const version = data.validate(reported.data, answer.verifier);
+    const same = find(now, id);
+    const keep = same?.disposed && unchanged(same, reported);
+    const before = find(last, id);
+    const previous = before?.disposed
+      ? { ...before.disposed, subject: last!.subject }
+      : before?.previousDisposition;
+    return {
+      ...reported,
+      id,
+      ...(version ? { dataSchemaVersion: version } : {}),
+      disposition: keep ? same.disposition : "open",
+      ...(keep ? { disposed: same.disposed } : {}),
+      ...(previous ? { previousDisposition: previous } : {}),
+    };
+  });
+}
+
+function requireAllowed(
+  rules: Rules,
+  subject: Subject,
+  verifier: string,
+  finding: Finding,
+  disposition: Disposition,
+  attribution: Attribution,
+): void {
+  if (disposition === "open") return;
+  const { by, ...rest } = attribution;
+  const outcome = rules.rules.evaluate("acceptWhen", {
+    finding,
+    subject,
+    verifier,
+    actor: { ...by, ...rest },
+    disposition,
+  });
+  if (outcome?.value) return;
+  throw new FactoryError(
+    "not_allowed",
+    `"${by.id}" may not mark a finding ${disposition}: ${
+      outcome === undefined
+        ? "no acceptWhen rule is set, so nobody can"
+        : outcome.failure ?? "acceptWhen does not allow it"
+    }`,
+  );
+}
+
+const done = () => ({ dataHandles: [] });
+const SettingsArgument = z.record(z.string(), z.unknown());
+
+/** Problems found about a subject, by whom, and what was done about each. */
+export const model = {
+  type: "@swamp/factory/findings",
+  version: "2026.12.22.1",
+  globalArguments: SettingsSchema,
+  resources: {
+    ...store.resources,
+    settings: kept("The settings in force", PinnedSettingsSchema),
+    view: {
+      description: "What show returns",
+      schema: z.record(z.string(), z.unknown()),
+      lifetime: "infinite" as const,
+      garbageCollection: 5,
+    },
+  },
+  checks: { settings: settingsCheck(SettingsSchema, compile) },
+  methods: {
+    open: {
+      description: "Give the ledger its settings, before anything is judged",
+      arguments: z.object({ settings: SettingsArgument }),
+      execute: async (
+        args: { settings: Record<string, unknown> },
+        context: LedgerContext,
+      ) => {
+        await openSettings(
+          context,
+          SettingsSchema,
+          compileComplete,
+          args.settings,
+          attributionFrom(context),
+          !await store.isEmpty(context),
+        );
+        return done();
+      },
+    },
+    record: {
+      description:
+        "Record a verifier's full answer about a subject, in place of its last one",
+      arguments: z.object({
+        subject: z.string().describe("<kind>:<item>@<digest>#<round>"),
+        verifier: VerifierName,
+        verdict: z.enum(VERDICTS),
+        reason: z.string().min(1).optional().describe(
+          "Needed when the verdict is error or skipped",
+        ),
+        findings: z.array(ReportedSchema).default([]),
+        by: BySchema.optional(),
+      }),
+      execute: async (args: Report, context: LedgerContext) => {
+        const subject = own(args.subject, context);
+        const rules = await current(context);
+        requiredFor(rules.settings, subject.kind);
+        requireSound(args, rules.settings);
+        const attribution = attributionFrom(context, args.by);
+        const all = await store.all(context);
+        const findings = await identified(args, rules.data, all, subject);
+        const answers = await store.entries(context, subject);
+        await report(
+          context,
+          rules,
+          subject,
+          () =>
+            store.save(context, subject, [
+              ...answers.filter((a) => a.verifier !== args.verifier),
+              {
+                verifier: args.verifier,
+                verdict: args.verdict,
+                ...(args.reason ? { reason: args.reason } : {}),
+                findings,
+                ...attribution,
+                settingsVersion: rules.settingsVersion,
+                at: new Date().toISOString(),
+              },
+            ]),
+        );
+        return done();
+      },
+    },
+    dispose: {
+      description:
+        "Decide what happens to a finding, when acceptWhen allows it. It holds for this version only",
+      arguments: z.object({
+        subject: z.string(),
+        verifier: VerifierName,
+        finding: z.string().describe("The finding's id"),
+        disposition: z.enum(DISPOSITIONS),
+        reason: z.string().min(1),
+        by: BySchema.optional(),
+      }),
+      execute: async (
+        args: {
+          subject: string;
+          verifier: string;
+          finding: string;
+          disposition: Disposition;
+          reason: string;
+          by?: By;
+        },
+        context: LedgerContext,
+      ) => {
+        const subject = own(args.subject, context);
+        const rules = await current(context);
+        const answers = await store.entries(context, subject);
+        const finding = answers.find((a) => a.verifier === args.verifier)
+          ?.findings.find((f) => f.id === args.finding);
+        if (!finding) {
+          throw new FactoryError(
+            "finding_unknown",
+            `"${args.verifier}" has no finding "${args.finding}" about "${args.subject}"`,
+          );
+        }
+        const attribution = attributionFrom(context, args.by);
+        requireAllowed(
+          rules,
+          subject,
+          args.verifier,
+          finding,
+          args.disposition,
+          attribution,
+        );
+        const next: Finding = {
+          ...finding,
+          disposition: args.disposition,
+          disposed: {
+            ...attribution,
+            disposition: args.disposition,
+            reason: args.reason,
+            at: new Date().toISOString(),
+          },
+        };
+        await report(context, rules, subject, () =>
+          store.save(
+            context,
+            subject,
+            answers.map((a) =>
+              a.verifier === args.verifier
+                ? {
+                  ...a,
+                  findings: a.findings.map((f) => f === finding ? next : f),
+                }
+                : a
+            ),
+          ));
+        return done();
+      },
+    },
+    summary: {
+      description: "Write the subject's note again, after something failed",
+      arguments: z.object({ subject: z.string() }),
+      execute: async (args: { subject: string }, context: LedgerContext) => {
+        const subject = own(args.subject, context);
+        const rules = await current(context);
+        requiredFor(rules.settings, subject.kind);
+        await report(context, rules, subject);
+        return done();
+      },
+    },
+    repin: {
+      description: "Change the settings, and judge everything by the new ones",
+      arguments: z.object({ settings: SettingsArgument }),
+      execute: async (
+        args: { settings: Record<string, unknown> },
+        context: LedgerContext,
+      ) => {
+        const rules = compileComplete(
+          context,
+          parseSettings(SettingsSchema, args.settings),
+        );
+        const all = await store.all(context);
+        const subjects = all.map((j) => own(j.subject, context));
+        for (const { kind } of subjects) requiredFor(rules.settings, kind);
+        await saveAndNoteAll(context, LEDGER, subjects, async () => {
+          await repinSettings(
+            context,
+            SettingsSchema,
+            compileComplete,
+            args.settings,
+            attributionFrom(context),
+          );
+          return (subject) => Promise.resolve(judge(rules, all, subject));
+        });
+        return done();
+      },
+    },
+    show: {
+      description: "Every subject judged, with each answer and its findings",
+      kind: "read" as const,
+      arguments: z.object({}),
+      execute: async (_args: unknown, context: LedgerContext) => {
+        const rules = await current(context);
+        const all = await store.all(context);
+        const handle = await context.writeResource("view", "view-main", {
+          ledger: LEDGER,
+          item: context.definition.name.slice(0, -`-${LEDGER}`.length),
+          settingsVersion: rules.settingsVersion,
+          subjects: all.map((judged) => ({
+            ...judged,
+            summary: judge(rules, all, parseSubject(judged.subject)).summary,
+          })),
+        });
+        return { dataHandles: [handle] };
+      },
+    },
+  },
+};

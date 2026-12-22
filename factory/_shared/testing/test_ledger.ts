@@ -16,7 +16,7 @@
 import { z } from "zod";
 import { attributionFrom, AttributionSchema } from "../lib/by.ts";
 import type { CelContext, LedgerContext } from "../lib/context.ts";
-import { errorCodeOf } from "../lib/errors.ts";
+import { errorCodeOf, FactoryError } from "../lib/errors.ts";
 import {
   type Judgement,
   oldestOf,
@@ -46,9 +46,12 @@ import type { LedgerModel } from "./ledger_host.ts";
 /** A way to break the test ledger, one for each rule of `ledger@1`. */
 export type Flaw =
   | "accepts any item"
+  | "accepts incomplete settings"
   | "calls another ledger"
   | "counts stale entries"
   | "dates a note by its newest entry"
+  | "drops a judged kind on repin"
+  | "drops a judged kind too late"
   | "has no open"
   | "has no show"
   | "hides a failed note"
@@ -57,8 +60,10 @@ export type Flaw =
   | "judges again on summary"
   | "keeps the note on repin"
   | "keeps the old note while saving"
+  | "open undoes a repin"
   | "opens on a throwing rule"
   | "opens over other settings"
+  | "refuses open after a repin"
   | "repins one kind only"
   | "skips rules in methods"
   | "writes no note";
@@ -68,8 +73,10 @@ const LEDGER = "marks";
 const SettingsSchema = z.object({
   blockWhen: z.string().optional(),
   allowWhen: z.string().optional(),
-  /** Titles there must be a mark for. */
-  required: z.array(z.string()).default([]),
+  /** Titles there must be a mark for; the ledger must be told, even if none. */
+  required: z.array(z.string()).optional(),
+  /** The kinds of subject it judges; all of them when left out. */
+  kinds: z.array(z.string()).optional(),
   dataSchema: TeamSchemaSchema.optional(),
 }).strict();
 type Settings = z.infer<typeof SettingsSchema>;
@@ -111,6 +118,16 @@ export function testLedger(flaw?: Flaw): LedgerModel {
     data: TeamData.compile(settings),
   });
 
+  /** What `open`, `repin` and `record` also ask of settings. */
+  function requireComplete(settings: Settings): void {
+    if (settings.required || flaw === "accepts incomplete settings") return;
+    throw new FactoryError("settings_invalid", "Settings need required");
+  }
+  const compileComplete = (context: CelContext, settings: Settings) => {
+    requireComplete(settings);
+    return compile(context, settings);
+  };
+
   async function open(context: LedgerContext) {
     const effective = await effectiveSettings(context, SettingsSchema);
     const settings = flaw === "skips rules in methods"
@@ -148,9 +165,10 @@ export function testLedger(flaw?: Flaw): LedgerModel {
       mark.blocks || rules.evaluate("blockWhen", { mark, subject })?.value ||
       rules.evaluate("allowWhen", { mark, subject })?.value === false
     );
-    const missing = settings.required.filter((title) => !latest.has(title));
-    const counted = settings.required.length > 0
-      ? settings.required.map((title) => latest.get(title))
+    const required = settings.required ?? [];
+    const missing = required.filter((title) => !latest.has(title));
+    const counted = required.length > 0
+      ? required.map((title) => latest.get(title))
       : marks;
     const times = counted.map((mark) => mark?.at);
     return {
@@ -223,6 +241,10 @@ export function testLedger(flaw?: Flaw): LedgerModel {
       ) => {
         const attribution = attributionFrom(context);
         if (flaw === "opens over other settings") {
+          compileComplete(
+            context,
+            parseSettings(SettingsSchema, args.settings),
+          );
           await context.writeResource("settings", "settings-main", {
             ...attribution,
             settingsVersion: 1,
@@ -231,10 +253,23 @@ export function testLedger(flaw?: Flaw): LedgerModel {
           });
           return;
         }
+        const stored = await context.readResource("settings-main");
+        if (Number(stored?.settingsVersion) > 1) {
+          if (flaw === "refuses open after a repin") {
+            throw new FactoryError("already_open", "Repinned");
+          }
+          if (flaw === "open undoes a repin") {
+            await context.writeResource("settings", "settings-main", {
+              ...stored,
+              settings: args.settings,
+            });
+            return;
+          }
+        }
         await openSettings(
           context,
           SettingsSchema,
-          compile,
+          compileComplete,
           args.settings,
           attribution,
           await context.readResource("subjects-main") !== null,
@@ -258,7 +293,8 @@ export function testLedger(flaw?: Flaw): LedgerModel {
         context: LedgerContext,
       ) => {
         const subject = own(args.subject, context);
-        const { data, settingsVersion } = await open(context);
+        const { data, settings, settingsVersion } = await open(context);
+        requireComplete(settings);
         const dataSchemaVersion = data.validate(args.data);
         const key = `judged-${await subjectKey(subject)}`;
         const index = await context.readResource("subjects-main");
@@ -333,16 +369,28 @@ export function testLedger(flaw?: Flaw): LedgerModel {
         context: LedgerContext,
       ) => {
         const settings = parseSettings(SettingsSchema, args.settings);
-        const { rules } = compile(context, settings);
+        const { rules } = compileComplete(context, settings);
         const all = await judged(context);
         let subjects = all.map((j) => own(j.subject, context));
+        const requireKinds = () => {
+          const dropped = subjects.find(({ kind }) =>
+            settings.kinds && !settings.kinds.includes(kind)
+          );
+          if (!dropped || flaw === "drops a judged kind on repin") return;
+          throw new FactoryError(
+            "settings_invalid",
+            `Settings leave out ${dropped.kind}`,
+          );
+        };
+        if (flaw !== "drops a judged kind too late") requireKinds();
         if (flaw === "keeps the note on repin") subjects = [];
         if (flaw === "repins one kind only") subjects = subjects.slice(-1);
         await saveAndNoteAll(context, LEDGER, subjects, async () => {
+          requireKinds();
           await repinSettings(
             context,
             SettingsSchema,
-            compile,
+            compileComplete,
             args.settings,
             attributionFrom(context),
           );

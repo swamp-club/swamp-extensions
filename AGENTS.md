@@ -82,6 +82,9 @@ deno task generate:check  # fail if a copy was edited, is missing or is extra
 deno task test
 ```
 
+`factory/integration` runs the ledgers and a small process on the installed
+swamp, in temporary repos: `deno task test` there.
+
 A new factory extension's target in `verification/checks.yaml` also triggers on
 `factory/_shared/lib/`. A ledger passes `assertLedgerConformance` and a factory's
 process passes `assertProcessConformance`, both in `factory/_shared/testing/`.

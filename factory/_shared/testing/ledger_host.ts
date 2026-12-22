@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 import { createModelTestContext } from "@swamp-club/swamp-testing";
-import type { RunModelResult } from "../lib/context.ts";
+import type { DataRecord, RunModelResult } from "../lib/context.ts";
 import { parseSettings } from "../lib/settings.ts";
 import type { SuiteItem } from "./fake_item.ts";
 
@@ -48,6 +48,8 @@ export interface Call {
  */
 export class LedgerHost {
   readonly data = new Map<string, Record<string, unknown>>();
+  /** Records of other behaviors, by behavior, for `readModelData`. */
+  readonly records = new Map<string, DataRecord[]>();
   /** Every behavior the ledger called, as `definition.method`. */
   readonly called: string[] = [];
 
@@ -87,7 +89,13 @@ export class LedgerHost {
     try {
       await method.execute(
         method.arguments.parse(call.arguments) as never,
-        { ...context, initiatedBy, runModel } as never,
+        {
+          ...context,
+          initiatedBy,
+          runModel,
+          readModelData: (behavior: string) =>
+            Promise.resolve(this.records.get(behavior) ?? []),
+        } as never,
       );
     } catch (error) {
       failure = { error };
