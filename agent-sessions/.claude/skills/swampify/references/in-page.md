@@ -22,11 +22,14 @@ options with their figures, and each comparison, as you write them.
 - Say "things you keep asking your agent to do", never "chores" or "candidates".
   Print the fixed lines below as written.
 - Print exactly three status lines before the offer: the opening line, the
-  reading line and the offer line. Nothing between them: no line for reading a
-  reference, preparing prompts, scratch files, scripts, retries, or a command
-  that failed and was recovered, and none for waiting. When `assessed` finds an
-  empty or thin set, its message and its offer to widen the window take the
-  offer line's place; never hold them back.
+  reading line and the offer line. Nothing before the opening line: no line for
+  reading the brief, finding or pulling the extension, creating the behavior, or
+  telling which kick-off this is. A step that fails and cannot be recovered is
+  the exception: say what failed, in one line, and stop. Nothing between them:
+  no line for reading a reference, preparing prompts, scratch files, scripts,
+  retries, or a command that failed and was recovered, and none for waiting.
+  When `assessed` finds an empty or thin set, its message and its offer to widen
+  the window take the offer line's place; never hold them back.
 
 ## disclosed
 

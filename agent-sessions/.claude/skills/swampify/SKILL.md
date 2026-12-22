@@ -76,8 +76,10 @@ never by its wording:
   `Run: in the swamp start page, with the user's consent`, in a session whose
   first message, from `swamp start`, also ends
   `You run in the swamp start page, with the user's consent.` Either line
-  missing, or the brief's line anywhere else, and it is a plain kick-off. Set up
-  the behavior as the brief says, then read
+  missing, or the brief's line anywhere else, and it is a plain kick-off. Say
+  nothing about recognising an in-page kick-off, setting it up or reading its
+  rules; only a step that fails and cannot be recovered is said, in one line.
+  Set up the behavior as the brief says, then read
   [references/in-page.md](references/in-page.md) and follow it for the whole
   run: it replaces the disclosure, the reader questions and how each state ends.
 - **Marker, but unreadable lines**: say which line could not be read, and ask
