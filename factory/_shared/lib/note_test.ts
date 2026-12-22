@@ -17,7 +17,7 @@ import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { FakeItem } from "../testing/fake_item.ts";
 import type { ItemContext } from "./context.ts";
 import { FactoryError } from "./errors.ts";
-import { advanceSubject, noteName, writeNote } from "./note.ts";
+import { advanceSubject, noteName, oldestOf, writeNote } from "./note.ts";
 import { formatSubject } from "./subject.ts";
 
 function itemContext(): { item: FakeItem; context: ItemContext } {
@@ -45,7 +45,10 @@ Deno.test("note: rounds only rise, so an old digest does not come back", async (
   for (const digest of ["v1", "v2", "v1"]) {
     const subject = await advanceSubject(context, "wi-1", "plan", digest);
     seen.push(formatSubject(subject));
-    await writeNote(context, "approval", subject, { approved: true });
+    await writeNote(context, "approval", subject, {
+      summary: { approved: true },
+      judgedAt: null,
+    });
   }
   assertEquals(seen, ["plan:wi-1@v1#1", "plan:wi-1@v2#2", "plan:wi-1@v1#3"]);
   await advanceSubject(context, "wi-1", "commit", "abc");
@@ -58,20 +61,20 @@ Deno.test("note: a refusal keeps its code and any other failure throws", async (
   const old = await advanceSubject(context, "wi-1", "plan", "v1");
   const current = await advanceSubject(context, "wi-1", "plan", "v2");
   const stale = await assertRejects(
-    () => writeNote(context, "findings", old, {}),
+    () => writeNote(context, "findings", old),
     FactoryError,
   );
   assertEquals(stale.code, "subject_not_current");
   assertEquals(stale.message.split("[factory:").length, 2);
   item.failNoteIn = 1;
   const failed = await assertRejects(
-    () => writeNote(context, "findings", current, {}),
+    () => writeNote(context, "findings", current),
     FactoryError,
     "lock timeout",
   );
   assertEquals(failed.code, "item_call_failed");
   await assertRejects(
-    () => writeNote({}, "findings", current, {}),
+    () => writeNote({}, "findings", current),
     FactoryError,
     "runModel is not available",
   );
@@ -89,7 +92,7 @@ Deno.test("note: a digest that quotes a code cannot pass for one", async () => {
       }),
   };
   const error = await assertRejects(
-    () => writeNote(failing, "findings", subject, {}),
+    () => writeNote(failing, "findings", subject),
     FactoryError,
   );
   assertEquals(error.code, "item_call_failed");
@@ -99,7 +102,10 @@ Deno.test("advance: a retry keeps the notes and a new round voids them", async (
   const { item, context } = itemContext();
   const advance = (newRound?: boolean) =>
     advanceSubject(context, "wi-1", "commit", "abc", { newRound });
-  await writeNote(context, "findings", await advance(), { blocking: 0 });
+  await writeNote(context, "findings", await advance(), {
+    summary: { blocking: 0 },
+    judgedAt: null,
+  });
   assertEquals((await advance()).round, 1);
   assertEquals(item.summaryOf("findings", "commit"), { blocking: 0 });
   assertEquals((await advance(true)).round, 2);
@@ -118,4 +124,13 @@ Deno.test("advance: an item that does not return its subject is an error", async
     FactoryError,
     "did not return its subject",
   );
+});
+
+Deno.test("oldestOf: the weakest judgement decides, and a missing one is never fresh", () => {
+  assertEquals(
+    oldestOf(["2026-02-01", "2026-01-01", "2026-03-01"]),
+    "2026-01-01",
+  );
+  assertEquals(oldestOf(["2026-02-01", undefined]), null);
+  assertEquals(oldestOf([]), null);
 });

@@ -20,21 +20,34 @@ import {
 } from "./ledger_conformance.ts";
 import { type Flaw, testLedger } from "./test_ledger.ts";
 
-function marks(flaw?: Flaw): LedgerCase {
-  const mark = (subject: string, blocks: boolean) => ({
+function marks(flaw?: Flaw, sense: "blocks" | "allows" = "blocks"): LedgerCase {
+  const mark = (subject: string, blocks: boolean, title = "a mark") => ({
     method: "record",
-    arguments: { subject, title: "a mark", blocks },
+    arguments: { subject, title, blocks },
   });
+  const rule = sense === "blocks" ? "blockWhen" : "allowWhen";
   return {
     model: testLedger(flaw),
     ledger: "marks",
     kind: "plan",
     otherKind: "commit",
-    settings: {},
-    settingsWithRule: (expression) => ({ blockWhen: expression }),
+    settings: { required: ["a mark"] },
+    stricterSettings: { blockWhen: "true" },
+    badSettings: [{ settings: { unknown: 1 }, code: "settings_invalid" }],
+    rule: { sense, settings: (expression) => ({ [rule]: expression }) },
     clean: (subject) => mark(subject, false),
-    blocking: (subject) => mark(subject, true),
-    isBlocked: (summary) => summary.blocking !== 0,
+    closing: (subject) => mark(subject, true),
+    dispose: (subject) => ({
+      method: "dispose",
+      arguments: { subject, title: "a mark" },
+    }),
+    pair: {
+      settings: { required: ["one", "two"] },
+      first: (subject) => mark(subject, false, "one"),
+      second: (subject) => mark(subject, false, "two"),
+    },
+    isBlocked: (summary) =>
+      summary.blocking !== 0 || (summary.missing as string[]).length > 0,
   };
 }
 
@@ -42,16 +55,25 @@ Deno.test("ledger@1: a ledger built only from the shared code passes", async () 
   await assertLedgerConformance(marks());
 });
 
+Deno.test("ledger@1: a rule that must be true to open a gate passes too", async () => {
+  await assertLedgerConformance(marks(undefined, "allows"));
+});
+
 const FLAWS: Record<Flaw, string> = {
   "accepts any item": "subject:",
   "calls another ledger": "lock order:",
   "counts stale entries": "stale:",
+  "dates a note by its newest entry": "freshness:",
+  "has no open": "methods:",
   "has no show": "methods:",
   "hides a failed note": "note failure:",
   "ignores the author": "author:",
+  "judges again on dispose": "freshness:",
+  "judges again on summary": "freshness:",
   "keeps the note on repin": "repin:",
   "keeps the old note while saving": "note failure:",
   "opens on a throwing rule": "rules:",
+  "opens over other settings": "open:",
   "repins one kind only": "repin:",
   "skips rules in methods": "rules:",
   "writes no note": "note:",

@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { z } from "npm:zod@4.6.7";
 import type { ItemContext, ResourceHandle } from "./context.ts";
 import { errorCodeOf, FactoryError, withoutErrorCode } from "./errors.ts";
 import { formatSubject, parseSubject, type Subject } from "./subject.ts";
@@ -33,6 +34,84 @@ export function noteName(source: string, kind: string): string {
 /** The item's data name for the current subject of one kind. */
 export function currentSubjectName(kind: string): string {
   return `subject-${kind}`;
+}
+
+/**
+ * What the item keeps for each note. A gate reads `current` and `summary`, and
+ * `judgedAt` when it needs work done since the item entered its state.
+ */
+export const NoteSchema = z.object({
+  source: z.string(),
+  kind: z.string(),
+  subject: z.string(),
+  round: z.number().int().min(1),
+  /** When this note was written, which `summary` and `repin` also do. */
+  createdAt: z.string(),
+  /** How old the judgements behind the summary are; see `Judgement`. */
+  judgedAt: z.string().nullable(),
+  /** False once the item has moved on from the subject. */
+  current: z.boolean(),
+  /** Absent while a ledger is writing, and once the note is void. */
+  summary: z.record(z.string(), z.unknown()).optional(),
+});
+export type Note = z.infer<typeof NoteSchema>;
+
+/** What a ledger reports about a subject. */
+export interface Judgement {
+  readonly summary: Record<string, unknown>;
+  /**
+   * The oldest of the judgements the summary relies on, from `oldestOf`. Not
+   * the newest: one checker that ran again would make another checker's old
+   * result look fresh. Only a new judgement moves it, never a disposal,
+   * `summary` or `repin`, so work it out from the entries each time.
+   */
+  readonly judgedAt: string | null;
+}
+
+/**
+ * When the oldest of these was made, or null when there are none or one is
+ * missing. Pass the latest entry of each verifier or kind the settings
+ * require, or of every one there is when they require none. All must come from
+ * `toISOString`, so that they sort as text.
+ */
+export function oldestOf(
+  times: readonly (string | undefined)[],
+): string | null {
+  let oldest: string | null = null;
+  for (const time of times) {
+    if (time === undefined) return null;
+    if (oldest === null || time < oldest) oldest = time;
+  }
+  return oldest;
+}
+
+/** The note an item stores for a subject; pending without a judgement. */
+export function noteAbout(
+  source: string,
+  subject: Subject,
+  judgement?: Judgement,
+): Note {
+  return {
+    source,
+    kind: subject.kind,
+    subject: formatSubject(subject),
+    round: subject.round,
+    createdAt: new Date().toISOString(),
+    judgedAt: judgement?.judgedAt ?? null,
+    current: true,
+    ...(judgement ? { summary: judgement.summary } : {}),
+  };
+}
+
+/** What a note becomes when the item moves on from its subject. */
+export function voidNote(note: Note): Note {
+  const { summary: _, ...rest } = note;
+  return {
+    ...rest,
+    createdAt: new Date().toISOString(),
+    judgedAt: null,
+    current: false,
+  };
 }
 
 async function callItem(
@@ -64,7 +143,7 @@ async function callItem(
 
 /**
  * Writes a ledger's summary for a subject onto its item, where gates read it.
- * Without a summary the note is pending, and a gate that reads it stays
+ * Without a judgement the note is pending, and a gate that reads it stays
  * closed. Throws when the item refuses, so the ledger's own method fails too.
  *
  * To save something and report it, use `saveAndNote`.
@@ -73,20 +152,20 @@ export async function writeNote(
   context: ItemContext,
   source: string,
   subject: Subject,
-  summary?: Record<string, unknown>,
+  judgement?: Judgement,
 ): Promise<void> {
   noteName(source, subject.kind);
   await callItem(context, subject.id, "note", {
     source,
     subject: formatSubject(subject),
-    ...(summary ? { summary } : {}),
+    ...(judgement ?? {}),
   });
 }
 
 /**
  * Saves a ledger's data and reports it, in the one order that cannot leave a
  * gate open on old news: the note becomes pending, `save` runs, then the note
- * gets the summary `save` returns. Whatever fails, the gate stays closed until
+ * gets the judgement `save` returns. Whatever fails, the gate stays closed until
  * `summary` or another write finishes. A subject that is no longer current is
  * refused before anything is saved.
  */
@@ -94,7 +173,7 @@ export async function saveAndNote(
   context: ItemContext,
   source: string,
   subject: Subject,
-  save: () => Promise<Record<string, unknown>>,
+  save: () => Promise<Judgement>,
 ): Promise<void> {
   await writeNote(context, source, subject);
   await writeNote(context, source, subject, await save());
@@ -123,7 +202,7 @@ export async function saveAndNoteAll(
   source: string,
   subjects: readonly Subject[],
   save: () => Promise<
-    (subject: Subject) => Promise<Record<string, unknown>>
+    (subject: Subject) => Promise<Judgement>
   >,
 ): Promise<void> {
   const current: Subject[] = [];
@@ -137,9 +216,9 @@ export async function saveAndNoteAll(
       if (!moved) throw error;
     }
   }
-  const summarise = await save();
+  const judge = await save();
   for (const subject of current) {
-    await writeNote(context, source, subject, await summarise(subject));
+    await writeNote(context, source, subject, await judge(subject));
   }
 }
 

@@ -16,7 +16,8 @@
 import { z } from "zod";
 import { createModelTestContext } from "@swamp-club/swamp-testing";
 import type { RunModelResult } from "../lib/context.ts";
-import type { FakeItem } from "./fake_item.ts";
+import { parseSettings } from "../lib/settings.ts";
+import type { SuiteItem } from "./fake_item.ts";
 
 /** The parts of a swamp model the suites use. */
 export interface LedgerModel {
@@ -54,15 +55,16 @@ export class LedgerHost {
     readonly model: LedgerModel,
     readonly name: string,
     readonly settings: Record<string, unknown>,
-    readonly item: FakeItem,
+    readonly item: SuiteItem,
   ) {}
 
   #context(method: string) {
     return createModelTestContext({
-      globalArgs: this.model.globalArguments.parse(this.settings) as Record<
-        string,
-        unknown
-      >,
+      // Swamp refuses these before it runs a check or a method.
+      globalArgs: parseSettings(
+        this.model.globalArguments,
+        this.settings,
+      ) as Record<string, unknown>,
       definition: { name: this.name },
       methodName: method,
       storedResources: Object.fromEntries(this.data),
@@ -104,7 +106,12 @@ export class LedgerHost {
 
   /** What the ledger's checks say about its settings. */
   async checkErrors(): Promise<string[]> {
-    const { context } = this.#context("validate");
+    let context;
+    try {
+      ({ context } = this.#context("validate"));
+    } catch (error) {
+      return [(error as Error).message];
+    }
     const errors: string[] = [];
     for (const check of Object.values(this.model.checks ?? {})) {
       const result = await check.execute(context as never);

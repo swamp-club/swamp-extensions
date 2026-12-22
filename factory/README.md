@@ -99,9 +99,9 @@ the others.
 The **item** knows the current subject of each kind. Whatever produces a new
 version calls the item's `advance` with its digest, which starts a new round and
 voids every note about that kind. Calling it again with the same digest changes
-nothing, so a step that is tried again keeps its good notes. A stage that is
-entered again asks for a new round. The item refuses a note about any subject
-but the current one.
+nothing, so a step that is tried again, or a stage that is entered again, keeps
+its good notes. A person who wants something judged afresh can ask for a new
+round. The item refuses a note about any subject but the current one.
 
 ### How a ledger writes
 
@@ -109,14 +109,25 @@ A ledger first makes its note pending, then saves the entry, then writes the
 summary. A pending note has no summary, so if anything fails on the way the gate
 stays closed, and running the ledger's `summary` finishes the job.
 
+Every note also says when it was judged, in `judgedAt`. That is the time of the
+**oldest** result the summary relies on, so one checker that ran again does not
+make another checker's old result look new. Disposing a finding, `summary` and
+`repin` do not change it. A gate on work done since the item entered its state
+adds:
+
+```
+judgedAt != null && (lifecycle.since == null || judgedAt > lifecycle.since)
+```
+
 ### One ledger per item
 
 Each item has its own instance of each ledger, named `<item>-<ledger>`, such as
-`wi-42-findings`. Its settings are copied from your factory when it is created
-and stay as they were, so changing your factory does not change items already
-moving through it. To change one on purpose, call the ledger's `repin` with the
-new settings. Every entry records which version of the settings it was judged
-under.
+`wi-42-findings`. Your factory gives it its settings with `open(settings)`
+before anything is judged. Opening it again with the same settings does nothing,
+and with others is refused. They stay as they were, so changing your factory
+does not change items already moving through it. To change one on purpose, call
+the ledger's `repin` with the new settings. Every entry records which version of
+the settings it was judged under.
 
 Ledgers call the item; the item never calls a ledger. Calls in both directions
 could each wait for the other's lock until they time out.
@@ -176,7 +187,18 @@ is just a behavior method. It doesn't need a slot.
 A process looks like this:
 
 ```ts
-const states = ["new", "planning", "approving", "building", "done"];
+const states = [
+  "new",
+  "planning",
+  "approving",
+  "building",
+  "needs_attention",
+  "done",
+];
+
+// The states in which the factory itself does the work, so it can get stuck.
+// Waiting for an approval is not one.
+export const workingStates = ["planning", "building"];
 
 // The item methods ledgers and people use in any state. Swamp refuses a method
 // your lifecycle does not name, and `from: "*"` leaves out the final states.
@@ -223,13 +245,54 @@ export const extension = {
         },
       },
       acme_ship: { from: ["building"], to: "done" },
+      // A failed stage passes its own state, so it cannot stall an item that
+      // has moved on. The timers pass nothing.
+      acme_stalled: {
+        from: workingStates,
+        to: "needs_attention",
+        requires: {
+          when: '${{ !("state" in args) || args.state == lifecycle.state }}',
+        },
+      },
+      acme_resume: { from: ["needs_attention"], to: "planning" },
     },
+    timers: workingStates.map((state) => ({
+      in: state,
+      after: "2h",
+      run: "acme_stalled",
+    })),
   },
 };
 ```
 
 The stage methods (`acme_planned` and so on) are yours: add them to the item in
-a second type extension.
+a second type extension. Each one calls `requireProcess` from
+`_shared/lib/lifecycle.ts` first. Swamp gates nothing on an item your `select`
+missed, so without it a mistyped name would run every stage unguarded.
+
+```ts
+export const extension = {
+  type: "@swamp/factory/item",
+  methods: [{
+    acme_planned: {
+      description: "The plan is ready to approve",
+      arguments: z.object({}),
+      execute: (_args, context) => {
+        requireProcess(context);
+        return Promise.resolve({ dataHandles: [] });
+      },
+    },
+    acme_stalled: {
+      description: "A stage failed or went quiet",
+      arguments: z.object({ state: z.string().optional() }),
+      execute: (_args, context) => {
+        requireProcess(context);
+        return Promise.resolve({ dataHandles: [] });
+      },
+    },
+  }],
+};
+```
 
 The gate reads the summary fields agreed for the findings and approval ledgers,
 which are not built yet. Helpers that write these conditions for you are
@@ -238,6 +301,12 @@ planned.
 - **Check more than `blocking == 0`.** Nothing blocks when no checker has
   reported, or when one failed to run, so also require `missingVerifiers` and
   `errored` to be 0.
+- **List your working states.** Each needs a timer and the `<name>_stalled`
+  transition to `needs_attention`, so a stage that fails or goes quiet always
+  ends up in front of a person.
+- **Let people resume.** `needs_attention` is not a final state and has a way
+  back to work. Every `limit` lists it in `resetOn`, so a person who steps in
+  gets a fresh set of tries.
 - **Notes are named `note-<ledger>-<subject kind>`,** so approving a plan cannot
   open the gate that waits for a commit to be approved.
 - **A voided or missing note keeps the gate closed.** Test for the note with
@@ -251,7 +320,9 @@ planned.
 - **Start stage methods with your factory's name.** Two factories in one
   repository cannot both add a method called `approve`.
 
-`assertProcessConformance` in `_shared/testing/` (`process@1`) checks these.
+`assertProcessConformance` in `_shared/testing/` (`process@1`) checks these. It
+matches conditions as text, so write them as above: it can refuse or miss one
+written another way.
 
 The reference factories below are complete examples to copy.
 

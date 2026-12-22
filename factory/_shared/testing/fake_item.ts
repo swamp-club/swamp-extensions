@@ -15,8 +15,34 @@
 
 import type { RunModelResult } from "../lib/context.ts";
 import { FactoryError } from "../lib/errors.ts";
-import { currentSubjectName, noteName } from "../lib/note.ts";
+import {
+  currentSubjectName,
+  type Judgement,
+  type Note,
+  noteAbout,
+  noteName,
+  NoteSchema,
+  voidNote,
+} from "../lib/note.ts";
 import { formatSubject, parseSubject, sameSubject } from "../lib/subject.ts";
+
+/** What the suites need of an item, so they can run against the real one. */
+export interface SuiteItem {
+  readonly name: string;
+  /** Makes a later `note` call fail, as a lock timeout would: 1 is the next. */
+  failNoteIn: number;
+  advance(
+    kind: string,
+    digest: string,
+    newRound?: boolean,
+  ): string | Promise<string>;
+  noteOf(source: string, kind: string): Note | undefined;
+  call(options: {
+    definition: string;
+    method: string;
+    arguments?: Record<string, unknown>;
+  }): RunModelResult | Promise<RunModelResult>;
+}
 
 /**
  * An in-memory item with the two methods ledgers call. It stands in for
@@ -28,9 +54,8 @@ import { formatSubject, parseSubject, sameSubject } from "../lib/subject.ts";
  * - `note` refuses a subject that is not the current one of its kind, and
  *   without a summary leaves the note pending.
  */
-export class FakeItem {
+export class FakeItem implements SuiteItem {
   readonly data = new Map<string, Record<string, unknown>>();
-  /** Makes a later `note` call fail, as a lock timeout would: 1 is the next. */
   failNoteIn = 0;
 
   constructor(readonly name: string) {}
@@ -44,13 +69,13 @@ export class FakeItem {
     this.data.set(key, { kind, digest, round, subject });
     for (const [name, note] of this.data) {
       if (name.startsWith("note-") && note.kind === kind) {
-        this.data.set(name, { source: note.source, kind, current: false });
+        this.data.set(name, voidNote(NoteSchema.parse(note)));
       }
     }
     return subject;
   }
 
-  note(source: string, text: string, summary?: Record<string, unknown>): void {
+  note(source: string, text: string, judgement?: Judgement): void {
     if (this.failNoteIn > 0 && --this.failNoteIn === 0) {
       throw new Error("lock timeout");
     }
@@ -65,20 +90,20 @@ export class FakeItem {
         `"${text}" is not the current ${subject.kind} of "${this.name}"`,
       );
     }
-    this.data.set(noteName(source, subject.kind), {
-      source,
-      kind: subject.kind,
-      current: true,
-      subject: text,
-      ...(summary ? { summary } : {}),
-    });
+    this.data.set(
+      noteName(source, subject.kind),
+      NoteSchema.parse(noteAbout(source, subject, judgement)),
+    );
+  }
+
+  noteOf(source: string, kind: string): Note | undefined {
+    const note = this.data.get(noteName(source, kind));
+    return note && NoteSchema.parse(note);
   }
 
   /** The summary a gate would read, or undefined when there is none. */
   summaryOf(source: string, kind: string): Record<string, unknown> | undefined {
-    return this.data.get(noteName(source, kind))?.summary as
-      | Record<string, unknown>
-      | undefined;
+    return this.noteOf(source, kind)?.summary;
   }
 
   call(options: {
@@ -104,7 +129,12 @@ export class FakeItem {
         this.note(
           String(args.source),
           String(args.subject),
-          args.summary as Record<string, unknown> | undefined,
+          args.summary
+            ? {
+              summary: args.summary as Record<string, unknown>,
+              judgedAt: args.judgedAt as string | null,
+            }
+            : undefined,
         );
         return { ok: true, resources: [] };
       }

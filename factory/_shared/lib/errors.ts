@@ -23,6 +23,7 @@ export type FactoryErrorCode =
   | "item_call_failed"
   | "rule_invalid"
   | "settings_invalid"
+  | "already_open"
   | "schema_unsupported"
   | "data_invalid"
   | "by_invalid";

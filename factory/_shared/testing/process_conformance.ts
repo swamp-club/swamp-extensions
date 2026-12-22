@@ -16,34 +16,64 @@
 import { assert, assertEquals } from "@std/assert";
 import { ITEM_HOUSEKEEPING } from "../lib/lifecycle.ts";
 
-export interface ProcessLifecycle {
-  states: readonly string[];
-  transitions: Readonly<
-    Record<string, {
-      from: "*" | readonly string[];
-      to?: string;
-      limit?: unknown;
-      requires?: { when: string };
-    }>
-  >;
+export interface ProcessTransition {
+  from: "*" | readonly string[];
+  to?: string;
+  limit?: unknown;
+  requires?: { when: string };
 }
 
-const NOTE_READ = /self\.data\[\s*["'](note-[^"']*)["']\s*\]/g;
-const NOTE_NAME = /^note-[a-z][a-z0-9]*(-[a-z0-9]+)*-[a-z][a-z0-9_]*$/;
+/** What a factory exports for its process: the lifecycle and one list. */
+export interface Process {
+  lifecycle: {
+    states: readonly string[];
+    final?: readonly string[];
+    transitions: Readonly<Record<string, ProcessTransition>>;
+    timers?: readonly { in: string; after: string; run: string }[];
+  };
+  /**
+   * The states in which the factory itself is doing something, and so can get
+   * stuck. Waiting for a person or watching a finished item is not one. The
+   * suite cannot tell from the lifecycle, so the factory says.
+   */
+  workingStates: readonly string[];
+}
+
+/** Where an item goes when a stage fails, for a person to look at. */
+const NEEDS_ATTENTION = "needs_attention";
 
 /** The item's own methods; every other one is a stage method of the factory. */
 const ITEM_METHODS: readonly string[] = [...ITEM_HOUSEKEEPING, "open"];
 
+const NOTE_READ = /self\.data\[\s*["'](note-[^"']*)["']\s*\]/g;
+const NOTE_NAME = /^note-[a-z][a-z0-9]*(-[a-z0-9]+)*-[a-z][a-z0-9_]*$/;
+const HAS_ON_INDEX = /\bhas\(\s*self\s*\.\s*data\s*\[/;
+
+/** Whether the condition compares this field of the note's summary with 0. */
+function requiresZero(when: string, note: string, field: string): boolean {
+  const name = note.replace(/[^a-z0-9_]/g, "\\$&");
+  const read =
+    `self\\.data\\[\\s*["']${name}["']\\s*\\]\\.attributes\\.summary\\.${field}`;
+  return new RegExp(
+    `${read}\\s*(==|<=)\\s*0(?![\\d.])|${read}\\s*<\\s*1(?![\\d.])`,
+  )
+    .test(when);
+}
+
 /**
- * Runs `process@1` on the lifecycle a factory attaches to the item. `prefix`
- * is the factory's own: stage methods are `<prefix>_<transition>`, since two
- * factories in one repository cannot both add a method of the same name.
+ * Runs `process@1` on a factory's process. `prefix` is the factory's own: stage
+ * methods are `<prefix>_<transition>`, since two factories in one repository
+ * cannot both add a method of the same name.
+ *
+ * Conditions are matched as text, so write them as the README does.
  */
 export function assertProcessConformance(
-  lifecycle: ProcessLifecycle,
+  process: Process,
   prefix: string,
 ): void {
-  const { states, transitions } = lifecycle;
+  const { states, transitions, final = [], timers = [] } = process.lifecycle;
+
+  // housekeeping: ledgers can write to the item in every state.
   for (const method of ITEM_HOUSEKEEPING) {
     const transition = transitions[method];
     assert(transition, `housekeeping: "${method}" is not declared`);
@@ -59,6 +89,13 @@ export function assertProcessConformance(
       `housekeeping: "${method}" must not move the item or have a condition`,
     );
   }
+
+  // open: the way in.
+  assert(
+    transitions.open?.to !== undefined,
+    'open: the process has no "open" transition to its first state',
+  );
+
   for (const [method, { requires }] of Object.entries(transitions)) {
     if (!ITEM_METHODS.includes(method)) {
       assert(
@@ -66,10 +103,73 @@ export function assertProcessConformance(
         `stage methods: "${method}" does not start with "${prefix}_"`,
       );
     }
-    for (const [, name] of (requires?.when ?? "").matchAll(NOTE_READ)) {
+    const when = requires?.when ?? "";
+    assert(
+      !HAS_ON_INDEX.test(when),
+      `gates: "${method}" uses has() on self.data["..."], which always fails; test for the note with != null`,
+    );
+    const notes = new Set([...when.matchAll(NOTE_READ)].map((m) => m[1]));
+    for (const note of notes) {
       assert(
-        NOTE_NAME.test(name),
-        `gates: "${method}" reads "${name}", which is not note-<ledger>-<subject kind>`,
+        NOTE_NAME.test(note),
+        `gates: "${method}" reads "${note}", which is not note-<ledger>-<subject kind>`,
+      );
+      if (
+        !note.startsWith("note-findings-") ||
+        !requiresZero(when, note, "blocking")
+      ) continue;
+      // Nothing blocks when no checker reported, or when one failed to run.
+      for (const field of ["missingVerifiers", "errored"]) {
+        assert(
+          requiresZero(when, note, field),
+          `gates: "${method}" takes "${note}" as clean without checking ${field} == 0`,
+        );
+      }
+    }
+  }
+
+  // stalls: a failed or silent stage always ends up in front of a person.
+  const stalled = `${prefix}_stalled`;
+  for (const state of process.workingStates) {
+    assert(states.includes(state), `stalls: "${state}" is not a state`);
+    assert(!final.includes(state), `stalls: "${state}" is final`);
+    const transition = transitions[stalled];
+    assert(
+      transition?.to === NEEDS_ATTENTION &&
+        (transition.from === "*" || transition.from.includes(state)),
+      `stalls: "${stalled}" does not take "${state}" to ${NEEDS_ATTENTION}`,
+    );
+    const when = (transition.requires?.when ?? "").replaceAll(/\s+/g, "")
+      .replaceAll("'", '"');
+    assert(
+      when.includes('!("state"inargs)||args.state==lifecycle.state'),
+      `stalls: "${stalled}" must refuse a stage the item has left, with !("state" in args) || args.state == lifecycle.state`,
+    );
+    assert(
+      timers.some((timer) => timer.in === state && timer.run === stalled),
+      `stalls: "${state}" has no timer that runs "${stalled}"`,
+    );
+  }
+
+  // attention: a person can put the item back to work, with fresh limits.
+  if (states.includes(NEEDS_ATTENTION)) {
+    assert(
+      !final.includes(NEEDS_ATTENTION),
+      `attention: ${NEEDS_ATTENTION} is final, so nothing can resume`,
+    );
+    assert(
+      Object.entries(transitions).some(([method, { from, to }]) =>
+        method !== stalled && from !== "*" && from.includes(NEEDS_ATTENTION) &&
+        to !== undefined && to !== NEEDS_ATTENTION
+      ),
+      `attention: no transition resumes from ${NEEDS_ATTENTION}`,
+    );
+    for (const [method, { limit }] of Object.entries(transitions)) {
+      if (limit === undefined) continue;
+      const reset = limit as { resetOn?: readonly string[] } | null;
+      assert(
+        reset?.resetOn?.includes(NEEDS_ATTENTION),
+        `attention: the limit on "${method}" does not reset on ${NEEDS_ATTENTION}`,
       );
     }
   }

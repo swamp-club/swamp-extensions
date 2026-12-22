@@ -18,13 +18,13 @@ import type { CelContext, LedgerContext, ReadContext } from "./context.ts";
 import { type Attribution, AttributionSchema } from "./by.ts";
 import { FactoryError } from "./errors.ts";
 
-/** The data name, and resource spec name, of a ledger's repinned settings. */
+/** The data name, and resource spec name, of a ledger's stored settings. */
 export const SETTINGS_RESOURCE = "settings";
 export const SETTINGS_NAME = "settings-main";
 
-/** The resource schema of repinned settings. */
+/** The resource schema of stored settings. */
 export const PinnedSettingsSchema = AttributionSchema.extend({
-  settingsVersion: z.number().int().min(2),
+  settingsVersion: z.number().int().min(1),
   settings: z.record(z.string(), z.unknown()),
   at: z.string(),
 });
@@ -32,7 +32,7 @@ export const PinnedSettingsSchema = AttributionSchema.extend({
 /** A ledger's settings and the version its entries record. */
 export interface EffectiveSettings<T> {
   readonly settings: T;
-  /** 1 for the settings the ledger was created with, then one per repin. */
+  /** 1 for the settings the ledger was opened with, then one per repin. */
   readonly settingsVersion: number;
 }
 
@@ -51,7 +51,7 @@ export function parseSettings<T>(schema: z.ZodType<T>, settings: unknown): T {
   );
 }
 
-/** The latest repinned settings, else the ones the ledger was created with. */
+/** The latest stored settings, else the ones the ledger was created with. */
 export async function effectiveSettings<T>(
   context: ReadContext & { globalArgs: Record<string, unknown> },
   schema: z.ZodType<T>,
@@ -67,13 +67,71 @@ export async function effectiveSettings<T>(
   if (!pinned.success) {
     throw new FactoryError(
       "settings_invalid",
-      `The repinned settings in "${SETTINGS_NAME}" cannot be read`,
+      `The stored settings in "${SETTINGS_NAME}" cannot be read`,
     );
   }
   return {
     settings: parseSettings(schema, pinned.data.settings),
     settingsVersion: pinned.data.settingsVersion,
   };
+}
+
+/** The same JSON, whatever the order of its keys. */
+function sameJson(a: unknown, b: unknown): boolean {
+  const ordered = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(ordered);
+    if (value === null || typeof value !== "object") return value;
+    // Rebuilt as an object, so it never equals a list of the same pairs, and
+    // JSON leaves out keys whose value is undefined.
+    return Object.fromEntries(
+      Object.entries(value).sort(([x], [y]) => x < y ? -1 : 1)
+        .map(([key, inner]) => [`.${key}`, ordered(inner)]),
+    );
+  };
+  return JSON.stringify(ordered(a)) === JSON.stringify(ordered(b));
+}
+
+/**
+ * Gives a new ledger its settings, before its first entry. Opening it again
+ * with the settings it has changes nothing, so a stage can be tried again.
+ * Anything that would change settings already in use is refused: that is what
+ * `repin` is for.
+ *
+ * The schema must accept an empty object: swamp parses a ledger's creation
+ * arguments before any method runs, so one with a required setting could never
+ * be created without it and then opened.
+ */
+export async function openSettings<T>(
+  context: LedgerContext,
+  schema: z.ZodType<T>,
+  compile: SettingsCompiler<T>,
+  settings: Record<string, unknown>,
+  attribution: Attribution,
+  hasEntries: boolean,
+): Promise<EffectiveSettings<T>> {
+  const parsed = parseSettings(schema, settings);
+  compile(context, parsed);
+  const stored = await context.readResource(SETTINGS_NAME);
+  const unset = schema.safeParse({});
+  const created = schema.safeParse(context.globalArgs);
+  const fresh = !stored && !hasEntries &&
+    // Settings the ledger was created with are its own, unless they are empty.
+    unset.success && created.success && sameJson(unset.data, created.data);
+  if (!fresh) {
+    const current = await effectiveSettings(context, schema);
+    if (sameJson(current.settings, parsed)) return current;
+    throw new FactoryError(
+      "already_open",
+      `"${context.definition.name}" already has other settings; use repin to change them`,
+    );
+  }
+  await context.writeResource(SETTINGS_RESOURCE, SETTINGS_NAME, {
+    ...attribution,
+    settingsVersion: 1,
+    settings,
+    at: new Date().toISOString(),
+  });
+  return { settings: parsed, settingsVersion: 1 };
 }
 
 /**

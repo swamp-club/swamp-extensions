@@ -22,84 +22,218 @@ import {
 } from "../lib/lifecycle.ts";
 import {
   assertProcessConformance,
-  type ProcessLifecycle,
+  type Process,
+  type ProcessTransition,
 } from "./process_conformance.ts";
 
-const states = ["planning", "building", "done"];
+const states = ["new", "planning", "building", "needs_attention", "done"];
+const summary = 'self.data["note-findings-plan"].attributes.summary';
+const clean = `${summary}.blocking == 0 && ${summary}.missingVerifiers == 0 ` +
+  `&& ${summary}.errored == 0`;
+const when = (condition: string) => ({ when: "${{ " + condition + " }}" });
 
-function process(
-  extra: ProcessLifecycle["transitions"] = {},
-): ProcessLifecycle {
-  return {
+const good: Process = {
+  workingStates: ["planning", "building"],
+  lifecycle: {
     states,
+    final: ["done"],
     transitions: {
       ...itemHousekeeping(states),
+      open: { from: ["new"], to: "planning" },
       demo_approve: {
         from: ["planning"],
         to: "building",
-        requires: {
-          when:
-            '${{ self.data["note-findings-plan"].attributes.summary.blocking == 0 }}',
+        requires: when(clean),
+      },
+      demo_rework: {
+        from: ["building"],
+        to: "planning",
+        limit: {
+          times: 3,
+          then: "needs_attention",
+          resetOn: ["needs_attention"],
         },
       },
       demo_ship: { from: ["building"], to: "done" },
-      ...extra,
+      demo_stalled: {
+        from: ["planning", "building"],
+        to: "needs_attention",
+        requires: when('!("state" in args) || args.state == lifecycle.state'),
+      },
+      demo_resume: { from: ["needs_attention"], to: "planning" },
     },
+    timers: ["planning", "building"].map((state) => ({
+      in: state,
+      after: "2h",
+      run: "demo_stalled",
+    })),
+  },
+};
+
+/** The good process with some transitions replaced, or removed by undefined. */
+function process(
+  changes: Record<string, Partial<ProcessTransition> | undefined>,
+  rest: Partial<Process["lifecycle"]> = {},
+): Process {
+  const transitions: Record<string, ProcessTransition> = {
+    ...good.lifecycle.transitions,
   };
+  for (const [method, change] of Object.entries(changes)) {
+    if (change === undefined) delete transitions[method];
+    else {
+      transitions[method] = {
+        ...(transitions[method] ?? { from: [] }),
+        ...change,
+      };
+    }
+  }
+  return { ...good, lifecycle: { ...good.lifecycle, ...rest, transitions } };
 }
 
-Deno.test("process@1: a process with the housekeeping transitions passes", () => {
-  assertProcessConformance(process(), "demo");
+const gate = (condition: string) =>
+  process({ demo_approve: { requires: when(condition) } });
+
+Deno.test("process@1: a process that follows the rules passes", () => {
+  assertProcessConformance(good, "demo");
 });
 
-Deno.test("process@1: a missing, partial or conditional one fails", () => {
-  const { note: _, ...without } = process().transitions;
-  const cases: [ProcessLifecycle, string][] = [
-    [{ states, transitions: without }, "is not declared"],
-    [process({ note: { from: "*" } }), "leaves out the final states"],
-    [process({ note: { from: ["planning", "building"] } }), "cannot run in"],
-    [process({ note: { from: states, to: "done" } }), "must not move"],
-    [process({ note: { from: states, limit: 0 } }), "must not move"],
-    [
-      process({ link: { from: states, requires: { when: "${{ true }}" } } }),
-      "must not move the item or have a condition",
+Deno.test("process@1: only a gate that takes findings as clean needs all three", () => {
+  for (
+    const condition of [
+      `${summary}.blocking > 0`,
+      `${summary}.verifiers.conformance == "pass"`,
+      `${summary}.blocking <= 0 && ${summary}.missingVerifiers < 1 && ${summary}.errored == 0`,
+      'self.data["note-approval-plan"].attributes.summary.approved',
+    ]
+  ) assertProcessConformance(gate(condition), "demo");
+});
+
+Deno.test("process@1: new and a watching state with its own timer are not working states", () => {
+  const all = [...states, "watching"];
+  const watched = process({
+    ...itemHousekeeping(all),
+    demo_ship: { to: "watching" },
+    demo_watched: { from: ["watching"], to: "done" },
+  }, {
+    states: all,
+    timers: [
+      ...good.lifecycle.timers ?? [],
+      { in: "watching", after: "14d", run: "demo_watched" },
     ],
-  ];
-  for (const [lifecycle, message] of cases) {
+  });
+  assertProcessConformance(watched, "demo");
+});
+
+const BROKEN: Record<string, [Process, string]> = {
+  "leaves out a housekeeping method": [
+    process({ note: undefined }),
+    'housekeeping: "note" is not declared',
+  ],
+  "takes housekeeping from every state but the final ones": [
+    process({ note: { from: "*" } }),
+    "leaves out the final states",
+  ],
+  "leaves a state out of housekeeping": [
+    process({ note: { from: ["planning"] } }),
+    "cannot run in",
+  ],
+  "moves the item on housekeeping": [
+    process({ note: { to: "done" } }),
+    "must not move",
+  ],
+  "limits housekeeping": [process({ note: { limit: 0 } }), "must not move"],
+  "puts a condition on housekeeping": [
+    process({ link: { requires: when("true") } }),
+    "or have a condition",
+  ],
+  "has no open": [process({ open: undefined }), "open:"],
+  "names a stage method without the prefix": [
+    process({ ship: { from: ["building"] } }),
+    'does not start with "demo_"',
+  ],
+  "reads a note that names no kind": [
+    gate("self.data['note-findings'].attributes.x == 0"),
+    'reads "note-findings"',
+  ],
+  "uses has() on an index": [
+    gate(`has(self.data["note-findings-plan"].attributes) && ${clean}`),
+    "uses has()",
+  ],
+  "ignores missing verifiers": [
+    gate(`${summary}.blocking == 0 && ${summary}.errored == 0`),
+    "without checking missingVerifiers",
+  ],
+  "ignores errored verifiers": [
+    gate(`${summary}.blocking == 0 && ${summary}.missingVerifiers == 0`),
+    "without checking errored",
+  ],
+  "checks another note's verifiers": [
+    gate(
+      `${clean.replaceAll("-plan", "-commit")} && ${summary}.blocking == 0`,
+    ),
+    'takes "note-findings-plan" as clean',
+  ],
+  "has no stalled transition": [
+    process({ demo_stalled: undefined }),
+    'stalls: "demo_stalled" does not take',
+  ],
+  "cannot stall one of its working states": [
+    process({ demo_stalled: { from: ["planning"] } }),
+    'does not take "building"',
+  ],
+  "stalls whatever state the item is in": [
+    process({ demo_stalled: { requires: undefined } }),
+    "must refuse a stage the item has left",
+  ],
+  "has a working state without a timer": [
+    process({}, { timers: good.lifecycle.timers?.slice(1) }),
+    'stalls: "planning" has no timer',
+  ],
+  "names a working state it does not have": [
+    { ...good, workingStates: ["plannning"] },
+    "is not a state",
+  ],
+  "names a final state as working": [
+    { ...good, workingStates: ["done"] },
+    "is final",
+  ],
+  "ends in needs_attention": [
+    process({}, { final: ["done", "needs_attention"] }),
+    "attention: needs_attention is final",
+  ],
+  "cannot resume": [
+    process({ demo_resume: undefined }),
+    "attention: no transition resumes",
+  ],
+  "keeps a spent limit after a person stepped in": [
+    process({ demo_rework: { limit: { times: 3, then: "needs_attention" } } }),
+    'attention: the limit on "demo_rework"',
+  ],
+};
+
+for (const [name, [broken, message]] of Object.entries(BROKEN)) {
+  Deno.test(`process@1: a process that ${name} fails`, () => {
     assertThrows(
-      () => assertProcessConformance(lifecycle, "demo"),
+      () => assertProcessConformance(broken, "demo"),
       Error,
       message,
     );
-  }
-});
+  });
+}
 
-Deno.test("process@1: stage methods carry the prefix and gates name a kind", () => {
-  assertThrows(
-    () =>
-      assertProcessConformance(
-        process({ ship: { from: ["building"] } }),
-        "demo",
-      ),
-    Error,
-    'does not start with "demo_"',
+Deno.test("process@1: the README's example passes", async () => {
+  const readme = await Deno.readTextFile(
+    new URL("../../README.md", import.meta.url),
   );
-  assertThrows(
-    () =>
-      assertProcessConformance(
-        process({
-          demo_x: {
-            from: ["building"],
-            requires: {
-              when: "${{ self.data['note-findings'].attributes.x == 0 }}",
-            },
-          },
-        }),
-        "demo",
-      ),
-    Error,
-    'reads "note-findings"',
+  const code = [...readme.matchAll(/```ts\n(.*?)```/gs)].map((m) => m[1])
+    .find((block) => block.includes("workingStates"));
+  const example = await import(
+    `data:application/typescript,${encodeURIComponent(code ?? "")}`
   );
+  assertProcessConformance({
+    lifecycle: example.extension.lifecycle,
+    workingStates: example.workingStates,
+  }, "acme");
 });
 
 Deno.test("requireProcess: refuses an item no lifecycle applies to", () => {
@@ -120,16 +254,4 @@ Deno.test("ledgerHousekeeping: names each method from every state", () => {
     record: { from: ["open", "closed"] },
     summary: { from: ["open", "closed"] },
   });
-});
-
-Deno.test("process@1: open may be the process's first transition", () => {
-  const states = ["new", "planning", "done"];
-  assertProcessConformance({
-    states,
-    transitions: {
-      ...itemHousekeeping(states),
-      open: { from: ["new"], to: "planning" },
-      acme_finish: { from: ["planning"], to: "done" },
-    },
-  }, "acme");
 });
