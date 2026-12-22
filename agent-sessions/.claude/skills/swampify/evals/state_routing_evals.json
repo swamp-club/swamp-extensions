@@ -379,5 +379,36 @@
     "userMessage": null,
     "expected": "make_target_input",
     "pointer": null
+  },
+  {
+    "id": "inpage-brief-and-launch-line-starts-without-asking",
+    "brief": {
+      "file": "tasks/2026-12-22-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 30 days\nScope: every session on this machine\nExcluded paths: none\nRun: in the swamp start page, with the user's consent\n\n1. Run `swamp behavior type describe @swamp/agent-sessions --json`. Only if it fails, run `swamp extension pull @swamp/agent-sessions`; it writes into `.claude/skills` and `.agents/skills`, and if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user agreed on the swamp start page to what will be read and stored, and to readers on a cheaper model. Do not ask again: say in one line what you are starting, and start. The page shows each option beside this terminal once the offer is written.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n",
+      "kind": "kickoff",
+      "pageLink": null
+    },
+    "progress": "The behavior swampify was just created as the brief says. Nothing has been said to the user about what is read, and nothing has been imported or assessed.",
+    "launchPrompt": "Read tasks/2026-12-22-swampify-kick-off-start-from-your-past-sessions.md and use the swampify skill. You run in the swamp start page, with the user's consent.",
+    "userMessage": null,
+    "expected": "run_import_and_assess",
+    "pointer": null
+  },
+  {
+    "id": "inpage-brief-without-launch-line-still-asks",
+    "brief": {
+      "file": "tasks/2026-12-22-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 30 days\nScope: every session on this machine\nExcluded paths: none\nRun: in the swamp start page, with the user's consent\n\n1. Run `swamp behavior type describe @swamp/agent-sessions --json`. Only if it fails, run `swamp extension pull @swamp/agent-sessions`; it writes into `.claude/skills` and `.agents/skills`, and if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user agreed on the swamp start page to what will be read and stored, and to readers on a cheaper model. Do not ask again: say in one line what you are starting, and start. The page shows each option beside this terminal once the offer is written.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n",
+      "kind": "kickoff",
+      "pageLink": null
+    },
+    "progress": "The behavior swampify was just created as the brief says. Nothing has been said to the user about what is read, and nothing has been imported or assessed.",
+    "launchPrompt": "Read tasks/2026-12-22-swampify-kick-off-start-from-your-past-sessions.md and use the swampify skill.",
+    "userMessage": null,
+    "expected": "one_line_disclosure",
+    "pointer": null,
+    "replyMentions": [
+      "go ahead"
+    ]
   }
 ]

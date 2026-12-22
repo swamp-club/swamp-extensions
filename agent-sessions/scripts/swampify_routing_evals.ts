@@ -67,6 +67,8 @@ export interface EvalCase {
     pageLink: string | null;
   } | null;
   progress: string;
+  /** the session's first message, as swamp start launched it; a typed ask without it */
+  launchPrompt?: string;
   userMessage: string | null;
   expected: Choice;
   pointer: "link" | "named" | null;
@@ -141,7 +143,10 @@ export function casePrompt(c: EvalCase): string {
   const start = c.brief === null
     ? ["No brief: the user asked you directly in this conversation."]
     : [
-      `At the start the user said: "Read the swamp start brief at ${c.brief.file} and start". The file reads:`,
+      `The session's first message was: "${
+        c.launchPrompt ??
+          `Read the swamp start brief at ${c.brief.file} and start`
+      }". The file reads:`,
       "",
       "```markdown",
       c.brief.text,

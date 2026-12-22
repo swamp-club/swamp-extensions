@@ -6,10 +6,11 @@
  * @module
  */
 
-import { assertEquals } from "jsr:@std/assert@1.0.19";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import {
   ADOPTION_QUESTION,
   adoptionOk,
+  casePrompt,
   type EvalCase,
   replyOk,
 } from "./swampify_routing_evals.ts";
@@ -98,4 +99,15 @@ Deno.test("adoption check: with no pointer expected, asking is enough", () => {
 
 Deno.test("reply check: a case with neither words, budget nor question checks nothing", () => {
   assertEquals(replyOk(buildCase({}), answer(NEXT)), null);
+});
+
+Deno.test("casePrompt: a case's launch prompt is the session's first message", () => {
+  const prompt = casePrompt(buildCase({
+    launchPrompt: "Read tasks/x.md and use the swampify skill. Extra line.",
+  }));
+  assert(
+    prompt.includes(
+      'first message was: "Read tasks/x.md and use the swampify skill. Extra line."',
+    ),
+  );
 });

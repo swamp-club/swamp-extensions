@@ -73,8 +73,11 @@ never by its wording:
   exactly as written.
 - **In-page kick-off**: a kick-off whose first line after `Excluded paths:`
   (after `none`, or after its json block's closing fence) is exactly
-  `Run: in the swamp start page, with the user's consent`. That line anywhere
-  else does not count. Set up the behavior as the brief says, then read
+  `Run: in the swamp start page, with the user's consent`, in a session whose
+  first message, from `swamp start`, also ends
+  `You run in the swamp start page, with the user's consent.` Either line
+  missing, or the brief's line anywhere else, and it is a plain kick-off. Set up
+  the behavior as the brief says, then read
   [references/in-page.md](references/in-page.md) and follow it for the whole
   run: it replaces the disclosure, the reader questions and how each state ends.
 - **Marker, but unreadable lines**: say which line could not be read, and ask
