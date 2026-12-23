@@ -54,6 +54,10 @@ const KIT_LEDGERS = [
   "@swamp/factory/plan",
 ];
 
+/** The kit's one ledger per resource, not per item: named `lease-<resource>`. */
+const LEASE = "@swamp/factory/lease";
+const isLeaseName = (source: string) => /^lease(-|$)/.test(source);
+
 /** As swamp writes a type, so an entry in another form cannot go unnoticed. */
 const TypeName = z.string().regex(
   /^@?[a-z0-9_-]+(\/[a-z0-9_-]+)*$/,
@@ -65,6 +69,13 @@ const SettingsSchema = z.object({
   fieldsSchema: TeamSchemaSchema.optional(),
   /** The team's own ledger types, whose notes it takes besides the kit's. */
   noteSources: z.array(TypeName).optional(),
+  /** The leases it may hold, such as `lease-acme-42`. It hears from no other. */
+  leases: z.array(
+    z.string().regex(
+      /^lease(-[a-z0-9]+)+$/,
+      "a lease's full name, such as lease-acme-42",
+    ),
+  ).optional(),
 }).strict();
 type Settings = z.infer<typeof SettingsSchema>;
 
@@ -112,9 +123,11 @@ const IndexSchema = z.object({
 });
 type Index = z.infer<typeof IndexSchema>;
 
-/** The team's ledger types in force. */
+/** The team's ledger types and leases in force. */
 const SourcesSchema = AttributionSchema.extend({
   noteSources: z.array(z.string()),
+  /** One from before 2026.12.23.6 has none. */
+  leases: z.array(z.string()).default([]),
   at: z.string(),
 });
 
@@ -139,25 +152,29 @@ async function indexOf(context: ReadContext): Promise<Index["kinds"]> {
   return stored ? IndexSchema.parse(stored).kinds : {};
 }
 
-/** Every ledger type whose notes the item takes. */
-async function noteSources(context: ReadContext): Promise<string[]> {
+/** Every ledger type, and every lease, whose notes the item takes. */
+async function sourcesOf(
+  context: ReadContext,
+): Promise<{ noteSources: string[]; leases: string[] }> {
   const stored = await context.readResource(SOURCES);
   // Not the creation settings: a run by type can bring its own.
-  return [
-    ...KIT_LEDGERS,
-    ...(stored ? SourcesSchema.parse(stored).noteSources : []),
-  ];
+  const team = stored ? SourcesSchema.parse(stored) : undefined;
+  return {
+    noteSources: [...KIT_LEDGERS, ...(team?.noteSources ?? [])],
+    leases: team?.leases ?? [],
+  };
 }
 
 function saveSources(context: ItemContext): Promise<ResourceHandle> {
   return context.writeResource("settings", SOURCES, {
     ...attributionFrom(context),
     noteSources: context.globalArgs.noteSources ?? [],
+    leases: context.globalArgs.leases ?? [],
     at: new Date().toISOString(),
   });
 }
 
-/** Saves the team's ledger types, unless the item already has some. */
+/** Saves the team's ledger types and leases, unless the item already has some. */
 async function keepSources(context: ItemContext): Promise<void> {
   if (!await context.readResource(SOURCES)) await saveSources(context);
 }
@@ -178,7 +195,19 @@ async function requireLedger(
       "only a ledger may write one, by calling the item from its own method. Record it on the ledger instead",
     );
   }
-  if (!(await noteSources(context)).includes(caller.modelType)) {
+  const { noteSources, leases } = await sourcesOf(context);
+  if (isLeaseName(source) || caller.modelType === LEASE) {
+    if (caller.modelType !== LEASE || caller.modelName !== source) {
+      throw refuse(
+        `a note from "${source}" must come from the "${LEASE}" of that name, not "${caller.modelName}" of "${caller.modelType}"`,
+      );
+    }
+    if (!leases.includes(source)) {
+      throw refuse(`"${source}" is not in the item's leases`);
+    }
+    return;
+  }
+  if (!noteSources.includes(caller.modelType)) {
     throw refuse(
       `this item takes none from "${caller.modelType}". A team's own ledger type must be in the item's noteSources`,
     );
@@ -245,7 +274,7 @@ async function view(context: ItemContext) {
     links: links ? LinksSchema.parse(links).links : [],
     subjects,
     notes,
-    noteSources: await noteSources(context),
+    ...await sourcesOf(context),
   };
 }
 
@@ -258,7 +287,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.23.5",
+  version: "2026.12.23.6",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -277,6 +306,11 @@ export const model = {
     description:
       "Takes notes from @swamp/factory/plan, which reserves the name plan, and says since when a version is current; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.6",
+    description:
+      "leases lists the leases it takes notes from, none by default, which reserves names that start with lease-",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -285,7 +319,10 @@ export const model = {
     subject: kept("The current version of one kind of subject", CurrentSchema),
     note: kept("One ledger's summary about one kind of subject", NoteSchema),
     index: kept("The kinds of subject and who wrote about each", IndexSchema),
-    settings: kept("The team's ledger types in force", SourcesSchema),
+    settings: kept(
+      "The team's ledger types and leases in force",
+      SourcesSchema,
+    ),
     view: {
       description: "What show and summary return",
       schema: Fields,
@@ -520,7 +557,7 @@ export const model = {
     },
     repin: {
       description:
-        "Take the team's ledger types from the item's settings as they are now. It runs only where your process lists it",
+        "Take the team's ledger types and leases from the item's settings as they are now. It runs only where your process lists it",
       arguments: z.object({}),
       execute: async (_args: unknown, context: ItemContext) => {
         requireProcess(context);

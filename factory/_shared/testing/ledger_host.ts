@@ -79,6 +79,10 @@ export class LedgerHost {
   readonly records = new Map<string, DataRecord[]>();
   /** Every behavior the ledger called, as `definition.method`. */
   readonly called: string[] = [];
+  /** Kills the next run once its item answered this many calls. */
+  dieAfterCall = 0;
+  /** Whether swamp still has what a killed run had saved. */
+  keepsKilled = true;
 
   constructor(
     readonly model: LedgerModel,
@@ -107,20 +111,29 @@ export class LedgerHost {
     const method = this.model.methods[call.method];
     if (!method) throw new Error(`The ledger has no method "${call.method}"`);
     const { context, getWrittenResources } = this.#context(call.method);
-    const runModel = (options: {
+    let die: (error: Error) => void = () => {};
+    const killed = new Promise<never>((_, reject) => die = reject);
+    let lost = false;
+    const runModel = async (options: {
       definition: string;
       method: string;
       arguments?: Record<string, unknown>;
     }): Promise<RunModelResult> => {
       this.called.push(`${options.definition}.${options.method}`);
-      return Promise.resolve(this.item.call(options, {
+      const result = await this.item.call(options, {
         modelType: this.model.type,
         modelName: this.name,
-      }));
+      });
+      if (this.dieAfterCall > 0 && --this.dieAfterCall === 0) {
+        lost = !this.keepsKilled;
+        die(new Error("killed"));
+        await new Promise(() => {});
+      }
+      return result;
     };
     let failure: { error: unknown } | undefined;
     try {
-      await method.execute(
+      const run = method.execute(
         method.arguments.parse(call.arguments) as never,
         {
           ...context,
@@ -134,11 +147,12 @@ export class LedgerHost {
           dataRepository: { namespace: "" },
         } as never,
       );
+      await Promise.race([run, killed]);
     } catch (error) {
       failure = { error };
     }
     // Swamp keeps what a failed method already saved.
-    for (const written of getWrittenResources()) {
+    for (const written of lost ? [] : getWrittenResources()) {
       const spec = this.model.resources[written.specName];
       if (!spec) throw new Error(`No resource spec "${written.specName}"`);
       this.data.set(

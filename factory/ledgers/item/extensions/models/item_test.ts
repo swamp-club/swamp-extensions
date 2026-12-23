@@ -333,3 +333,46 @@ Deno.test("item: a note source is written as swamp writes a type", () => {
     [true, false, false, false],
   );
 });
+
+Deno.test("item: hears only from the leases it names", async () => {
+  const LEASE = "@swamp/factory/lease";
+  const settings = { leases: ["lease-acme-42"], noteSources: ["@local/mine"] };
+  const item = new RealItem("wi-1", settings);
+  const subject = await item.advance("plan", "v1");
+  const from = (modelType: string, modelName: string, source = modelName) =>
+    item.run("note", { source, subject, ...JUDGEMENT }, {
+      modelType,
+      modelName,
+    });
+  await from(LEASE, "lease-acme-42");
+  const refusals = [
+    from(LEASE, "lease-acme-43"),
+    from(LEASE, "lease-acme-43", "lease-acme-42"),
+    from(LEASE, "wi-1-lease", "lease"),
+    from(LEASE, "wi-1-findings", "findings"),
+    from("@local/mine", "lease-acme-42"),
+    from("@local/mine", "wi-1-lease-acme-42", "lease-acme-42"),
+    from("@local/mine", "wi-1-lease", "lease"),
+    from("@swamp/factory/findings", "lease-acme-42"),
+  ];
+  for (const run of refusals) await refused(run, "note_source_refused");
+
+  // A run cannot bring its own list, and one from before the list has none.
+  item.settings = { leases: ["lease-acme-43"] };
+  await item.advance("plan", "v1");
+  await refused(from(LEASE, "lease-acme-43"), "note_source_refused");
+  await item.run("repin");
+  await from(LEASE, "lease-acme-43");
+  await item.run("show");
+  assertEquals(item.data.get("view-main")?.leases, ["lease-acme-43"]);
+  const { leases: _, ...before } = item.data.get("settings-main")!;
+  item.data.set("settings-main", before);
+  await refused(from(LEASE, "lease-acme-43"), "note_source_refused");
+
+  const parses = (name: string) =>
+    model.globalArguments.safeParse({ leases: [name] }).success;
+  assertEquals(
+    ["lease-acme-42", "lease-", "lease", "acme-42", "lease-A"].map(parses),
+    [true, false, false, false, false],
+  );
+});

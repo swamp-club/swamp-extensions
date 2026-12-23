@@ -20,8 +20,13 @@ import { ITEM, LENS, onScratchFactory, PASS } from "./reference/set_up.ts";
 
 const REVIEW = `${ITEM}-review`;
 
-for (const opened of [true, false]) {
-  const first = opened ? "after open" : "as its first use";
+for (
+  const { first, opened, lost } of [
+    { first: "after open", opened: true, lost: false },
+    { first: "after open, with its note lost", opened: true, lost: true },
+    { first: "as its first use", opened: false, lost: false },
+  ]
+) {
   Deno.test(`a lens killed in its first review, ${first}, does it again`, async () => {
     await onScratchFactory(async (repo, { answer }) => {
       await answer(PASS);
@@ -52,13 +57,20 @@ for (const opened of [true, false]) {
           "the review starts",
           () => [...Deno.readDirSync(together)].length === 1,
         );
-        await restart();
-        // Its runner outlived the crash. Nothing else says who made it.
+        // Whether the note that it made a runner outlives a kill is up to swamp:
+        // since swamp-club#6339 it can. Without it, nothing says who made the
+        // runner, and the lens must know its own all the same.
+        const noted = async () =>
+          (await repo.data(REVIEW, "runner-main")).made === true;
+        await restart(async () => {
+          if (!lost || !await noted()) return;
+          await repo.must(
+            ...["data", "delete", REVIEW, "runner-main"],
+            ...["--version", "2", "--force"],
+          );
+        });
         await repo.must("behavior", "get", `${REVIEW}-runner`);
-        const { made } = opened
-          ? await repo.data(REVIEW, "runner-main")
-          : { made: false };
-        assertEquals(made, false);
+        if (lost) assertEquals(await noted(), false);
         const again = client("behavior", "run", REVIEW, ...check);
         assert((await again.status).success);
       });

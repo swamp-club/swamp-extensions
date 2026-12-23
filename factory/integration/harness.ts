@@ -151,6 +151,7 @@ export class Repo {
         "ledgers/evidence",
         "ledgers/decision",
         "ledgers/plan",
+        "ledgers/lease",
         "slots/checker-command",
         "slots/checker-lens",
         "slots/decider-rules",
@@ -192,6 +193,19 @@ export class Repo {
       stdin: "null",
       stdout: "null",
       stderr: "null",
+    }).spawn();
+  }
+
+  /** The same, keeping its output in a file for a test to watch. */
+  startInto(file: string, ...args: string[]): Deno.ChildProcess {
+    Deno.writeTextFileSync(file, "");
+    return new Deno.Command("sh", {
+      args: ["-c", 'file=$1; shift; exec swamp "$@" >"$file" 2>&1', "sh", file]
+        .concat(args),
+      cwd: this.dir,
+      env: environment(),
+      clearEnv: true,
+      stdin: "null",
     }).spawn();
   }
 

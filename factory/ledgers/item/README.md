@@ -77,18 +77,28 @@ named `acme-42-approval`. Anything else is refused with `note_source_refused`: a
 person, an agent, a workflow step, a type you did not list, or a ledger writing
 as another.
 
-The names `findings`, `evidence`, `decision` and `plan` belong to the kit, so
-another type cannot write under them even if you list it. To use a ledger of
-your own in place of one of them, give it another name and have your gates read
-that note.
+A lease is named after what it is for, not after the item, so list the ones the
+item may hold by name:
 
-The item saves the list when it is opened, or at its next `advance` if it has
+```yaml
+globalArguments:
+  leases: ["lease-acme-42"]
+```
+
+It takes their notes only from `@swamp/factory/lease`, and from no other lease.
+
+The names `findings`, `evidence`, `decision`, `plan`, `lease` and any that start
+with `lease-` belong to the kit, so another type cannot write under them even if
+you list it. To use a ledger of your own in place of one of them, give it
+another name and have your gates read that note.
+
+The item saves both lists when it is opened, or at its next `advance` if it has
 none yet. Changing its settings afterwards does nothing until `repin` runs,
-which takes the list from the settings as they are then. Swamp refuses `repin`
-unless your process has a transition for it. Leave it out to keep the list
-fixed; `swamp type describe` then points out that `repin` has no transition,
-which is what you want. If you allow it, whoever can run the item by its type
-can bring a list of their own. `show` returns every type in force.
+which takes them from the settings as they are then. Swamp refuses `repin`
+unless your process has a transition for it. Leave it out to keep them fixed;
+`swamp type describe` then points out that `repin` has no transition, which is
+what you want. If you allow it, whoever can run the item by its type can bring
+lists of their own. `show` returns every type and lease in force.
 
 ## What a gate reads
 

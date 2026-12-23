@@ -1,0 +1,24 @@
+manifestVersion: 1
+name: "@swamp/factory/lease"
+version: "2026.12.23.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Exclusive use of something shared, such as the workspace a worker writes in.
+
+  One holder at a time. A lease lasts as long as your settings say, its holder
+  renews it, and an expired one goes to whoever asks next, so a crash never
+  blocks a workspace for good. The holder's item gets a note for its gates.
+
+  One of the parts for building your own factory on swamp. See the README for
+  its methods, settings and a stage to copy.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - lease.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - lease
+platforms: []
+dependencies: []

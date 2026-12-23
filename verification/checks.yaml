@@ -101,6 +101,12 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-write --allow-env
+      - dir: factory/ledgers/lease
+        triggers: [factory/ledgers/lease/, factory/_shared/, factory/ledgers/item/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
       - dir: factory/slots/decider-rules
         triggers: [factory/slots/decider-rules/, factory/_shared/, factory/ledgers/]
         vars:

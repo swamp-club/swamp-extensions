@@ -70,13 +70,14 @@ and takes **your rules** and **your data** on top.
 | **decision**    | `@swamp/factory/decision`    | Choices made automatically: triage, which lane, safe to automate. Which model decided, and how sure it was.   |
 | **approval**    | `@swamp/factory/approval`    | Who said yes or no, to exactly what. Goes stale when what was approved changes.                               |
 | **attestation** | `@swamp/factory/attestation` | Signed proof of what was verified, by whom, under which version of your process.                              |
-| **lease**       | `@swamp/factory/lease`       | Exclusive use of something shared: a worktree, an environment, a deploy slot.                                 |
+| **lease**       | `@swamp/factory/lease`       | Exclusive use of something shared: a workspace, an environment, a deploy slot.                                |
 | **outcome**     | `@swamp/factory/outcome`     | What happened after the work finished: it held up, was reverted, or came back.                                |
 
 Those that are ready have their own pages: [item](ledgers/item/README.md),
 [plan](ledgers/plan/README.md), with a process to copy,
-[findings](ledgers/findings/README.md), [evidence](ledgers/evidence/README.md)
-and [decision](ledgers/decision/README.md).
+[findings](ledgers/findings/README.md), [evidence](ledgers/evidence/README.md),
+[decision](ledgers/decision/README.md) and [lease](ledgers/lease/README.md),
+with a stage to copy.
 
 Every ledger:
 
@@ -138,6 +139,10 @@ its settings keeps the ones of its first write, so `open` it before anything
 else can run it. To change one on purpose, call the ledger's `repin` with the
 new settings, which cannot leave out a kind of subject the ledger has already
 judged. Every entry records which version of the settings it was judged under.
+
+A lease is the exception. It belongs to something shared, so it is named
+`lease-<resource>`, and the item says in its `leases` setting which ones it may
+hold.
 
 Ledgers call the item; the item never calls a ledger. Calls in both directions
 could each wait for the other's lock until they time out.
