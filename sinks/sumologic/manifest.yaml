@@ -1,0 +1,49 @@
+manifestVersion: 1
+name: "@swamp/sumologic-sink"
+version: "2026.12.23.1"
+license: "AGPL-3.0-or-later"
+description: |
+  An audit sink that sends `swamp serve` audit events to a Sumo Logic HTTP Logs
+  and Metrics Source, one JSON event per line.
+
+  ## Configuration
+
+  Add the sink to `serve.yaml`. At least one `audit.stores` entry is required:
+  without one, audit is off and no sink receives anything.
+
+  ```yaml
+  audit:
+    stores:
+      - target: repo
+    sinks:
+      - type: "@swamp/sumologic-sink"
+        filter: { tier: all }
+        config:
+          url: "@vault=siem:sumo-url"
+          category: swamp/audit
+  ```
+
+  The source URL is the credential, so keep it in a vault.
+
+  ## Good to know
+
+  - Events are sent in plain text, including principal names, emails and source
+    IPs.
+  - An event can arrive twice after a retry. Its `id` identifies it.
+  - Tested against Sumo Logic's mock receiver, not yet a real account.
+
+  See the README for the source settings to use in Sumo Logic.
+repository: "https://github.com/swamp-club/swamp-extensions"
+minSwampVersion: "20261223.121841.0"
+auditSinks:
+  - sumologic.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []
+labels:
+  - audit
+  - audit-sink
+  - sumologic
+  - siem
+  - logging

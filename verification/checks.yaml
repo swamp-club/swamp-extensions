@@ -312,6 +312,14 @@ groups:
           check: extensions/models/typesafe_ai.ts
           paths: extensions/models/
           testFlags: --allow-env --allow-net
+      # Audit sinks for swamp serve. Their destinations are local servers in
+      # tests, so the network is limited to this machine.
+      - dir: sinks/*
+        marker: manifest.yaml
+        vars:
+          check: extensions/auditSinks/
+          paths: extensions/auditSinks/
+          testFlags: --allow-net=127.0.0.1
       # The first app extension: a Bun/Vite app, not Deno code. Every group
       # command is replaced, since a target's commands merge with the group's.
       # The build lives in serve-hub/deno.json's tasks. These commands run

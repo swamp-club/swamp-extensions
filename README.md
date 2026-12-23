@@ -17,6 +17,12 @@ Official extensions for [swamp](https://github.com/systeminit/swamp).
 | [`@swamp/s3-datastore`](datastore/s3/)   | Amazon S3 datastore with local cache sync and distributed locking            | `@aws-sdk/client-s3`                 |
 | [`@swamp/gcs-datastore`](datastore/gcs/) | Google Cloud Storage datastore with local cache sync and distributed locking | None (GCS JSON REST API via `fetch`) |
 
+## Audit Sink Extensions
+
+| Extension                                    | Description                                                                 | Dependencies                    |
+| -------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------- |
+| [`@swamp/sumologic-sink`](sinks/sumologic/)  | Sends `swamp serve` audit events to a Sumo Logic HTTP Logs and Metrics Source | None (HTTP source via `fetch`) |
+
 ## Workflow Extensions
 
 | Extension                                                                    | Description                                                                                     | Dependencies                                                             |
@@ -98,6 +104,9 @@ swamp extension pull @swamp/azure-kv
 # Datastore extensions
 swamp extension pull @swamp/s3-datastore
 swamp extension pull @swamp/gcs-datastore
+
+# Audit sink extensions
+swamp extension pull @swamp/sumologic-sink
 
 # Workflow extensions
 swamp extension pull @swamp/s3-datastore-bootstrap
@@ -239,6 +248,11 @@ example.
 with shared library code in `_lib/`. They export a `datastore` object with
 `configSchema`, `createProvider(config)` that returns lock, verifier, and sync
 service factories. See `datastore/s3/` for the canonical example.
+
+**Audit sink extensions** live in `sinks/<name>/extensions/auditSinks/<name>.ts`
+and export an `auditSink` object with `configSchema` and
+`createSink(config, { signal })` that returns `{ write }`, plus optional `flush`
+and `close`. See `sinks/sumologic/` for the canonical example.
 
 **Model extensions** under `model/` are auto-generated — never edit by hand.
 AWS models are structured as `model/aws/<service>/` (one directory per service,

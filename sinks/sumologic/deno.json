@@ -1,0 +1,19 @@
+{
+  "tasks": {
+    "check": "deno check extensions/auditSinks/",
+    "lint": "deno lint extensions/auditSinks/",
+    "fmt": "deno fmt extensions/auditSinks/",
+    "fmt:check": "deno fmt --check extensions/auditSinks/",
+    "test": "deno test --allow-net extensions/auditSinks/"
+  },
+  "lint": {
+    "rules": {
+      "exclude": ["no-import-prefix"]
+    }
+  },
+  "imports": {
+    "zod": "npm:zod@4.6.7",
+    "@std/assert": "jsr:@std/assert@1.0.19",
+    "@swamp-club/swamp-testing": "jsr:@swamp-club/swamp-testing@0.20261223.98"
+  }
+}
