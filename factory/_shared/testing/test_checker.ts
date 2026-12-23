@@ -18,11 +18,13 @@ import { requireCommit } from "../slot_lib/binding.ts";
 import {
   type Answer,
   type CheckerContext,
+  checkerResources,
   CheckerSettings,
-  openChecker,
+  checkerSettings,
   runCheck,
-  runResource,
 } from "../slot_lib/checker.ts";
+import { attributionFrom } from "../lib/by.ts";
+import { effectiveSettings, keepSettings } from "../lib/settings.ts";
 import { parseSubject } from "../lib/subject.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
@@ -33,6 +35,8 @@ export type Flaw =
   | "names no version"
   | "checks when opened"
   | "has no open"
+  | "follows the settings of each run"
+  | "does not say by which settings"
   | "checks the wrong commit"
   | "misses a commit that moves"
   | "records evidence first"
@@ -74,6 +78,7 @@ async function rough(
   context: CheckerContext,
   subject: string,
   settings: Settings,
+  settingsVersion: number,
   flaw?: Flaw,
 ): Promise<void> {
   const { kind, id, digest } = parseSubject(subject);
@@ -129,6 +134,9 @@ async function rough(
       ...said,
       ...who,
       bound: kind === "commit",
+      ...(flaw === "does not say by which settings"
+        ? {}
+        : { details: { settingsVersion } }),
     });
     const receipt = {
       behavior: context.definition.name,
@@ -171,8 +179,9 @@ export function testChecker(how: "shared" | "by hand" | Flaw): LedgerModel {
     type: "@demo/checker",
     globalArguments: Settings,
     resources: {
+      ...checkerResources,
       run: {
-        ...runResource,
+        ...checkerResources.run,
         // By hand, so that a flaw reaches the ledgers.
         ...(how === "shared"
           ? {}
@@ -180,35 +189,43 @@ export function testChecker(how: "shared" | "by hand" | Flaw): LedgerModel {
       },
     },
     methods: {
-      open: how === "checks when opened"
+      ...checkerSettings(Settings),
+      ...(how === "checks when opened"
         ? {
-          arguments: z.object({}),
-          execute: (_args: unknown, context: CheckerContext) =>
-            context.writeResource("run", "run-0", {}),
+          open: {
+            arguments: z.object({}),
+            execute: (_args: unknown, context: CheckerContext) =>
+              context.writeResource("run", "run-0", {}),
+          },
         }
-        : openChecker(Settings),
+        : {}),
       check: {
         arguments: z.object({ subject: z.string() }),
         execute: async (
           { subject }: { subject: string },
           context: CheckerContext,
         ) => {
-          const settings = Settings.parse(context.globalArgs);
           if (how !== "shared") {
+            await keepSettings(context, Settings, attributionFrom(context));
+            const { settings, settingsVersion } = await effectiveSettings(
+              context,
+              Settings,
+            );
             await rough(
               context,
               subject,
-              settings,
+              how === "follows the settings of each run"
+                ? Settings.parse(context.globalArgs)
+                : settings,
+              settingsVersion,
               how === "by hand" ? undefined : how,
             );
             return;
           }
-          await runCheck(context, {
-            subject,
-            settings,
+          await runCheck(context, subject, Settings, (settings) => ({
             by: { kind: "rule", version: "1" },
             work: (dir) => work(settings, dir),
-          });
+          }));
         },
       },
     },

@@ -17,15 +17,15 @@ import { z } from "npm:zod@4.6.7";
 import {
   type Answer,
   type CheckerContext,
+  checkerResources,
   CheckerSettings,
+  checkerSettings,
   type CheckFinding,
-  openChecker,
   runCheck,
-  runResource,
 } from "./_lib/factory_slot/checker.ts";
 import { runCommand } from "./_lib/run_command.ts";
 
-const VERSION = "2026.12.23.1";
+const VERSION = "2026.12.23.2";
 /** What a command always gets; `env` names anything more. */
 const ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** A longer line is not a linter's, and could stall a careless pattern. */
@@ -165,37 +165,42 @@ async function check(
   };
 }
 
+const pinning = checkerSettings(SettingsSchema);
+
 /** A checker that runs a command: tests, a linter, a scanner. */
 export const model = {
   type: "@swamp/factory/checker-command",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.23.1",
+  version: "2026.12.23.2",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
       "open creates it without a check, and the ledgers are told which version of its run it saved",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.2",
+    description:
+      "Settings are saved at first use and only repin changes them; they stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
-  resources: { run: runResource },
+  resources: checkerResources,
   methods: {
-    open: openChecker(SettingsSchema),
+    // By name, since the registry lists only methods it can read here.
+    open: pinning.open,
+    repin: pinning.repin,
     check: {
       description:
         "Run the command and record what it found about a subject on the item's ledgers",
       arguments: z.object({
         subject: z.string().describe("<kind>:<item>@<digest>#<round>"),
       }),
-      execute: (args: { subject: string }, context: CheckerContext) => {
-        const settings = SettingsSchema.parse(context.globalArgs);
-        return runCheck(context, {
-          subject: args.subject,
-          settings,
+      execute: (args: { subject: string }, context: CheckerContext) =>
+        runCheck(context, args.subject, SettingsSchema, (settings) => ({
           by: { kind: "rule", version: VERSION },
           severities: settings.severities,
           work: (dir) => check(settings, dir, context.signal),
-        });
-      },
+        })),
     },
   },
 };

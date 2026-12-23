@@ -22,8 +22,14 @@ swamp behavior run acme-42-rules decide --input question=safe_to_automate \
   --input subject=plan:acme-42@v1#1 --input 'inputs:json={"lines": 120}'
 ```
 
-List `@swamp/factory/decider-rules` in the question's `deciders` in the ledger's
-settings, or its answers do not count.
+List it in the question's `deciders` in the ledger's settings, or its answers do
+not count. Give its name as well as its type, or any decider of the type counts:
+
+```yaml
+deciders: [{ type: "@swamp/factory/decider-rules", name: rules }]
+```
+
+The name needs `@swamp/factory/decision` 2026.12.23.2 or later.
 
 ## Rules
 
@@ -73,14 +79,50 @@ The outcome is `needs_person` when:
 
 ## Methods
 
-| Method   | What it does                                                                          |
-| -------- | ------------------------------------------------------------------------------------- |
-| `open`   | Decides nothing and saves nothing. It lets a workflow create the decider by its type. |
-| `decide` | Answers a `question` about a `subject` and records it, with the rule that decided.    |
+| Method   | What it does                                                                       |
+| -------- | ---------------------------------------------------------------------------------- |
+| `open`   | Saves the settings and decides nothing. Safe to run again with the same ones.      |
+| `decide` | Answers a `question` about a `subject` and records it, with the rule that decided. |
+| `repin`  | Changes the rules. What was decided before stays, until it is asked again.         |
+
+## Its settings stay put
+
+`open` saves the settings, and `decide` uses only the saved ones. Someone who
+runs it by its type with other settings changes nothing. If nobody opened it,
+the first `decide` saves them, so open it before anything else can run it.
+
+- **`already_open`** means it has other settings than yours. Never carry on from
+  there: let the stage fail, and have a person find out who set them.
+- **`repin`** is the only way to change them, with all of the new `settings`.
+  Editing the behavior's file does nothing once they are saved. Each run record
+  names the settings version, under `details`, unless the item could not be
+  read.
+- **Secrets:** the settings are saved in the clear.
+
+### Who may run it
+
+With sign-in on under `swamp serve`, give whoever only asks a grant for `decide`
+alone, and keep `open` and `repin` for the factory's owner:
+
+```sh
+swamp access grant create --subject user:sam --allow run \
+  --on behavior:acme-42-rules --methods decide
+```
+
+That one line covers the whole `decide`, also what it calls. Because it names
+the behavior and not its type, it does not let them run the decider by its type
+either.
+
+- **They work through `--server`.** Without a deny, someone using the repository
+  locally has no such limit. A deny with `--methods` blocks that person's local
+  runs of every method of the behavior, and an allow with `--methods` does not
+  give them back.
+- **With `--steps-require-explicit-grant`** on the server, they also need `run`
+  for `record` on `acme-42-decision`, and for `note` and `show` on `acme-42`.
 
 ## Know before you use it
 
-- **The ledger knows which type of decider answered, not which rules.** Whoever
-  can run behaviors can run this one by its type with other rules. Limit who
-  can, as the factory README describes.
+- **An answer proves your rules were used** only when the ledger allows this
+  decider by name and you opened it first. With a type alone, it proves the
+  type.
 - **`inputs` are saved** with the run, so keep secrets out of them.

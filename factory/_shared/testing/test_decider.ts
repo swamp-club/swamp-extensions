@@ -18,10 +18,19 @@ import {
   type DeciderContext,
   type Decision,
   NEEDS_PERSON,
-  openDecider,
   runDecide,
   runResource,
 } from "../slot_lib/decider.ts";
+import { attributionFrom } from "../lib/by.ts";
+import type { LedgerContext } from "../lib/context.ts";
+import { kept } from "../lib/ledger.ts";
+import {
+  effectiveSettings,
+  keepSettings,
+  openSettings,
+  PinnedSettingsSchema,
+  repinSettings,
+} from "../lib/settings.ts";
 import { parseSubject } from "../lib/subject.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
@@ -32,6 +41,8 @@ export type Flaw =
   | "names no version"
   | "decides when opened"
   | "has no open"
+  | "follows the settings of each run"
+  | "does not say by which settings"
   | "poses as a rule"
   | "names no model"
   | "hides its confidence"
@@ -46,7 +57,7 @@ export const MODEL = "demo-model-1";
 
 /** Stands in for an AI: it can be unsure, too slow or not there at all. */
 const Settings = z.object({
-  answer: z.enum(["yes", "no"]).default("yes"),
+  answer: z.enum(["yes", "no"]),
   confidence: z.number().default(0.95),
   fails: z.enum(["unavailable", "timeout"]).optional(),
 });
@@ -73,6 +84,7 @@ async function rough(
   context: DeciderContext,
   { question, subject }: DecideArguments,
   settings: Settings,
+  settingsVersion: number,
   flaw?: Flaw,
 ): Promise<void> {
   const { id } = parseSubject(subject);
@@ -125,6 +137,9 @@ async function rough(
         ...said,
         by,
         ...(flaw === "hides what it saw" ? {} : { basis }),
+        ...(flaw === "does not say by which settings"
+          ? {}
+          : { details: { settingsVersion } }),
       });
     await call(`${id}-decision`, "record", {
       subject,
@@ -151,12 +166,45 @@ async function rough(
   }
 }
 
+const compile = () => {};
+
+/** Its `open`, `repin` and pinned settings, as `decider@1` asks. */
+const pinning = {
+  open: {
+    arguments: z.object({}),
+    execute: (_args: unknown, context: LedgerContext) =>
+      openSettings(
+        context,
+        Settings,
+        compile,
+        context.globalArgs,
+        attributionFrom(context),
+        false,
+      ),
+  },
+  repin: {
+    arguments: z.object({ settings: z.record(z.string(), z.unknown()) }),
+    execute: (
+      { settings }: { settings: Record<string, unknown> },
+      context: LedgerContext,
+    ) =>
+      repinSettings(
+        context,
+        Settings,
+        compile,
+        settings,
+        attributionFrom(context),
+      ),
+  },
+};
+
 /** A decider that does what its settings say, broken in one way if asked. */
 export function testDecider(how: "shared" | "by hand" | Flaw): LedgerModel {
   const model: LedgerModel = {
     type: "@demo/decider",
     globalArguments: Settings,
     resources: {
+      settings: kept("The settings in force", PinnedSettingsSchema),
       run: {
         ...runResource,
         // By hand, so that a flaw reaches the ledger.
@@ -166,22 +214,33 @@ export function testDecider(how: "shared" | "by hand" | Flaw): LedgerModel {
       },
     },
     methods: {
-      open: how === "decides when opened"
+      ...pinning,
+      ...(how === "decides when opened"
         ? {
-          arguments: z.object({}),
-          execute: (_args: unknown, context: DeciderContext) =>
-            context.writeResource("run", "run-0", {}),
+          open: {
+            arguments: z.object({}),
+            execute: (_args: unknown, context: DeciderContext) =>
+              context.writeResource("run", "run-0", {}),
+          },
         }
-        : openDecider(Settings),
+        : {}),
       decide: {
         arguments: DecideArguments,
         execute: async (args: DecideArguments, context: DeciderContext) => {
-          const settings = Settings.parse(context.globalArgs);
+          const saved = context as unknown as LedgerContext;
+          await keepSettings(saved, Settings, attributionFrom(context));
+          const { settings, settingsVersion } = await effectiveSettings(
+            saved,
+            Settings,
+          );
           if (how !== "shared") {
             await rough(
               context,
               args,
-              settings,
+              how === "follows the settings of each run"
+                ? Settings.parse(context.globalArgs)
+                : settings,
+              settingsVersion,
               how === "by hand" ? undefined : how,
             );
             return;
@@ -189,7 +248,10 @@ export function testDecider(how: "shared" | "by hand" | Flaw): LedgerModel {
           await runDecide(context, {
             ...args,
             by: { kind: "agent" },
-            work: () => work(settings),
+            work: async () => ({
+              ...await work(settings),
+              details: { settingsVersion },
+            }),
           });
         },
       },

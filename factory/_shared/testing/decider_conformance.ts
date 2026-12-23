@@ -16,6 +16,7 @@ import { assert, assertEquals } from "@std/assert";
 import { SETTINGS_NAME } from "../lib/settings.ts";
 import { DeciderHost, type DeciderHostOptions } from "./decider_host.ts";
 import type { LedgerModel } from "./ledger_host.ts";
+import { assertPinned } from "./pinned.ts";
 import type { Behavior } from "./slot_host.ts";
 
 /** What to give the decider so that it ends one way. */
@@ -31,6 +32,8 @@ export interface DeciderCase {
   readonly outcomes: readonly string[];
   /** Decides `outcome`, surely enough for a threshold of 0.8. */
   readonly decides: DeciderSetUp & { readonly outcome: string };
+  /** Decides another outcome by its settings alone, from the same inputs. */
+  readonly swapped: Omit<DeciderSetUp, "inputs"> & { readonly outcome: string };
   /** Every way it can fail to decide: unavailable, too slow, no rule holds. */
   readonly cannot: Readonly<Record<string, DeciderSetUp>>;
   /** What only an AI must do. */
@@ -49,7 +52,7 @@ export interface DeciderCase {
 export async function assertDeciderConformance(
   decider: DeciderCase,
 ): Promise<void> {
-  const { model, question, outcomes, decides, cannot, ai } = decider;
+  const { model, question, outcomes, decides, swapped, cannot, ai } = decider;
   const host = (
     setUp: DeciderSetUp,
     more: Partial<DeciderHostOptions> = {},
@@ -209,4 +212,23 @@ export async function assertDeciderConformance(
     undefined,
     "subject: a refused subject must not count for the current one",
   );
+
+  // pinned: a run by type cannot bring other rules, or an AI that says yes.
+  for (const first of ["open", "decide"] as const) {
+    const h = host({
+      settings: decides.settings,
+      behaviors: { ...decides.behaviors, ...swapped.behaviors },
+    });
+    const subject = await h.item.advance("plan", "v1");
+    const answer = async () => {
+      await h.decide(subject, decides.inputs);
+      return await h.outcome(subject);
+    };
+    await assertPinned(h, {
+      first: first === "open" ? () => h.run("open") : answer,
+      answer,
+      swapped: swapped.settings,
+      answers: [decides.outcome, swapped.outcome],
+    });
+  }
 }

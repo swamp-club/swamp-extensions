@@ -15,29 +15,9 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import type { Repo } from "./harness.ts";
-import {
-  FAIL,
-  ITEM,
-  LENS,
-  onScratchFactory,
-  PASS,
-} from "./reference/set_up.ts";
+import { FAIL, ITEM, onScratchFactory, PASS } from "./reference/set_up.ts";
 
 const NO_REVIEW = "The plan needs a clean review.";
-
-/** Edits a lens's file, as a person changing its settings would. */
-async function edit(repo: Repo, behavior: string, from: string, to: string) {
-  const dir = join(repo.dir, "models", LENS);
-  for await (const { name } of Deno.readDir(dir)) {
-    const text = await Deno.readTextFile(join(dir, name));
-    if (!text.includes(`name: ${behavior}\n`)) continue;
-    assert(text.includes(from), text);
-    await Deno.writeTextFile(join(dir, name), text.replace(from, to));
-    return;
-  }
-  throw new Error(`No file for "${behavior}"`);
-}
 
 Deno.test("the scratch factory reviews a plan, with any model", async () => {
   await onScratchFactory(async (repo, { answer, verify }) => {
@@ -65,7 +45,7 @@ Deno.test("the scratch factory reviews a plan, with any model", async () => {
     await shut("scratch_planned", NO_REVIEW);
 
     // Another model: one setting, and nothing else in the factory changes.
-    await edit(repo, `${ITEM}-review`, "model: model-a\n", "model: model-b\n");
+    await repo.repin(`${ITEM}-review`, { model: "model-b" });
     assertEquals(await verify("plan", "review"), { review: "pass" });
     assertEquals(await answeredBy(), "model-b");
     await repo.run(ITEM, "scratch_planned");
@@ -100,11 +80,11 @@ Deno.test("reviews side by side each have a runner of their own", async () => {
     assertEquals(verifiers, { speed: "pass", safety: "pass" }, output);
 
     // The runner follows the lens's settings, not the ones it was made with.
-    await Deno.writeTextFile(
-      join(repo.dir, "other.json"),
-      JSON.stringify(FAIL),
-    );
-    await edit(repo, `${ITEM}-speed`, "answer.json", "other.json");
+    const other = join(repo.dir, "other.json");
+    await Deno.writeTextFile(other, JSON.stringify(FAIL));
+    await repo.repin(`${ITEM}-speed`, {
+      runner: { type: "@demo/runner", settings: { answers: other } },
+    });
     await repo.run(`${ITEM}-speed`, "check", { subject: `plan:${ITEM}@v1#1` });
     assertEquals(
       (await repo.summary(ITEM, "findings", "plan")).verifiers,

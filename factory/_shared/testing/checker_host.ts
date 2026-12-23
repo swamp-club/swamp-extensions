@@ -49,7 +49,11 @@ export class CheckerHost extends SlotHost {
       findings as unknown as LedgerModel,
       "wi-1-findings",
       {
-        requiredVerifiers: each({ name: verifier, type: model.type }),
+        requiredVerifiers: each({
+          name: verifier,
+          type: model.type,
+          checker: verifier,
+        }),
         acceptWhen: "true",
       },
       this.item,
@@ -62,6 +66,7 @@ export class CheckerHost extends SlotHost {
           kind: "check_run",
           name: verifier,
           type: model.type,
+          checker: verifier,
         }),
       },
       this.item,

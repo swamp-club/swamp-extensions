@@ -38,8 +38,9 @@ function setUp(needs: unknown[], settings: Record<string, unknown> = {}) {
     attributes: Record<string, unknown>,
     createdAt = "2026-12-22T10:00:00.000Z",
     modelType = "@acme/tests",
+    behavior = "wi-1-tests",
   ) =>
-    host.records.set("wi-1-tests", [{
+    host.records.set(behavior, [{
       name: "run-main",
       version: 3,
       modelType,
@@ -82,6 +83,12 @@ Deno.test("evidence: passes ledger@1 against the real item", async () => {
           requiredEvidence: {
             commit: [{ kind: "a", type: "@b/c", ran: false }],
           },
+        },
+        code: "settings_invalid",
+      },
+      {
+        settings: {
+          requiredEvidence: { commit: [{ kind: "a", checker: "b" }] },
         },
         code: "settings_invalid",
       },
@@ -284,6 +291,38 @@ Deno.test("evidence: only the behavior type asked for can prove a run", async ()
     true,
     false,
   ]);
+});
+
+Deno.test("evidence: one named checker can be asked for", async () => {
+  const typed = { kind: "check_run", name: "tests", type: "@acme/tests" };
+  const { item, host, record, note, ran } = setUp([
+    { ...typed, checker: "tests" },
+  ]);
+  const subject = await item.advance("commit", "abc");
+  const evidence = { kind: "check_run", name: "tests" };
+  const from = async (behavior: string, at?: string) => {
+    ran({ subject, evidence }, at, undefined, behavior);
+    await record(subject, {
+      ...evidence,
+      receipt: { ...receipt, behavior },
+    });
+    return note()?.summary?.missing;
+  };
+  const has = async (checker: string) => {
+    await host.run({
+      method: "has",
+      arguments: { subject, ...typed, checker },
+    });
+    return host.data.get("has-main")?.has;
+  };
+  assertEquals(await from("wi-1-other"), [
+    "check_run:tests (type @acme/tests, checker tests)",
+  ]);
+  assertEquals([await has("tests"), await has("other")], [false, true]);
+  assertEquals(await from("wi-1-tests"), []);
+  // Another's later run does not push it out.
+  assertEquals(await from("wi-1-other", "2026-12-22T11:00:00.000Z"), []);
+  assertEquals(note()?.judgedAt, "2026-12-22T10:00:00.000Z");
 });
 
 Deno.test("evidence: an older run recorded late does not hide a newer one", async () => {

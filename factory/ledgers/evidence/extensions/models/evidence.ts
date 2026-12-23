@@ -70,6 +70,11 @@ const EvidenceName = z.string().regex(
 );
 const SubjectKind = z.string().regex(/^[a-z][a-z0-9_]*$/);
 
+const BehaviorSuffix = z.string().regex(
+  /^[a-z0-9][a-z0-9_-]*$/,
+  "the behavior's name without the item's: lowercase letters, digits, hyphens and underscores",
+);
+
 /** Evidence a subject needs: `deploy`, or one named check that swamp ran. */
 const RequirementSchema = z.union([
   EvidenceKind.transform((kind) => ({ kind })),
@@ -80,8 +85,13 @@ const RequirementSchema = z.union([
     ran: z.boolean().optional(),
     /** Only a run of this behavior type counts, so `ran` is implied. */
     type: z.string().min(1).optional(),
+    /** Only the behavior `<item>-<checker>` counts, of that type. */
+    checker: BehaviorSuffix.optional(),
   }).strict().refine((r) => r.type === undefined || r.ran !== false, {
     message: "type asks for a run, so ran cannot be false",
+  }).refine((r) => r.checker === undefined || r.type !== undefined, {
+    path: ["type"],
+    message: "say which type the checker is",
   }),
 ]);
 interface Requirement {
@@ -89,6 +99,7 @@ interface Requirement {
   name?: string;
   ran?: boolean;
   type?: string;
+  checker?: string;
 }
 
 const SettingsSchema = z.object({
@@ -162,10 +173,13 @@ async function current(context: LedgerContext) {
   return { ...compile(context, settings), settingsVersion };
 }
 
-/** What is missing, with the type it must come from, if any. */
+/** What is missing, with what it must come from, if any. */
 function wanted(requirement: Requirement): string {
-  const { type } = requirement;
-  return evidenceLabel(requirement) + (type ? ` (type ${type})` : "");
+  const { type, checker } = requirement;
+  const from = type
+    ? ` (type ${type}${checker ? `, checker ${checker}` : ""})`
+    : "";
+  return evidenceLabel(requirement) + from;
 }
 
 /** When it happened: a run recorded again later is no newer for that. */
@@ -179,23 +193,26 @@ function byTime(a: Entry, b: Entry): number {
 }
 
 /**
- * Whether two entries are about the same thing from the same kind of source. A
- * claim never takes the place of a run, nor one behavior type's run another's.
+ * Whether two entries are about the same thing from the same source. A claim
+ * never takes the place of a run, nor one behavior's run another's.
  */
 function sameSource(next: Entry, entry: Entry): boolean {
   return evidenceLabel(entry) === evidenceLabel(next) &&
-    entry.receipt?.type === next.receipt?.type;
+    entry.receipt?.type === next.receipt?.type &&
+    entry.receipt?.behavior === next.receipt?.behavior;
 }
 
 /** The newest entry that meets a requirement. */
 function met(
   entries: readonly Entry[],
-  { kind, name, ran, type }: Requirement,
+  { kind, name, ran, type, checker }: Requirement,
+  item: string,
 ): Entry | undefined {
   return entries.filter((entry) =>
     entry.kind === kind && (name === undefined || entry.name === name) &&
     (!ran || entry.ran) &&
-    (type === undefined || entry.receipt?.type === type)
+    (type === undefined || entry.receipt?.type === type) &&
+    (checker === undefined || entry.receipt?.behavior === `${item}-${checker}`)
   ).toSorted(byTime).at(-1);
 }
 
@@ -208,7 +225,9 @@ function judge(
   const required = requiredFor(settings, subject.kind);
   const text = formatSubject(subject);
   const entries = all.find((j) => j.subject === text)?.entries ?? [];
-  const found = required.map((requirement) => met(entries, requirement));
+  const found = required.map((requirement) =>
+    met(entries, requirement, subject.id)
+  );
   return {
     summary: {
       missing: required.filter((_, i) => !found[i]).map(wanted),
@@ -277,11 +296,16 @@ const done = () => ({ dataHandles: [] });
 /** Facts about a subject, so "never ran" and "ran clean" never look alike. */
 export const model = {
   type: "@swamp/factory/evidence",
-  version: "2026.12.23.2",
+  version: "2026.12.23.3",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
       "Receipts can name a version, and settings are saved at first use; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.3",
+    description:
+      "requiredEvidence can name one checker as well as its type; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -387,13 +411,20 @@ export const model = {
         name: EvidenceName.optional(),
         ran: z.boolean().optional(),
         type: z.string().optional().describe("Only a run of this type"),
+        checker: BehaviorSuffix.optional().describe(
+          "Only a run of <item>-<checker>",
+        ),
       }),
       execute: async (
         { subject: text, ...wanted }: Requirement & { subject: string },
         context: LedgerContext,
       ) => {
         const subject = own(text, context);
-        const entry = met(await store.entries(context, subject), wanted);
+        const entry = met(
+          await store.entries(context, subject),
+          wanted,
+          subject.id,
+        );
         const handle = await context.writeResource("view", "has-main", {
           subject: text,
           ...wanted,

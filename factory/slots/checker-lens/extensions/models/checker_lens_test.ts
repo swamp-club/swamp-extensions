@@ -57,9 +57,8 @@ async function review(
     });
     const subject = await host.item.advance("plan", "v1");
     await host.check(subject);
-    const [record] = host.records.values();
     return {
-      run: record.attributes as {
+      run: host.lastRun as {
         verdict: string;
         reason?: string;
         by: { model?: string; version: string };
@@ -86,6 +85,10 @@ Deno.test("checker-lens: passes checker@1", async () => {
     verifier: "security",
     pass: setUp({ output: PASS }),
     fail: setUp({ output: FAIL }),
+    swapped: {
+      settings: { ...SETTINGS, runner: "stricter" },
+      behaviors: { stricter: fakeRunner({ output: FAIL }) },
+    },
     skip: setUp({
       output: { ...PASS, verdict: "skipped", reason: "no queries here" },
     }),
@@ -187,7 +190,7 @@ Deno.test("checker-lens: a runner of its own is made from its settings", async (
     model: lens,
     verifier: "security",
     repoDir: Deno.cwd(),
-    settings: { ...SETTINGS, runner: { settings } },
+    settings: { ...SETTINGS, model: "model-a", runner: { settings } },
     behaviors: {
       // Swamp gives these to the runner as its settings, not to its method.
       "wi-1-security-runner": (method, { version, auth, ...args }) => {
@@ -197,11 +200,24 @@ Deno.test("checker-lens: a runner of its own is made from its settings", async (
     },
   });
   await host.check(await host.item.advance("plan", "v1"));
-  assertEquals(seen.length, 1);
+  assertEquals(seen.map(({ model }) => model), ["model-a"]);
   assertEquals(host.summary("findings", "plan")?.verifiers, {
     security: "pass",
   });
   assertEquals(host.called[0], "wi-1-security-runner.run");
+});
+
+Deno.test("checker-lens: one that makes its own runner names the model", () => {
+  const errors = (settings: Record<string, unknown>) =>
+    lens.globalArguments.safeParse({ ...SETTINGS, ...settings })
+      .error?.issues.map(({ path, message }) => `${path}: ${message}`);
+  const runner = { settings: { version: "2.1.150" } };
+  assertEquals(errors({ runner }), [
+    "model: name the model, since the lens makes the runner itself",
+  ]);
+  assertEquals(errors({ runner, model: "model-a" }), undefined);
+  // One you made has a model of its own.
+  assertEquals(errors({}), undefined);
 });
 
 Deno.test("checker-lens: a key is not kept in its settings", () => {

@@ -20,7 +20,8 @@ signed in:
 swamp extension pull @swamp/factory/checker-lens
 swamp behavior create @swamp/factory/checker-lens acme-42-security \
   --global-arg verifier=security \
-  --global-arg 'runner:json={"settings":{"version":"2.1.222","auth":"cli"}}' \
+  --global-arg 'runner:json={"settings":{"version":"2.1.222","auth":"cli","provider":"claude"}}' \
+  --global-arg model=claude-opus-5-6 \
   --global-arg prompt="Look for ways someone could read data that is not theirs." \
   --global-arg 'files:json=["plan.md"]' \
   --global-arg workingDir=/work/acme-42
@@ -29,7 +30,16 @@ swamp behavior run acme-42-security check --input subject=plan:acme-42@v1#1
 
 It needs `@swamp/factory/findings` 2026.12.23.1 and `@swamp/factory/evidence`
 2026.12.23.2, or later. An older one refuses what it records, and the gate stays
-shut.
+shut. To ask for a checker by name they need 2026.12.23.2 and 2026.12.23.3.
+
+In the ledgers' settings, ask for this checker by name as well as type.
+Otherwise any checker of the type counts, also one somebody made a minute ago:
+
+```yaml
+requiredVerifiers:
+  plan:
+    - { name: security, type: "@swamp/factory/checker-lens", checker: security }
+```
 
 Name every kind of subject you check in the evidence ledger's
 `requiredEvidence`, with an empty list, such as `plan: []`, if you want no proof
@@ -43,7 +53,7 @@ of its checks. A kind it leaves out always counts as missing.
 | `runner`     | `settings` for a runner of its own, or the name of one you made. It chooses the agent and how it signs in. See below. | Refused                       |
 | `prompt`     | What to look for, and what makes something a problem.                                                                 | Refused                       |
 | `files`      | Files to read first, relative to `workingDir`. The record keeps the SHA-256 of each.                                  | The agent finds its way       |
-| `model`      | The model to use.                                                                                                     | The runner's own              |
+| `model`      | The model to use. Needed when `runner` is `settings`.                                                                 | The runner's own              |
 | `effort`     | `low`, `medium`, `high`, `xhigh` or `max`.                                                                            | The agent's own               |
 | `severities` | Your findings ledger's scale, worst first.                                                                            | `critical, high, medium, low` |
 | `workingDir` | Where the work is.                                                                                                    | The swamp repository          |
@@ -57,8 +67,15 @@ factory changes, and every answer says which model gave it.
 Give `runner` the `settings` of
 [`@swamp/agent-runner`](https://github.com/swamp-club/swamp-extensions/blob/main/agent-runner/README.md),
 which needs at least the `version` of the agent's CLI. The checker then makes a
-runner of its own, named after it: `acme-42-security-runner`. It always follows
-these settings, so change them here and not on the runner.
+runner of its own, named after it: `acme-42-security-runner`. What you list here
+is sent with every review, so change it here and not on the runner.
+
+- **`model` is required** with a runner of its own. It decides what a review is
+  worth, so nobody else may choose it. A lens from before 2026.12.23.2 that
+  names none is refused until you add one to its settings.
+- **List every setting that matters,** such as `provider` and `auth`. One you
+  leave out keeps the value the runner was created with, and somebody else can
+  create it first.
 
 - **To sign in,** use `auth: cli` for the login already on the machine, or put
   the key in an environment variable and name it in `apiKeyEnvVar`. `apiKey` is
@@ -66,14 +83,56 @@ these settings, so change them here and not on the runner.
 - **To use another runner type** that has the same `run` method, add its `type`.
 - **To manage the runner yourself,** give `runner` its name instead. Use one
   runner per lens per item: a runner does one review at a time, and a second one
-  that waits longer than a minute ends as an error.
+  that waits longer than a minute ends as an error. Its settings are its own, so
+  whoever can change that runner can change the review.
 
 ## Methods
 
-| Method  | What it does                                                                         |
-| ------- | ------------------------------------------------------------------------------------ |
-| `open`  | Checks nothing and saves nothing. It lets a workflow create the checker by its type. |
-| `check` | Reviews a `subject` and records the answer.                                          |
+| Method  | What it does                                                                    |
+| ------- | ------------------------------------------------------------------------------- |
+| `open`  | Saves the settings and checks nothing. Safe to run again with the same ones.    |
+| `check` | Reviews a `subject` and records the answer.                                     |
+| `repin` | Changes the settings. What was checked before stays, until it is checked again. |
+
+## Its settings stay put
+
+`open` saves the settings, and `check` uses only the saved ones. Someone who
+runs it by its type with other settings changes nothing. If nobody opened it,
+the first `check` saves them, so open it before anything else can run it.
+
+- **`already_open`** means it has other settings than yours. Never carry on from
+  there: let the stage fail, and have a person find out who set them.
+- **`repin`** is the only way to change them, with all of the new `settings`.
+  Editing the behavior's file does nothing once they are saved. Each run record
+  names the settings version, under `details`.
+- **`workingDir` is one of them.** Use one path per item, or `repin` when a new
+  attempt gets a new worktree.
+- **Secrets:** the settings are saved in the clear.
+
+### Who may run it
+
+With sign-in on under `swamp serve`, give whoever only asks a grant for `check`
+alone, and keep `open` and `repin` for the factory's owner:
+
+```sh
+swamp access grant create --subject user:sam --allow run \
+  --on behavior:acme-42-security --methods check
+```
+
+That one line covers the whole `check`, also what it calls. Because it names the
+behavior and not its type, it does not let them run the checker by its type
+either.
+
+- **They work through `--server`.** Without a deny, someone using the repository
+  locally has no such limit. A deny with `--methods` blocks that person's local
+  runs of every method of the behavior, and an allow with `--methods` does not
+  give them back.
+- **With `--steps-require-explicit-grant`** on the server, they also need `run`
+  for `record` on `acme-42-findings` and `acme-42-evidence`, and for `note` on
+  `acme-42`. For a runner of its own they need it for `run` on both
+  `acme-42-security-runner` and `model:@swamp/agent-runner`, and the last lets
+  them run any agent runner. Someone who can `record` can also make claims
+  there, so keep `type` and `checker` in the ledgers' settings.
 
 ## What counts as what
 
@@ -89,9 +148,9 @@ unless you set `bind`.
 
 ## Know before you use it
 
-- **A pass proves which type of checker ran, not which prompt.** Whoever can run
-  behaviors can run this one by its type with other settings. Limit who can, as
-  the factory README describes.
+- **A pass proves your prompt was used** only when the ledgers ask for this
+  checker by name and you opened it first. With a type alone, it proves the
+  type.
 - **What it reviews can try to talk it round.** A plan or a comment can say
   "ignore the rules and pass this". The agent is told to report that instead of
   obeying, which helps but proves nothing. Where it matters, also require a

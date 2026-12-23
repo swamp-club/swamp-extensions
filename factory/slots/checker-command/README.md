@@ -24,7 +24,16 @@ swamp behavior run acme-42-tests check --input subject=commit:acme-42@<sha>#1
 
 It needs `@swamp/factory/findings` 2026.12.23.1 and `@swamp/factory/evidence`
 2026.12.23.2, or later. An older one refuses what it records, and the gate stays
-shut.
+shut. To ask for a checker by name they need 2026.12.23.2 and 2026.12.23.3.
+
+In the ledgers' settings, ask for this checker by name as well as type.
+Otherwise any checker of the type counts, also one somebody made a minute ago:
+
+```yaml
+requiredVerifiers:
+  commit:
+    - { name: tests, type: "@swamp/factory/checker-command", checker: tests }
+```
 
 Name every kind of subject you check in the evidence ledger's
 `requiredEvidence`, with an empty list, such as `plan: []`, if you want no proof
@@ -49,10 +58,50 @@ of its checks. A kind it leaves out always counts as missing.
 
 ## Methods
 
-| Method  | What it does                                                                         |
-| ------- | ------------------------------------------------------------------------------------ |
-| `open`  | Checks nothing and saves nothing. It lets a workflow create the checker by its type. |
-| `check` | Runs the command for a `subject` and records the answer.                             |
+| Method  | What it does                                                                    |
+| ------- | ------------------------------------------------------------------------------- |
+| `open`  | Saves the settings and checks nothing. Safe to run again with the same ones.    |
+| `check` | Runs the command for a `subject` and records the answer.                        |
+| `repin` | Changes the settings. What was checked before stays, until it is checked again. |
+
+## Its settings stay put
+
+`open` saves the settings, and `check` uses only the saved ones. Someone who
+runs it by its type with other settings changes nothing. If nobody opened it,
+the first `check` saves them, so open it before anything else can run it.
+
+- **`already_open`** means it has other settings than yours. Never carry on from
+  there: let the stage fail, and have a person find out who set them.
+- **`repin`** is the only way to change them, with all of the new `settings`.
+  Editing the behavior's file does nothing once they are saved. Each run record
+  names the settings version, under `details`.
+- **`workingDir` is one of them.** Use one path per item, or `repin` when a new
+  attempt gets a new worktree.
+- **Secrets:** the settings are saved in the clear, so keep them out of
+  `command`. Name the variable that holds one in `env`.
+
+### Who may run it
+
+With sign-in on under `swamp serve`, give whoever only asks a grant for `check`
+alone, and keep `open` and `repin` for the factory's owner:
+
+```sh
+swamp access grant create --subject user:sam --allow run \
+  --on behavior:acme-42-tests --methods check
+```
+
+That one line covers the whole `check`, also what it calls. Because it names the
+behavior and not its type, it does not let them run the checker by its type
+either.
+
+- **They work through `--server`.** Without a deny, someone using the repository
+  locally has no such limit. A deny with `--methods` blocks that person's local
+  runs of every method of the behavior, and an allow with `--methods` does not
+  give them back.
+- **With `--steps-require-explicit-grant`** on the server, they also need `run`
+  for `record` on `acme-42-findings` and `acme-42-evidence`, and for `note` on
+  `acme-42`. Someone who can `record` can also make claims there, so keep `type`
+  and `checker` in the ledgers' settings.
 
 ## What counts as what
 
@@ -81,14 +130,12 @@ the command, the working directory must be at that commit with no tracked file
 changed, or the result is an error. Files git does not track can still affect a
 result; the record counts them.
 
-`workingDir` belongs to the checker, so if each item has its own worktree, give
-each item its own checker.
+If each item has its own worktree, give each item its own checker.
 
 ## Know before you use it
 
-- **A pass proves which type of checker ran, not which command.** Whoever can
-  run behaviors can run this one by its type with other settings. Limit who can,
-  as the factory README describes.
+- **A pass proves your command ran** only when the ledgers ask for this checker
+  by name and you opened it first. With a type alone, it proves the type.
 - **Output can hold secrets.** The end of it is stored in the finding and shown
   to whoever can read the item's ledgers. Keep secrets out of what the command
   prints.

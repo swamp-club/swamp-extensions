@@ -611,13 +611,17 @@ async function ranBy(
   subject: string,
   behavior: string,
   answer: Record<string, unknown>,
-  { verifier = behavior.slice("wi-1-".length), type = CHECKER } = {},
+  {
+    verifier = behavior.slice("wi-1-".length),
+    type = CHECKER,
+    at = new Date().toISOString(),
+  } = {},
 ) {
   host.records.set(behavior, [{
     name: "run-1",
     version: 1,
     modelType: type,
-    createdAt: new Date(),
+    createdAt: at,
     attributes: {
       subject,
       evidence: { kind: "check_run", name: verifier },
@@ -643,6 +647,77 @@ Deno.test("findings: an answer that cannot count never shows as a pass", async (
   assertEquals(summary()?.verifiers, {});
   await ranBy(host, subject, "wi-1-security", { verdict: "pass" });
   assertEquals(summary()?.verifiers, { security: "pass" });
+});
+
+Deno.test("findings: a verifier can be one named checker", async () => {
+  const { item, host, summary, answers } = setUp({
+    requiredVerifiers: {
+      plan: [{ name: "security", type: CHECKER, checker: "lens" }],
+    },
+  });
+  const subject = await item.advance("plan", "v1");
+  const says = (behavior: string, verdict: string, type = CHECKER) =>
+    ranBy(host, subject, behavior, {
+      verdict,
+      findings: verdict === "fail" ? [bug] : [],
+    }, { verifier: "security", type });
+  // Made by somebody else, of the same type, or the right name of another type.
+  for (const behavior of ["wi-1-security", "wi-1-mine", "lens"]) {
+    await says(behavior, "pass");
+    assertEquals([summary()?.missingVerifiers, summary()?.verifiers], [1, {}]);
+  }
+  await says("wi-1-lens", "pass", "@any/echo");
+  assertEquals(summary()?.missingVerifiers, 1);
+  await says("wi-1-lens", "fail");
+  assertEquals([summary()?.missingVerifiers, summary()?.blocking], [0, 1]);
+  // Nor does a later pass by another push it out.
+  const stands = summary();
+  await says("wi-1-mine", "pass");
+  assertEquals(summary(), stands);
+  assertEquals((await answers(subject)).length, 5);
+
+  await host.run({
+    method: "outcome",
+    arguments: { subject, checkers: ["wi-1-mine"] },
+  });
+  assertEquals(host.data.get("outcome-main")?.result, "attention");
+});
+
+Deno.test("findings: with a plain type the newest run stands, whoever made it", async () => {
+  const { item, host, summary, answers } = setUp({
+    requiredVerifiers: { plan: [{ name: "security", type: CHECKER }] },
+  });
+  const subject = await item.advance("plan", "v1");
+  const verdicts: [string, string, string][] = [
+    ["wi-1-b", "11", "fail"],
+    // Older, and recorded late.
+    ["wi-1-a", "10", "pass"],
+    ["wi-1-c", "09", "pass"],
+  ];
+  for (const [behavior, hour, verdict] of verdicts) {
+    await ranBy(host, subject, behavior, {
+      verdict,
+      findings: verdict === "fail" ? [bug] : [],
+    }, {
+      verifier: "security",
+      at: `2026-12-22T${hour}:00:00.000Z`,
+    });
+    assertEquals(summary()?.verifiers, { security: "fail" });
+  }
+  assertEquals((await answers(subject)).length, 3);
+  await ranBy(host, subject, "wi-1-a", { verdict: "pass" }, {
+    verifier: "security",
+    at: "2026-12-22T12:00:00.000Z",
+  });
+  assertEquals(summary()?.verifiers, { security: "pass" });
+});
+
+Deno.test("findings: a named checker needs its type", async () => {
+  const { host } = setUp({
+    requiredVerifiers: { plan: [{ name: "tests", checker: "tests" }] },
+  });
+  const [error] = await host.checkErrors();
+  assertEquals(error.includes("say which type the checker is"), true, error);
 });
 
 Deno.test("findings: a repin that drops a broken checker clears its error", async () => {

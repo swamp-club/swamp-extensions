@@ -14,7 +14,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals } from "@std/assert";
+import { SETTINGS_NAME } from "../lib/settings.ts";
 import { type Behavior, CheckerHost } from "./checker_host.ts";
+import { assertPinned } from "./pinned.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
 /** What to give the checker so that it ends one way. */
@@ -35,6 +37,8 @@ export interface CheckerCase {
   readonly error: CheckerSetUp;
   /** Passes, but commits to the repository in `dir` while it works. */
   readonly moves: (dir: string) => CheckerSetUp;
+  /** Fails, by its settings alone: other settings than those of `pass`. */
+  readonly swapped: CheckerSetUp;
   /** The model that must be named, when an AI answers. */
   readonly aiModel?: string;
 }
@@ -117,14 +121,17 @@ async function assertIn(
     assert(!proven, `${what} must leave no evidence that a check ran`);
   };
 
-  // open: creates it, and that is all.
+  // open: creates it, and at most saves its own settings.
   assert(model.methods.open, 'open: there is no "open"');
   const opened = host(checker.pass);
   await opened.run("open");
   assertEquals(
-    [opened.records.size, opened.called.length],
-    [0, 0],
-    "open: it must save nothing and call nothing",
+    [
+      [...opened.records.keys()].filter((name) => name !== SETTINGS_NAME),
+      opened.called,
+    ],
+    [[], []],
+    "open: it must call nothing, and save nothing but its settings",
   );
 
   // pass: read from the checker's own record, or its type would not count.
@@ -280,4 +287,23 @@ async function assertIn(
     await run(checker.moves(repoDir), "commit", head),
     "commit: one that moves during the check",
   );
+
+  // pinned: a run by type cannot bring another command, prompt or rule.
+  for (const first of ["open", "check"] as const) {
+    const h = host({
+      settings: checker.pass.settings,
+      behaviors: { ...checker.pass.behaviors, ...checker.swapped.behaviors },
+    });
+    const subject = await h.item.advance("plan", "v1");
+    const answer = async () => {
+      await h.check(subject);
+      return (await h.answers(subject))[0]?.verdict;
+    };
+    await assertPinned(h, {
+      first: first === "open" ? () => h.run("open") : answer,
+      answer,
+      swapped: checker.swapped.settings,
+      answers: ["pass", "fail"],
+    });
+  }
 }

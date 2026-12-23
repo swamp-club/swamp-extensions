@@ -25,11 +25,19 @@ function decider(how: Parameters<typeof testDecider>[0]): DeciderCase {
     question: "safe_to_automate",
     outcomes: ["yes", "no"],
     decides: { settings: { answer: "yes" }, outcome: "yes" },
+    swapped: { settings: { answer: "no" }, outcome: "no" },
     cannot: {
-      "a model that is not there": { settings: { fails: "unavailable" } },
-      "a model that takes too long": { settings: { fails: "timeout" } },
+      "a model that is not there": {
+        settings: { answer: "yes", fails: "unavailable" },
+      },
+      "a model that takes too long": {
+        settings: { answer: "yes", fails: "timeout" },
+      },
     },
-    ai: { model: MODEL, unsure: { settings: { confidence: 0.6 } } },
+    ai: {
+      model: MODEL,
+      unsure: { settings: { answer: "yes", confidence: 0.6 } },
+    },
   };
 }
 
@@ -45,6 +53,8 @@ const FLAWS: Record<Flaw, string> = {
   "names no version": "version:",
   "decides when opened": "open:",
   "has no open": "open:",
+  "follows the settings of each run": "pinned: a run that brings other",
+  "does not say by which settings": "pinned: the run record",
   "poses as a rule": "by:",
   "names no model": "by: it must name the model",
   "hides its confidence": "record: what it decided",

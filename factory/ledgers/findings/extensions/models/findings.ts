@@ -68,16 +68,28 @@ const VerifierName = z.string().regex(
   "lowercase letters, digits, underscores and hyphens",
 );
 const SubjectKind = z.string().regex(/^[a-z][a-z0-9_]*$/);
+const BehaviorSuffix = z.string().regex(
+  /^[a-z0-9][a-z0-9_-]*$/,
+  "the behavior's name without the item's: lowercase letters, digits, hyphens and underscores",
+);
 
-/** Who must report: by name, or only as a run of one behavior type. */
+/** Who must report: by name, or only as a run of one type or one behavior. */
 const RequirementSchema = z.union([
   VerifierName.transform((name): Requirement => ({ name })),
-  z.object({ name: VerifierName, type: z.string().min(1).optional() })
-    .strict(),
+  z.object({
+    name: VerifierName,
+    type: z.string().min(1).optional(),
+    /** The behavior must be `<item>-<checker>`. */
+    checker: BehaviorSuffix.optional(),
+  }).strict().refine(
+    ({ type, checker }) => checker === undefined || type !== undefined,
+    { path: ["type"], message: "say which type the checker is" },
+  ),
 ]);
 interface Requirement {
   name: string;
   type?: string;
+  checker?: string;
 }
 
 const SettingsSchema = z.object({
@@ -266,21 +278,31 @@ function blockers(
   );
 }
 
+/** Whether an answer can count: only from what its verifier must be. */
+function counts(
+  required: readonly Requirement[],
+  { verifier, receipt }: Answer,
+  item: string,
+): boolean {
+  const { type, checker } = required.find(({ name }) => name === verifier) ??
+    {};
+  return (type === undefined || receipt?.type === type) &&
+    (checker === undefined || receipt?.behavior === `${item}-${checker}`);
+}
+
 /**
- * The one answer that stands for each verifier: the last from the behavior type
- * the settings ask for, or without a type (or any such answer) the last of all.
+ * The one answer that stands for each verifier: the last that can count, or
+ * without any the last of all.
  */
 function standing(
   { settings }: Rules,
-  kind: string,
+  { kind, id }: Subject,
   answers: readonly Answer[],
 ): Answer[] {
   const required = settings.requiredVerifiers?.[kind] ?? [];
   return [...new Set(answers.map((a) => a.verifier))].map((verifier) => {
     const own = answers.filter((a) => a.verifier === verifier);
-    const type = required.find(({ name }) => name === verifier)?.type;
-    return (type && own.findLast((a) => a.receipt?.type === type)) ||
-      own.at(-1)!;
+    return own.findLast((a) => counts(required, a, id)) ?? own.at(-1)!;
   });
 }
 
@@ -298,12 +320,6 @@ function lastRound(
   return last?.judged;
 }
 
-/** Whether an answer can count: only from the type its verifier must have. */
-function counts(required: readonly Requirement[], answer: Answer): boolean {
-  const type = required.find(({ name }) => name === answer.verifier)?.type;
-  return type === undefined || answer.receipt?.type === type;
-}
-
 /** When it was judged: a run recorded again later is no newer for that. */
 function judgedWhen(answer: Answer): string {
   return answer.receipt?.createdAt ?? answer.at;
@@ -319,13 +335,13 @@ function judge(
   const text = formatSubject(subject);
   const answers = standing(
     rules,
-    subject.kind,
+    subject,
     all.find((j) => j.subject === text)?.entries ?? [],
   );
-  const counted = required.map(({ name, type }) =>
+  const counted = required.map(({ name }) =>
     answers.find((a) =>
       a.verifier === name && a.verdict !== "skipped" &&
-      (type === undefined || a.receipt?.type === type)
+      counts(required, a, subject.id)
     )
   );
   const missing = counted.filter((answer) => !answer).length;
@@ -341,12 +357,12 @@ function judge(
       blockers(
         rules,
         parseSubject(last.subject),
-        standing(rules, subject.kind, last.entries),
+        standing(rules, subject, last.entries),
       );
     repeated = before?.size === blocking.size && before.isSupersetOf(blocking);
   }
   // A gate may read these by name, so one that cannot count must not show.
-  const told = answers.filter((a) => counts(required, a));
+  const told = answers.filter((a) => counts(required, a, subject.id));
   return {
     summary: {
       blocking: blocking.size,
@@ -398,9 +414,9 @@ function outcomeOf(
     }
     const { verifier, verdict, reason } = answer;
     const blocking = blockers(rules, subject, [answer]).size;
-    if (!counts(required, answer)) {
+    if (!counts(required, answer, subject.id)) {
       unsettled.push(
-        `${checker} is not the type of checker that "${verifier}" needs`,
+        `${checker} is not the checker that "${verifier}" needs`,
       );
     } else if (verdict === "error") {
       unsettled.push(`${checker} could not run: ${reason}`);
@@ -517,7 +533,7 @@ async function identified(
   const ids = await findingIds(answer.verifier, answer.findings);
   const last = lastRound(all, subject);
   const find = (judged: Judged<Answer> | undefined, id: string) =>
-    standing(rules, subject.kind, judged?.entries ?? [])
+    standing(rules, subject, judged?.entries ?? [])
       .find((a) => a.verifier === answer.verifier)
       ?.findings.find((f) => f.id === id);
   const now = all.find((j) => j.subject === formatSubject(subject));
@@ -596,7 +612,7 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.23.1",
+  version: "2026.12.23.2",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
@@ -606,6 +622,11 @@ export const model = {
     toVersion: "2026.12.23.1",
     description:
       "Receipts can name a version, settings are saved at first use, and outcome says what some checkers came to; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.2",
+    description:
+      "requiredVerifiers can name one checker as well as its type; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -683,23 +704,29 @@ export const model = {
         const all = await store.all(context);
         const findings = await identified(args, rules, all, subject);
         const answers = await store.entries(context, subject);
-        // A claim never takes the place of a run, nor one behavior type's run
+        // A claim never takes the place of a run, nor one behavior's run
         // another's.
-        const sameSource = (a: Answer) =>
-          a.verifier === verifier && a.receipt?.type === receipt?.type;
-        // An older run recorded late must not hide what a newer one found.
-        const outdated = answers.some((a) =>
-          sameSource(a) && receipt !== undefined && a.receipt !== undefined &&
-          a.receipt.createdAt > receipt.createdAt
+        const others = answers.filter((a) =>
+          a.verifier !== verifier || a.receipt?.type !== receipt?.type ||
+          a.receipt?.behavior !== receipt?.behavior
         );
+        // An older run recorded late must not hide what a newer one found, so
+        // runs of one type stay in the order they were made.
+        const newer = (a: Answer) =>
+          a.verifier === verifier && receipt !== undefined &&
+          a.receipt?.type === receipt.type &&
+          a.receipt.createdAt > receipt.createdAt;
+        const outdated = answers.some((a) => newer(a) && !others.includes(a));
+        const before = others.findIndex(newer);
         await report(
           context,
           rules,
           subject,
           () =>
-            outdated ? Promise.resolve() : store.save(context, subject, [
-              ...answers.filter((a) => !sameSource(a)),
-              {
+            outdated ? Promise.resolve() : store.save(
+              context,
+              subject,
+              others.toSpliced(before < 0 ? others.length : before, 0, {
                 verifier: args.verifier,
                 verdict: args.verdict,
                 ...(args.reason ? { reason: args.reason } : {}),
@@ -708,8 +735,8 @@ export const model = {
                 ...(receipt ? { receipt } : {}),
                 settingsVersion: rules.settingsVersion,
                 at: new Date().toISOString(),
-              },
-            ]),
+              }),
+            ),
         );
         return done();
       },
@@ -739,7 +766,7 @@ export const model = {
         const subject = own(args.subject, context);
         const rules = await current(context);
         const answers = await store.entries(context, subject);
-        const answer = standing(rules, subject.kind, answers)
+        const answer = standing(rules, subject, answers)
           .find((a) => a.verifier === args.verifier);
         const finding = answer?.findings.find((f) => f.id === args.finding);
         if (!finding) {

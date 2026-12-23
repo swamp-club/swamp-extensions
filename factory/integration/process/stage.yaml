@@ -1,0 +1,29 @@
+# A stage that opens its checker before anything runs it. It has no
+# allowFailure, so a checker with other settings stops the stage here.
+inputs:
+  properties:
+    item: { type: string }
+  required: [item]
+jobs:
+  - name: stage
+    steps:
+      - name: open-tests
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/checker-command"
+          behaviorName: ${{ inputs.item }}-tests
+          methodName: open
+          globalArgs:
+            verifier: tests
+            command: ["false"]
+      - name: verify
+        dependsOn:
+          - step: open-tests
+            condition: { type: succeeded }
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/factory/verify"
+          inputs:
+            item: ${{ inputs.item }}
+            kind: plan
+            checkers: ["${{ inputs.item }}-tests"]

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/evidence"
-version: "2026.12.23.2"
+version: "2026.12.23.3"
 license: "AGPL-3.0-or-later"
 description: |
   Facts about what happened: a check ran, a pull request was opened, a deploy finished.

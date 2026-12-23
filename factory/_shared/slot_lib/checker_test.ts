@@ -14,39 +14,47 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals } from "@std/assert";
+import { z } from "npm:zod@4.6.7";
+import { SETTINGS_NAME } from "../lib/settings.ts";
 import {
   type Answer,
   type Check,
   type CheckerContext,
+  CheckerSettings,
   MAX_FINDINGS,
   runCheck,
   RunSchema,
 } from "./checker.ts";
 
+const Settings = z.object(CheckerSettings);
+
 /** Runs a check with ledgers that take anything, and returns its record. */
 async function recorded(
   work: (dir: string) => Answer | Promise<Answer>,
-  rest: Partial<Check> = {},
+  { workingDir, ...rest }: Partial<Check> & { workingDir?: string } = {},
   repoDir = "/work",
 ) {
   const runs: Record<string, unknown>[] = [];
   const context: CheckerContext = {
-    globalArgs: {},
+    globalArgs: { verifier: "tests", bind: "none", workingDir },
     definition: { name: "wi-1-tests" },
     repoDir,
+    createCelEnvironment: () => {
+      throw new Error("a checker has no rules");
+    },
+    readResource: () => Promise.resolve(null),
     writeResource: (_spec, name, data) => {
+      if (name === SETTINGS_NAME) return Promise.resolve({ name, version: 1 });
       runs.push(data);
       return Promise.resolve({ name, version: runs.length });
     },
     runModel: () => Promise.resolve({ ok: true, resources: [] }),
   };
-  await runCheck(context, {
-    subject: "plan:wi-1@v1#1",
-    settings: { verifier: "tests", bind: "none" },
+  await runCheck(context, "plan:wi-1@v1#1", Settings, () => ({
     by: { kind: "rule", version: "1" },
     work: async (dir) => await work(dir),
     ...rest,
-  });
+  }));
   assertEquals(runs.length, 1);
   return RunSchema.parse(runs[0]);
 }
@@ -105,7 +113,7 @@ Deno.test("runCheck: a working directory is relative to the swamp repository", a
     await recorded((dir) => {
       seen = dir;
       return { verdict: "pass" };
-    }, { settings: { verifier: "tests", bind: "none", workingDir } });
+    }, { workingDir });
     assertEquals(seen, expected);
   }
 });

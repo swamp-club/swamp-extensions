@@ -13,22 +13,30 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { z } from "npm:zod@4.6.7";
-import type { CelContext } from "./_lib/factory/context.ts";
+import { attributionFrom } from "./_lib/factory/by.ts";
+import type { CelContext, LedgerContext } from "./_lib/factory/context.ts";
+import { kept } from "./_lib/factory/ledger.ts";
 import { RuleSet, type RuleSpec } from "./_lib/factory/rules.ts";
-import { settingsCheck } from "./_lib/factory/settings.ts";
+import {
+  effectiveSettings,
+  keepSettings,
+  openSettings,
+  PinnedSettingsSchema,
+  repinSettings,
+  settingsCheck,
+} from "./_lib/factory/settings.ts";
 import {
   DecideArguments,
   type DeciderContext,
   type Decision,
   type Facts,
   NEEDS_PERSON,
-  openDecider,
   QuestionName,
   runDecide,
   runResource,
 } from "./_lib/factory_slot/decider.ts";
 
-const VERSION = "2026.12.23.1";
+const VERSION = "2026.12.23.2";
 
 /** The longest value kept with a blocker, as JSON. */
 const MAX_VALUE = 200;
@@ -115,7 +123,12 @@ function decide(
   compiled: RuleSet,
   facts: Facts,
 ): Decision {
-  if (!rules) throw new Error(`There are no rules for "${question}"`);
+  if (!rules) {
+    return {
+      outcome: NEEDS_PERSON,
+      reason: `There are no rules for "${question}"`,
+    };
+  }
   const blockers: { rule: string; name: string; value: unknown }[] = [];
   for (const { name: rule, outcome, when = {} } of rules) {
     const failed: typeof blockers = [];
@@ -155,27 +168,77 @@ function decide(
 export const model = {
   type: "@swamp/factory/decider-rules",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.23.1",
+  version: "2026.12.23.2",
+  upgrades: [{
+    toVersion: "2026.12.23.2",
+    description:
+      "Settings are saved at first use and only repin changes them; they stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
-  resources: { run: runResource },
+  resources: {
+    run: runResource,
+    settings: kept("The settings in force", PinnedSettingsSchema),
+  },
   checks: { settings: settingsCheck(SettingsSchema, compile) },
   methods: {
-    open: openDecider(SettingsSchema),
+    open: {
+      description:
+        "Create the decider and save its settings, without deciding anything",
+      arguments: z.object({}),
+      execute: async (_args: unknown, context: LedgerContext) => {
+        // These settings can't be left out, so it always finds and keeps them.
+        await openSettings(
+          context,
+          SettingsSchema,
+          compile,
+          context.globalArgs,
+          attributionFrom(context),
+          false,
+        );
+        return { dataHandles: [] };
+      },
+    },
+    repin: {
+      description: "Change the settings. Nothing decided before changes",
+      arguments: z.object({ settings: z.record(z.string(), z.unknown()) }),
+      execute: async (
+        args: { settings: Record<string, unknown> },
+        context: LedgerContext,
+      ) => {
+        await repinSettings(
+          context,
+          SettingsSchema,
+          compile,
+          args.settings,
+          attributionFrom(context),
+        );
+        return { dataHandles: [] };
+      },
+    },
     decide: {
       description:
         "Answer a question about a subject and record it on the item's decision ledger",
       arguments: DecideArguments,
       execute: (
         args: DecideArguments,
-        context: DeciderContext & CelContext,
+        context: DeciderContext & LedgerContext,
       ) =>
         runDecide(context, {
           ...args,
           by: { kind: "rule", version: VERSION },
-          work: (facts) => {
-            const settings = SettingsSchema.parse(context.globalArgs);
+          work: async (facts) => {
+            await keepSettings(
+              context,
+              SettingsSchema,
+              attributionFrom(context),
+            );
+            const { settings, settingsVersion } = await effectiveSettings(
+              context,
+              SettingsSchema,
+            );
             const { questions } = settings;
-            return decide(
+            const decision = decide(
               Object.hasOwn(questions, args.question)
                 ? questions[args.question]
                 : undefined,
@@ -183,6 +246,7 @@ export const model = {
               compile(context, settings),
               facts,
             );
+            return { ...decision, details: { settingsVersion } };
           },
         }),
     },

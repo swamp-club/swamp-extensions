@@ -101,6 +101,15 @@ export class SlotHost {
     );
   }
 
+  /** What its last run recorded. */
+  get lastRun(): Record<string, unknown> {
+    const [run] = [...this.records.values()].filter(({ name }) =>
+      name.startsWith("run-")
+    ).slice(-1);
+    if (!run) throw new Error("It recorded no run");
+    return run.attributes;
+  }
+
   /** Every version it wrote, oldest first. */
   readonly #history: DataRecord[] = [];
   readonly #others = new Map<string, DataRecord[]>();

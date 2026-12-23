@@ -100,7 +100,7 @@ Deno.test("the README's example takes an item past its gate as written", async (
   const standIn = runner.replace("@demo/runner", "@swamp/agent-runner")
     .replace(
       "answers: z.string()",
-      `version: z.string(), auth: z.literal("cli"),
+      `version: z.string(), auth: z.literal("cli"), provider: z.literal("claude"),
        answers: z.string().default("answer.json")`,
     );
   await Repo.with(async (repo) => {

@@ -54,15 +54,15 @@ Give a `rule` if the title is written by a model, since titles vary.
 
 ## Settings
 
-| Setting             | Means                                                                                                                                                      | Without it                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `requiredVerifiers` | Who must report on each kind of subject: `{ plan: [security], commit: [] }`. An entry can be `{ name, type }`; see below. A kind it leaves out is refused. | `open` is refused             |
-| `severities`        | Your scale.                                                                                                                                                | `critical, high, medium, low` |
-| `blocking`          | The severities that block.                                                                                                                                 | `critical, high`              |
-| `blockWhen`         | A rule that also blocks an open finding. Reads `finding`, `subject`, `verifier`.                                                                           | Only severities block         |
-| `acceptWhen`        | Who may dispose of a finding. Reads `finding`, `subject`, `verifier`, `actor`, `disposition`.                                                              | **Nobody can**                |
-| `sameBlockersTwice` | `stop` adds `repeated: true` when a round has exactly the last one's blockers, so your process can stop a loop.                                            | `allow`                       |
-| `dataSchema`        | The shape of a finding's `data`. `kindSchemas` does the same for one verifier.                                                                             | Any `data`                    |
+| Setting             | Means                                                                                                                                                               | Without it                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `requiredVerifiers` | Who must report on each kind of subject: `{ plan: [security], commit: [] }`. An entry can be `{ name, type, checker }`; see below. A kind it leaves out is refused. | `open` is refused             |
+| `severities`        | Your scale.                                                                                                                                                         | `critical, high, medium, low` |
+| `blocking`          | The severities that block.                                                                                                                                          | `critical, high`              |
+| `blockWhen`         | A rule that also blocks an open finding. Reads `finding`, `subject`, `verifier`.                                                                                    | Only severities block         |
+| `acceptWhen`        | Who may dispose of a finding. Reads `finding`, `subject`, `verifier`, `actor`, `disposition`.                                                                       | **Nobody can**                |
+| `sameBlockersTwice` | `stop` adds `repeated: true` when a round has exactly the last one's blockers, so your process can stop a loop.                                                     | `allow`                       |
+| `dataSchema`        | The shape of a finding's `data`. `kindSchemas` does the same for one verifier.                                                                                      | Any `data`                    |
 
 **Set `acceptWhen` if anyone should be able to accept a finding.** A checker
 that compares work with its plan needs it, since a justified difference has to
@@ -131,17 +131,21 @@ verifier's `type` wherever proof matters:**
 ```yaml
 requiredVerifiers:
   commit:
-    - { name: tests, type: "@swamp/factory/checker-command" }
+    - { name: tests, type: "@swamp/factory/checker-command", checker: tests }
 ```
 
-Then only an answer read from a run of that behavior type counts. Any other
-leaves the verifier missing, with no `verifiedAt`. Once there is one that
-counts, it stands whatever others say: they are kept and `show` lists them, but
-they neither open the gate nor shut it. An answer without a receipt is only a
-claim, and is dated when it was recorded.
+`name` is the verifier's. With `type`, only an answer read from a run of that
+behavior type counts. With `checker` as well, only one from the behavior
+`<item>-<checker>`, here `acme-42-tests`: without it, a checker somebody else
+makes of the same type counts as much as yours. Any other leaves the verifier
+missing, with no `verifiedAt`. Once there is one that counts, it stands whatever
+others say: they are kept and `show` lists them, but they neither open the gate
+nor shut it. An answer without a receipt is only a claim, and is dated when it
+was recorded.
 
 Without a `type`, the last answer recorded stands.
 
-The type says what ran, not that it was honest, so also limit who can add
-behaviors and run them. Under `swamp serve`, grant people your workflows and not
-the ledger.
+This says what ran, not that it was set up as you meant. The kit's checkers keep
+the settings they were opened with, so open them before anything else can. Also
+limit who can add behaviors and run them. Under `swamp serve`, grant people your
+workflows and not the ledger.

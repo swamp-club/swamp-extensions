@@ -35,8 +35,7 @@ async function run(settings: Record<string, unknown>) {
       settings: { verifier: "tests", ...settings },
     });
     await host.check(await host.item.advance("plan", "v1"));
-    const [record] = host.records.values();
-    return record.attributes as {
+    return host.lastRun as {
       verdict: string;
       reason?: string;
       findings: Record<string, unknown>[];
@@ -57,6 +56,7 @@ Deno.test("checker-command: passes checker@1", async () => {
     verifier: "tests",
     pass: command("exit 0"),
     fail: command("echo broken; exit 1"),
+    swapped: command("exit 1"),
     skip: command("exit 3"),
     error: { settings: { verifier: "tests", command: ["no-such-command"] } },
     moves: () => command("echo moved > tracked.txt"),

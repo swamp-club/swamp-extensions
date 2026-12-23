@@ -255,11 +255,22 @@ export class Repo {
     behavior: string,
     args: Record<string, unknown> = {},
   ): Promise<void> {
+    const { ok, output } = await this.tryType(type, method, behavior, args);
+    if (!ok) throw new Error(`${type} ${method} failed:\n${output}`);
+  }
+
+  /** The same, whatever comes of it. */
+  tryType(
+    type: string,
+    method: string,
+    behavior: string,
+    args: Record<string, unknown> = {},
+  ): Promise<Result> {
     const inputs = Object.entries(args).flatMap(([name, value]) => [
       "--input",
       `${name}:json=${JSON.stringify(value)}`,
     ]);
-    await this.must("behavior", "run", type, method, behavior, ...inputs);
+    return this.swamp("behavior", "run", type, method, behavior, ...inputs);
   }
 
   /** Runs a method that must succeed. */
@@ -270,6 +281,17 @@ export class Repo {
   ): Promise<void> {
     const { ok, output } = await this.try(behavior, method, args);
     if (!ok) throw new Error(`${behavior} ${method} failed:\n${output}`);
+  }
+
+  /** Changes some of the settings a ledger or slot goes by. */
+  async repin(
+    behavior: string,
+    changes: Record<string, unknown>,
+  ): Promise<void> {
+    const { settings } = await this.data(behavior, "settings-main");
+    await this.run(behavior, "repin", {
+      settings: { ...settings as Record<string, unknown>, ...changes },
+    });
   }
 
   /** Runs a method that must be refused with this text in the message. */

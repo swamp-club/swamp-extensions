@@ -163,7 +163,10 @@ Every filler:
   by default;
 - **says who** on everything it writes;
 - **is idempotent:** repeating a call does nothing new;
-- **reports cost** where it costs money, so your process can cap it.
+- **reports cost** where it costs money, so your process can cap it;
+- **keeps its settings,** if it checks or decides: it saves the ones it was
+  first used with and follows only those until somebody calls `repin`. Swamp
+  lets a run by type bring others, and they would change what the answer means.
 
 Anything else a step needs to do, such as deploying, granting access or paging,
 is just a behavior method. It doesn't need a slot.
@@ -175,8 +178,8 @@ tests, linter or scanner, and [`checker-lens`](slots/checker-lens/README.md) has
 Claude or Codex review from one angle. Use as many of each as you like, each
 with its own name.
 
-To write your own, give a behavior an `open` method that takes nothing and does
-nothing, so a workflow can create it by its type, and a `check` method that
+To write your own, give a behavior an `open` method that saves its settings and
+checks nothing, a `repin` method that changes them, and a `check` method that
 takes a `subject` (`<kind>:<item>@<digest>#<round>`). `check` must:
 
 1. For a commit, make sure the working directory is at that commit with no
@@ -184,7 +187,8 @@ takes a `subject` (`<kind>:<item>@<digest>#<round>`). `check` must:
 2. Save a run record with the `subject`,
    `evidence: { kind: check_run, name: <verifier> }`, a `verdict` (`pass`,
    `fail`, `error` or `skipped`), a `reason` for the last two, its `findings`,
-   and `by`: what answered, with the model if it was AI.
+   `by`: what answered, with the model if it was AI, and
+   `details.settingsVersion`: 1, and one more for each `repin`.
 3. Call `record` on `<item>-findings` with the `verifier` and
    `receipt: { behavior: <its own name>, name: <the record's name>, version: <the version it saved> }`.
    `writeResource` returns the version. The ledger reads the answer from exactly
@@ -208,17 +212,18 @@ behavior's method and reads the answer as its settings say, so an AI such as
 Jev, a classifier or your own HTTP call decides without new code. All leave the
 same note, so the gate does not know which one answered.
 
-To write your own, give a behavior an `open` method that decides nothing, calls
-nothing and saves at most its own settings, and a `decide` method that takes a
-`question`, a `subject` and optional `inputs`. `decide` must:
+To write your own, give a behavior an `open` method that saves its settings and
+decides nothing, a `repin` method that changes them, and a `decide` method that
+takes a `question`, a `subject` and optional `inputs`. `decide` must:
 
 1. Read the item with its `show`, and use only notes that are current and about
    this subject.
 2. Save a run record with the `subject`,
    `evidence: { kind: decision, name: <question> }`, the `outcome`, a `reason`
    when that is `needs_person`, the `blockers` that stood in the way, `basis`
-   (which notes it could see) and `by`. An AI also saves its model, and its
-   `confidence` from 0 to 1.
+   (which notes it could see), `by` and, once it has read its settings,
+   `details.settingsVersion`. An AI also saves its model, and its `confidence`
+   from 0 to 1.
 3. Call `record` on `<item>-decision` with the `subject`, the `question` and
    `receipt: { behavior: <its own name>, name: <the record's name>, version: <the version it saved> }`.
 4. Turn anything that goes wrong into `needs_person`, never a guess. That
@@ -391,19 +396,19 @@ check is a command and the other an AI review, which uses the `claude` login on
 your machine:
 
 ```sh
-# Open the item and its two ledgers, and say what a plan needs. If a ledger
-# answers "already_open", stop: it has other settings than these. Find out who
-# opened it before you go on.
+# Open the item and its two ledgers, and say what a plan needs. If a ledger, or
+# a checker below, answers "already_open", stop: it has other settings than
+# these. Find out who opened it before you go on.
 swamp behavior run @swamp/factory/item open acme-42 \
   --input title="Add a login page"
 swamp behavior run @swamp/factory/findings open acme-42-findings \
   --input 'settings:json={"requiredVerifiers":{"plan":[
-    {"name":"rollback","type":"@swamp/factory/checker-command"},
-    {"name":"security","type":"@swamp/factory/checker-lens"}]}}'
+    {"name":"rollback","type":"@swamp/factory/checker-command","checker":"rollback"},
+    {"name":"security","type":"@swamp/factory/checker-lens","checker":"security"}]}}'
 swamp behavior run @swamp/factory/evidence open acme-42-evidence \
   --input 'settings:json={"requiredEvidence":{"plan":[]}}'
 
-# Create its checkers. Nothing is checked yet.
+# Open its checkers before anything runs them. Nothing is checked yet.
 swamp behavior run @swamp/factory/checker-command open acme-42-rollback \
   --input verifier=rollback \
   --input 'command:json=["grep","-i","rollback","plan.md"]'
@@ -411,7 +416,8 @@ swamp behavior run @swamp/factory/checker-lens open acme-42-security \
   --input verifier=security \
   --input prompt="Could this plan expose data to someone it should not?" \
   --input 'files:json=["plan.md"]' \
-  --input 'runner:json={"settings":{"version":"2.1.222","auth":"cli"}}'
+  --input 'runner:json={"settings":{"version":"2.1.222","auth":"cli","provider":"claude"}}' \
+  --input model=claude-opus-5-6
 
 # Say which plan is current, and check it.
 swamp behavior run acme-42 advance --input kind=plan \
@@ -451,13 +457,17 @@ these conditions for you are planned.
   `swamp serve`, grant people `run` on your workflows and not on the item or its
   ledgers: by default a workflow's own steps are not checked again. With
   `--steps-require-explicit-grant` they are, so whoever runs the workflow needs
-  both. A grant can also name the methods it allows, so someone can ask a
-  decider without being able to
-  [change its settings](slots/decider-method/README.md#who-may-run-it). Someone
-  using the repository locally has no such limit.
+  both. A grant can also name the methods it allows: `--methods check` or
+  `--methods decide` lets someone run a checker or a decider without being able
+  to [change its settings](slots/checker-command/README.md#who-may-run-it), and
+  covers what the slot calls. For all your items at once, grant it on
+  `behavior:acme-*` with
+  `--when 'modelType == "@swamp/factory/checker-command"'`. Someone using the
+  repository locally has no such limit.
 - **Ask for proof where it matters.** A gate that needs to know a check really
   ran reads both findings and evidence, and both ledgers' settings name the
-  behavior `type` that must have run it. Neither note is enough alone: evidence
+  `type` and the `checker` that must have run it. Open that checker first: it
+  keeps the settings it is opened with. Neither note is enough alone: evidence
   says a check ran, even one that failed, and a checker killed between its two
   writes leaves a pass in findings with no evidence. So next to the findings
   conditions, add these, where `E` is `self.data["note-evidence-commit"]`:
@@ -485,11 +495,11 @@ these conditions for you are planned.
   the time above, and let the last gate ask for everything. Leave `errored` out:
   an old error from the later check would hold this stage up. What the later
   check found still blocks.
-- **Stop when `open` is refused.** `already_open` means that a ledger or a
-  decider already has other settings than your stage brings, perhaps because
-  somebody ran it first. A person has to look, so let the step fail the stage:
-  never give it `allowFailure`. Opening it again with the same settings is not
-  refused.
+- **Stop when `open` is refused.** `already_open` means that a ledger, a checker
+  or a decider already has other settings than your stage brings, perhaps
+  because somebody ran it first. A person has to look, so let the step fail the
+  stage: never give it `allowFailure`. Opening it again with the same settings
+  is not refused.
 - **Let the triggers start your stages.** When sign-in is on under
   `swamp serve`, `service:lifecycle-trigger` needs `signal` on the stage
   workflows. Without it no stage starts.

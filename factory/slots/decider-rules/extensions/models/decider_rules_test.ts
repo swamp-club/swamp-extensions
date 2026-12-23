@@ -57,7 +57,7 @@ async function decide(
     }, { modelType: "@swamp/factory/findings", modelName: "wi-1-findings" });
   }
   await host.decide(subject, inputs);
-  const [{ attributes }] = host.records.values();
+  const attributes = host.lastRun;
   const { outcome, rule, reason, blockers } = attributes;
   return { outcome, rule, reason, blockers, by: attributes.by };
 }
@@ -72,6 +72,7 @@ Deno.test("decider-rules: passes decider@1", async () => {
     question: "safe",
     outcomes: ["yes", "no"],
     decides: { ...settings(small), inputs: { lines: 20 }, outcome: "yes" },
+    swapped: { ...settings({ name: "never", outcome: "no" }), outcome: "no" },
     cannot: {
       "no rule holds": { ...settings(small), inputs: { lines: 700 } },
       "a rule cannot be evaluated": settings(small),

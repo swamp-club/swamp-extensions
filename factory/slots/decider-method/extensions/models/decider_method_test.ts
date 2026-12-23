@@ -156,6 +156,7 @@ Deno.test("decider-method: passes decider@1 with the README's settings for Jev",
     question,
     outcomes: ["yes", "no"],
     decides: { settings: JEV, behaviors: jev(), outcome: "yes" },
+    swapped: { settings: { ...JEV, outcome: '"no"' }, outcome: "no" },
     cannot: {
       "an error": { settings: JEV, behaviors: fails("503") },
       "an answer that was not offered": {

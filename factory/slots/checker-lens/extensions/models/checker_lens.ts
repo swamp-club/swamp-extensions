@@ -18,13 +18,13 @@ import type { RunModelResult } from "./_lib/factory/context.ts";
 import {
   type Answer,
   type CheckerContext,
+  checkerResources,
   CheckerSettings,
-  openChecker,
+  checkerSettings,
   runCheck,
-  runResource,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.23.1";
+const VERSION = "2026.12.23.2";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -46,7 +46,9 @@ const SettingsSchema = z.object({
   files: z.array(z.string().min(1)).default([]).describe(
     "Files to read first, in the working directory. The record keeps their digests",
   ),
-  model: z.string().min(1).optional().describe("The runner's own without it"),
+  model: z.string().min(1).optional().describe(
+    "Needed with settings for a runner of its own. One you made has its own without it",
+  ),
   effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
   severities: z.array(z.string().min(1)).min(1).default([
     "critical",
@@ -54,7 +56,14 @@ const SettingsSchema = z.object({
     "medium",
     "low",
   ]).describe("The findings ledger's scale, worst first"),
-}).strict();
+}).strict().refine(
+  // Whoever creates that runner first chooses what is not sent to it.
+  ({ runner, model }) => typeof runner === "string" || model !== undefined,
+  {
+    path: ["model"],
+    message: "name the model, since the lens makes the runner itself",
+  },
+);
 type Settings = z.infer<typeof SettingsSchema>;
 
 /** Swamp calls a behavior by its name, or by its type, creating it if needed. */
@@ -207,32 +216,38 @@ async function review(
   };
 }
 
+const pinning = checkerSettings(SettingsSchema);
+
 /** A checker that has an AI agent review a subject from one angle. */
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.23.1",
+  version: "2026.12.23.2",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
       "open creates it without a check, runner can be settings for one of its own, and the ledgers are told which version of its run it saved",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.2",
+    description:
+      "Settings are saved at first use and only repin changes them, and a lens with settings for a runner of its own must name a model: add one if it has none. Other settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
-  resources: { run: runResource },
+  resources: checkerResources,
   methods: {
-    open: openChecker(SettingsSchema),
+    // By name, since the registry lists only methods it can read here.
+    open: pinning.open,
+    repin: pinning.repin,
     check: {
       description:
         "Have the agent review a subject and record its findings on the item's ledgers",
       arguments: z.object({
         subject: z.string().describe("<kind>:<item>@<digest>#<round>"),
       }),
-      execute: (args: { subject: string }, context: LensContext) => {
-        const settings = SettingsSchema.parse(context.globalArgs);
-        return runCheck(context, {
-          subject: args.subject,
-          settings,
+      execute: (args: { subject: string }, context: LensContext) =>
+        runCheck(context, args.subject, SettingsSchema, (settings) => ({
           by: {
             kind: "agent",
             version: VERSION,
@@ -241,8 +256,7 @@ export const model = {
           files: settings.files,
           severities: settings.severities,
           work: (dir) => review(context, settings, args.subject, dir),
-        });
-      },
+        })),
     },
   },
 };

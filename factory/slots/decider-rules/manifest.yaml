@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/decider-rules"
-version: "2026.12.23.1"
+version: "2026.12.23.2"
 license: "AGPL-3.0-or-later"
 description: |
   Answers questions about a plan, a commit or anything else with your own CEL

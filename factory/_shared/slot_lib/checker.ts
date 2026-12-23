@@ -14,15 +14,24 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
-import { type By, BySchema } from "../lib/by.ts";
+import { attributionFrom, type By, BySchema } from "../lib/by.ts";
 import type {
   InitiatorContext,
   ItemContext,
+  LedgerContext,
   RecordsContext,
   ResourceHandle,
   WriteContext,
 } from "../lib/context.ts";
 import { FactoryError, withoutErrorCode } from "../lib/errors.ts";
+import { kept } from "../lib/ledger.ts";
+import {
+  effectiveSettings,
+  keepSettings,
+  openSettings,
+  PinnedSettingsSchema,
+  repinSettings,
+} from "../lib/settings.ts";
 import {
   ledgerInstanceName,
   parseSubject,
@@ -86,32 +95,41 @@ export const RunSchema = z.object({
   /** Files git does not track, which a commit says nothing about. */
   untracked: z.number().int().optional(),
   files: z.array(z.object({ path: z.string(), sha256: z.string() })).optional(),
+  /** Always the settings version, and what the checker adds. */
   details: z.record(z.string(), z.unknown()).optional(),
 });
 type Run = z.infer<typeof RunSchema>;
 
-export const runResource = {
-  description: "One check of one subject, and what it found",
-  schema: RunSchema,
-  lifetime: "infinite" as const,
-  garbageCollection: 20,
+/** What every checker saves. */
+export const checkerResources = {
+  run: {
+    description: "One check of one subject, and what it found",
+    schema: RunSchema,
+    lifetime: "infinite" as const,
+    garbageCollection: 20,
+  },
+  settings: kept("The settings in force", PinnedSettingsSchema),
 };
 
 export interface CheckerContext
-  extends ItemContext, InitiatorContext, RecordsContext, WriteContext {
-  globalArgs: Record<string, unknown>;
-  definition: { name: string };
+  extends
+    LedgerContext,
+    ItemContext,
+    InitiatorContext,
+    RecordsContext,
+    WriteContext {
   repoDir?: string;
   signal?: AbortSignal;
 }
 
+interface CommonSettings {
+  readonly verifier: string;
+  readonly workingDir?: string;
+  readonly bind: "git" | "none";
+}
+
+/** One check, by the settings in force. */
 export interface Check {
-  readonly subject: string;
-  readonly settings: {
-    readonly verifier: string;
-    readonly workingDir?: string;
-    readonly bind: "git" | "none";
-  };
   /** What kind of thing the checker is, and its version. */
   readonly by: Pick<By, "kind" | "version" | "model">;
   /** The files it is told to read, relative to the working directory. */
@@ -155,10 +173,11 @@ function bounded(answer: Answer, severities: readonly string[]) {
 /** Does the work, with the subject held still around it. */
 async function perform(
   check: Check,
+  bind: CommonSettings["bind"],
   subject: Subject,
   dir: string,
 ): Promise<Omit<Run, "subject" | "evidence">> {
-  const bound = subject.kind === "commit" || check.settings.bind === "git";
+  const bound = subject.kind === "commit" || bind === "git";
   const look = async () => ({
     state: bound ? await requireCommit(dir, subject.digest) : undefined,
     files: await digestFiles(dir, check.files ?? []),
@@ -188,19 +207,46 @@ async function perform(
 }
 
 /**
- * The `open` of every checker: it does nothing but refuse bad settings, so a
- * workflow can create an item's checkers by type without running a check.
+ * The `open` and `repin` of every checker. Swamp lets a run by type bring
+ * settings of its own, so a checker saves the ones it is opened with, or first
+ * checks with, and follows only those.
  */
-export function openChecker<S extends z.ZodType>(settings: S) {
+export function checkerSettings<S>(schema: z.ZodType<S>) {
+  // A schema says all there is to say about a checker's settings.
+  const compile = () => {};
   return {
-    description: "Create the checker without checking anything",
-    arguments: z.object({}),
-    execute: (
-      _args: Record<never, never>,
-      context: { globalArgs: Record<string, unknown> },
-    ) => {
-      settings.parse(context.globalArgs);
-      return Promise.resolve({ dataHandles: [] });
+    open: {
+      description: "Create the checker and save its settings, without checking",
+      arguments: z.object({}),
+      execute: async (_args: unknown, context: LedgerContext) => {
+        // These settings can't be left out, so it always finds and keeps them.
+        await openSettings(
+          context,
+          schema,
+          compile,
+          context.globalArgs,
+          attributionFrom(context),
+          false,
+        );
+        return { dataHandles: [] };
+      },
+    },
+    repin: {
+      description: "Change the settings. Nothing checked before changes",
+      arguments: z.object({ settings: z.record(z.string(), z.unknown()) }),
+      execute: async (
+        args: { settings: Record<string, unknown> },
+        context: LedgerContext,
+      ) => {
+        await repinSettings(
+          context,
+          schema,
+          compile,
+          args.settings,
+          attributionFrom(context),
+        );
+        return { dataHandles: [] };
+      },
     },
   };
 }
@@ -249,14 +295,22 @@ async function publish(
  * ledgers. Whatever goes wrong becomes an `error`, never a pass. When not even
  * that can be recorded it throws, and the verifier stays missing.
  */
-export async function runCheck(
+export async function runCheck<S extends CommonSettings>(
   context: CheckerContext,
-  check: Check,
+  about: string,
+  schema: z.ZodType<S>,
+  checkBy: (settings: S) => Check,
 ): Promise<{ dataHandles: ResourceHandle[] }> {
-  const subject = parseSubject(check.subject);
+  const subject = parseSubject(about);
+  await keepSettings(context, schema, attributionFrom(context));
+  const { settings, settingsVersion } = await effectiveSettings(
+    context,
+    schema,
+  );
+  const check = checkBy(settings);
   const base = {
-    subject: check.subject,
-    evidence: { kind: "check_run" as const, name: check.settings.verifier },
+    subject: about,
+    evidence: { kind: "check_run" as const, name: settings.verifier },
   };
   const id = context.definition.name;
   const errored = (error: unknown): Run => ({
@@ -266,12 +320,18 @@ export async function runCheck(
     findings: [],
     by: { ...check.by, id },
     bound: false,
+    details: { settingsVersion },
   });
   let run: Run;
   try {
-    const dir = resolved(check.settings.workingDir, context.repoDir);
-    const result = await perform(check, subject, dir);
-    run = { ...base, ...result, by: { ...result.by, id } };
+    const dir = resolved(settings.workingDir, context.repoDir);
+    const result = await perform(check, settings.bind, subject, dir);
+    run = {
+      ...base,
+      ...result,
+      by: { ...result.by, id },
+      details: { ...result.details, settingsVersion },
+    };
   } catch (error) {
     run = errored(error);
   }
