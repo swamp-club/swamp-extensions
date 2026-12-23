@@ -1,0 +1,27 @@
+manifestVersion: 1
+name: "@swamp/factory/decider-method"
+version: "2026.12.23.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Answers questions about a plan, a commit or anything else by calling a method
+  of any behavior: an AI such as Jev, a classifier, your own HTTP call.
+
+  Its settings say what to send and how to read the answer, in CEL, so no code
+  is needed for another provider. An error, a timeout, an answer that was not
+  offered or one without a confidence always means that a person decides.
+
+  Fills the decider slot (`decider@1`) of a factory you build on swamp. See the
+  README for its settings, with examples to copy.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - decider_method.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - decider
+platforms: []
+dependencies:
+  - "@swamp/factory/item"
+  - "@swamp/factory/decision"

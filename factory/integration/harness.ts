@@ -69,6 +69,7 @@ export async function demo(): Promise<Record<string, string>> {
     "crash.ts",
     "approval.ts",
     "oracle.ts",
+    "classifier.ts",
   );
   // Another behavior type that saves the same record.
   const echo = files["tests.ts"].replace("@demo/tests", "@demo/echo");
@@ -129,6 +130,7 @@ export class Repo {
         "slots/checker-command",
         "slots/checker-lens",
         "slots/decider-rules",
+        "slots/decider-method",
         "workflows",
       ]
     ) {
@@ -244,6 +246,20 @@ export class Repo {
       `${name}:json=${JSON.stringify(value)}`,
     ]);
     return this.swamp("behavior", "run", behavior, method, ...inputs);
+  }
+
+  /** Runs a method of a behavior by its type, which makes it if need be. */
+  async runType(
+    type: string,
+    method: string,
+    behavior: string,
+    args: Record<string, unknown> = {},
+  ): Promise<void> {
+    const inputs = Object.entries(args).flatMap(([name, value]) => [
+      "--input",
+      `${name}:json=${JSON.stringify(value)}`,
+    ]);
+    await this.must("behavior", "run", type, method, behavior, ...inputs);
   }
 
   /** Runs a method that must succeed. */

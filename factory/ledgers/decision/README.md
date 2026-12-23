@@ -64,9 +64,24 @@ overrideWhen: 'actor.kind != "agent"'
 | Setting         | Means                                                                                                  |
 | --------------- | ------------------------------------------------------------------------------------------------------ |
 | `outcomes`      | What the answer can be. `needs_person` is always possible, so it cannot be listed.                     |
-| `deciders`      | The behavior types whose answers count. Any other answer is kept but does not count.                   |
+| `deciders`      | Whose answers count, as below. Any other answer is kept but does not count.                            |
 | `minConfidence` | How sure an AI must be, from 0 to 1. Without it no AI's answer is enough. Rules are not asked for one. |
 | `overrideWhen`  | A CEL rule for who may override. Without it nobody can.                                                |
+
+### Name the decider, not only its type
+
+An entry of `deciders` is a behavior type, or a type and a name:
+
+```yaml
+deciders:
+  - { type: "@swamp/factory/decider-method", name: triage }
+```
+
+With a name only the item's own `<item>-triage` counts. With a type alone any
+behavior of that type does, also one that somebody created a minute ago with
+settings of their own. So name it whenever a gate relies on the answer, and most
+of all for `@swamp/factory/decider-method`, whose settings say what it asks and
+how sure it is.
 
 ## How the outcome comes about
 

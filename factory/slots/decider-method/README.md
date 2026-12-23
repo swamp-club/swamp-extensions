@@ -1,0 +1,209 @@
+# @swamp/factory/decider-method
+
+Answers a question about a plan, a commit or anything else by calling a method
+of any behavior you have: an AI such as Jev, a classifier, your own HTTP call.
+It is one of the parts for
+[building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+on swamp, and fills the decider slot (`decider@1`).
+
+Its settings say what to send and how to read what comes back, so another
+provider needs other settings and no code. The answer goes to the item's
+decision ledger, and your process gates on it. Whatever goes wrong becomes
+`needs_person`, which keeps the gate shut.
+
+## Start with Jev
+
+With an item `acme-42` and its decision ledger open, asking `safe_to_automate`,
+put this in `triage.yaml`:
+
+```yaml
+questions:
+  safe_to_automate:
+    ask: Can this plan be carried out without a person watching?
+    outcomes:
+      "yes": It is small, easy to undo and needs no decision from a person.
+      "no": It is risky, hard to undo or leaves something to decide.
+behavior:
+  type: "@swamp/typesafe-ai"
+  settings:
+    baseUrl: https://api.typesafe.ai
+    timeoutMs: 10000
+    maxRetries: 1
+method: choice
+args:
+  state: '{"title": item.title, "fields": item.fields, "notes": notes, "inputs": inputs}'
+  instructions: question.ask
+  criteria: outcomes
+outcome: output.choice
+confidence: output.probabilities[output.choice]
+model: output.model
+scores:
+  jev_confidence: output.confidence
+timeoutSeconds: 30
+```
+
+```sh
+swamp extension pull @swamp/factory/decider-method
+swamp extension pull @swamp/typesafe-ai
+swamp behavior run @swamp/factory/decider-method open acme-42-triage \
+  --input-file triage.yaml
+export TYPESAFE_API_KEY=...
+swamp behavior run acme-42-triage decide --input question=safe_to_automate \
+  --input subject=plan:acme-42@v1#1
+```
+
+The confidence is the probability Jev gives to the option it chose. Jev's own
+`confidence` is another number, which `scores` keeps beside it.
+
+In the ledger's settings, allow this decider by its name as well as its type,
+and say how sure it must be:
+
+```yaml
+outcomes: ["yes", "no"]
+deciders: [{ type: "@swamp/factory/decider-method", name: triage }]
+minConfidence: 0.9
+```
+
+## Settings
+
+| Setting          | Means                                                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `questions`      | Each question in words, and what each outcome means. The outcomes are the ones the ledger lists. You can explain `needs_person` as well. |
+| `behavior`       | The name of a behavior you made, or `{ type, settings }` for one of the decider's own, named `<decider>-called`.                         |
+| `method`         | The method that answers. Name one that only answers and changes nothing.                                                                 |
+| `args`           | Its arguments, each a CEL expression.                                                                                                    |
+| `resource`       | Which kind of record holds the answer, when the method saves several.                                                                    |
+| `outcome`        | CEL that gives one of the outcomes, or `needs_person`.                                                                                   |
+| `confidence`     | CEL that gives how likely the outcome is to be right, from 0 to 1.                                                                       |
+| `model`          | CEL that gives the model that answered. Leave it out when there is none.                                                                 |
+| `scores`         | Other numbers to keep, each a CEL expression.                                                                                            |
+| `timeoutSeconds` | How long to wait for an answer. 60 without it.                                                                                           |
+
+`args` can read:
+
+| Name       | Is                                                                                                                |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| `question` | Its `name`, and `ask`: the question in words.                                                                     |
+| `outcomes` | What each outcome means, by outcome.                                                                              |
+| `subject`  | What the question is about: `kind`, `id`, `digest`, `round`.                                                      |
+| `item`     | The item's `title` and your `fields`.                                                                             |
+| `notes`    | What each ledger says about exactly this version, by ledger: `notes.findings`. Decisions themselves are left out. |
+| `inputs`   | What the caller passed to `decide`.                                                                               |
+
+`outcome`, `confidence`, `model` and `scores` read `output`, the record the
+method saved, and `question` and `outcomes`. Fixed text needs its own quotes:
+`'"triage"'`.
+
+## When it asks for a person
+
+- The call fails, or gives no answer in time.
+- The outcome is not one of the question's.
+- There is no confidence, or it is not from 0 to 1.
+- An expression reads something that is not there.
+- The method saved no record, or several and `resource` does not pick one.
+- The settings do not have the question.
+
+The decision ledger adds its own: an answer less sure than `minConfidence`, and
+deciders that disagree.
+
+The decider always signs as an agent, so the ledger always wants a confidence.
+For a behavior that follows fixed rules, write `confidence: "1.0"`. Never do
+that for an AI: it would count as certain whatever it says.
+
+### Timeouts
+
+`needs_person` is recorded as soon as `timeoutSeconds` have passed, and an
+answer that comes later is dropped. Swamp cannot stop a method that is running,
+though, so `decide` itself ends only when the called method does. Lower that
+behavior's own limits as well. By default `@swamp/typesafe-ai` tries three times
+for 30 seconds, which is why the settings above say otherwise.
+
+## Its settings stay put
+
+`open` saves the settings, and `decide` uses only the saved ones. Someone who
+runs the decider by its type with other settings changes nothing. If nobody
+opened it, the first `decide` saves them, so open it before anything else can
+run it.
+
+When `open` is refused with `already_open`, the decider has other settings than
+yours. Never carry on from there: let the stage fail, and have a person find out
+who set them.
+
+- **`repin`** is the only way to change them, with all of the new `settings`.
+  Whoever can run it can have the decider answer as they like, so see
+  [who may run it](#who-may-run-it).
+- **Name the decider in the ledger,** as above. Otherwise a second decider with
+  other settings counts as much as yours.
+- **Settings of the called behavior** that you list are sent on every call.
+  Those you leave out can be changed by whoever runs that behavior. That is why
+  `baseUrl` is listed above.
+
+### Who may run it
+
+With sign-in on under `swamp serve`, give whoever only asks a grant for `decide`
+alone, and keep `open` and `repin` for the factory's owner:
+
+```sh
+swamp access grant create --subject user:sam --allow run \
+  --on behavior:acme-42-triage --methods decide
+```
+
+Because it names the behavior and not its type, it does not let them run the
+decider by its type either. Someone using the repository locally has no such
+limit.
+
+## Keep secrets out
+
+Settings, and what is sent, are saved in the clear. A name that ends like a
+secret's, such as `apiKey`, `secretKey`, `token`, `password` or `credentials`,
+is refused. Only names are checked, so a secret under another name gets through.
+Give the called behavior its key another way:
+
+- by the variable it reads, such as `TYPESAFE_API_KEY`;
+- or make it yourself with a vault reference, and use its name as `behavior`.
+
+`@swamp/typesafe-ai` also keeps the `state` it is sent.
+
+## Another provider: rote-classifier
+
+`@keeb/rote-classifier` says whether an issue is `ROTE`, safe to handle without
+a person, or `HUMAN`. It asks Jev through a behavior named `jev`, which you
+create.
+
+**Its built-in gate gives no confidence,** because it is a fixed rule. With it
+every answer comes to `needs_person`. Its other kind of gate, `logistic`, does
+give a probability, but it comes without weights. The numbers below show the
+shape only. Work out your own from issues you have labelled:
+
+```yaml
+questions:
+  safe_to_automate:
+    ask: Is this issue safe to handle without a person?
+    outcomes: { "yes": The classifier calls it ROTE. }
+behavior: rote
+method: classify
+args:
+  issues: '[{"id": subject.id, "title": item.title, "body": inputs.body}]'
+  gate: >-
+    {"type": "logistic", "intercept": -2.0, "threshold": 0.9,
+    "weights": {"docs_only": 6.0, "needs_decision": -4.0}}
+resource: verdict
+outcome: 'output.verdict == "ROTE" ? "yes" : "needs_person"'
+confidence: output.confidence
+model: output.checkpoint
+timeoutSeconds: 120
+```
+
+It saves a verdict and a summary, so `resource` says which to read. These
+settings were tried with version 2026.11.05.1.
+
+## Methods
+
+| Method   | What it does                                                                           |
+| -------- | -------------------------------------------------------------------------------------- |
+| `open`   | Saves the settings and decides nothing. Safe to run again with the same ones.          |
+| `decide` | Asks a `question` about a `subject`, and records the answer.                           |
+| `repin`  | Changes the settings. What was decided before stays, until the decider is asked again. |
+
+Each run record names the settings version, and the behavior, record and version
+the answer came from, so you can look the raw answer up.

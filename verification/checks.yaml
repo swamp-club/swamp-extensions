@@ -101,6 +101,13 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
+      # Its stand-in for an AI is held to typesafe-ai's own schemas.
+      - dir: factory/slots/decider-method
+        triggers: [factory/slots/decider-method/, factory/_shared/, factory/ledgers/, typesafe-ai/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
       # Its tests run small local programs through the checker, so --allow-run
       # cannot name them all.
       - dir: factory/slots/checker-command
@@ -127,11 +134,11 @@ groups:
       # The whole kit on the installed swamp, one temporary repo per
       # test file. Nothing reaches the network or a live service.
       - dir: factory/integration
-        triggers: [factory/]
+        triggers: [factory/, typesafe-ai/]
         vars:
           check: .
           paths: .
-          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=swamp,git,sh
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=swamp,git,sh --allow-net=127.0.0.1
       - dir: issue-lifecycle
         vars:
           check: extensions/models/issue_lifecycle.ts

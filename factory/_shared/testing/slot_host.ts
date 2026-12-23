@@ -22,7 +22,12 @@ import type { LedgerHost, LedgerModel } from "./ledger_host.ts";
 export type Behavior = (
   method: string,
   args: Record<string, unknown>,
-) => Promise<Omit<DataRecord, "version" | "createdAt">[]>;
+) => Promise<
+  (Omit<DataRecord, "version" | "createdAt"> & {
+    /** The kind of record, as swamp names it on what a call returns. */
+    specName?: string;
+  })[]
+>;
 
 export interface SlotHostOptions {
   readonly model: LedgerModel;
@@ -44,6 +49,8 @@ export class SlotHost {
   readonly called: string[] = [];
   /** Calls to refuse once each, as `definition.method`. */
   readonly refuseOnce = new Set<string>();
+  /** What it was created with, or what one run by type brings instead. */
+  settings: Record<string, unknown>;
   /** The ledgers it may record on. */
   protected ledgers: readonly LedgerHost[] = [];
 
@@ -52,17 +59,19 @@ export class SlotHost {
     private readonly filler: SlotHostOptions,
     /** What another run saves over each record before a ledger reads it. */
     private readonly overtakenBy?: Record<string, unknown>,
-  ) {}
+  ) {
+    this.settings = filler.settings;
+  }
 
   async run(name: string, args: Record<string, unknown> = {}): Promise<void> {
-    const { model, settings, repoDir } = this.filler;
+    const { model, repoDir } = this.filler;
     const method = model.methods[name];
     if (!method) throw new Error(`The filler has no method ${name}`);
     const { context } = createModelTestContext({});
     await method.execute(
       method.arguments.parse(args) as never,
       {
-        globalArgs: model.globalArguments.parse(settings),
+        globalArgs: model.globalArguments.parse(this.settings),
         definition: { name: this.name },
         createCelEnvironment: () =>
           (context as unknown as CelContext).createCelEnvironment(),
@@ -70,6 +79,8 @@ export class SlotHost {
         initiatedBy: "user:tester",
         signal: new AbortController().signal,
         logger: { info() {}, warning() {}, error() {}, debug() {} },
+        readResource: (name: string) =>
+          Promise.resolve(this.records.get(name)?.attributes ?? null),
         writeResource: (
           spec: string,
           name: string,
@@ -143,8 +154,10 @@ export class SlotHost {
         ]);
         return {
           ok: true,
-          resources: records.map(({ name, attributes }) => ({
+          resources: records.map(({ name, specName, version, attributes }) => ({
             name,
+            specName,
+            version,
             attributes,
           })),
         };

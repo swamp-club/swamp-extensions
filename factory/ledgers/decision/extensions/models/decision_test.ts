@@ -157,6 +157,8 @@ Deno.test("decision: passes ledger@1 against the real item", async () => {
       bad({ outcomes: ["yes", "needs_person"] }),
       bad({ deciders: [] }),
       bad({ deciders: ["Acme Rules"] }),
+      bad({ deciders: [{ type: RULES }] }),
+      bad({ deciders: [{ type: RULES, name: "Triage" }] }),
       bad({ minConfidence: 90 }),
       bad({ whenUndecided: "yes" }),
       ...["actor ==", "undocumented == 1"].map((overrideWhen) => ({
@@ -243,6 +245,31 @@ Deno.test("decision: only the types a question allows count", async () => {
     [(await stands()).outcome, (await stands()).source],
     ["needs_person", "none"],
   );
+});
+
+Deno.test("decision: a decider can be allowed by its name too", async () => {
+  const { host, answer, summary, stands } = await setUp({
+    questions: {
+      plan: {
+        safe: { ...SAFE, deciders: [RULES, { type: AI, name: "triage" }] },
+      },
+    },
+  });
+  const by = (id: string) => ({ kind: "agent", id, model: "m-1" });
+  // Made by somebody else, of the same type.
+  for (const id of ["wi-1-other", "wi-2-triage", "triage"]) {
+    await answer("yes", { by: by(id), confidence: 1 });
+    assertEquals([summary().outcomes, summary().missing], [{}, ["safe"]]);
+  }
+  await answer("yes", { by: by("wi-1-triage"), type: RULES + "2" });
+  assertEquals(summary().missing, ["safe"]);
+  await answer("no", { by: by("wi-1-triage"), confidence: 1 });
+  assertEquals(summary().outcomes, { safe: "no" });
+  assertEquals((await stands()).by, [by("wi-1-triage")]);
+  // A plain type beside it still lets any behavior of that type decide.
+  await answer("no", { type: RULES });
+  assertEquals((await stands()).by.length, 2);
+  assertEquals(host.item.noteOf("decision", "plan")?.current, true);
 });
 
 Deno.test("decision: deciders that disagree need a person, in any order", async () => {

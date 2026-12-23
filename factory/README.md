@@ -13,10 +13,10 @@ one your team actually runs.
 
 > **Status.** Ready: the **item**, **findings**, **evidence** and **decision**
 > ledgers; the **checker** slot with a command and an AI reviewer; the
-> **decider** slot with your own rules; and the **verify** workflow. So are the
-> `ledger@1`, `checker@1`, `decider@1` and `process@1` suites. Every other
-> `@swamp/factory/...` named below is planned, and this page changes as each one
-> lands.
+> **decider** slot with your own rules or any behavior you have; and the
+> **verify** workflow. So are the `ledger@1`, `checker@1`, `decider@1` and
+> `process@1` suites. Every other `@swamp/factory/...` named below is planned,
+> and this page changes as each one lands.
 
 ## Contents
 
@@ -151,7 +151,7 @@ the method and passes the slot's conformance suite can fill it.
 | **source**    | `source@1`    | GitHub issues, swamp-club Lab            | Linear, Jira, alerts, schedules                  |
 | **worker**    | `worker@1`    | coding agent (Claude Code, Codex)        | scripts, HTTP calls, runbooks                    |
 | **checker**   | `checker@1`   | command (tests, lint), LLM lens reviewer | scanners, policy checks, community review lenses |
-| **decider**   | `decider@1`   | CEL rules, Jev                           | any classifier                                   |
+| **decider**   | `decider@1`   | CEL rules, any behavior's method         | Jev, any classifier, both through a method       |
 | **messenger** | `messenger@1` | Slack, CLI and dashboard                 | Telegram, email, paging                          |
 | **output**    | `output@1`    | GitHub PRs, merges, labels, comments     | GitLab, deploys, ticket updates                  |
 | **signer**    | `signer@1`    | swamp-club attestation                   | in-toto, cosign                                  |
@@ -202,13 +202,15 @@ everything but the work itself.
 
 ### Deciders
 
-One is ready: [`decider-rules`](slots/decider-rules/README.md) answers with your
-own CEL rules. An AI decider, Jev, is planned. Both leave the same note, so the
-gate does not know which one answered.
+Two are ready. [`decider-rules`](slots/decider-rules/README.md) answers with
+your own CEL rules. [`decider-method`](slots/decider-method/README.md) calls any
+behavior's method and reads the answer as its settings say, so an AI such as
+Jev, a classifier or your own HTTP call decides without new code. All leave the
+same note, so the gate does not know which one answered.
 
-To write your own, give a behavior an `open` method like a checker's, and a
-`decide` method that takes a `question`, a `subject` and optional `inputs`.
-`decide` must:
+To write your own, give a behavior an `open` method that decides nothing, calls
+nothing and saves at most its own settings, and a `decide` method that takes a
+`question`, a `subject` and optional `inputs`. `decide` must:
 
 1. Read the item with its `show`, and use only notes that are current and about
    this subject.
@@ -389,7 +391,9 @@ check is a command and the other an AI review, which uses the `claude` login on
 your machine:
 
 ```sh
-# Open the item and its two ledgers, and say what a plan needs.
+# Open the item and its two ledgers, and say what a plan needs. If a ledger
+# answers "already_open", stop: it has other settings than these. Find out who
+# opened it before you go on.
 swamp behavior run @swamp/factory/item open acme-42 \
   --input title="Add a login page"
 swamp behavior run @swamp/factory/findings open acme-42-findings \
@@ -447,7 +451,10 @@ these conditions for you are planned.
   `swamp serve`, grant people `run` on your workflows and not on the item or its
   ledgers: by default a workflow's own steps are not checked again. With
   `--steps-require-explicit-grant` they are, so whoever runs the workflow needs
-  both. Someone using the repository locally has no such limit.
+  both. A grant can also name the methods it allows, so someone can ask a
+  decider without being able to
+  [change its settings](slots/decider-method/README.md#who-may-run-it). Someone
+  using the repository locally has no such limit.
 - **Ask for proof where it matters.** A gate that needs to know a check really
   ran reads both findings and evidence, and both ledgers' settings name the
   behavior `type` that must have run it. Neither note is enough alone: evidence
@@ -478,6 +485,14 @@ these conditions for you are planned.
   the time above, and let the last gate ask for everything. Leave `errored` out:
   an old error from the later check would hold this stage up. What the later
   check found still blocks.
+- **Stop when `open` is refused.** `already_open` means that a ledger or a
+  decider already has other settings than your stage brings, perhaps because
+  somebody ran it first. A person has to look, so let the step fail the stage:
+  never give it `allowFailure`. Opening it again with the same settings is not
+  refused.
+- **Let the triggers start your stages.** When sign-in is on under
+  `swamp serve`, `service:lifecycle-trigger` needs `signal` on the stage
+  workflows. Without it no stage starts.
 - **Name the decision you need.** Test for the outcome with `==`, as in
   `"safe" in D.outcomes && D.outcomes["safe"] == "yes"`, where `D` is
   `self.data["note-decision-plan"].attributes.summary`. Never ask what it is

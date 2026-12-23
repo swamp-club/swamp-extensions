@@ -22,6 +22,7 @@ export const SHUT = "Nobody decided that this is safe to automate.";
 export async function openForDecision(
   repo: Repo,
   item: string,
+  deciders: unknown[] = [RULES, "@demo/oracle"],
 ): Promise<string> {
   const ledger = `${item}-decision`;
   await repo.create("@swamp/factory/item", item);
@@ -33,7 +34,7 @@ export async function openForDecision(
         plan: {
           [question]: {
             outcomes: ["yes", "no"],
-            deciders: [RULES, "@demo/oracle"],
+            deciders,
             minConfidence: 0.9,
           },
         },

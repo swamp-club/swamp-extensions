@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { assert, assertEquals } from "@std/assert";
+import { SETTINGS_NAME } from "../lib/settings.ts";
 import { DeciderHost, type DeciderHostOptions } from "./decider_host.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 import type { Behavior } from "./slot_host.ts";
@@ -76,14 +77,17 @@ export async function assertDeciderConformance(
     assert(answers.at(-1)?.reason, `${what} must say why`);
   };
 
-  // open: creates it, and that is all.
+  // open: creates it, and at most pins its own settings.
   assert(model.methods.open, 'open: there is no "open"');
   const opened = host(decides);
   await opened.run("open");
   assertEquals(
-    [opened.records.size, opened.called.length],
-    [0, 0],
-    "open: it must save nothing and call nothing",
+    [
+      [...opened.records.keys()].filter((name) => name !== SETTINGS_NAME),
+      opened.called,
+    ],
+    [[], []],
+    "open: it must call nothing, and save nothing but its settings",
   );
 
   // record: read from the decider's own run, or its type would not count.

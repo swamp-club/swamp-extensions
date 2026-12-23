@@ -24,14 +24,12 @@ Deno.test("an AI that is away or unsure keeps the gate shut, until a person deci
     const subject = await openForDecision(repo, item);
     const ask = async (settings: Record<string, unknown>) => {
       const all = { outcome: "yes", confidence: 0.97, ...settings };
-      const inputs = Object.entries({ question, subject, ...all }).flatMap((
-        [name, value],
-      ) => ["--input", `${name}:json=${JSON.stringify(value)}`]);
       // By its type, as a workflow would, with the settings of this run.
-      await repo.must(
-        ...["behavior", "run", "@demo/oracle", "decide", decider],
-        ...inputs,
-      );
+      await repo.runType("@demo/oracle", "decide", decider, {
+        question,
+        subject,
+        ...all,
+      });
       return (await repo.summary(item, "decision", "plan")).outcomes;
     };
     const person = { [question]: "needs_person" };

@@ -67,6 +67,24 @@ const Name = z.string().regex(
   "lowercase letters, digits and underscores",
 );
 
+const TypeName = z.string().regex(
+  /^@?[a-z0-9_-]+(\/[a-z0-9_-]+)*$/,
+  "a type as swamp shows it, in lowercase",
+);
+
+/** Whose answers count: any behavior of a type, or one of the item's own. */
+const AllowedSchema = z.union([
+  TypeName,
+  z.object({
+    type: TypeName,
+    /** The behavior is `<item>-<name>`. */
+    name: z.string().regex(
+      /^[a-z0-9][a-z0-9_-]*$/,
+      "the behavior's name without the item's: lowercase letters, digits, hyphens and underscores",
+    ),
+  }).strict(),
+]);
+
 const QuestionSchema = z.object({
   /** What the answer can be, besides needs_person. */
   outcomes: z.array(Name).min(1)
@@ -75,13 +93,8 @@ const QuestionSchema = z.object({
       (all) => !all.includes(NEEDS_PERSON),
       `${NEEDS_PERSON} is always possible, so it cannot be listed`,
     ),
-  /** The behavior types whose answers count. */
-  deciders: z.array(
-    z.string().regex(
-      /^@?[a-z0-9_-]+(\/[a-z0-9_-]+)*$/,
-      "a type as swamp shows it, in lowercase",
-    ),
-  ).min(1),
+  /** Whose answers count. */
+  deciders: z.array(AllowedSchema).min(1),
   /** How sure an AI must be. Without it no AI's answer is enough. */
   minConfidence: z.number().min(0).max(1).optional(),
 }).strict();
@@ -265,11 +278,25 @@ function weighed(
   };
 }
 
+/** Whether the team lets the behavior that ran decide this question. */
+function counts(
+  { deciders }: Question,
+  { type, behavior }: Receipt & { type: string },
+  item: string,
+): boolean {
+  return deciders.some((allowed) =>
+    typeof allowed === "string"
+      ? allowed === type
+      : allowed.type === type && `${item}-${allowed.name}` === behavior
+  );
+}
+
 /** Where a question stands; undefined when nobody whose word counts spoke. */
 function standing(
   name: string,
   question: Question,
   entries: readonly Entry[],
+  item: string,
 ): Outcome | undefined {
   const about = entries.filter((entry) => entry.question === name);
   const override = about.findLast(({ kind }) => kind === "override");
@@ -288,7 +315,7 @@ function standing(
     };
   }
   const answers = about.filter(({ receipt }) =>
-    receipt && question.deciders.includes(receipt.type)
+    receipt && counts(question, receipt, item)
   );
   if (answers.length === 0) return undefined;
   const all = answers.map((answer) => weighed(question, answer));
@@ -314,7 +341,7 @@ function judge(
   const entries = all.find((j) => j.subject === text)?.entries ?? [];
   const stands = Object.entries(questionsAbout(settings, subject.kind))
     .map(([name, question]) =>
-      [name, standing(name, question, entries)] as const
+      [name, standing(name, question, entries, subject.id)] as const
     );
   const decided = stands.flatMap(([name, stand]) =>
     stand ? [[name, stand] as const] : []
@@ -414,7 +441,13 @@ const done = () => ({ dataHandles: [] });
 /** What was decided about a subject, by which rule, AI or person, and why. */
 export const model = {
   type: "@swamp/factory/decision",
-  version: "2026.12.23.1",
+  version: "2026.12.23.2",
+  upgrades: [{
+    toVersion: "2026.12.23.2",
+    description:
+      "deciders can name one behavior as well as its type; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     ...store.resources,
@@ -530,7 +563,12 @@ export const model = {
           );
         }
         const entries = await store.entries(context, subject);
-        const stands = standing(args.question, question, entries);
+        const stands = standing(
+          args.question,
+          question,
+          entries,
+          subject.id,
+        );
         const attribution = attributionFrom(context, args.by);
         requireAllowed(rules, attribution, {
           question: args.question,
@@ -581,6 +619,7 @@ export const model = {
           args.question,
           questionNamed(settings, subject.kind, args.question),
           await store.entries(context, subject),
+          subject.id,
         );
         const handle = await context.writeResource("view", "outcome-main", {
           ...args,
