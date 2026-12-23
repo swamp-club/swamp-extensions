@@ -36,7 +36,7 @@ async function recorded(
     repoDir,
     writeResource: (_spec, name, data) => {
       runs.push(data);
-      return Promise.resolve({ name });
+      return Promise.resolve({ name, version: runs.length });
     },
     runModel: () => Promise.resolve({ ok: true, resources: [] }),
   };

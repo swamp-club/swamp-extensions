@@ -26,19 +26,21 @@ swamp behavior run acme-42 open --input title="Fix the login page"
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `open`      | Starts the item: `title`, and optionally `source` (`slot`, `ref`, `url`), `createdBy` and `fields`. It is the first transition of your process. |
 | `advance`   | Makes a version current: `kind` and `digest`. A new digest starts a new round and voids that kind's notes. The same one changes nothing.        |
-| `note`      | Stores a ledger's summary. Ledgers call it; people and workflows do not. It refuses a subject that is not current.                              |
+| `note`      | Stores a ledger's summary. Only the item's own ledgers can call it. It refuses a subject that is not current.                                   |
 | `link`      | Links the item to something else: `rel` (such as `duplicate_of`), `to` and optionally `url`.                                                    |
 | `set_field` | Sets one of your fields: `name` and `value`. Leave `value` out to remove it.                                                                    |
 | `show`      | Reads everything: state, fields, links, current subjects and notes. Saved as `view-main`.                                                       |
 | `summary`   | Reads the short form: title, state, current subjects and what each note says. Saved as `summary-main`.                                          |
 
+`repin` is one more, and your process normally leaves it out: see
+[Your own ledgers](#your-own-ledgers).
+
 Your process must let `note`, `link`, `set_field` and `advance` run in every
 state. `advance` with `newRound: true` asks for something to be judged afresh.
 
-**Anyone who can run the item can write a note by hand,** and a gate would
-believe it, because swamp cannot yet tell the item that a ledger is calling.
-Under `swamp serve`, grant people your workflows and not the item. The factory
-README says more.
+Someone who can run a ledger can still make claims there. Under `swamp serve`,
+grant people your workflows and not the item or its ledgers. The factory README
+says more.
 
 ## Settings
 
@@ -55,6 +57,34 @@ globalArguments:
         lane: { type: string, enum: [fast, careful] }
       required: [lane]
 ```
+
+### Your own ledgers
+
+Gates believe what notes say, so the item takes them only from its ledgers. The
+kit's `@swamp/factory/findings` and `@swamp/factory/evidence` always count. List
+your own ledger types in `noteSources`, in lowercase, as swamp shows them:
+
+```yaml
+globalArguments:
+  noteSources: ["@local/approval"]
+```
+
+A ledger can write only its own note, so `acme-42`'s approval ledger must be
+named `acme-42-approval`. Anything else is refused with `note_source_refused`: a
+person, an agent, a workflow step, a type you did not list, or a ledger writing
+as another.
+
+The names `findings` and `evidence` belong to the kit, so another type cannot
+write under them even if you list it. To use a ledger of your own in place of
+one of them, give it another name and have your gates read that note.
+
+The item saves the list when it is opened, or at its next `advance` if it has
+none yet. Changing its settings afterwards does nothing until `repin` runs,
+which takes the list from the settings as they are then. Swamp refuses `repin`
+unless your process has a transition for it. Leave it out to keep the list
+fixed; `swamp type describe` then points out that `repin` has no transition,
+which is what you want. If you allow it, whoever can run the item by its type
+can bring a list of their own. `show` returns every type in force.
 
 ## What a gate reads
 

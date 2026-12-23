@@ -95,6 +95,7 @@ export const extension = {
             proven,
             usable("note-findings-commit"),
             freshlyChecked("commit", "tests"),
+            `${note("note-findings-commit")}.summary.blocking == 0`,
             `${
               note("note-findings-commit")
             }.summary.verifiers["tests"] == "pass"`,

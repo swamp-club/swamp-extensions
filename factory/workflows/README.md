@@ -16,6 +16,8 @@ swamp workflow run @swamp/factory/verify \
   --input 'checkers:json=["acme-42-tests","acme-42-security"]'
 ```
 
+It needs `@swamp/factory/findings` 2026.12.23.1 or later.
+
 | Input        | Means                                                                                      | Without it          |
 | ------------ | ------------------------------------------------------------------------------------------ | ------------------- |
 | `item`       | The item's behavior name. Its ledgers are `<item>-findings` and `<item>-evidence`.         | Refused             |
@@ -26,6 +28,10 @@ swamp workflow run @swamp/factory/verify \
 **The run succeeding does not mean the checks passed.** It means they were
 recorded. Your process decides by reading the item's notes.
 
+As with any checker, name each kind you check in the evidence ledger's
+`requiredEvidence`, with `plan: []` for none. A kind it leaves out always counts
+as missing.
+
 - **A checker that crashes** does not stop the others or fail the run. Its
   verifier stays missing, so the gate stays shut.
 - **A checker that dies without a word** leaves its earlier answer about the
@@ -33,17 +39,52 @@ recorded. Your process decides by reading the item's notes.
   compare `verifiedAt`; the factory README shows how.
 - **Both ledgers write their notes at the end,** whatever happened before.
 
+### How it ended
+
+The last step, `result`, says what the checkers you gave it came to:
+
+| `result`    | Means                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `pass`      | They passed, and nothing they found blocks.                                                                |
+| `fail`      | They all ran, and one of them failed or found something that blocks.                                       |
+| `attention` | A person should look: one crashed, could not run, or is required and skipped; or there was nothing to run. |
+
+`why` says it in words. A stage that runs verify as a step chooses from it:
+
+```yaml
+- name: verify
+  task:
+    type: workflow
+    workflowIdOrName: "@swamp/factory/verify"
+    inputs:
+      item: ${{ inputs.item }}
+      kind: commit
+      checkers: ["${{ inputs.item }}-tests"]
+- name: rework
+  dependsOn:
+    - step: verify
+      condition: { type: succeeded }
+  # A guard says when to skip.
+  guard: ${{ steps.verify.outputs.result.result != 'fail' }}
+  task:
+    type: behavior
+    behavior: ${{ inputs.item }}
+    methodName: acme_rework
+```
+
+It covers only those checkers. The gate reads everything on the item, so a
+`pass` here does not promise that it opens: a check from another stage may still
+block. Keep the rule itself in your process.
+
 ### Repair
 
-With `repairWith`, blocking findings are repaired and everything is checked
-again, for at most three rounds. A round is skipped when nothing blocks, or when
-a checker is missing or could not run, since that is not for a worker to fix.
-Each checker runs once when all is clean.
+With `repairWith`, what these checkers found is repaired and they all check
+again, for at most three rounds. A round runs only when they come to `fail`, by
+the table above: when one crashed or could not run, that is not for a worker to
+fix. Each checker runs once when all is clean.
 
-So nothing is repaired while the ledger still waits for a later stage's checker
-on the same subject. If tests and conformance both judge the commit in stages of
-their own, repair works in the last one; from the earlier one, send the item
-back with a transition in your process.
+Checks that belong to another stage play no part, so if tests and conformance
+both judge the commit in stages of their own, repair works in each.
 
 The behavior needs a `work` method that takes a `subject`, fixes what the
 findings ledger says about it, and calls the item's `advance` for the new

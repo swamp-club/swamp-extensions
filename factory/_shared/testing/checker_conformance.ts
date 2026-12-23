@@ -86,8 +86,8 @@ async function assertIn(
   head: string,
 ): Promise<void> {
   const { model, verifier } = checker;
-  const host = (setUp: CheckerSetUp) =>
-    new CheckerHost({ model, verifier, repoDir, ...setUp });
+  const host = (setUp: CheckerSetUp, overtaken = false) =>
+    new CheckerHost({ model, verifier, repoDir, overtaken, ...setUp });
 
   /** Checks a new subject and says what the notes hold afterwards. */
   const run = async (setUp: CheckerSetUp, kind = "plan", digest = "v1") => {
@@ -117,13 +117,23 @@ async function assertIn(
     assert(!proven, `${what} must leave no evidence that a check ran`);
   };
 
+  // open: creates it, and that is all.
+  assert(model.methods.open, 'open: there is no "open"');
+  const opened = host(checker.pass);
+  await opened.run("open");
+  assertEquals(
+    [opened.records.size, opened.called.length],
+    [0, 0],
+    "open: it must save nothing and call nothing",
+  );
+
   // pass: read from the checker's own record, or its type would not count.
   const passed = await run(checker.pass);
-  assertEquals(passed.verdict, "pass", "pass: a clean check must pass");
   const record = [...passed.h.records.values()].find(({ attributes }) =>
     attributes.subject === passed.subject
   );
   assert(record, "record: no run record names the subject");
+  assertEquals(passed.verdict, "pass", "pass: a clean check must pass");
   assertEquals(
     record.attributes.evidence,
     { kind: "check_run", name: verifier },
@@ -135,6 +145,17 @@ async function assertIn(
     "record: findings must be given the run record as a receipt",
   );
   assert(passed.proven, "record: evidence must be given the run record");
+
+  // version: the answer is the one this run saved, whatever was saved since.
+  const overtaken = host(checker.pass, true);
+  const raced = await overtaken.item.advance("plan", "v1");
+  await overtaken.check(raced);
+  const [answered] = await overtaken.answers(raced);
+  assertEquals(
+    answered?.verdict,
+    "pass",
+    "version: the receipt must name the version of the record it saved",
+  );
 
   // order: evidence is only of an answer the findings ledger accepted.
   const { called } = passed.h;

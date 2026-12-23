@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { RunModelResult } from "../lib/context.ts";
+import type { CalledBy, RunModelResult } from "../lib/context.ts";
 import { FactoryError } from "../lib/errors.ts";
 import {
   currentSubjectName,
@@ -41,7 +41,7 @@ export interface SuiteItem {
     definition: string;
     method: string;
     arguments?: Record<string, unknown>;
-  }): RunModelResult | Promise<RunModelResult>;
+  }, calledBy: CalledBy): RunModelResult | Promise<RunModelResult>;
 }
 
 /**
@@ -53,6 +53,8 @@ export interface SuiteItem {
  *   it already has it changes nothing;
  * - `note` refuses a subject that is not the current one of its kind, and
  *   without a summary leaves the note pending.
+ *
+ * It does not ask who calls `note`, as the real item does.
  */
 export class FakeItem implements SuiteItem {
   readonly data = new Map<string, Record<string, unknown>>();

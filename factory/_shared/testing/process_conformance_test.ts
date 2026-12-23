@@ -97,11 +97,13 @@ Deno.test("process@1: a process that follows the rules passes", () => {
   assertProcessConformance(good, "demo");
 });
 
-Deno.test("process@1: only a gate that takes findings as clean needs all three", () => {
+Deno.test("process@1: only a gate that takes findings as clean needs all three, or a pass by name", () => {
   for (
     const condition of [
       `${summary}.blocking > 0`,
       `${summary}.verifiers.conformance == "pass"`,
+      `${summary}.blocking == 0 && ${summary}.verifiers["tests"] == "pass"`,
+      `${summary}.blocking == 0 && ${summary}.verifiers.tests == 'pass'`,
       `${summary}.blocking <= 0 && ${summary}.missingVerifiers < 1 && ${summary}.errored == 0`,
       'self.data["note-approval-plan"].attributes.summary.approved',
     ]
@@ -237,6 +239,18 @@ const BROKEN: Record<string, [Process, string]> = {
   "ignores errored verifiers": [
     gate(`${summary}.blocking == 0 && ${summary}.missingVerifiers == 0`),
     "without checking errored",
+  ],
+  "names a verifier without asking for its pass": [
+    gate(`${summary}.blocking == 0 && ${summary}.verifiers["tests"] != "fail"`),
+    "without checking missingVerifiers",
+  ],
+  "names a pass in another note": [
+    gate(
+      `${summary}.blocking == 0 && ${
+        summary.replace("-plan", "-commit")
+      }.verifiers["tests"] == "pass"`,
+    ),
+    'takes "note-findings-plan" as clean',
   ],
   "checks another note's verifiers": [
     gate(

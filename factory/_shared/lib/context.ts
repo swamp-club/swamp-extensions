@@ -26,6 +26,8 @@ export interface CelContext {
 
 export interface ResourceHandle {
   name: string;
+  /** Which version of the record was written. */
+  version?: number;
   attributes?: Record<string, unknown>;
 }
 
@@ -44,6 +46,17 @@ export interface ItemContext {
 export interface ProcessContext {
   /** Set by swamp when a lifecycle applies to the behavior. */
   readonly lifecycle?: { readonly state: string };
+}
+
+/** The behavior whose method started this run, as swamp recorded it. */
+export interface CalledBy {
+  readonly modelType: string;
+  readonly modelName: string;
+}
+
+export interface CallerContext {
+  /** Absent when a person, an agent or a workflow step started the run. */
+  readonly calledBy?: CalledBy;
 }
 
 export interface InitiatorContext {
@@ -69,12 +82,19 @@ export interface DataRecord {
   modelType: string;
   createdAt: string | Date;
   workflowRunId?: string;
+  /** The behavior that saved it. */
+  modelName?: string;
+  namespace?: string;
   attributes: Record<string, unknown>;
 }
 
 export interface RecordsContext {
   /** The latest version of each of a behavior's records; empty for none. */
   readModelData?(behavior: string): Promise<DataRecord[]>;
+  /** Records of any version, when the query names one. */
+  queryData?(predicate: string): Promise<unknown[]>;
+  /** This repository's own part of a datastore it may share. */
+  readonly dataRepository?: { readonly namespace: string };
 }
 
 export interface LedgerContext

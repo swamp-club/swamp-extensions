@@ -18,6 +18,8 @@ import { z } from "npm:zod@4.6.7";
 const Settings = z.object({
   /** The file its next answer is read from. */
   answers: z.string(),
+  /** Waits to answer until this many runs are under way at once. */
+  together: z.object({ dir: z.string(), runs: z.number() }).optional(),
 });
 
 /**
@@ -58,7 +60,18 @@ export const model = {
           ): Promise<unknown>;
         },
       ) => {
-        const { answers } = Settings.parse(context.globalArgs);
+        const { answers, together } = Settings.parse(context.globalArgs);
+        if (together) {
+          await Deno.writeTextFile(
+            `${together.dir}/${crypto.randomUUID()}`,
+            "",
+          );
+          const until = Date.now() + 45_000;
+          while ([...Deno.readDirSync(together.dir)].length < together.runs) {
+            if (Date.now() > until) throw new Error("No other run came");
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+        }
         const handle = await context.writeResource(
           "runResult",
           `run-${crypto.randomUUID()}`,

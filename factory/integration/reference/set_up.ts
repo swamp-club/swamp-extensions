@@ -53,17 +53,21 @@ async function setUp(repo: Repo) {
   await repo.create("@swamp/factory/findings", `${ITEM}-findings`);
   await repo.create("@swamp/factory/evidence", `${ITEM}-evidence`);
   await repo.create("@demo/runner", "agent", { answers });
-  const lens = (verifier: string, prompt: string) =>
+  const lens = (verifier: string, prompt: string, runner: unknown) =>
     repo.create(LENS, `${ITEM}-${verifier}`, {
       verifier,
-      runner: "agent",
+      runner,
       model: "model-a",
       prompt,
       files: ["plan.md"],
       workingDir: work,
     });
-  await lens("review", "Can this plan go wrong?");
-  await lens("conformance", "Does the commit do what plan.md says?");
+  // One with a runner of its own, and one with a runner made beforehand.
+  await lens("review", "Can this plan go wrong?", {
+    type: "@demo/runner",
+    settings: { answers },
+  });
+  await lens("conformance", "Does the commit do what plan.md says?", "agent");
   await repo.create(COMMAND, `${ITEM}-tests`, {
     verifier: "tests",
     command: ["test", "-f", "feature.txt"],
@@ -105,7 +109,7 @@ async function setUp(repo: Repo) {
       string
     >;
   };
-  return { work, answer, commit, verify };
+  return { work, answer, commit, lens, verify };
 }
 
 /** Runs a test on that item, in a repo with the scratch factory. */

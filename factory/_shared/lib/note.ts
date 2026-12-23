@@ -134,7 +134,9 @@ async function callItem(
   if (result.ok) return result.resources;
   const code = errorCodeOf(result.error.message);
   throw new FactoryError(
-    code === "subject_not_current" ? code : "item_call_failed",
+    code === "subject_not_current" || code === "note_source_refused"
+      ? code
+      : "item_call_failed",
     `Item "${item}" refused ${method}: ${
       withoutErrorCode(result.error.message)
     }`,

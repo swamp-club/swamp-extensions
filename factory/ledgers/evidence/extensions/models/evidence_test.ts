@@ -201,18 +201,21 @@ Deno.test("evidence: a receipt that does not check out is refused", async () => 
     await attempt();
   }
   // A note names the subject too, and proves nothing ran.
-  await item.run("note", { source: "checks", subject });
+  await item.run("note", { source: "findings", subject }, {
+    modelType: "@swamp/factory/findings",
+    modelName: "wi-1-findings",
+  });
   host.records.set("wi-1", [{
-    name: "note-checks-commit",
+    name: "note-findings-commit",
     version: 1,
     modelType: "@swamp/factory/item",
     createdAt: new Date(),
-    attributes: { ...item.noteOf("checks", "commit") },
+    attributes: { ...item.noteOf("findings", "commit") },
   }]);
   await refused(
     record(subject, {
       ...evidence,
-      receipt: { behavior: "wi-1", name: "note-checks-commit" },
+      receipt: { behavior: "wi-1", name: "note-findings-commit" },
     }),
     "receipt_invalid",
   );
@@ -258,10 +261,10 @@ Deno.test("evidence: only the behavior type asked for can prove a run", async ()
     return host.data.get("has-main")?.has;
   };
   await record(subject, { ...evidence, data: { type: "@acme/tests" } });
-  assertEquals(missing(), ["check_run:tests"]);
+  assertEquals(missing(), ["check_run:tests (type @acme/tests)"]);
   ran({ subject, evidence }, undefined, "@any/echo");
   await record(subject, { ...evidence, receipt });
-  assertEquals(missing(), ["check_run:tests"]);
+  assertEquals(missing(), ["check_run:tests (type @acme/tests)"]);
   ran({ subject, evidence });
   await record(subject, { ...evidence, receipt });
   assertEquals(missing(), []);
@@ -334,4 +337,22 @@ Deno.test("evidence: each kind's data passes its own schema", async () => {
   await record(subject, { kind: "pr" });
   await record(subject, { kind: "deploy", data: { env: "prod" } });
   assertEquals(note()?.summary?.missing, []);
+});
+
+Deno.test("evidence: says which type is missing, when it asks for one", async () => {
+  const typed = { kind: "check_run", name: "tests", type: "@acme/tests" };
+  const { item, record, note, ran } = setUp([typed, "pr"]);
+  const subject = await item.advance("commit", "abc");
+  const evidence = { kind: "check_run", name: "tests" };
+  await record(subject, evidence);
+  assertEquals(note()?.summary?.missing, [
+    "check_run:tests (type @acme/tests)",
+    "pr",
+  ]);
+  ran({ subject, evidence });
+  await record(subject, { ...evidence, receipt });
+  assertEquals(note()?.summary?.missing, ["pr"]);
+  assertEquals(Object.keys(note()?.summary?.kinds as object), [
+    "check_run:tests",
+  ]);
 });

@@ -14,20 +14,31 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
+import type { RunModelResult } from "./_lib/factory/context.ts";
 import {
   type Answer,
   type CheckerContext,
   CheckerSettings,
+  openChecker,
   runCheck,
   runResource,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.22.1";
+const VERSION = "2026.12.23.1";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
-  runner: z.string().min(1).describe(
-    "The name of an @swamp/agent-runner behavior. It chooses the agent and its sign-in",
+  runner: z.union([
+    z.string().min(1),
+    z.object({
+      type: z.string().min(1).default("@swamp/agent-runner"),
+      settings: z.record(z.string(), z.unknown()).refine(
+        (settings) => !("apiKey" in settings),
+        "Leave apiKey out, since it would be saved here in the clear. Name its variable in apiKeyEnvVar, or use auth: cli",
+      ),
+    }).strict(),
+  ]).describe(
+    "Settings for a runner of its own, which choose the agent and its sign-in, or the name of one you made",
   ),
   prompt: z.string().min(1).describe(
     "What to look for, and what makes something a problem",
@@ -45,6 +56,15 @@ const SettingsSchema = z.object({
   ]).describe("The findings ledger's scale, worst first"),
 }).strict();
 type Settings = z.infer<typeof SettingsSchema>;
+
+/** Swamp calls a behavior by its name, or by its type, creating it if needed. */
+type RunnerCall =
+  & ({ definition: string } | { modelType: string; name: string })
+  & { method: string; arguments?: Record<string, unknown> };
+
+interface LensContext extends CheckerContext {
+  runModel?(options: RunnerCall): Promise<RunModelResult>;
+}
 
 /** The parts of a runner's result this reads. */
 const ResultSchema = z.object({
@@ -133,22 +153,29 @@ function answerFrom(output: string, settings: Settings): Answer {
 }
 
 async function review(
-  context: CheckerContext,
+  context: LensContext,
   settings: Settings,
   subject: string,
   dir: string,
 ): Promise<Answer> {
-  const { runner, model, effort } = settings;
-  if (!context.runModel || !context.readModelData) {
+  const { model, effort } = settings;
+  // A run holds its runner for the whole review, so with one of its own a lens
+  // never waits for another.
+  const own = typeof settings.runner === "string" ? undefined : settings.runner;
+  const runner = typeof settings.runner === "string"
+    ? settings.runner
+    : `${context.definition.name}-runner`;
+  if (!context.runModel) {
     throw new Error("It must run where it can call the agent runner");
   }
   const { $schema: _, ...outputSchema } = z.toJSONSchema(
     answerSchema(settings.severities),
   );
   const called = await context.runModel({
-    definition: runner,
+    ...(own ? { modelType: own.type, name: runner } : { definition: runner }),
     method: "run",
     arguments: {
+      ...own?.settings,
       prompt: promptFor(settings, subject),
       readOnly: true,
       persistSession: false,
@@ -159,12 +186,10 @@ async function review(
     },
   });
   if (!called.ok) throw new Error(`"${runner}": ${called.error.message}`);
-  const names = new Set(called.resources.map(({ name }) => name));
-  const result = ResultSchema.safeParse(
-    (await context.readModelData(runner)).find(({ name }) => names.has(name))
-      ?.attributes,
-  );
-  if (!result.success) throw new Error(`"${runner}" left no usable result`);
+  const result = called.resources
+    .map(({ attributes }) => ResultSchema.safeParse(attributes))
+    .find(({ success }) => success);
+  if (!result?.success) throw new Error(`"${runner}" left no usable result`);
   const { output, exitCode, usage, capacityStop } = result.data;
   if (capacityStop) {
     throw new Error(
@@ -186,17 +211,24 @@ async function review(
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.22.1",
+  version: "2026.12.23.1",
+  upgrades: [{
+    toVersion: "2026.12.23.1",
+    description:
+      "open creates it without a check, runner can be settings for one of its own, and the ledgers are told which version of its run it saved",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: { run: runResource },
   methods: {
+    open: openChecker(SettingsSchema),
     check: {
       description:
         "Have the agent review a subject and record its findings on the item's ledgers",
       arguments: z.object({
         subject: z.string().describe("<kind>:<item>@<digest>#<round>"),
       }),
-      execute: (args: { subject: string }, context: CheckerContext) => {
+      execute: (args: { subject: string }, context: LensContext) => {
         const settings = SettingsSchema.parse(context.globalArgs);
         return runCheck(context, {
           subject: args.subject,

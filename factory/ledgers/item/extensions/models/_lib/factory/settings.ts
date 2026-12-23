@@ -108,6 +108,31 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * Saves the settings a ledger was created with, the first time they are used.
+ * Swamp does not hold them still: running a behavior by its type can bring
+ * others for one run. Every method that writes calls this as part of its save,
+ * so a refused run never leaves its own settings behind. Empty ones are not
+ * saved, since such a ledger is still to be opened.
+ */
+export async function keepSettings<T>(
+  context: LedgerContext,
+  schema: z.ZodType<T>,
+  attribution: Attribution,
+): Promise<void> {
+  if (await context.readResource(SETTINGS_NAME)) return;
+  const unset = schema.safeParse({});
+  const created = parseSettings(schema, context.globalArgs);
+  if (unset.success && sameJson(unset.data, created)) return;
+  await context.writeResource(SETTINGS_RESOURCE, SETTINGS_NAME, {
+    ...attribution,
+    settingsVersion: 1,
+    settings: context.globalArgs,
+    firstSettings: context.globalArgs,
+    at: new Date().toISOString(),
+  });
+}
+
+/**
  * Gives a new ledger its settings, before its first entry. Opening it again
  * with the settings it has, or with its first ones after a `repin`, changes
  * nothing, so a stage can be tried again. Anything else is refused: only
@@ -139,7 +164,10 @@ export async function openSettings<T>(
     if (
       sameJson(current.settings, parsed) ||
       (first.success && sameJson(first.data, parsed))
-    ) return current;
+    ) {
+      await keepSettings(context, schema, attribution);
+      return current;
+    }
     throw new FactoryError(
       "already_open",
       `"${context.definition.name}" already has other settings; use repin to change them`,

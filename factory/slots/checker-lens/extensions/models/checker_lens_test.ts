@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertMatch } from "@std/assert";
+import { GlobalArgsSchema } from "../../../../../agent-runner/extensions/models/_lib/schemas.ts";
 import { assertCheckerConformance } from "../../../../_shared/testing/checker_conformance.ts";
 import {
   type Behavior,
@@ -175,4 +176,41 @@ Deno.test("checker-lens: an answer it cannot use is never a pass", async () => {
   }
   const { run } = await review(() => Promise.reject(new Error("no sign-in")));
   assertEquals([run.verdict, run.reason], ["error", '"reviewer": no sign-in']);
+});
+
+Deno.test("checker-lens: a runner of its own is made from its settings", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const settings = { version: "2.1.150", auth: "cli" };
+  GlobalArgsSchema.strict().parse(settings);
+  const strict = fakeRunner({ output: PASS }, seen);
+  const host = new CheckerHost({
+    model: lens,
+    verifier: "security",
+    repoDir: Deno.cwd(),
+    settings: { ...SETTINGS, runner: { settings } },
+    behaviors: {
+      // Swamp gives these to the runner as its settings, not to its method.
+      "wi-1-security-runner": (method, { version, auth, ...args }) => {
+        assertEquals({ version, auth }, settings);
+        return strict(method, args);
+      },
+    },
+  });
+  await host.check(await host.item.advance("plan", "v1"));
+  assertEquals(seen.length, 1);
+  assertEquals(host.summary("findings", "plan")?.verifiers, {
+    security: "pass",
+  });
+  assertEquals(host.called[0], "wi-1-security-runner.run");
+});
+
+Deno.test("checker-lens: a key is not kept in its settings", () => {
+  const runner = { settings: { version: "2.1.150", apiKey: "sk-1" } };
+  const { success, error } = lens.globalArguments.safeParse({
+    ...SETTINGS,
+    verifier: "security",
+    runner,
+  });
+  assertEquals(success, false);
+  assertMatch(JSON.stringify(error?.issues), /apiKeyEnvVar/);
 });

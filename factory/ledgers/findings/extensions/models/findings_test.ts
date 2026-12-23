@@ -560,3 +560,180 @@ Deno.test("findings: verifiedAt says when each verifier's own run was", async ()
   await host.run(fromRun(subject));
   assertEquals(Object.keys(at()), ["extra"]);
 });
+
+Deno.test("findings: a receipt's version is the one that is read", async () => {
+  const { item, host, summary } = setUp();
+  const subject = await item.advance("plan", "v1");
+  ran(host, { subject, verdict: "fail", findings: [bug] });
+  const [first] = host.records.get(RUN.behavior)!;
+  const later = {
+    ...first,
+    version: 2,
+    createdAt: "2026-12-22T11:00:00.000Z",
+    attributes: { ...first.attributes, verdict: "pass", findings: [] },
+  };
+  host.records.set(RUN.behavior, [first, later]);
+  const version = (version: number) =>
+    host.run({
+      method: "record",
+      arguments: {
+        subject,
+        verifier: "security",
+        receipt: { ...RUN, version },
+      },
+    });
+  const said = () => (summary()?.verifiers as Record<string, string>).security;
+  await version(1);
+  assertEquals(said(), "fail");
+  await version(2);
+  assertEquals(said(), "pass");
+  await version(1); // older, so it changes nothing
+  assertEquals(said(), "pass");
+  await refused(version(3), "receipt_invalid");
+});
+
+Deno.test("findings: a run cannot loosen the settings it was created with", async () => {
+  const { item, host, summary } = setUp({
+    requiredVerifiers: { plan: ["security", "style"] },
+  });
+  const subject = await item.advance("plan", "v1");
+  const summarize = () =>
+    host.run({ method: "summary", arguments: { subject } });
+  await summarize();
+  host.settings = { requiredVerifiers: { plan: [] } };
+  await summarize();
+  assertEquals(summary()?.missingVerifiers, 2);
+});
+
+/** Saves a run of any checker and records it by its receipt. */
+async function ranBy(
+  host: LedgerHost,
+  subject: string,
+  behavior: string,
+  answer: Record<string, unknown>,
+  { verifier = behavior.slice("wi-1-".length), type = CHECKER } = {},
+) {
+  host.records.set(behavior, [{
+    name: "run-1",
+    version: 1,
+    modelType: type,
+    createdAt: new Date(),
+    attributes: {
+      subject,
+      evidence: { kind: "check_run", name: verifier },
+      ...answer,
+    },
+  }]);
+  await host.run({
+    method: "record",
+    arguments: { subject, verifier, receipt: { behavior, name: "run-1" } },
+  });
+}
+
+Deno.test("findings: an answer that cannot count never shows as a pass", async () => {
+  const { item, host, record, summary } = setUp({
+    requiredVerifiers: { plan: [{ name: "security", type: CHECKER }] },
+  });
+  const subject = await item.advance("plan", "v1");
+  await record(subject, "pass");
+  assertEquals(summary()?.verifiers, {});
+  await ranBy(host, subject, "wi-1-security", { verdict: "pass" }, {
+    type: "@any/echo",
+  });
+  assertEquals(summary()?.verifiers, {});
+  await ranBy(host, subject, "wi-1-security", { verdict: "pass" });
+  assertEquals(summary()?.verifiers, { security: "pass" });
+});
+
+Deno.test("findings: a repin that drops a broken checker clears its error", async () => {
+  const { item, host, summary } = setUp({
+    requiredVerifiers: { plan: ["security", "style"] },
+  });
+  const subject = await item.advance("plan", "v1");
+  await ranBy(host, subject, "wi-1-security", { verdict: "pass" });
+  await ranBy(host, subject, "wi-1-style", { verdict: "error", reason: "x" });
+  assertEquals(summary()?.errored, 1);
+  await host.run({
+    method: "repin",
+    arguments: { settings: { requiredVerifiers: { plan: ["security"] } } },
+  });
+  assertEquals([summary()?.errored, summary()?.missingVerifiers], [0, 0]);
+});
+
+Deno.test("findings: outcome is about the checkers it names, and no others", async () => {
+  const { item, host, record } = setUp({
+    requiredVerifiers: {
+      plan: [{ name: "tests", type: CHECKER }, "later"],
+    },
+  });
+  const outcome = async (subject: string, ...checkers: string[]) => {
+    await host.run({ method: "outcome", arguments: { subject, checkers } });
+    const { result, why } = host.data.get("outcome-main")!;
+    return [result, why];
+  };
+  const tests = "wi-1-tests";
+  const lint = "wi-1-lint";
+  const ends = async (
+    digest: string,
+    answers: Record<string, Record<string, unknown>>,
+    type = CHECKER,
+  ) => {
+    const subject = await item.advance("plan", digest);
+    for (const [behavior, answer] of Object.entries(answers)) {
+      await ranBy(host, subject, behavior, answer, { type });
+    }
+    return await outcome(subject, ...Object.keys(answers));
+  };
+  const pass = { verdict: "pass" };
+  const fail = { verdict: "fail", findings: [bug] };
+  const skipped = { verdict: "skipped", reason: "nothing" };
+
+  // "later" has not run, and is somebody else's concern.
+  assertEquals(await ends("a", { [tests]: pass }), ["pass", "1 passed"]);
+  assertEquals(await ends("b", { [tests]: fail, [lint]: pass }), [
+    "fail",
+    "wi-1-tests found 1 blocking",
+  ]);
+  assertEquals(
+    await ends("c", { [tests]: { verdict: "fail", findings: [nit] } }),
+    ["fail", "wi-1-tests says fail"],
+  );
+  // A pass whose findings block is not one.
+  assertEquals(
+    (await ends("d", { [tests]: { ...pass, findings: [bug] } }))[0],
+    "fail",
+  );
+  assertEquals(
+    await ends("e", {
+      [tests]: { verdict: "error", reason: "timed out" },
+      [lint]: fail,
+    }),
+    [
+      "attention",
+      "wi-1-tests could not run: timed out; wi-1-lint found 1 blocking",
+    ],
+  );
+  assertEquals((await ends("f", { [tests]: skipped }))[0], "attention");
+  assertEquals(
+    (await ends("g", { [tests]: pass, [lint]: skipped }))[0],
+    "pass",
+  );
+  assertEquals((await ends("h", { [lint]: skipped }))[0], "attention");
+  assertEquals(
+    (await ends("i", { [tests]: pass }, "@any/echo"))[0],
+    "attention",
+  );
+  assertEquals(await ends("j", {}), ["attention", "nothing was checked"]);
+
+  // One that crashed left nothing, and a claim is not its answer.
+  const subject = await item.advance("plan", "k");
+  await record(subject, "pass", [], { verifier: "tests" });
+  assertEquals(await outcome(subject, tests), [
+    "attention",
+    "wi-1-tests left no answer",
+  ]);
+  // Another checker's blocking finding does not change this one's answer.
+  await ranBy(host, subject, tests, pass);
+  await ranBy(host, subject, "wi-1-later", fail);
+  assertEquals((await outcome(subject, tests))[0], "pass");
+});

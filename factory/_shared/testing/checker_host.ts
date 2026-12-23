@@ -32,6 +32,8 @@ export interface CheckerHostOptions {
   readonly verifier: string;
   readonly repoDir: string;
   readonly behaviors?: Record<string, Behavior>;
+  /** Another run saves the same record, erring, before a ledger reads it. */
+  readonly overtaken?: boolean;
 }
 
 /**
@@ -80,12 +82,16 @@ export class CheckerHost {
     );
   }
 
-  async check(subject: string): Promise<void> {
+  check(subject: string): Promise<void> {
+    return this.run("check", { subject });
+  }
+
+  async run(name: string, args: Record<string, unknown> = {}): Promise<void> {
     const { model, settings, repoDir } = this.options;
-    const method = model.methods.check;
-    if (!method) throw new Error("The checker has no method check");
+    const method = model.methods[name];
+    if (!method) throw new Error(`The checker has no method ${name}`);
     await method.execute(
-      method.arguments.parse({ subject }) as never,
+      method.arguments.parse(args) as never,
       {
         globalArgs: model.globalArguments.parse(settings),
         definition: { name: this.name },
@@ -100,32 +106,51 @@ export class CheckerHost {
         ) => this.#write(spec, name, data),
         readModelData: (behavior: string) =>
           Promise.resolve(this.#others.get(behavior) ?? []),
-        runModel: (call: {
-          definition: string;
-          method: string;
-          arguments?: Record<string, unknown>;
-        }) => this.#call(call),
+        // Called by type, a behavior is known by the name it is given.
+        runModel: (
+          { definition, name, ...call }: {
+            definition?: string;
+            name?: string;
+            method: string;
+            arguments?: Record<string, unknown>;
+          },
+        ) => this.#call({ definition: definition ?? name ?? "", ...call }),
       } as never,
     );
   }
 
+  /** Every version it wrote, oldest first. */
+  readonly #history: DataRecord[] = [];
   readonly #others = new Map<string, DataRecord[]>();
 
   #write(spec: string, name: string, data: Record<string, unknown>) {
     const { model } = this.options;
     const resource = model.resources[spec];
     if (!resource) throw new Error(`No resource spec "${spec}"`);
-    this.records.set(name, {
+    const record = {
       name,
-      version: (this.records.get(name)?.version ?? 0) + 1,
+      version: this.#history.filter((r) => r.name === name).length + 1,
       modelType: model.type,
       createdAt: new Date(),
       attributes: resource.schema.parse(data) as Record<string, unknown>,
-    });
-    const own = [...this.records.values()];
-    this.findings.records.set(this.name, own);
-    this.evidence.records.set(this.name, own);
-    return Promise.resolve({ name });
+    };
+    this.records.set(name, record);
+    this.#history.push(record);
+    const seen = [...this.#history];
+    if (this.options.overtaken) {
+      seen.push({
+        ...record,
+        version: record.version + 1,
+        attributes: {
+          ...record.attributes,
+          verdict: "error",
+          reason: "another run",
+        },
+      });
+    }
+    this.findings.records.set(this.name, seen);
+    this.evidence.records.set(this.name, seen);
+    return Promise.resolve({ name, version: record.version });
   }
 
   async #call(
@@ -150,7 +175,13 @@ export class CheckerHost {
           ...this.#others.get(definition) ?? [],
           ...records,
         ]);
-        return { ok: true, resources: records.map(({ name }) => ({ name })) };
+        return {
+          ok: true,
+          resources: records.map(({ name, attributes }) => ({
+            name,
+            attributes,
+          })),
+        };
       }
       const ledger = [this.findings, this.evidence]
         .find(({ name }) => name === definition);

@@ -34,7 +34,16 @@ import {
   saveAndNoteAll,
 } from "./_lib/factory/note.ts";
 import {
+  type EvidenceLabel,
+  evidenceLabel,
+  ProducedSchema,
+  type Receipt,
+  ReceiptSchema,
+  recordFrom,
+} from "./_lib/factory/receipt.ts";
+import {
   effectiveSettings,
+  keepSettings,
   openSettings,
   parseSettings,
   PinnedSettingsSchema,
@@ -92,18 +101,6 @@ const SettingsSchema = z.object({
 }).strict();
 type Settings = z.infer<typeof SettingsSchema>;
 
-const ReceiptSchema = z.object({
-  behavior: z.string().min(1),
-  name: z.string().min(1).describe("The name of the record it saved"),
-}).strict();
-type Receipt = z.infer<typeof ReceiptSchema>;
-
-/** What a record must say about itself to be evidence of anything. */
-const ProducedSchema = z.object({
-  subject: z.string(),
-  evidence: z.object({ kind: EvidenceKind, name: EvidenceName.optional() }),
-});
-
 const EntrySchema = AttributionSchema.extend({
   kind: z.string(),
   name: z.string().optional(),
@@ -112,12 +109,7 @@ const EntrySchema = AttributionSchema.extend({
   /** Whether a swamp run produced it, which only a receipt can show. */
   ran: z.boolean(),
   /** The record it was copied from. */
-  receipt: ReceiptSchema.extend({
-    type: z.string(),
-    version: z.number(),
-    workflowRunId: z.string().optional(),
-    createdAt: z.string(),
-  }).optional(),
+  receipt: ProducedSchema.optional(),
   settingsVersion: z.number().int(),
   at: z.string(),
 });
@@ -170,8 +162,10 @@ async function current(context: LedgerContext) {
   return { ...compile(context, settings), settingsVersion };
 }
 
-function label({ kind, name }: { kind: string; name?: string }): string {
-  return name === undefined ? kind : `${kind}:${name}`;
+/** What is missing, with the type it must come from, if any. */
+function wanted(requirement: Requirement): string {
+  const { type } = requirement;
+  return evidenceLabel(requirement) + (type ? ` (type ${type})` : "");
 }
 
 /** When it happened: a run recorded again later is no newer for that. */
@@ -189,7 +183,7 @@ function byTime(a: Entry, b: Entry): number {
  * claim never takes the place of a run, nor one behavior type's run another's.
  */
 function sameSource(next: Entry, entry: Entry): boolean {
-  return label(entry) === label(next) &&
+  return evidenceLabel(entry) === evidenceLabel(next) &&
     entry.receipt?.type === next.receipt?.type;
 }
 
@@ -217,14 +211,14 @@ function judge(
   const found = required.map((requirement) => met(entries, requirement));
   return {
     summary: {
-      missing: required.filter((_, i) => !found[i]).map(label),
+      missing: required.filter((_, i) => !found[i]).map(wanted),
       kinds: Object.fromEntries(
         // Of several by one name, the last here is shown: one that meets a
         // requirement, else a run, else the newest.
         entries.toSorted((a, b) =>
           Number(found.includes(a)) - Number(found.includes(b)) ||
           Number(a.ran) - Number(b.ran) || byTime(a, b)
-        ).map((entry) => [label(entry), {
+        ).map((entry) => [evidenceLabel(entry), {
           at: happenedAt(entry),
           verified: entry.verified,
           ran: entry.ran,
@@ -244,6 +238,7 @@ function report(
   save: () => Promise<void> = () => Promise.resolve(),
 ): Promise<void> {
   return saveAndNote(context, LEDGER, subject, async () => {
+    await keepSettings(context, SettingsSchema, attributionFrom(context));
     await save();
     return judge(settings, await store.all(context), subject);
   });
@@ -261,52 +256,19 @@ interface Fact {
   receipt?: Entry["receipt"];
 }
 
-/**
- * The fact a swamp run recorded, read from its own record. The record must say
- * which subject it is about and which evidence it is, or any record that
- * mentions the subject, such as a note, could stand in for a run.
- */
+/** The fact a swamp run recorded, read from its own record. */
 async function factFrom(
   context: EvidenceContext,
   subject: string,
   receipt: Receipt,
-  claimed: { kind: string; name?: string },
+  claimed: EvidenceLabel,
 ): Promise<Fact> {
-  const refuse = (why: string) =>
-    new FactoryError(
-      "receipt_invalid",
-      `The record "${receipt.name}" of "${receipt.behavior}" ${why}`,
-    );
-  if (!context.readModelData) throw refuse("cannot be read here");
-  const record = (await context.readModelData(receipt.behavior))
-    .find((r) => r.name === receipt.name);
-  if (!record) throw refuse("does not exist");
-  const produced = ProducedSchema.safeParse(record.attributes);
-  if (!produced.success) {
-    throw refuse("does not say which subject and evidence it is");
-  }
-  const { evidence } = produced.data;
-  if (produced.data.subject !== subject) {
-    throw refuse("is about another subject");
-  }
-  if (label(evidence) !== label(claimed)) {
-    throw refuse(`is evidence of ${label(evidence)}, not ${label(claimed)}`);
-  }
-  const createdAt = new Date(record.createdAt);
-  if (Number.isNaN(createdAt.getTime())) throw refuse("has no valid time");
+  const record = await recordFrom(context, receipt, {
+    subject,
+    evidence: claimed,
+  });
   const { subject: _, evidence: _kind, ...data } = record.attributes;
-  return {
-    ...evidence,
-    data,
-    ran: true,
-    receipt: {
-      ...receipt,
-      type: record.modelType,
-      version: record.version,
-      ...(record.workflowRunId ? { workflowRunId: record.workflowRunId } : {}),
-      createdAt: createdAt.toISOString(),
-    },
-  };
+  return { ...claimed, data, ran: true, receipt: record.receipt };
 }
 
 const SettingsArgument = z.record(z.string(), z.unknown());
@@ -315,7 +277,13 @@ const done = () => ({ dataHandles: [] });
 /** Facts about a subject, so "never ran" and "ran clean" never look alike. */
 export const model = {
   type: "@swamp/factory/evidence",
-  version: "2026.12.22.1",
+  version: "2026.12.23.2",
+  upgrades: [{
+    toVersion: "2026.12.23.2",
+    description:
+      "Receipts can name a version, and settings are saved at first use; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     ...store.resources,

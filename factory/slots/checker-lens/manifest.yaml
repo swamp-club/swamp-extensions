@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/checker-lens"
-version: "2026.12.22.1"
+version: "2026.12.23.1"
 license: "AGPL-3.0-or-later"
 description: |
   Has an AI agent review a plan, a commit or anything else from one angle:

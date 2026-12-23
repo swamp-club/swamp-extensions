@@ -91,6 +91,14 @@ function requiresZero(when: string, note: string, field: string): boolean {
     .test(when);
 }
 
+/** Whether the condition asks for some verifier's pass by its name. */
+function requiresNamedPass(when: string, note: string): boolean {
+  const text = when.replaceAll(/\s+/g, "").replaceAll("'", '"');
+  const read = `self.data["${note}"].attributes.summary.verifiers`
+    .replaceAll(/[^\w]/g, "\\$&");
+  return new RegExp(`${read}(\\["[^"]+"\\]|\\.\\w+)=="pass"`).test(text);
+}
+
 /**
  * Runs `process@1` on a factory's process. `prefix` is the factory's own: stage
  * methods are `<prefix>_<transition>`, since two factories in one repository
@@ -159,11 +167,14 @@ export function assertProcessConformance(
         !note.startsWith("note-findings-") ||
         !requiresZero(when, note, "blocking")
       ) continue;
+      // An earlier stage names the checks it relies on: a pass by name says that
+      // one reported and could run.
+      if (requiresNamedPass(when, note)) continue;
       // Nothing blocks when no checker reported, or when one failed to run.
       for (const field of ["missingVerifiers", "errored"]) {
         assert(
           requiresZero(when, note, field),
-          `gates: "${method}" takes "${note}" as clean without checking ${field} == 0`,
+          `gates: "${method}" takes "${note}" as clean without checking ${field} == 0, or a pass by a verifier's name`,
         );
       }
     }

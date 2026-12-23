@@ -376,6 +376,20 @@ export async function assertLedgerConformance(test: LedgerCase): Promise<void> {
     );
   }
 
+  // kept: swamp lets one run bring other creation settings, which must not
+  // loosen a ledger that has judged something.
+  {
+    const { item, host } = setUp(test.stricterSettings);
+    const subject = await item.advance(kind, "v1");
+    await host.run(test.clean(subject));
+    host.settings = test.settings;
+    await host.run({ method: "summary", arguments: { subject } });
+    assert(
+      test.isBlocked(noted(item, "kept")),
+      "kept: a run with looser creation settings opened the gate",
+    );
+  }
+
   // repin: new settings are checked, versioned and applied to the note.
   {
     const { item, host } = setUp();

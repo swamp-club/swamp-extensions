@@ -187,6 +187,24 @@ async function perform(
   };
 }
 
+/**
+ * The `open` of every checker: it does nothing but refuse bad settings, so a
+ * workflow can create an item's checkers by type without running a check.
+ */
+export function openChecker<S extends z.ZodType>(settings: S) {
+  return {
+    description: "Create the checker without checking anything",
+    arguments: z.object({}),
+    execute: (
+      _args: Record<never, never>,
+      context: { globalArgs: Record<string, unknown> },
+    ) => {
+      settings.parse(context.globalArgs);
+      return Promise.resolve({ dataHandles: [] });
+    },
+  };
+}
+
 /** Saves the run, then has the ledgers copy it from there. */
 async function publish(
   context: CheckerContext,
@@ -195,6 +213,10 @@ async function publish(
 ): Promise<ResourceHandle> {
   const name = `run-${await subjectKey(subject)}`;
   const handle = await context.writeResource("run", name, run);
+  const { version } = handle;
+  if (version === undefined) {
+    throw new Error("swamp did not say which version of the run it saved");
+  }
   const record = async (ledger: string, args: Record<string, unknown>) => {
     if (!context.runModel) {
       throw new FactoryError(
@@ -207,7 +229,7 @@ async function publish(
       method: "record",
       arguments: {
         subject: run.subject,
-        receipt: { behavior: context.definition.name, name },
+        receipt: { behavior: context.definition.name, name, version },
         ...args,
       },
     });

@@ -22,8 +22,13 @@ swamp behavior create @swamp/factory/checker-command acme-42-tests \
 swamp behavior run acme-42-tests check --input subject=commit:acme-42@<sha>#1
 ```
 
-It needs `@swamp/factory/findings` 2026.12.22.2 or later. An older one refuses
-what it records, and the gate stays shut.
+It needs `@swamp/factory/findings` 2026.12.23.1 and `@swamp/factory/evidence`
+2026.12.23.2, or later. An older one refuses what it records, and the gate stays
+shut.
+
+Name every kind of subject you check in the evidence ledger's
+`requiredEvidence`, with an empty list, such as `plan: []`, if you want no proof
+of its checks. A kind it leaves out always counts as missing.
 
 ## Settings
 
@@ -41,6 +46,13 @@ what it records, and the gate stays shut.
 | `severities`  | Your findings ledger's scale, worst first.                                                             | `critical, high, medium, low` |
 | `env`         | Names of environment variables to pass on.                                                             | None                          |
 | `bind`        | `git` makes sure the working directory is at the subject's digest. Always so for a commit.             | `none`                        |
+
+## Methods
+
+| Method  | What it does                                                                         |
+| ------- | ------------------------------------------------------------------------------------ |
+| `open`  | Checks nothing and saves nothing. It lets a workflow create the checker by its type. |
+| `check` | Runs the command for a `subject` and records the answer.                             |
 
 ## What counts as what
 
@@ -74,6 +86,9 @@ each item its own checker.
 
 ## Know before you use it
 
+- **A pass proves which type of checker ran, not which command.** Whoever can
+  run behaviors can run this one by its type with other settings. Limit who can,
+  as the factory README describes.
 - **Output can hold secrets.** The end of it is stored in the finding and shown
   to whoever can read the item's ledgers. Keep secrets out of what the command
   prints.

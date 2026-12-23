@@ -33,9 +33,6 @@ Deno.test("a gate on findings opens only for a plan every checker passed", async
 
     await shut();
     const v1 = await repo.advance(item, "plan", "v1");
-    // A note whose ledger has not finished.
-    await repo.run(item, "note", { source: "findings", subject: v1 });
-    await shut();
     await record(v1, "security", "pass");
     await shut(); // style is missing
     await record(v1, "style", "error", { reason: "timed out" });

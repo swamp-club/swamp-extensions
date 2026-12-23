@@ -17,7 +17,7 @@ import { assertEquals, assertRejects } from "@std/assert";
 import { z } from "zod";
 import type { LedgerContext } from "./context.ts";
 import { FactoryError } from "./errors.ts";
-import { openSettings, repinSettings } from "./settings.ts";
+import { keepSettings, openSettings, repinSettings } from "./settings.ts";
 
 const Schema = z.object({
   block: z.record(z.string(), z.unknown()).optional(),
@@ -47,7 +47,8 @@ function ledger(globalArgs: Record<string, unknown> = {}) {
     openSettings(context, Schema, () => {}, settings, who, hasEntries);
   const repin = (settings: Record<string, unknown>) =>
     repinSettings(context, Schema, () => {}, settings, who);
-  return Object.assign(open, { repin, data });
+  const keep = () => keepSettings(context, Schema, who);
+  return Object.assign(open, { repin, keep, data });
 }
 
 async function refused(run: Promise<unknown>): Promise<void> {
@@ -93,4 +94,20 @@ Deno.test("openSettings: a record that lost its first settings matches nothing",
   await open.repin({ names: ["b"] });
   await refused(open({ names: ["a"] }));
   await refused(open({}));
+});
+
+Deno.test("keepSettings: saves what the ledger was created with, once", async () => {
+  const created = ledger({ names: ["a"] });
+  await created.keep();
+  const saved = created.data.get("settings-main");
+  assertEquals([saved?.settingsVersion, saved?.settings], [1, {
+    names: ["a"],
+  }]);
+  await created.keep();
+  assertEquals(created.data.get("settings-main"), saved);
+  // One created with nothing is still to be opened.
+  const empty = ledger();
+  await empty.keep();
+  assertEquals(empty.data.size, 0);
+  await empty({ names: ["b"] });
 });

@@ -27,6 +27,7 @@ import {
 import { RuleSet } from "../lib/rules.ts";
 import {
   effectiveSettings,
+  keepSettings,
   openSettings,
   parseSettings,
   PinnedSettingsSchema,
@@ -52,6 +53,7 @@ export type Flaw =
   | "dates a note by its newest entry"
   | "drops a judged kind on repin"
   | "drops a judged kind too late"
+  | "follows another run's settings"
   | "has no open"
   | "has no show"
   | "hides a failed note"
@@ -188,6 +190,9 @@ export function testLedger(flaw?: Flaw): LedgerModel {
     const text = formatSubject(subject);
     const opened = await open(context);
     const saveAndJudge = async () => {
+      if (flaw !== "follows another run's settings") {
+        await keepSettings(context, SettingsSchema, attributionFrom(context));
+      }
       await save();
       return judge(opened, await judged(context), text);
     };

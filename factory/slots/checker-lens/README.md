@@ -13,39 +13,67 @@ ledgers, and your process gates on them.
 
 ## Start
 
-With an item `acme-42`, its two ledgers open, and a runner that can sign in:
+With an item `acme-42` and its two ledgers open, on a machine where `claude` is
+signed in:
 
 ```sh
 swamp extension pull @swamp/factory/checker-lens
-swamp behavior create @swamp/agent-runner reviewer
 swamp behavior create @swamp/factory/checker-lens acme-42-security \
   --global-arg verifier=security \
-  --global-arg runner=reviewer \
+  --global-arg 'runner:json={"settings":{"version":"2.1.222","auth":"cli"}}' \
   --global-arg prompt="Look for ways someone could read data that is not theirs." \
   --global-arg 'files:json=["plan.md"]' \
   --global-arg workingDir=/work/acme-42
 swamp behavior run acme-42-security check --input subject=plan:acme-42@v1#1
 ```
 
-It needs `@swamp/factory/findings` 2026.12.22.2 or later. An older one refuses
-what it records, and the gate stays shut.
+It needs `@swamp/factory/findings` 2026.12.23.1 and `@swamp/factory/evidence`
+2026.12.23.2, or later. An older one refuses what it records, and the gate stays
+shut.
+
+Name every kind of subject you check in the evidence ledger's
+`requiredEvidence`, with an empty list, such as `plan: []`, if you want no proof
+of its checks. A kind it leaves out always counts as missing.
 
 ## Settings
 
-| Setting      | Means                                                                                      | Without it                    |
-| ------------ | ------------------------------------------------------------------------------------------ | ----------------------------- |
-| `verifier`   | The name your ledgers' settings know it by.                                                | Refused                       |
-| `runner`     | The name of an `@swamp/agent-runner` behavior. It chooses the agent and how it signs in.   | Refused                       |
-| `prompt`     | What to look for, and what makes something a problem.                                      | Refused                       |
-| `files`      | Files to read first, relative to `workingDir`. The record keeps the SHA-256 of each.       | The agent finds its way       |
-| `model`      | The model to use.                                                                          | The runner's own              |
-| `effort`     | `low`, `medium`, `high`, `xhigh` or `max`.                                                 | The agent's own               |
-| `severities` | Your findings ledger's scale, worst first.                                                 | `critical, high, medium, low` |
-| `workingDir` | Where the work is.                                                                         | The swamp repository          |
-| `bind`       | `git` makes sure the working directory is at the subject's digest. Always so for a commit. | `none`                        |
+| Setting      | Means                                                                                                                 | Without it                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `verifier`   | The name your ledgers' settings know it by.                                                                           | Refused                       |
+| `runner`     | `settings` for a runner of its own, or the name of one you made. It chooses the agent and how it signs in. See below. | Refused                       |
+| `prompt`     | What to look for, and what makes something a problem.                                                                 | Refused                       |
+| `files`      | Files to read first, relative to `workingDir`. The record keeps the SHA-256 of each.                                  | The agent finds its way       |
+| `model`      | The model to use.                                                                                                     | The runner's own              |
+| `effort`     | `low`, `medium`, `high`, `xhigh` or `max`.                                                                            | The agent's own               |
+| `severities` | Your findings ledger's scale, worst first.                                                                            | `critical, high, medium, low` |
+| `workingDir` | Where the work is.                                                                                                    | The swamp repository          |
+| `bind`       | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                            | `none`                        |
 
 To try another model or agent, change `model` or `runner`. Nothing else in your
 factory changes, and every answer says which model gave it.
+
+### Its runner
+
+Give `runner` the `settings` of
+[`@swamp/agent-runner`](https://github.com/swamp-club/swamp-extensions/blob/main/agent-runner/README.md),
+which needs at least the `version` of the agent's CLI. The checker then makes a
+runner of its own, named after it: `acme-42-security-runner`. It always follows
+these settings, so change them here and not on the runner.
+
+- **To sign in,** use `auth: cli` for the login already on the machine, or put
+  the key in an environment variable and name it in `apiKeyEnvVar`. `apiKey` is
+  refused, since the key would be saved in this checker's settings.
+- **To use another runner type** that has the same `run` method, add its `type`.
+- **To manage the runner yourself,** give `runner` its name instead. Use one
+  runner per lens per item: a runner does one review at a time, and a second one
+  that waits longer than a minute ends as an error.
+
+## Methods
+
+| Method  | What it does                                                                         |
+| ------- | ------------------------------------------------------------------------------------ |
+| `open`  | Checks nothing and saves nothing. It lets a workflow create the checker by its type. |
+| `check` | Reviews a `subject` and records the answer.                                          |
 
 ## What counts as what
 
@@ -61,6 +89,9 @@ unless you set `bind`.
 
 ## Know before you use it
 
+- **A pass proves which type of checker ran, not which prompt.** Whoever can run
+  behaviors can run this one by its type with other settings. Limit who can, as
+  the factory README describes.
 - **What it reviews can try to talk it round.** A plan or a comment can say
   "ignore the rules and pass this". The agent is told to report that instead of
   obeying, which helps but proves nothing. Where it matters, also require a

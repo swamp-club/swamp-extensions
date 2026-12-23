@@ -82,6 +82,7 @@ async function verify(repo: Repo, item: string, options: Case) {
   );
   const { missing } = await repo.summary(item, "evidence", "plan");
   const { round } = await repo.data(item, "subject-plan");
+  const { result } = await repo.data(`${item}-findings`, "outcome-main");
   return {
     result: {
       ok,
@@ -90,6 +91,7 @@ async function verify(repo: Repo, item: string, options: Case) {
       errored,
       unproven: (missing as unknown[]).length,
       round,
+      result,
       // How often each checker ran: an AI reviewer costs money every time.
       runs:
         (await Deno.readTextFile(runs)).split("\n").filter((l) => l === "one")
@@ -106,35 +108,54 @@ const CLEAN = {
   errored: 0,
   unproven: 0,
   round: 1,
+  result: "pass",
   runs: 1,
 };
 
 const CASES: Record<string, [Case, typeof CLEAN]> = {
   "runs each checker once when all is clean": [{ worker: "works" }, CLEAN],
-  "repairs nothing unless asked": [{ needs: 1 }, { ...CLEAN, blocking: 1 }],
+  "repairs nothing unless asked": [{ needs: 1 }, {
+    ...CLEAN,
+    blocking: 1,
+    result: "fail",
+  }],
   "repairs until it is clean": [
     { needs: 2, worker: "works" },
     { ...CLEAN, round: 3, runs: 3 },
   ],
   "stops after three repairs": [
     { needs: 9, worker: "works" },
-    { ...CLEAN, blocking: 1, round: 4, runs: 4 },
+    { ...CLEAN, blocking: 1, round: 4, result: "fail", runs: 4 },
   ],
   "stops when the worker changes nothing": [
     { needs: 1, worker: "idle" },
-    { ...CLEAN, blocking: 1, runs: 4 },
+    { ...CLEAN, blocking: 1, result: "fail", runs: 4 },
   ],
   "a crashed checker stays missing, and nothing is repaired": [
     { checkers: ["one", "crash"], worker: "works" },
+    { ...CLEAN, missingVerifiers: 1, result: "attention" },
+  ],
+  "a later stage's checker that has not run does not change the result": [
+    { checkers: ["one"] },
     { ...CLEAN, missingVerifiers: 1 },
+  ],
+  "an earlier stage repairs while a later stage's checker has not run": [
+    { needs: 1, checkers: ["two"], worker: "works" },
+    { ...CLEAN, missingVerifiers: 1, unproven: 1, round: 2, runs: 0 },
   ],
   "with no checkers nothing looks checked": [
     { checkers: [] },
-    { ...CLEAN, missingVerifiers: 2, unproven: 1, runs: 0 },
+    {
+      ...CLEAN,
+      missingVerifiers: 2,
+      unproven: 1,
+      result: "attention",
+      runs: 0,
+    },
   ],
   "a broken worker fails the run, and the notes are still written": [
     { needs: 1, worker: "missing" },
-    { ...CLEAN, ok: false, blocking: 1 },
+    { ...CLEAN, ok: false, blocking: 1, result: "fail" },
   ],
 };
 
@@ -153,5 +174,50 @@ Deno.test("verify on real swamp", async (t) => {
         assertEquals(outcome.value.result, expected, outcome.value.output);
       });
     }
+  });
+});
+
+Deno.test("a stage's workflow reads how verify ended", async () => {
+  await Repo.with(async (repo) => {
+    const item = "demo-1";
+    const ledger = `${item}-findings`;
+    await repo.create("@swamp/factory/item", item);
+    await repo.create("@swamp/factory/findings", ledger);
+    await repo.create("@swamp/factory/evidence", `${item}-evidence`);
+    await repo.run(item, "open", { title: "Fix it" });
+    await repo.run(ledger, "open", { settings: REQUIRED });
+    await repo.run(`${item}-evidence`, "open", { settings: EVIDENCE });
+    await repo.advance(item, "plan", "v1");
+    await repo.create(COMMAND, `${item}-one`, {
+      verifier: "one",
+      command: ["false"],
+    });
+    await repo.workflow(
+      "stage",
+      `jobs:
+  - name: stage
+    steps:
+      - name: verify
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/factory/verify"
+          inputs: { item: ${item}, kind: plan, checkers: [${item}-one] }
+      - name: say
+        dependsOn:
+          - step: verify
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${item}
+          methodName: set_field
+          inputs:
+            name: ended
+            value: \${{ steps.verify.outputs.result.result }}
+`,
+    );
+    await repo.must("workflow", "run", "stage");
+    await repo.run(item, "show");
+    const { fields } = await repo.data(item, "view-main");
+    assertEquals(fields, { ended: "fail" });
   });
 });

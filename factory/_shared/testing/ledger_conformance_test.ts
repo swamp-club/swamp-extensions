@@ -72,6 +72,7 @@ const FLAWS: Record<Flaw, string> = {
   "dates a note by its newest entry": "freshness:",
   "drops a judged kind on repin": "repin:",
   "drops a judged kind too late": "repin:",
+  "follows another run's settings": "kept:",
   "has no open": "methods:",
   "has no show": "methods:",
   "hides a failed note": "note failure:",

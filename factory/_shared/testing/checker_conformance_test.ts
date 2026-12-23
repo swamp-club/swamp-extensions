@@ -44,6 +44,9 @@ Deno.test("checker@1: one that keeps the contract by hand passes too", () =>
 const FLAWS: Record<Flaw, string> = {
   "passes on error": "error: a check that cannot run",
   "keeps no run record": "record: no run record",
+  "names no version": "version:",
+  "checks when opened": "open:",
+  "has no open": "open:",
   "checks the wrong commit": "commit: another commit",
   "misses a commit that moves": "commit: one that moves",
   "records evidence first": "order:",

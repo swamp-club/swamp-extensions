@@ -19,6 +19,7 @@ import {
   type Answer,
   type CheckerContext,
   CheckerSettings,
+  openChecker,
   runCheck,
   runResource,
 } from "../slot_lib/checker.ts";
@@ -29,6 +30,9 @@ import type { LedgerModel } from "./ledger_host.ts";
 export type Flaw =
   | "passes on error"
   | "keeps no run record"
+  | "names no version"
+  | "checks when opened"
+  | "has no open"
   | "checks the wrong commit"
   | "misses a commit that moves"
   | "records evidence first"
@@ -119,14 +123,18 @@ async function rough(
       await record("findings", { verifier: name, ...said, ...who });
       return;
     }
-    await context.writeResource("run", "run-1", {
+    const { version } = await context.writeResource("run", "run-1", {
       subject,
       evidence,
       ...said,
       ...who,
       bound: kind === "commit",
     });
-    const receipt = { behavior: context.definition.name, name: "run-1" };
+    const receipt = {
+      behavior: context.definition.name,
+      name: "run-1",
+      ...(flaw === "names no version" ? {} : { version }),
+    };
     const prove = async () => {
       const looked = verdict === "pass" || verdict === "fail";
       const claims = flaw === "calls an error evidence" && verdict === "error";
@@ -159,7 +167,7 @@ async function rough(
 
 /** A checker that does what its settings say, broken in one way if asked. */
 export function testChecker(how: "shared" | "by hand" | Flaw): LedgerModel {
-  return {
+  const model: LedgerModel = {
     type: "@demo/checker",
     globalArguments: Settings,
     resources: {
@@ -172,6 +180,13 @@ export function testChecker(how: "shared" | "by hand" | Flaw): LedgerModel {
       },
     },
     methods: {
+      open: how === "checks when opened"
+        ? {
+          arguments: z.object({}),
+          execute: (_args: unknown, context: CheckerContext) =>
+            context.writeResource("run", "run-0", {}),
+        }
+        : openChecker(Settings),
       check: {
         arguments: z.object({ subject: z.string() }),
         execute: async (
@@ -198,4 +213,6 @@ export function testChecker(how: "shared" | "by hand" | Flaw): LedgerModel {
       },
     },
   };
+  if (how === "has no open") delete model.methods.open;
+  return model;
 }

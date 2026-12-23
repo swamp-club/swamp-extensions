@@ -59,7 +59,7 @@ export async function filesOf(
 }
 
 /** The process for `demo-*` items, and behaviors to use with it. */
-async function demo(): Promise<Record<string, string>> {
+export async function demo(): Promise<Record<string, string>> {
   const files = await filesOf(
     "process",
     "process.ts",
@@ -67,6 +67,7 @@ async function demo(): Promise<Record<string, string>> {
     "tests.ts",
     "worker.ts",
     "crash.ts",
+    "approval.ts",
   );
   // Another behavior type that saves the same record.
   const echo = files["tests.ts"].replace("@demo/tests", "@demo/echo");
@@ -158,6 +159,36 @@ export class Repo {
       `${key}:json=${JSON.stringify(value)}`,
     ]);
     await this.must("behavior", "create", type, name, ...args, "--json");
+  }
+
+  /** Adds a workflow with these jobs. */
+  async workflow(name: string, jobs: string): Promise<void> {
+    const { path } = JSON.parse(
+      await this.must("workflow", "create", name, "--json"),
+    );
+    const file = path.startsWith("/") ? path : join(this.dir, path);
+    const id = (await Deno.readTextFile(file)).match(/^id: .*$/m)![0];
+    await Deno.writeTextFile(
+      file,
+      `${id}\nname: ${name}\ndescription: For a test\n${jobs}version: 1\n`,
+    );
+  }
+
+  /** Runs shell commands in the repo. */
+  async sh(script: string): Promise<void> {
+    const { success, stdout, stderr } = await new Deno.Command("sh", {
+      args: ["-ec", script],
+      cwd: this.dir,
+      env: environment(),
+      clearEnv: true,
+      stdin: "null",
+    }).output();
+    const text = new TextDecoder();
+    if (!success) {
+      throw new Error(
+        `${script}\n${text.decode(stdout)}${text.decode(stderr)}`,
+      );
+    }
   }
 
   /** Runs the verify workflow, whatever comes of it. */

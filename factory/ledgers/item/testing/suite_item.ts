@@ -17,7 +17,10 @@
 
 import { createModelTestContext } from "@swamp-club/swamp-testing";
 import type { SuiteItem } from "../../../_shared/testing/fake_item.ts";
-import type { RunModelResult } from "../extensions/models/_lib/factory/context.ts";
+import type {
+  CalledBy,
+  RunModelResult,
+} from "../extensions/models/_lib/factory/context.ts";
 import {
   currentSubjectName,
   type Note,
@@ -41,7 +44,7 @@ export class RealItem implements SuiteItem {
 
   constructor(
     readonly name: string,
-    readonly settings: Record<string, unknown> = {},
+    public settings: Record<string, unknown> = {},
     /** The state its process has it in; null when no process applies. */
     public state: string | null = "working",
   ) {}
@@ -50,6 +53,7 @@ export class RealItem implements SuiteItem {
   async run(
     method: string,
     args: Record<string, unknown> = {},
+    calledBy?: CalledBy,
   ): Promise<{ name: string; attributes: Record<string, unknown> }[]> {
     if (
       method === "note" && this.failNoteIn > 0 && --this.failNoteIn === 0
@@ -68,6 +72,7 @@ export class RealItem implements SuiteItem {
         {
           ...context,
           initiatedBy: "user:tester",
+          ...(calledBy ? { calledBy } : {}),
           ...(this.state === null ? {} : { lifecycle: { state: this.state } }),
         } as never,
       );
@@ -106,12 +111,16 @@ export class RealItem implements SuiteItem {
     definition: string;
     method: string;
     arguments?: Record<string, unknown>;
-  }): Promise<RunModelResult> {
+  }, calledBy?: CalledBy): Promise<RunModelResult> {
     try {
       if (options.definition !== this.name) {
         throw new Error(`There is no behavior "${options.definition}"`);
       }
-      const resources = await this.run(options.method, options.arguments);
+      const resources = await this.run(
+        options.method,
+        options.arguments,
+        calledBy,
+      );
       return { ok: true, resources };
     } catch (error) {
       return { ok: false, error: { message: (error as Error).message } };

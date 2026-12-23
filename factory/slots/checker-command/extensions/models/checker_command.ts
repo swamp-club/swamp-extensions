@@ -19,12 +19,13 @@ import {
   type CheckerContext,
   CheckerSettings,
   type CheckFinding,
+  openChecker,
   runCheck,
   runResource,
 } from "./_lib/factory_slot/checker.ts";
 import { runCommand } from "./_lib/run_command.ts";
 
-const VERSION = "2026.12.22.1";
+const VERSION = "2026.12.23.1";
 /** What a command always gets; `env` names anything more. */
 const ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** A longer line is not a linter's, and could stall a careless pattern. */
@@ -168,10 +169,17 @@ async function check(
 export const model = {
   type: "@swamp/factory/checker-command",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.22.1",
+  version: "2026.12.23.1",
+  upgrades: [{
+    toVersion: "2026.12.23.1",
+    description:
+      "open creates it without a check, and the ledgers are told which version of its run it saved",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: { run: runResource },
   methods: {
+    open: openChecker(SettingsSchema),
     check: {
       description:
         "Run the command and record what it found about a subject on the item's ledgers",

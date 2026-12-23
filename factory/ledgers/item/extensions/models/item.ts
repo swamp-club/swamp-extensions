@@ -21,6 +21,7 @@ import {
   BySchema,
 } from "./_lib/factory/by.ts";
 import type {
+  CallerContext,
   InitiatorContext,
   ProcessContext,
   ReadContext,
@@ -38,12 +39,27 @@ import {
   NoteSchema,
   voidNote,
 } from "./_lib/factory/note.ts";
-import { formatSubject, parseSubject } from "./_lib/factory/subject.ts";
+import {
+  formatSubject,
+  ledgerInstanceName,
+  parseSubject,
+} from "./_lib/factory/subject.ts";
 import { TeamData, TeamSchemaSchema } from "./_lib/factory/team_data.ts";
+
+/** The kit's own ledgers, whose notes every item takes. */
+const KIT_LEDGERS = ["@swamp/factory/findings", "@swamp/factory/evidence"];
+
+/** As swamp writes a type, so an entry in another form cannot go unnoticed. */
+const TypeName = z.string().regex(
+  /^@?[a-z0-9_-]+(\/[a-z0-9_-]+)*$/,
+  "a type as swamp shows it, in lowercase, such as @local/approval",
+);
 
 const SettingsSchema = z.object({
   /** The team's own fields; the ones it requires must be given to `open`. */
   fieldsSchema: TeamSchemaSchema.optional(),
+  /** The team's own ledger types, whose notes it takes besides the kit's. */
+  noteSources: z.array(TypeName).optional(),
 }).strict();
 type Settings = z.infer<typeof SettingsSchema>;
 
@@ -89,8 +105,19 @@ const IndexSchema = z.object({
 });
 type Index = z.infer<typeof IndexSchema>;
 
+/** The team's ledger types in force. */
+const SourcesSchema = AttributionSchema.extend({
+  noteSources: z.array(z.string()),
+  at: z.string(),
+});
+
 interface ItemContext
-  extends InitiatorContext, ProcessContext, ReadContext, WriteContext {
+  extends
+    CallerContext,
+    InitiatorContext,
+    ProcessContext,
+    ReadContext,
+    WriteContext {
   globalArgs: Settings;
   definition: { name: string };
 }
@@ -98,10 +125,69 @@ interface ItemContext
 const ITEM = "item-main";
 const LINKS = "links-main";
 const INDEX = "index-main";
+const SOURCES = "settings-main";
 
 async function indexOf(context: ReadContext): Promise<Index["kinds"]> {
   const stored = await context.readResource(INDEX);
   return stored ? IndexSchema.parse(stored).kinds : {};
+}
+
+/** Every ledger type whose notes the item takes. */
+async function noteSources(context: ReadContext): Promise<string[]> {
+  const stored = await context.readResource(SOURCES);
+  // Not the creation settings: a run by type can bring its own.
+  return [
+    ...KIT_LEDGERS,
+    ...(stored ? SourcesSchema.parse(stored).noteSources : []),
+  ];
+}
+
+function saveSources(context: ItemContext): Promise<ResourceHandle> {
+  return context.writeResource("settings", SOURCES, {
+    ...attributionFrom(context),
+    noteSources: context.globalArgs.noteSources ?? [],
+    at: new Date().toISOString(),
+  });
+}
+
+/** Saves the team's ledger types, unless the item already has some. */
+async function keepSources(context: ItemContext): Promise<void> {
+  if (!await context.readResource(SOURCES)) await saveSources(context);
+}
+
+/**
+ * Lets only a ledger write a note, and only its own: gates believe what notes
+ * say. Swamp says who calls, and no argument can change that.
+ */
+async function requireLedger(
+  context: ItemContext,
+  source: string,
+): Promise<void> {
+  const refuse = (why: string) =>
+    new FactoryError("note_source_refused", `The note is refused: ${why}`);
+  const caller = context.calledBy;
+  if (!caller) {
+    throw refuse(
+      "only a ledger may write one, by calling the item from its own method. Record it on the ledger instead",
+    );
+  }
+  if (!(await noteSources(context)).includes(caller.modelType)) {
+    throw refuse(
+      `this item takes none from "${caller.modelType}". A team's own ledger type must be in the item's noteSources`,
+    );
+  }
+  const kit = `@swamp/factory/${source}`;
+  if (KIT_LEDGERS.includes(kit) && caller.modelType !== kit) {
+    throw refuse(
+      `"${source}" is the name of the kit's own ledger, "${kit}". Give yours another`,
+    );
+  }
+  const name = ledgerInstanceName(context.definition.name, source);
+  if (caller.modelName !== name) {
+    throw refuse(
+      `a note from "${source}" must come from "${name}", not "${caller.modelName}"`,
+    );
+  }
 }
 
 async function opened(context: ItemContext): Promise<Item> {
@@ -152,6 +238,7 @@ async function view(context: ItemContext) {
     links: links ? LinksSchema.parse(links).links : [],
     subjects,
     notes,
+    noteSources: await noteSources(context),
   };
 }
 
@@ -164,7 +251,12 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.22.1",
+  version: "2026.12.23.2",
+  upgrades: [{
+    toVersion: "2026.12.23.2",
+    description: "noteSources lists a team's own ledger types; none by default",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     item: kept("The item: its title, source and fields", ItemSchema),
@@ -172,6 +264,7 @@ export const model = {
     subject: kept("The current version of one kind of subject", CurrentSchema),
     note: kept("One ledger's summary about one kind of subject", NoteSchema),
     index: kept("The kinds of subject and who wrote about each", IndexSchema),
+    settings: kept("The team's ledger types in force", SourcesSchema),
     view: {
       description: "What show and summary return",
       schema: Fields,
@@ -228,6 +321,7 @@ export const model = {
           args.fields ?? {},
           context.globalArgs,
         );
+        await keepSources(context);
         return done(await context.writeResource("item", ITEM, item));
       },
     },
@@ -251,6 +345,7 @@ export const model = {
         const stored = await context.readResource(name);
         const current = stored ? CurrentSchema.parse(stored) : undefined;
         if (current?.digest === digest && !args.newRound) {
+          await keepSources(context);
           // Written again only so the caller gets the subject back.
           return done(await context.writeResource("subject", name, current));
         }
@@ -261,6 +356,7 @@ export const model = {
           digest,
           round,
         });
+        await keepSources(context);
         // The notes go first: if this stops half way, gates are closed rather
         // than open on what was said about the last version.
         const kinds = await indexOf(context);
@@ -311,6 +407,7 @@ export const model = {
         requireProcess(context);
         const subject = parseSubject(args.subject);
         const name = noteName(args.source, subject.kind);
+        await requireLedger(context, args.source);
         const current = await context.readResource(
           currentSubjectName(subject.kind),
         );
@@ -397,6 +494,15 @@ export const model = {
             withFields(item, next, context.globalArgs),
           ),
         );
+      },
+    },
+    repin: {
+      description:
+        "Take the team's ledger types from the item's settings as they are now. It runs only where your process lists it",
+      arguments: z.object({}),
+      execute: async (_args: unknown, context: ItemContext) => {
+        requireProcess(context);
+        return done(await saveSources(context));
       },
     },
     show: {

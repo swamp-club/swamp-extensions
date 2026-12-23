@@ -23,6 +23,17 @@ const JUDGEMENT = {
   judgedAt: "2026-12-22T10:00:00.000Z",
 };
 
+/** A note as the ledger of that name writes it. */
+const leave = (
+  item: RealItem,
+  args: { source: string; subject: string; [key: string]: unknown },
+  modelType = `@swamp/factory/${args.source}`,
+) =>
+  item.run("note", args, {
+    modelType,
+    modelName: `${item.name}-${args.source}`,
+  });
+
 async function refused(run: Promise<unknown>, code: string): Promise<void> {
   const error = await assertRejects(() => run, Error);
   assertEquals(errorCodeOf(error.message), code, error.message);
@@ -49,6 +60,7 @@ Deno.test("item: every method that writes needs a process", async () => {
     note: { source: "findings", subject: "plan:wi-1@v1#1" },
     link: { rel: "child", to: "wi-2" },
     set_field: { name: "lane", value: "fast" },
+    repin: {},
   };
   const writing = Object.entries(model.methods)
     .filter(([, method]) => !("kind" in method)).map(([name]) => name);
@@ -112,9 +124,9 @@ Deno.test("item: a new version starts a round and voids only its own notes", asy
   const item = new RealItem("wi-1");
   const v1 = await item.advance("plan", "v1");
   const commit = await item.advance("commit", "abc");
-  await item.run("note", { source: "findings", subject: v1, ...JUDGEMENT });
-  await item.run("note", { source: "evidence", subject: v1, ...JUDGEMENT });
-  await item.run("note", { source: "findings", subject: commit, ...JUDGEMENT });
+  await leave(item, { source: "findings", subject: v1, ...JUDGEMENT });
+  await leave(item, { source: "evidence", subject: v1, ...JUDGEMENT });
+  await leave(item, { source: "findings", subject: commit, ...JUDGEMENT });
 
   assertEquals(await item.advance("plan", "v1"), v1);
   assertEquals(item.noteOf("findings", "plan")?.summary, { blocking: 0 });
@@ -153,9 +165,9 @@ Deno.test("item: advance returns the subject even when nothing changed", async (
 Deno.test("item: a note is kept whole, and refused unless its subject is current", async () => {
   const item = new RealItem("wi-1");
   const v1 = await item.advance("plan", "v1");
-  await item.run("note", { source: "findings", subject: v1 });
+  await leave(item, { source: "findings", subject: v1 });
   assertEquals("summary" in item.noteOf("findings", "plan")!, false);
-  await item.run("note", { source: "findings", subject: v1, ...JUDGEMENT });
+  await leave(item, { source: "findings", subject: v1, ...JUDGEMENT });
   const { createdAt: _, ...note } = item.noteOf("findings", "plan")!;
   assertEquals(note, {
     source: "findings",
@@ -168,12 +180,12 @@ Deno.test("item: a note is kept whole, and refused unless its subject is current
   await item.advance("plan", "v2");
   for (const subject of [v1, "plan:wi-2@v2#2", "commit:wi-1@v2#2"]) {
     await refused(
-      item.run("note", { source: "findings", subject, ...JUDGEMENT }),
+      leave(item, { source: "findings", subject, ...JUDGEMENT }),
       "subject_not_current",
     );
   }
   await refused(
-    item.run("note", { source: "Bad Name", subject: "plan:wi-1@v2#2" }),
+    leave(item, { source: "Bad Name", subject: "plan:wi-1@v2#2" }),
     "note_name_invalid",
   );
 });
@@ -193,13 +205,14 @@ Deno.test("item: linking twice keeps one link", async () => {
 });
 
 Deno.test("item: show and summary are reads that say the state and the notes", async () => {
-  const item = new RealItem("wi-1", {}, "planning");
+  const approval = "@local/approval";
+  const item = new RealItem("wi-1", { noteSources: [approval] }, "planning");
   await item.run("show");
   assertEquals(item.data.get("view-main")?.notes, {});
   await item.run("open", { title: "t" });
   const subject = await item.advance("plan", "v1");
-  await item.run("note", { source: "findings", subject, ...JUDGEMENT });
-  await item.run("note", { source: "approval", subject });
+  await leave(item, { source: "findings", subject, ...JUDGEMENT });
+  await leave(item, { source: "approval", subject }, approval);
   await item.run("show");
   const shown = item.data.get("view-main")!;
   assertEquals([shown.state, shown.title, shown.subjects], [
@@ -222,4 +235,74 @@ Deno.test("item: show and summary are reads that say the state and the notes", a
       "note-approval-plan": null,
     },
   });
+});
+
+Deno.test("item: only its own ledgers may write a note", async () => {
+  const item = new RealItem("wi-1", { noteSources: ["@local/approval"] });
+  const subject = await item.advance("plan", "v1");
+  const from = (modelType: string, modelName: string, source = "findings") =>
+    item.run("note", { source, subject, ...JUDGEMENT }, {
+      modelType,
+      modelName,
+    });
+  const kit = "@swamp/factory/findings";
+  const refusals = [
+    item.run("note", { source: "findings", subject, ...JUDGEMENT }),
+    from("@local/other", "wi-1-findings"),
+    // A listed ledger that writes in another's name, or for another item.
+    from("@local/approval", "wi-1-approval"),
+    from("@local/approval", "wi-1-findings"),
+    from("@swamp/factory/evidence", "wi-1-findings"),
+    from(kit, "wi-2-findings"),
+  ];
+  for (const run of refusals) await refused(run, "note_source_refused");
+  assertEquals(item.noteOf("findings", "plan"), undefined);
+  await from(kit, "wi-1-findings");
+  await from("@swamp/factory/evidence", "wi-1-evidence", "evidence");
+  await from("@local/approval", "wi-1-approval", "approval");
+});
+
+Deno.test("item: a run cannot bring its own note sources", async () => {
+  const mine = { noteSources: ["@local/mine"] };
+  const approval = { noteSources: ["@local/approval"] };
+  const noted = (item: RealItem, type: string, source: string) =>
+    leave(item, { source, subject: "plan:wi-1@v1#1" }, type);
+  const allowed = async (item: RealItem, type: string, source: string) =>
+    await noted(item, type, source).then(() => true, () => false);
+
+  const item = new RealItem("wi-1", approval);
+  await item.run("open", { title: "t" });
+  item.settings = mine;
+  await item.run("open", { title: "again" });
+  await item.advance("plan", "v1");
+  assertEquals(await allowed(item, "@local/mine", "mine"), false);
+  assertEquals(await allowed(item, "@local/approval", "approval"), true);
+  // Whoever owns the settings changes them on purpose.
+  await item.run("repin");
+  assertEquals(await allowed(item, "@local/mine", "mine"), true);
+  assertEquals(await allowed(item, "@local/approval", "approval"), false);
+  await item.run("show");
+  assertEquals(item.data.get("view-main")?.noteSources, [
+    "@swamp/factory/findings",
+    "@swamp/factory/evidence",
+    "@local/mine",
+  ]);
+
+  // From before the list was saved: a refused note must not save one.
+  const old = new RealItem("wi-1", approval);
+  await old.advance("plan", "v1");
+  old.data.delete("settings-main");
+  old.settings = mine;
+  assertEquals(await allowed(old, "@local/mine", "mine"), false);
+  assertEquals(old.data.has("settings-main"), false);
+  assertEquals(await allowed(old, "@swamp/factory/findings", "findings"), true);
+});
+
+Deno.test("item: a note source is written as swamp writes a type", () => {
+  const parses = (type: string) =>
+    model.globalArguments.safeParse({ noteSources: [type] }).success;
+  assertEquals(
+    ["@local/approval", "@Local/Approval", "@local::approval", ""].map(parses),
+    [true, false, false, false],
+  );
 });

@@ -17,7 +17,7 @@ import { assertEquals } from "@std/assert";
 import { assertProcessConformance } from "../_shared/testing/process_conformance.ts";
 import { gitIn } from "../_shared/testing/checker_conformance.ts";
 import { extension, workingStates } from "./reference/process.ts";
-import { ITEM, onScratchFactory, PASS } from "./reference/set_up.ts";
+import { FAIL, ITEM, onScratchFactory, PASS } from "./reference/set_up.ts";
 
 const NO_TESTS = "The commit needs passing tests.";
 const NOT_AS_PLANNED = "The commit must do what the plan says.";
@@ -58,6 +58,24 @@ Deno.test("the scratch factory takes an item from a plan to done", async () => {
 
     // Conformance judges the same commit, without running the tests again.
     await shut("scratch_done", NOT_AS_PLANNED);
+    await answer("no idea");
+    await verify("commit", "conformance");
+    await shut("scratch_done", NOT_AS_PLANNED);
+
+    // Its error does not hold up the stage before it, nor does what it finds
+    // go unseen there.
+    await repo.run(ITEM, "scratch_rework");
+    await repo.run(ITEM, "scratch_built");
+    await verify("commit", "tests");
+    await answer(FAIL);
+    await verify("commit", "conformance");
+    await shut("scratch_verified", NO_TESTS);
+    await answer("no idea");
+    assertEquals(await verify("commit", "conformance"), {
+      tests: "pass",
+      conformance: "error",
+    });
+    await repo.run(ITEM, "scratch_verified");
     await answer(PASS);
     assertEquals(await verify("commit", "conformance"), {
       tests: "pass",

@@ -134,3 +134,19 @@ Deno.test("oldestOf: the weakest judgement decides, and a missing one is never f
   assertEquals(oldestOf(["2026-02-01", undefined]), null);
   assertEquals(oldestOf([]), null);
 });
+
+Deno.test("note: the item's refusal of its source keeps its code", async () => {
+  const context: ItemContext = {
+    runModel: () =>
+      Promise.resolve({
+        ok: false,
+        error: { message: "No [factory:note_source_refused]" },
+      }),
+  };
+  const subject = { kind: "plan", id: "wi-1", digest: "v1", round: 1 };
+  const error = await assertRejects(
+    () => writeNote(context, "approval", subject),
+    FactoryError,
+  );
+  assertEquals(error.code, "note_source_refused");
+});

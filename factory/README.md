@@ -131,10 +131,11 @@ Each item has its own instance of each ledger, named `<item>-<ledger>`, such as
 before anything is judged. Opening it again with the settings it has, or with
 its first ones, does nothing, so a stage can be tried again even after someone
 changed them. Any others are refused. They stay as they were, so changing your
-factory does not change items already moving through it. To change one on
-purpose, call the ledger's `repin` with the new settings, which cannot leave out
-a kind of subject the ledger has already judged. Every entry records which
-version of the settings it was judged under.
+factory does not change items already moving through it. A ledger created with
+its settings keeps the ones of its first write, so `open` it before anything
+else can run it. To change one on purpose, call the ledger's `repin` with the
+new settings, which cannot leave out a kind of subject the ledger has already
+judged. Every entry records which version of the settings it was judged under.
 
 Ledgers call the item; the item never calls a ledger. Calls in both directions
 could each wait for the other's lock until they time out.
@@ -173,8 +174,9 @@ tests, linter or scanner, and [`checker-lens`](slots/checker-lens/README.md) has
 Claude or Codex review from one angle. Use as many of each as you like, each
 with its own name.
 
-To write your own, give a behavior a `check` method that takes a `subject`
-(`<kind>:<item>@<digest>#<round>`). It must:
+To write your own, give a behavior an `open` method that takes nothing and does
+nothing, so a workflow can create it by its type, and a `check` method that
+takes a `subject` (`<kind>:<item>@<digest>#<round>`). `check` must:
 
 1. For a commit, make sure the working directory is at that commit with no
    tracked file changed, before and after the work.
@@ -183,8 +185,9 @@ To write your own, give a behavior a `check` method that takes a `subject`
    `fail`, `error` or `skipped`), a `reason` for the last two, its `findings`,
    and `by`: what answered, with the model if it was AI.
 3. Call `record` on `<item>-findings` with the `verifier` and
-   `receipt: { behavior: <its own name>, name: <the record's name> }`. The
-   ledger reads the answer from the record.
+   `receipt: { behavior: <its own name>, name: <the record's name>, version: <the version it saved> }`.
+   `writeResource` returns the version. The ledger reads the answer from exactly
+   that record.
 4. After that, for a pass or a fail, call `record` on `<item>-evidence` with the
    evidence's `kind` and `name` and the same `receipt`. An errored or skipped
    check looked at nothing, and an answer findings refused does not count, so
@@ -202,10 +205,10 @@ everything but the work itself.
 last two are planned:
 
 - **verify** ([ready](workflows/README.md)): run several checkers on one
-  subject, side by side, and optionally fix and check again inside the stage,
-  for at most three rounds. Workflows have no loops, so those rounds are written
-  out; the usual way to try again is a transition back in your process, with a
-  `limit`.
+  subject, side by side, optionally fix and check again inside the stage, for at
+  most three rounds, and say whether they passed, failed or need a person to
+  look. Workflows have no loops, so those rounds are written out; the usual way
+  to try again is a transition back in your process, with a `limit`.
 - **intake:** turn webhooks and events into items reliably: no duplicates,
   retries with backoff, parked with a reason when it keeps failing.
 - **stage:** the template for each step of your process, started when an item
@@ -344,24 +347,79 @@ export const extension = {
 };
 ```
 
+### Take one item through it
+
+Everything the first stage needs, once per repository:
+
+```sh
+swamp extension pull @swamp/factory/workflows
+swamp extension pull @swamp/factory/checker-command
+swamp extension pull @swamp/factory/checker-lens
+```
+
+Then, with a `plan.md` to judge, take an item as far as a checked plan. One
+check is a command and the other an AI review, which uses the `claude` login on
+your machine:
+
+```sh
+# Open the item and its two ledgers, and say what a plan needs.
+swamp behavior run @swamp/factory/item open acme-42 \
+  --input title="Add a login page"
+swamp behavior run @swamp/factory/findings open acme-42-findings \
+  --input 'settings:json={"requiredVerifiers":{"plan":[
+    {"name":"rollback","type":"@swamp/factory/checker-command"},
+    {"name":"security","type":"@swamp/factory/checker-lens"}]}}'
+swamp behavior run @swamp/factory/evidence open acme-42-evidence \
+  --input 'settings:json={"requiredEvidence":{"plan":[]}}'
+
+# Create its checkers. Nothing is checked yet.
+swamp behavior run @swamp/factory/checker-command open acme-42-rollback \
+  --input verifier=rollback \
+  --input 'command:json=["grep","-i","rollback","plan.md"]'
+swamp behavior run @swamp/factory/checker-lens open acme-42-security \
+  --input verifier=security \
+  --input prompt="Could this plan expose data to someone it should not?" \
+  --input 'files:json=["plan.md"]' \
+  --input 'runner:json={"settings":{"version":"2.1.222","auth":"cli"}}'
+
+# Say which plan is current, and check it.
+swamp behavior run acme-42 advance --input kind=plan \
+  --input digest="sha256:$(shasum -a 256 plan.md | cut -d ' ' -f 1)"
+swamp workflow run @swamp/factory/verify \
+  --input item=acme-42 --input kind=plan \
+  --input 'checkers:json=["acme-42-rollback","acme-42-security"]'
+
+# Your process lets it on only if both checks are clean.
+swamp behavior run acme-42 acme_planned
+```
+
+If the last command is refused, `swamp data get acme-42-findings outcome-main`
+says why. Change the plan, then run the last three commands again. In a factory
+that runs by itself, a stage's workflow runs these steps, and
+[verify's result](workflows/README.md#how-it-ended) tells it what to do next.
+
+### Know the rules
+
 When the approval ledger is built, `acme_approve` will ask for its note as well.
 Until then the person who runs the method is the approval. Helpers that write
 these conditions for you are planned.
 
 - **Check more than `blocking == 0`.** Nothing blocks when no checker has
   reported, or when one failed to run, so also require `missingVerifiers` and
-  `errored` to be 0.
-- **Leave notes to the ledgers.** A workflow should not call the item's `note`
-  itself: it cannot set `judgedAt`, since a workflow expression refuses
-  `string(now())`, and a gate would read a claim nobody recorded.
-- **Limit who can run the parts directly.** Swamp cannot yet tell an item which
-  behavior is calling it, so anyone who can run the item can write a note by
-  hand and open a gate, and anyone who can run `findings.record` can write under
-  any checker's name. Under `swamp serve`, grant people `run` on your workflows
-  and not on the item or its ledgers: by default a workflow's own steps are not
-  checked again. With `--steps-require-explicit-grant` they are, so whoever runs
-  the workflow needs both. Someone using the repository locally has no such
-  limit.
+  `errored` to be 0, or a pass by name from each check the stage relies on.
+- **Leave notes to the ledgers.** The item refuses a workflow that calls its
+  `note`. Have the workflow record on a ledger instead.
+- **List your own ledgers.** An item takes notes only from its ledgers: the
+  kit's, and the types in the `noteSources` you create it with, such as
+  `["@local/approval"]`. A ledger writes only its own note, so it must be named
+  `<item>-<ledger>`, and `findings` and `evidence` are names only the kit's own
+  ledgers can use. A note from a person, an agent or a workflow step is refused.
+- **Limit who can run the parts directly.** Anyone who can run a ledger's
+  `record` can make a claim there, under any checker's name. Under
+  `swamp serve`, grant people `run` on your workflows and not on the item or its
+  ledgers: by default a workflow's own steps are not checked again. With
+  `--steps-require-explicit-grant` they are, so whoever runs the workflow needs
+  both. Someone using the repository locally has no such limit.
 - **Ask for proof where it matters.** A gate that needs to know a check really
   ran reads both findings and evidence, and both ledgers' settings name the
   behavior `type` that must have run it. Neither note is enough alone: evidence
@@ -388,8 +446,10 @@ these conditions for you are planned.
     N.judgedAt > lifecycle.since)`.
 - **An earlier stage asks for its own checks by name.** When a later stage's
   check is required for the same subject, `missingVerifiers` is not 0 yet, so
-  test `summary.verifiers["tests"] == "pass"` with the time above, and let the
-  last gate ask for everything.
+  test `summary.blocking == 0` and `summary.verifiers["tests"] == "pass"` with
+  the time above, and let the last gate ask for everything. Leave `errored` out:
+  an old error from the later check would hold this stage up. What the later
+  check found still blocks.
 - **An empty list has nothing to judge.** For a kind whose settings require
   nothing, `judgedAt` stays null until something is recorded, so leave the
   freshness condition out of its gate. Run the ledger's `summary` once so that

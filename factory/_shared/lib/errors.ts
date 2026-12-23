@@ -19,6 +19,7 @@ export type FactoryErrorCode =
   | "subject_not_current"
   | "subject_other_item"
   | "note_name_invalid"
+  | "note_source_refused"
   | "process_missing"
   | "item_call_failed"
   | "rule_invalid"

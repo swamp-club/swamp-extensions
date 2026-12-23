@@ -28,8 +28,9 @@ inputs:
 # skipped counts as succeeded, so in jobs of their own the checks would run
 # again after a clean round.
 #
-# Each look asks the item for its subjects and notes, and what follows reads that
-# step's own output. `data.latest` can lag behind what this run just wrote.
+# Each look asks the item for its subjects, each outcome asks the findings
+# ledger what these checkers came to, and what follows reads those steps' own
+# outputs. `data.latest` can lag behind what this run just wrote.
 jobs:
   - name: check
     steps:
@@ -63,17 +64,24 @@ jobs:
           type: behavior
           behavior: ${{ inputs.item }}
           methodName: summary
-      - name: repair-1
+      - name: outcome-1
         dependsOn:
           - step: look-1
             condition: { type: succeeded }
-        # A guard says when to skip: with nobody to repair, or unless every
-        # checker answered and something blocks.
-        guard: >-
-          ${{ inputs.repairWith == '' || !(
-          steps['look-1'].outputs.notes[?'note-findings-' + inputs.kind].?blocking.orValue(0) > 0 &&
-          steps['look-1'].outputs.notes[?'note-findings-' + inputs.kind].?missingVerifiers.orValue(1) == 0 &&
-          steps['look-1'].outputs.notes[?'note-findings-' + inputs.kind].?errored.orValue(1) == 0) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-findings
+          methodName: outcome
+          inputs:
+            subject: ${{ steps['look-1'].outputs.subjects[?inputs.kind].orValue('') }}
+            checkers: ${{ inputs.checkers }}
+      - name: repair-1
+        dependsOn:
+          - step: outcome-1
+            condition: { type: succeeded }
+        # A guard says when to skip: with nobody to repair, or unless these
+        # checkers all ran and one of them failed.
+        guard: ${{ inputs.repairWith == '' || steps['outcome-1'].outputs.result != 'fail' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
@@ -113,17 +121,24 @@ jobs:
           type: behavior
           behavior: ${{ inputs.item }}
           methodName: summary
-      - name: repair-2
+      - name: outcome-2
         dependsOn:
           - step: look-2
             condition: { type: succeeded }
-        # A guard says when to skip: with nobody to repair, or unless every
-        # checker answered and something blocks.
-        guard: >-
-          ${{ inputs.repairWith == '' || !(
-          steps['look-2'].outputs.notes[?'note-findings-' + inputs.kind].?blocking.orValue(0) > 0 &&
-          steps['look-2'].outputs.notes[?'note-findings-' + inputs.kind].?missingVerifiers.orValue(1) == 0 &&
-          steps['look-2'].outputs.notes[?'note-findings-' + inputs.kind].?errored.orValue(1) == 0) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-findings
+          methodName: outcome
+          inputs:
+            subject: ${{ steps['look-2'].outputs.subjects[?inputs.kind].orValue('') }}
+            checkers: ${{ inputs.checkers }}
+      - name: repair-2
+        dependsOn:
+          - step: outcome-2
+            condition: { type: succeeded }
+        # A guard says when to skip: with nobody to repair, or unless these
+        # checkers all ran and one of them failed.
+        guard: ${{ inputs.repairWith == '' || steps['outcome-2'].outputs.result != 'fail' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
@@ -163,17 +178,24 @@ jobs:
           type: behavior
           behavior: ${{ inputs.item }}
           methodName: summary
-      - name: repair-3
+      - name: outcome-3
         dependsOn:
           - step: look-3
             condition: { type: succeeded }
-        # A guard says when to skip: with nobody to repair, or unless every
-        # checker answered and something blocks.
-        guard: >-
-          ${{ inputs.repairWith == '' || !(
-          steps['look-3'].outputs.notes[?'note-findings-' + inputs.kind].?blocking.orValue(0) > 0 &&
-          steps['look-3'].outputs.notes[?'note-findings-' + inputs.kind].?missingVerifiers.orValue(1) == 0 &&
-          steps['look-3'].outputs.notes[?'note-findings-' + inputs.kind].?errored.orValue(1) == 0) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-findings
+          methodName: outcome
+          inputs:
+            subject: ${{ steps['look-3'].outputs.subjects[?inputs.kind].orValue('') }}
+            checkers: ${{ inputs.checkers }}
+      - name: repair-3
+        dependsOn:
+          - step: outcome-3
+            condition: { type: succeeded }
+        # A guard says when to skip: with nobody to repair, or unless these
+        # checkers all ran and one of them failed.
+        guard: ${{ inputs.repairWith == '' || steps['outcome-3'].outputs.result != 'fail' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
@@ -248,4 +270,19 @@ jobs:
           methodName: summary
           inputs:
             subject: ${{ steps['look'].outputs.subjects[?inputs.kind].orValue('') }}
+      # For whoever started this run to choose what to do next. The gate itself
+      # stays in the process.
+      - name: result
+        dependsOn:
+          - step: findings
+            condition: { type: succeeded }
+          - step: evidence
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-findings
+          methodName: outcome
+          inputs:
+            subject: ${{ steps['look'].outputs.subjects[?inputs.kind].orValue('') }}
+            checkers: ${{ inputs.checkers }}
 version: 1

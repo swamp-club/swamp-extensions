@@ -41,6 +41,33 @@ export interface Call {
   arguments: Record<string, unknown>;
 }
 
+function latest(records: readonly DataRecord[]): DataRecord[] {
+  return [...new Map(records.map((record) => [record.name, record])).values()];
+}
+
+/** Answers the only form of query the kit asks: fields that equal values. */
+function matching(
+  records: ReadonlyMap<string, DataRecord[]>,
+  query: string,
+): DataRecord[] {
+  const wanted = [...query.matchAll(/(\w+) == ("(?:[^"\\]|\\.)*"|\d+)/g)]
+    .map(([, field, value]) => [field, JSON.parse(value)]);
+  if (
+    query !==
+      wanted.map(([f, v]) => `${f} == ${JSON.stringify(v)}`).join(" && ")
+  ) {
+    throw new Error(`The test host cannot answer ${query}`);
+  }
+  return [...records].flatMap(([modelName, all]) =>
+    all.map((record) => ({ namespace: "", ...record, modelName }))
+  ).filter((record) =>
+    wanted.every(([field, value]) =>
+      record[(field === "ns" ? "namespace" : field) as keyof typeof record] ===
+        value
+    )
+  );
+}
+
 /**
  * Runs a ledger's methods in memory, keeping its data between runs as swamp
  * does, with an item it can call. Checks never run on their own here, as when
@@ -48,7 +75,7 @@ export interface Call {
  */
 export class LedgerHost {
   readonly data = new Map<string, Record<string, unknown>>();
-  /** Records of other behaviors, by behavior, for `readModelData`. */
+  /** Every version of other behaviors' records, by behavior, oldest first. */
   readonly records = new Map<string, DataRecord[]>();
   /** Every behavior the ledger called, as `definition.method`. */
   readonly called: string[] = [];
@@ -56,7 +83,8 @@ export class LedgerHost {
   constructor(
     readonly model: LedgerModel,
     readonly name: string,
-    readonly settings: Record<string, unknown>,
+    /** What it was created with, or what one run by type brings instead. */
+    public settings: Record<string, unknown>,
     readonly item: SuiteItem,
   ) {}
 
@@ -83,7 +111,10 @@ export class LedgerHost {
       arguments?: Record<string, unknown>;
     }): Promise<RunModelResult> => {
       this.called.push(`${options.definition}.${options.method}`);
-      return Promise.resolve(this.item.call(options));
+      return Promise.resolve(this.item.call(options, {
+        modelType: this.model.type,
+        modelName: this.name,
+      }));
     };
     let failure: { error: unknown } | undefined;
     try {
@@ -94,7 +125,10 @@ export class LedgerHost {
           initiatedBy,
           runModel,
           readModelData: (behavior: string) =>
-            Promise.resolve(this.records.get(behavior) ?? []),
+            Promise.resolve(latest(this.records.get(behavior) ?? [])),
+          queryData: (query: string) =>
+            Promise.resolve(matching(this.records, query)),
+          dataRepository: { namespace: "" },
         } as never,
       );
     } catch (error) {

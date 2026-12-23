@@ -34,9 +34,17 @@ import {
   saveAndNote,
   saveAndNoteAll,
 } from "./_lib/factory/note.ts";
+import {
+  ProducedSchema,
+  type Receipt,
+  receiptRefused,
+  ReceiptSchema,
+  recordFrom,
+} from "./_lib/factory/receipt.ts";
 import { RuleSet, type RuleSpec } from "./_lib/factory/rules.ts";
 import {
   effectiveSettings,
+  keepSettings,
   openSettings,
   parseSettings,
   PinnedSettingsSchema,
@@ -51,12 +59,6 @@ import {
 } from "./_lib/factory/subject.ts";
 import { TeamData, TeamSchemaSchema } from "./_lib/factory/team_data.ts";
 import { findingIds } from "./_lib/finding_id.ts";
-import {
-  answerFrom,
-  ProducedSchema,
-  type Receipt,
-  ReceiptSchema,
-} from "./_lib/receipt.ts";
 
 const LEDGER = "findings";
 
@@ -296,6 +298,12 @@ function lastRound(
   return last?.judged;
 }
 
+/** Whether an answer can count: only from the type its verifier must have. */
+function counts(required: readonly Requirement[], answer: Answer): boolean {
+  const type = required.find(({ name }) => name === answer.verifier)?.type;
+  return type === undefined || answer.receipt?.type === type;
+}
+
 /** When it was judged: a run recorded again later is no newer for that. */
 function judgedWhen(answer: Answer): string {
   return answer.receipt?.createdAt ?? answer.at;
@@ -337,23 +345,21 @@ function judge(
       );
     repeated = before?.size === blocking.size && before.isSupersetOf(blocking);
   }
-  // An answer that cannot count for its verifier must not look fresh either.
-  const verified = answers.filter((a) =>
-    a.verdict !== "skipped" &&
-    (counted.includes(a) || !required.some(({ name }) => name === a.verifier))
-  );
+  // A gate may read these by name, so one that cannot count must not show.
+  const told = answers.filter((a) => counts(required, a));
   return {
     summary: {
       blocking: blocking.size,
       open: answers.flatMap((a) => a.findings)
         .filter((f) => f.disposition === "open").length,
       missingVerifiers: missing,
-      errored: answers.filter((a) => a.verdict === "error").length,
+      errored: counted.filter((a) => a?.verdict === "error").length,
       verifiers: Object.fromEntries(
-        answers.map((a) => [a.verifier, a.verdict]),
+        told.map((a) => [a.verifier, a.verdict]),
       ),
       verifiedAt: Object.fromEntries(
-        verified.map((a) => [a.verifier, judgedWhen(a)]),
+        told.filter((a) => a.verdict !== "skipped")
+          .map((a) => [a.verifier, judgedWhen(a)]),
       ),
       ...(repeated ? { repeated: true } : {}),
     },
@@ -361,6 +367,61 @@ function judge(
       (required.length > 0 ? counted : answers).map((a) => a && judgedWhen(a)),
     ),
   };
+}
+
+interface Outcome {
+  /** `attention` when no checker can settle it, so a person should look. */
+  readonly result: "pass" | "fail" | "attention";
+  readonly why: string;
+}
+
+/**
+ * What the named checkers came to, by the answers read from their own runs.
+ * Verifiers that belong to another stage play no part.
+ */
+function outcomeOf(
+  rules: Rules,
+  subject: Subject,
+  answers: readonly Answer[],
+  checkers: readonly string[],
+): Outcome {
+  const required = requiredFor(rules.settings, subject.kind);
+  const unsettled: string[] = [];
+  const failed: string[] = [];
+  let passed = 0;
+  for (const checker of new Set(checkers)) {
+    const answer = answers.filter((a) => a.receipt?.behavior === checker)
+      .toSorted((a, b) => judgedWhen(a) < judgedWhen(b) ? -1 : 1).at(-1);
+    if (!answer) {
+      unsettled.push(`${checker} left no answer`);
+      continue;
+    }
+    const { verifier, verdict, reason } = answer;
+    const blocking = blockers(rules, subject, [answer]).size;
+    if (!counts(required, answer)) {
+      unsettled.push(
+        `${checker} is not the type of checker that "${verifier}" needs`,
+      );
+    } else if (verdict === "error") {
+      unsettled.push(`${checker} could not run: ${reason}`);
+    } else if (blocking > 0 || verdict === "fail") {
+      failed.push(
+        blocking > 0
+          ? `${checker} found ${blocking} blocking`
+          : `${checker} says fail`,
+      );
+    } else if (verdict === "pass") passed++;
+    else if (required.some(({ name }) => name === verifier)) {
+      unsettled.push(`${checker} is required and skipped: ${reason}`);
+    }
+  }
+  if (unsettled.length > 0) {
+    return { result: "attention", why: [...unsettled, ...failed].join("; ") };
+  }
+  if (failed.length > 0) return { result: "fail", why: failed.join("; ") };
+  return passed > 0
+    ? { result: "pass", why: `${passed} passed` }
+    : { result: "attention", why: "nothing was checked" };
 }
 
 /** Saves, then writes what the subject comes to onto the item. */
@@ -371,6 +432,7 @@ function report(
   save: () => Promise<void> = () => Promise.resolve(),
 ): Promise<void> {
   return saveAndNote(context, LEDGER, subject, async () => {
+    await keepSettings(context, SettingsSchema, attributionFrom(context));
     await save();
     return judge(rules, await store.all(context), subject);
   });
@@ -507,17 +569,43 @@ function requireAllowed(
   );
 }
 
+/**
+ * What a checker's own run recorded as this verifier. Everything in the answer
+ * comes from the record, so a real run cannot vouch for another verdict.
+ */
+async function answerFrom(
+  context: RecordsContext,
+  receipt: Receipt,
+  subject: string,
+  verifier: string,
+) {
+  const record = await recordFrom(context, receipt, {
+    subject,
+    evidence: { kind: "check_run", name: verifier },
+  });
+  const answer = RecordedSchema.safeParse(record.attributes);
+  if (!answer.success) {
+    throw receiptRefused(receipt, "does not hold a verdict and findings");
+  }
+  return { answer: answer.data, receipt: record.receipt };
+}
+
 const done = () => ({ dataHandles: [] });
 const SettingsArgument = z.record(z.string(), z.unknown());
 
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.22.2",
+  version: "2026.12.23.1",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
       "requiredVerifiers can name a behavior type; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.1",
+    description:
+      "Receipts can name a version, settings are saved at first use, and outcome says what some checkers came to; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -587,10 +675,7 @@ export const model = {
         const rules = await current(context);
         requiredFor(rules.settings, subject.kind);
         const { answer, receipt } = given.receipt
-          ? await answerFrom(context, given.receipt, {
-            subject: about,
-            verifier,
-          }, RecordedSchema)
+          ? await answerFrom(context, given.receipt, about, verifier)
           : { answer: RecordedSchema.parse(given), receipt: undefined };
         const args: Report = { subject: about, verifier, ...answer };
         requireSound(args, rules.settings);
@@ -707,6 +792,28 @@ export const model = {
         requiredFor(rules.settings, subject.kind);
         await report(context, rules, subject);
         return done();
+      },
+    },
+    outcome: {
+      description:
+        "What the named checkers came to for a subject: pass, fail or attention, when a person should look",
+      kind: "read" as const,
+      arguments: z.object({
+        subject: z.string(),
+        checkers: z.array(z.string()).describe("Behavior names"),
+      }),
+      execute: async (
+        args: { subject: string; checkers: string[] },
+        context: LedgerContext,
+      ) => {
+        const subject = own(args.subject, context);
+        const rules = await current(context);
+        const answers = await store.entries(context, subject);
+        const handle = await context.writeResource("view", "outcome-main", {
+          ...args,
+          ...outcomeOf(rules, subject, answers, args.checkers),
+        });
+        return { dataHandles: [handle] };
       },
     },
     repin: {

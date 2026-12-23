@@ -33,16 +33,18 @@ swamp behavior run acme-42-findings record \
 | `dispose` | Decides about a finding: `accepted`, `wont_fix`, `deferred`, `rejected`, `resolved`, or `open` again. Needs a `reason`.                                             |
 | `summary` | Writes the note again, after something failed.                                                                                                                      |
 | `repin`   | Changes the settings and judges everything by the new ones.                                                                                                         |
+| `outcome` | Reads what some `checkers`, by behavior name, came to for a `subject`: `result` and `why`. See below. Saved as `outcome-main`.                                      |
 | `show`    | Reads every subject with its answers and findings. Saved as `view-main`.                                                                                            |
 
 `record` refuses an answer that contradicts itself: a `fail` with no findings,
 or an `error` or `skipped` with findings or without a reason.
 
 A checker gives a `receipt` instead of its answer:
-`{ behavior: <its name>, name: <its record> }`. The ledger then reads the
-verdict, reason, findings and author from the record swamp stored for that run,
-which must name the same `subject` and, as `evidence.name`, the same verifier.
-So a real run cannot vouch for an answer it did not give. Recording an older run
+`{ behavior: <its name>, name: <its record>, version: <the version it saved> }`.
+Without a version the latest one is read. The ledger then reads the verdict,
+reason, findings and author from the record swamp stored for that run, which
+must name the same `subject` and, as `evidence.name`, the same verifier. So a
+real run cannot vouch for an answer it did not give. Recording an older run
 after a newer one changes nothing.
 
 A finding has a `severity` and a `title`, and optionally `rule`, `detail`,
@@ -79,23 +81,44 @@ shows what was decided as `previousDisposition`. When a checker runs again on
 the same version, a decision is kept only if the finding's severity, title,
 location, `data` and `tags` are all unchanged.
 
+## What some checkers came to
+
+A workflow that ran some checkers asks `outcome` about exactly those. The answer
+is for choosing what to do next, not for a gate:
+
+| `result`    | When                                                                                                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attention` | A person should look: one of them left no answer from a run of its own, could not run, is not the `type` its verifier needs, or is required and skipped; or nothing was checked. |
+| `fail`      | All of them ran, and one said fail or has a finding that blocks.                                                                                                                 |
+| `pass`      | None of the above.                                                                                                                                                               |
+
+Other verifiers play no part, so a check that belongs to a later stage does not
+change it. For the same reason a `pass` does not promise that a gate opens.
+
 ## What a gate reads
 
 `note-findings-<kind>` on the item has this `summary`:
 
-| Field              | Means                                                                                            |
-| ------------------ | ------------------------------------------------------------------------------------------------ |
-| `blocking`         | Open findings that block.                                                                        |
-| `open`             | Open findings in all.                                                                            |
-| `missingVerifiers` | Required verifiers that have not reported, or skipped.                                           |
-| `errored`          | Verifiers that failed to run.                                                                    |
-| `verifiers`        | Each verifier's verdict, by name.                                                                |
-| `verifiedAt`       | When each verifier's own run was, by name. A skipped one, and one that does not count, has none. |
-| `repeated`         | True when this round has the last one's blockers. Missing otherwise.                             |
+| Field              | Means                                                                                                                               |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `blocking`         | Open findings that block.                                                                                                           |
+| `open`             | Open findings in all.                                                                                                               |
+| `missingVerifiers` | Required verifiers that have not reported, or skipped.                                                                              |
+| `errored`          | Required verifiers that failed to run.                                                                                              |
+| `verifiers`        | Each verifier's verdict, by name. One that does not count, since its verifier has a `type` and it came from elsewhere, is left out. |
+| `verifiedAt`       | When each verifier's own run was, by name. A skipped one, and one that does not count, has none.                                    |
+| `repeated`         | True when this round has the last one's blockers. Missing otherwise.                                                                |
 
-Check that `blocking`, `missingVerifiers` and `errored` are all 0. A verifier
-can say `fail` with only findings that do not block; if that should stop the
-item, check `verifiers` too.
+A gate needs one of these:
+
+- `blocking`, `missingVerifiers` and `errored` are all 0; or
+- `blocking` is 0 and each check this stage relies on passed by name:
+  `summary.verifiers["tests"] == "pass"`. Use it when a later stage requires
+  more checks of the same subject. `errored` does not matter here, since a pass
+  by name says that check could run.
+
+A verifier can say `fail` with only findings that do not block. If that should
+stop the item, check `verifiers` too.
 
 To ask for a check made since the item came to its state, compare `verifiedAt`;
 the factory README shows the condition.

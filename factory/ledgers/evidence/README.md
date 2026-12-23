@@ -51,10 +51,11 @@ of evidence's.
 ## Proof that something ran
 
 Anyone allowed to run `record` can claim a check passed. To show that swamp ran
-it, give a `receipt` instead of `data`: the behavior that ran and the name of
-the record it saved. The ledger reads that record itself, copies its data and
-marks the entry `ran`. Recording an older run after a newer one changes nothing.
-A requirement with `ran: true` accepts nothing else.
+it, give a `receipt` instead of `data`: the behavior that ran, the name of the
+record it saved and, as checkers do, its `version`. Without a version the latest
+one is read. The ledger reads that record itself, copies its data and marks the
+entry `ran`. Recording an older run after a newer one changes nothing. A
+requirement with `ran: true` accepts nothing else.
 
 **Set `type` wherever proof matters.** Then only a run of that behavior type
 counts, and `ran` is implied. Without it, any behavior that lets its caller
@@ -81,10 +82,10 @@ who wants to look.
 
 `note-evidence-<kind>` on the item has this `summary`:
 
-| Field     | Means                                                                            |
-| --------- | -------------------------------------------------------------------------------- |
-| `missing` | What is still needed, as `<kind>` or `<kind>:<name>`.                            |
-| `kinds`   | What there is, by the same names: `at` (when it happened), `verified` and `ran`. |
+| Field     | Means                                                                                                                       |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `missing` | What is still needed, as `<kind>` or `<kind>:<name>`, and the type it must come from: `check_run:tests (type @acme/tests)`. |
+| `kinds`   | What there is, by the same names: `at` (when it happened), `verified` and `ran`.                                            |
 
 A gate checks `size(...summary.missing) == 0`. Evidence says that something
 happened, not that it went well: a failed test run is evidence too. Gate on
