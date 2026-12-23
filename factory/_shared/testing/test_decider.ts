@@ -52,7 +52,10 @@ export type Flaw =
   | "drops a refused answer"
   | "hides what it saw"
   | "shows old notes"
-  | "accepts any subject";
+  | "accepts any subject"
+  | "hides that it did not answer"
+  | "drops what it was told"
+  | "takes a secret";
 
 export const MODEL = "demo-model-1";
 
@@ -83,7 +86,7 @@ async function work(
 /** The contract written out by hand, so that one part can be broken. */
 async function rough(
   context: DeciderContext,
-  { question, subject }: DecideArguments,
+  { question, subject, inputs = {} }: DecideArguments,
   settings: Settings,
   settingsVersion: number,
   flaw?: Flaw,
@@ -120,11 +123,15 @@ async function rough(
         .map(([note]) => ({ note }));
     }
     const { model: _, ...answer } = await work(settings);
-    decision = answer;
+    decision = { answered: true, ...answer };
   } catch (error) {
     decision = flaw === "guesses on error"
-      ? { outcome: "yes", confidence: 1 }
-      : { outcome: NEEDS_PERSON, reason: (error as Error).message };
+      ? { answered: true, outcome: "yes", confidence: 1 }
+      : {
+        answered: flaw === "hides that it did not answer",
+        outcome: NEEDS_PERSON,
+        reason: (error as Error).message,
+      };
   }
   if (flaw === "hides its confidence") delete decision.confidence;
   if (flaw === "is always sure") decision.confidence = 1;
@@ -136,6 +143,7 @@ async function rough(
         subject,
         evidence: { kind: "decision", name: question },
         ...said,
+        inputs: flaw === "drops what it was told" ? {} : inputs,
         by,
         ...(flaw === "hides what it saw" ? {} : { basis }),
         ...(flaw === "does not say by which settings"
@@ -158,6 +166,7 @@ async function rough(
     if (flaw === "drops a refused answer") return;
     try {
       await publish({
+        answered: false,
         outcome: NEEDS_PERSON,
         reason: (error as Error).message,
       });
@@ -238,7 +247,11 @@ export function testDecider(how: "shared" | "by hand" | Flaw): LedgerModel {
         }
         : {}),
       decide: {
-        arguments: DecideArguments,
+        arguments: how === "takes a secret"
+          ? DecideArguments.extend({
+            inputs: z.record(z.string(), z.unknown()).optional(),
+          })
+          : DecideArguments,
         execute: async (args: DecideArguments, context: DeciderContext) => {
           const saved = context as unknown as LedgerContext;
           await keepSettings(saved, Settings, attributionFrom(context));

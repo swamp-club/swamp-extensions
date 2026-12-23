@@ -335,6 +335,78 @@ export class Repo {
     return typeof content === "string" ? JSON.parse(content) : content;
   }
 
+  /**
+   * Serves the repo with sign-in on. `as` runs a method as somebody who may
+   * run only what `grants` names for them.
+   */
+  async serve(
+    grants: Record<string, string>,
+    test: (
+      as: (
+        who: string,
+        behavior: string,
+        method: string,
+        args: Record<string, unknown>,
+      ) => Promise<Result>,
+    ) => Promise<void>,
+  ): Promise<void> {
+    const tokens = new Map<string, string>();
+    for (const [who, behavior] of Object.entries(grants)) {
+      const principal = `user:${who}`;
+      const token = ["access", "token"];
+      await this.must(...token, "mint", who, "--principal", principal);
+      const shown = await this.must(...token, "reveal", who, "--json");
+      const secret = shown.match(new RegExp(`${who}\\.[\\w-]+`))?.[0];
+      if (!secret) throw new Error(`No token for ${who}`);
+      tokens.set(who, secret);
+      await this.must(
+        ...["access", "grant", "create", "--subject", principal],
+        ...["--allow", "run", "--on", `behavior:${behavior}`],
+      );
+    }
+    const free = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+    const { port } = free.addr;
+    free.close();
+    const server = new Deno.Command("swamp", {
+      args: [
+        ...["serve", "--host", "127.0.0.1", "--port", String(port)],
+        ...["--auth-mode", "token", "--admins", "user:nobody"],
+      ],
+      cwd: this.dir,
+      env: environment(),
+      clearEnv: true,
+      stdin: "null",
+      stdout: "null",
+      stderr: "null",
+    }).spawn();
+    try {
+      const up = () =>
+        fetch(`http://127.0.0.1:${port}/health`).then(async (response) => {
+          await response.body?.cancel();
+          return response.ok;
+        }, () => false);
+      const deadline = Date.now() + 60_000;
+      while (!await up()) {
+        if (Date.now() > deadline) throw new Error("swamp serve did not start");
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      await test((who, behavior, method, args) =>
+        this.swamp(
+          ...["behavior", "run", behavior, method],
+          ...Object.entries(args).flatMap(([name, value]) => [
+            "--input",
+            `${name}:json=${JSON.stringify(value)}`,
+          ]),
+          ...["--server", `ws://127.0.0.1:${port}`],
+          ...["--token", tokens.get(who) ?? ""],
+        )
+      );
+    } finally {
+      server.kill("SIGTERM");
+      await server.status;
+    }
+  }
+
   /** Moves something to a new version and returns its subject. */
   async advance(item: string, kind: string, digest: string): Promise<string> {
     await this.run(item, "advance", { kind, digest });

@@ -34,8 +34,10 @@ export interface DeciderCase {
   readonly decides: DeciderSetUp & { readonly outcome: string };
   /** Decides another outcome by its settings alone, from the same inputs. */
   readonly swapped: Omit<DeciderSetUp, "inputs"> & { readonly outcome: string };
-  /** Every way it can fail to decide: unavailable, too slow, no rule holds. */
+  /** Every way it can fail to answer: unavailable, too slow, no input. */
   readonly cannot: Readonly<Record<string, DeciderSetUp>>;
+  /** Every way it can answer that a person must decide, as when no rule holds. */
+  readonly asks?: Readonly<Record<string, DeciderSetUp>>;
   /** What only an AI must do. */
   readonly ai?: {
     /** The model it must name. */
@@ -52,7 +54,8 @@ export interface DeciderCase {
 export async function assertDeciderConformance(
   decider: DeciderCase,
 ): Promise<void> {
-  const { model, question, outcomes, decides, swapped, cannot, ai } = decider;
+  const { model, question, outcomes, decides, swapped, cannot, asks = {}, ai } =
+    decider;
   const host = (
     setUp: DeciderSetUp,
     more: Partial<DeciderHostOptions> = {},
@@ -66,18 +69,20 @@ export async function assertDeciderConformance(
     const answers = await h.answers(subject);
     return { h, subject, outcome, answers };
   };
-  const requirePerson = async (
+  /** It must say that it did not answer, so that it can be asked again. */
+  const requireNoAnswer = async (
     what: string,
     setUp: DeciderSetUp,
     h?: DeciderHost,
   ) => {
     const { outcome, answers } = await ask(setUp, h);
+    const last = answers.at(-1);
     assertEquals(
-      outcome,
-      "needs_person",
-      `${what} must be recorded as needs_person, not "${outcome}"`,
+      [outcome, last?.answered, last?.outcome],
+      [undefined, false, "needs_person"],
+      `${what} must be recorded as not answered, and leave the question open`,
     );
-    assert(answers.at(-1)?.reason, `${what} must say why`);
+    assert(last?.reason, `${what} must say why`);
   };
 
   // open: creates it, and at most pins its own settings.
@@ -147,17 +152,30 @@ export async function assertDeciderConformance(
 
   // cannot: it never guesses.
   for (const [what, setUp] of Object.entries(cannot)) {
-    await requirePerson(`cannot: ${what}`, setUp);
+    await requireNoAnswer(`cannot: ${what}`, setUp);
+  }
+  for (const [what, setUp] of Object.entries(asks)) {
+    const { outcome, answers } = await ask(setUp);
+    assertEquals(
+      [outcome, answers.at(-1)?.answered],
+      ["needs_person", true],
+      `asks: ${what} is an answer that a person must decide`,
+    );
   }
   const unread = host(decides);
   unread.refuseOnce.add("wi-1.show");
-  await requirePerson("cannot: an item it could not read", decides, unread);
+  await requireNoAnswer("cannot: an item it could not read", decides, unread);
 
   // refused: an answer the ledger does not take is never lost or left as it is.
   const busy = host(decides);
   busy.refuseOnce.add("wi-1-decision.record");
-  await requirePerson("refused: an answer refused once", decides, busy);
-  await requirePerson(
+  await requireNoAnswer("refused: an answer refused once", decides, busy);
+  for (const [what, setUp] of Object.entries(asks)) {
+    const once = host(setUp);
+    once.refuseOnce.add("wi-1-decision.record");
+    await requireNoAnswer(`refused: ${what}, refused once`, setUp, once);
+  }
+  await requireNoAnswer(
     "refused: an outcome the question does not offer",
     decides,
     host(decides, { outcomes: ["something_else"] }),
@@ -186,13 +204,29 @@ export async function assertDeciderConformance(
     "basis: the run record must list the current notes it could see",
   );
 
-  // repeat: asking again replaces the answer, and does not add one.
+  // repeat: the same question again changes nothing.
   await decided.h.decide(decided.subject, decides.inputs);
   assertEquals(
-    (await decided.h.answers(decided.subject)).length,
-    1,
-    "repeat: a second run adds a second answer",
+    await decided.h.outcome(decided.subject),
+    decides.outcome,
+    "repeat: a second run changes the outcome",
   );
+
+  // inputs: kept, so a person sees what callers told it, and so no secrets.
+  assertEquals(
+    record.inputs,
+    decides.inputs ?? {},
+    "inputs: the run record must keep what the caller gave",
+  );
+  const told = host(decides);
+  const secretly = await told.item.advance("plan", "v1");
+  let kept = true;
+  try {
+    await told.decide(secretly, { ...decides.inputs, api_key: "k" });
+  } catch {
+    kept = recordOf(told, secretly) !== undefined;
+  }
+  assert(!kept, "inputs: one named like a secret must be refused, not saved");
 
   // subject: an old or malformed one is refused, and nothing is decided.
   const old = host(decides);
@@ -219,8 +253,10 @@ export async function assertDeciderConformance(
       settings: decides.settings,
       behaviors: { ...decides.behaviors, ...swapped.behaviors },
     });
-    const subject = await h.item.advance("plan", "v1");
+    let version = 0;
+    // About a new version each time, since answers about one combine.
     const answer = async () => {
+      const subject = await h.item.advance("plan", `v${++version}`);
       await h.decide(subject, decides.inputs);
       return await h.outcome(subject);
     };

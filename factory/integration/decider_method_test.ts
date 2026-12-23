@@ -104,8 +104,15 @@ Deno.test("decider-method asks the real typesafe-ai, and fails closed", async ()
         const { subjects } = await repo.data(ledger, "view-main") as {
           subjects: { entries: Record<string, unknown>[] }[];
         };
-        assertEquals(subjects[0].entries.length, 1);
-        return subjects[0].entries[0];
+        return subjects[0].entries.at(-1)!;
+      };
+      const stands = async () => {
+        await repo.run(ledger, "outcome", { question, subject });
+        const { source, attempts, unanswered } = await repo.data(
+          ledger,
+          "outcome-main",
+        );
+        return [source, attempts, (unanswered as unknown[]).length];
       };
       const refusals: [string, () => Response | Promise<Response>][] = [
         ['answered "maybe"', () => answer("maybe")],
@@ -113,8 +120,8 @@ Deno.test("decider-method asks the real typesafe-ai, and fails closed", async ()
         [`"${decider}-called" choice:`, () => Response.json({ hello: 1 })],
       ];
       for (const [message, reply] of refusals) {
-        const { outcome, reason } = await ask(reply);
-        assertEquals(outcome, "needs_person", message);
+        const { answered, reason } = await ask(reply);
+        assertEquals(answered, false, message);
         assert(
           String(reason).includes(message),
           `${message} not in: ${reason}`,
@@ -130,7 +137,8 @@ Deno.test("decider-method asks the real typesafe-ai, and fails closed", async ()
         await new Promise((resolve) => setTimeout(resolve, 4000));
         return answer("yes");
       });
-      assertEquals(late.outcome, "needs_person");
+      assertEquals(late.answered, false);
+      assertEquals(await stands(), ["none", 4, 1]);
       assert(String(late.reason).includes("no answer within 1 seconds"));
       await repo.refused(item, "demo_automate", {}, SHUT);
       await repo.run(decider, "repin", { settings });
@@ -144,6 +152,7 @@ Deno.test("decider-method asks the real typesafe-ai, and fails closed", async ()
           model: "jev-1.13.0",
         }],
       );
+      assertEquals(await stands(), ["decider", 5, 0]);
       await repo.run(item, "demo_automate");
     })
   );

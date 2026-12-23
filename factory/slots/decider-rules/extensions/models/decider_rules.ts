@@ -36,7 +36,7 @@ import {
   runResource,
 } from "./_lib/factory_slot/decider.ts";
 
-const VERSION = "2026.12.23.3";
+const VERSION = "2026.12.23.4";
 
 /** The longest value kept with a blocker, as JSON. */
 const MAX_VALUE = 200;
@@ -125,6 +125,7 @@ function decide(
 ): Decision {
   if (!rules) {
     return {
+      answered: false,
       outcome: NEEDS_PERSON,
       reason: `There are no rules for "${question}"`,
     };
@@ -140,6 +141,7 @@ function decide(
       // A later rule must not answer for one that might have held.
       if (!held || held.failure) {
         return {
+          answered: false,
           outcome: NEEDS_PERSON,
           reason: held?.failure ?? `"${name}" was not compiled`,
           blockers: [...blockers, { rule, name, value: null }],
@@ -168,7 +170,7 @@ function decide(
 export const model = {
   type: "@swamp/factory/decider-rules",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.23.3",
+  version: "2026.12.23.4",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -178,6 +180,11 @@ export const model = {
     toVersion: "2026.12.23.3",
     description:
       "After a repin, open accepts only the settings in force; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.4",
+    description:
+      "Run records say whether the decider answered; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

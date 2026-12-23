@@ -42,17 +42,50 @@ export const QuestionName = z.string().regex(
   "lowercase letters, digits and underscores",
 );
 
+/** Names of values that would be saved in the clear. */
+const SECRET =
+  /((api|access|private|secret)[_-]?key|token|secret|password|passphrase|credentials?)$/i;
+
+function secretIn(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  for (const [key, inner] of Object.entries(value)) {
+    if (SECRET.test(key)) return key;
+    const deeper = secretIn(inner);
+    if (deeper) return deeper;
+  }
+}
+
+/** Refuses a record that names a secret at any depth. */
+export function withoutSecrets<T extends z.ZodType>(schema: T, instead = "") {
+  return schema.superRefine((value, context) => {
+    const key = secretIn(value);
+    if (key) {
+      context.addIssue({
+        code: "custom",
+        message:
+          `leave ${key} out, since it would be saved here in the clear${instead}`,
+      });
+    }
+  });
+}
+
 /** What every decider's `decide` takes. */
 export const DecideArguments = z.object({
   question: QuestionName,
   subject: z.string().describe("<kind>:<item>@<digest>#<round>"),
-  inputs: z.record(z.string(), z.unknown()).optional().describe(
-    "What the caller knows and the item does not. Saved, so no secrets",
-  ),
+  inputs: withoutSecrets(z.record(z.string(), z.unknown())).optional()
+    .describe(
+      "What the caller knows and the item does not. Saved, so no secrets",
+    ),
 });
 export type DecideArguments = z.infer<typeof DecideArguments>;
 
 const DecisionSchema = z.object({
+  /**
+   * False when it could not answer, as when an input is missing. The ledger
+   * then keeps the question open. Asking for a person is an answer.
+   */
+  answered: z.boolean().optional(),
   outcome: z.string().min(1),
   /** Needed for `needs_person`. */
   reason: z.string().optional(),
@@ -89,6 +122,7 @@ export interface Facts {
 
 /** The record of one decision. The ledger reads the answer from it. */
 export const RunSchema = DecisionSchema.extend({
+  answered: z.boolean(),
   subject: z.string(),
   evidence: z.object({ kind: z.literal(LEDGER), name: z.string() }),
   /** Which notes it could see, and when each was written. */
@@ -127,24 +161,6 @@ function messageOf(error: unknown): string {
 
 function shortened(text: string): string {
   return text.length <= MAX_REASON ? text : `${text.slice(0, MAX_REASON)}...`;
-}
-
-/**
- * The `open` of every decider: it does nothing but refuse bad settings, so a
- * workflow can create an item's deciders by type without asking anything.
- */
-export function openDecider<S extends z.ZodType>(settings: S) {
-  return {
-    description: "Create the decider without deciding anything",
-    arguments: z.object({}),
-    execute: (
-      _args: Record<never, never>,
-      context: { globalArgs: Record<string, unknown> },
-    ) => {
-      settings.parse(context.globalArgs);
-      return Promise.resolve({ dataHandles: [] });
-    },
-  };
 }
 
 async function call(
@@ -231,9 +247,8 @@ async function publish(
 
 /**
  * `decider@1`: answers a question about a subject and records it on the item's
- * decision ledger. Whatever goes wrong becomes `needs_person`, never an
- * answer. When not even that can be recorded it throws, and the question stays
- * missing.
+ * decision ledger. Whatever goes wrong is recorded as not answered, and the
+ * question stays missing. It throws when not even that can be recorded.
  */
 export async function runDecide(
   context: DeciderContext,
@@ -250,6 +265,7 @@ export async function runDecide(
   let basis: Run["basis"] = [];
   const undecided = (error: unknown): Run => ({
     ...base,
+    answered: false,
     outcome: NEEDS_PERSON,
     reason: shortened(withoutErrorCode(messageOf(error)) || "It failed"),
     basis,
@@ -262,6 +278,7 @@ export async function runDecide(
     const { model, ...decision } = await asked.work(known.facts);
     run = {
       ...base,
+      answered: true,
       ...DecisionSchema.parse(decision),
       ...(decision.reason ? { reason: shortened(decision.reason) } : {}),
       basis,
@@ -273,7 +290,7 @@ export async function runDecide(
   try {
     return { dataHandles: [await publish(context, subject, run)] };
   } catch (error) {
-    if (run.outcome === NEEDS_PERSON) throw error;
+    if (!run.answered) throw error;
     return { dataHandles: [await publish(context, subject, undecided(error))] };
   }
 }

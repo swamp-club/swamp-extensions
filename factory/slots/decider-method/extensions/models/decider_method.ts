@@ -37,37 +37,14 @@ import {
   QuestionName,
   runDecide,
   runResource,
+  withoutSecrets,
 } from "./_lib/factory_slot/decider.ts";
 import { type Expression, Expressions } from "./_lib/expressions.ts";
 
 const Cel = z.string().min(1);
 
-/** Names of settings whose values would be saved in the clear. */
-const SECRET =
-  /((api|access|private|secret)[_-]?key|token|secret|password|passphrase|credentials?)$/i;
-
-function secretIn(value: unknown): string | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  for (const [key, inner] of Object.entries(value)) {
-    if (SECRET.test(key)) return key;
-    const deeper = secretIn(inner);
-    if (deeper) return deeper;
-  }
-}
-
-/** Refuses a record that names a secret at any depth. */
-function withoutSecrets<T extends z.ZodType>(schema: T) {
-  return schema.superRefine((value, context) => {
-    const key = secretIn(value);
-    if (key) {
-      context.addIssue({
-        code: "custom",
-        message:
-          `leave ${key} out, since it would be saved here in the clear. Use a behavior you made, with a vault reference, or the variable it reads`,
-      });
-    }
-  });
-}
+const INSTEAD =
+  ". Use a behavior you made, with a vault reference, or the variable it reads";
 
 const QuestionSchema = z.object({
   ask: z.string().min(1).describe("The question in words"),
@@ -83,13 +60,14 @@ const SettingsSchema = z.object({
     z.string().min(1),
     z.object({
       type: z.string().min(1),
-      settings: withoutSecrets(z.record(z.string(), z.unknown())).default({}),
+      settings: withoutSecrets(z.record(z.string(), z.unknown()), INSTEAD)
+        .default({}),
     }).strict(),
   ]).describe(
     "The name of a behavior you made, or the type and settings of one of the decider's own",
   ),
   method: z.string().min(1).describe("The method that answers"),
-  args: withoutSecrets(z.record(z.string(), Cel)).default({}).describe(
+  args: withoutSecrets(z.record(z.string(), Cel), INSTEAD).default({}).describe(
     "Its arguments, each a CEL expression over question, outcomes, subject, item, notes and inputs",
   ),
   resource: z.string().min(1).optional().describe(
@@ -288,11 +266,16 @@ async function ask(
 /** Answers questions by calling any behavior's method, as its settings say. */
 export const model = {
   type: "@swamp/factory/decider-method",
-  version: "2026.12.23.2",
+  version: "2026.12.23.3",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
       "After a repin, open accepts only the settings in force; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.3",
+    description:
+      "Run records say whether the decider answered; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

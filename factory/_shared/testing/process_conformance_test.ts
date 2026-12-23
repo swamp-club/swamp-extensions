@@ -139,14 +139,23 @@ Deno.test("process@1: a gate on fresh work and signals for its stages pass", () 
 
 const decisions = 'self.data["note-decision-plan"].attributes.summary';
 const decided = `${decisions}.outcomes["safe"]`;
+const decisionNote = decisions.replace(".summary", "");
+const named = `${decisionNote}.current && "safe" in ${decisions}.outcomes && ` +
+  `${decided} == "yes"`;
 const freshDecision = `"safe" in ${decisions}.decidedAt && ` +
   `(lifecycle.since == null || ${decisions}.decidedAt["safe"] > lifecycle.since)`;
 
 Deno.test("process@1: a gate that names the decision it needs passes", () => {
   assertProcessConformance(
     gate(
-      `${note} != null && "safe" in ${decisions}.outcomes && ` +
-        `${decided} == "yes" && ${freshDecision}`,
+      `self.data["note-decision-plan"] != null && ${named}`,
+    ),
+    "demo",
+  );
+  // How old it is may matter for something else than the item's state.
+  assertProcessConformance(
+    gate(
+      `${named} && ${decisions}.decidedAt["safe"] > self.data["subject-plan"].attributes.at`,
     ),
     "demo",
   );
@@ -263,9 +272,25 @@ const BROKEN: Record<string, [Process, string]> = {
     gate(`!("no" == ${decided})`),
     "asks what a decision is not",
   ],
-  "compares a decidedAt that may not be there": [
-    gate(freshDecision.replace(/^.*?&& /, "")),
-    'without "safe" in decidedAt',
+  "asks for a decision since the item moved": [
+    gate(`${named} && ${freshDecision}`),
+    "compares a decision with lifecycle.since",
+  ],
+  "asks the same the other way round, by the note": [
+    gate(
+      `${named} && lifecycle.since <= ${
+        decisionNote.replaceAll('"', "'")
+      }.judgedAt`,
+    ),
+    "compares a decision with lifecycle.since",
+  ],
+  "takes a decision about any version": [
+    gate(named.replace(/^.*?&& /, "")),
+    "without its current",
+  ],
+  "takes a decision about an earlier version": [
+    gate(`!${named}`),
+    "without its current",
   ],
   "ignores missing verifiers": [
     gate(`${summary}.blocking == 0 && ${summary}.errored == 0`),

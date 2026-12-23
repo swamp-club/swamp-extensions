@@ -23,6 +23,7 @@ export async function openForDecision(
   repo: Repo,
   item: string,
   deciders: unknown[] = [RULES, "@demo/oracle"],
+  overrideWhen = "true",
 ): Promise<string> {
   const ledger = `${item}-decision`;
   await repo.create("@swamp/factory/item", item);
@@ -39,7 +40,7 @@ export async function openForDecision(
           },
         },
       },
-      overrideWhen: 'actor.kind != "agent"',
+      overrideWhen,
     },
   });
   await repo.create(RULES, `${item}-rules`, {

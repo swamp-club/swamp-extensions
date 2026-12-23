@@ -61,6 +61,8 @@ async function setUp(settings: Record<string, unknown> = {}) {
         subject,
         evidence: { kind: "decision", name: "safe" },
         outcome,
+        answered: true,
+        inputs: {},
         by,
         ...more,
       },
@@ -91,6 +93,7 @@ async function setUp(settings: Record<string, unknown> = {}) {
       missing: string[];
       decidedAt: Record<string, string>;
       overridden: string[];
+      attempts: Record<string, number>;
     };
   const stands = async () => {
     await host.run({
@@ -105,6 +108,8 @@ async function setUp(settings: Record<string, unknown> = {}) {
       source: string;
       by: { id: string }[];
       blockers: Record<string, unknown>[];
+      attempts: number;
+      unanswered: { by: { id: string }; reason: string; at: string }[];
     };
   };
   const entries = async () => {
@@ -190,6 +195,7 @@ Deno.test("decision: a rule and an AI leave the same note", async () => {
     missing: [],
     decidedAt: { safe: "2026-12-22T10:01:00.000Z" },
     overridden: [],
+    attempts: { safe: 1 },
   });
   const [entry] = await byAi.entries();
   assertEquals([entry.by, entry.confidence], [agent, 0.9]);
@@ -234,6 +240,8 @@ Deno.test("decision: one that could not decide says why", async () => {
     source: "decider",
     by: [rule],
     blockers,
+    attempts: 1,
+    unanswered: [],
   });
 });
 
@@ -279,18 +287,214 @@ Deno.test("decision: deciders that disagree need a person, in any order", async 
     await answer(second, { confidence: 1 });
     assertEquals(summary().outcomes, { safe: "needs_person" });
     assertEquals((await stands()).why.startsWith("The deciders do not"), true);
-    // Agreeing later settles it.
-    await answer(first, { confidence: 1 });
-    assertEquals(summary().outcomes, { safe: first });
+    // The rule can still come to agree, since its facts may have changed.
+    await answer(second, { type: RULES });
+    assertEquals(summary().outcomes, { safe: second });
   }
 });
 
 Deno.test("decision: an older run recorded late changes nothing", async () => {
   const { answer, summary, entries } = await setUp();
-  await answer("no", { confidence: 1, at: 9 });
-  await answer("yes", { confidence: 1, at: 3 });
+  await answer("no", { type: RULES, at: 9 });
+  await answer("yes", { type: RULES, at: 3 });
   assertEquals(summary().outcomes, { safe: "no" });
   assertEquals((await entries()).length, 1);
+  // Nor does the same run, recorded again.
+  await answer("no", { type: RULES, at: 9 });
+  assertEquals(summary().attempts, { safe: 2 });
+});
+
+Deno.test("decision: asking an AI again never makes it surer", async () => {
+  const { answer, summary, stands, entries } = await setUp();
+  for (const confidence of [0.7, 0.85, 0.99]) {
+    await answer("yes", { confidence });
+    assertEquals(summary().outcomes, { safe: "needs_person" });
+    assertEquals((await stands()).blockers, [
+      { name: "confidence", value: 0.7, needed: 0.9 },
+    ]);
+  }
+  assertEquals([summary().attempts, (await entries()).length], [
+    { safe: 3 },
+    3,
+  ]);
+
+  const surely = await setUp();
+  await surely.answer("yes", { confidence: 0.99 });
+  assertEquals(surely.summary().outcomes, { safe: "yes" });
+  await surely.answer("yes", { confidence: 0.95 });
+  assertEquals(surely.summary().outcomes, { safe: "yes" });
+  // One that does not say how sure it is counts as the least sure.
+  await surely.answer("yes");
+  await surely.answer("yes", { confidence: 1 });
+  assertEquals(surely.summary().outcomes, { safe: "needs_person" });
+});
+
+Deno.test("decision: an AI that answers differently needs a person", async () => {
+  for (const [first, second] of [["no", "yes"], ["needs_person", "yes"]]) {
+    const { item, host, answer, summary, stands } = await setUp();
+    await answer(first, { confidence: 0.95, reason: "unclear" });
+    await answer(second, { confidence: 1 });
+    await answer(second, { confidence: 1 });
+    assertEquals(summary().outcomes, { safe: "needs_person" });
+    assertEquals(
+      (await stands()).why,
+      `wi-1-ai gave different answers when asked again: ${first}, ${second}`,
+    );
+    assertEquals((await stands()).by, [agent]);
+    // Only another version, or another round on this one, starts afresh.
+    const next = await item.advance("plan", "v1", true);
+    await host.run({ method: "summary", arguments: { subject: next } });
+    assertEquals([summary().missing, summary().attempts], [
+      ["safe"],
+      { safe: 0 },
+    ]);
+  }
+});
+
+Deno.test("decision: a run that did not answer is not an answer", async () => {
+  const { answer, summary, stands, entries } = await setUp();
+  const away = { answered: false, reason: "503" };
+  await answer("needs_person", away);
+  assertEquals([summary().outcomes, summary().missing, summary().attempts], [
+    {},
+    ["safe"],
+    { safe: 1 },
+  ]);
+  assertEquals(await stands(), {
+    subject: "plan:wi-1@v1#1",
+    question: "safe",
+    outcome: "needs_person",
+    why: "wi-1-ai did not answer: 503",
+    source: "none",
+    by: [],
+    blockers: [],
+    attempts: 1,
+    unanswered: [{ by: agent, reason: "503", at: "2026-12-22T10:01:00.000Z" }],
+  });
+  await answer("yes", { confidence: 0.95 });
+  assertEquals(summary().outcomes, { safe: "yes" });
+  assertEquals((await stands()).unanswered, []);
+  // What it said before stands when it is away later.
+  await answer("needs_person", away);
+  assertEquals([summary().outcomes, summary().attempts], [{ safe: "yes" }, {
+    safe: 3,
+  }]);
+  const now = await stands();
+  assertEquals([now.source, now.unanswered.length], ["decider", 1]);
+  // Of the runs that did not answer only the last is kept, with the count.
+  await answer("needs_person", { ...away, reason: "504" });
+  assertEquals(
+    (await entries()).map(({ answered, times, reason }) => [
+      answered,
+      times,
+      reason,
+    ]),
+    [[true, undefined, undefined], [false, 3, "504"]],
+  );
+  assertEquals(summary().attempts, { safe: 4 });
+  await refused(answer("yes", away), "receipt_invalid", "did not answer, yet");
+});
+
+Deno.test("decision: one that was asked and did not answer keeps its veto", async () => {
+  const { answer, override, summary, stands } = await setUp();
+  await answer("yes", { type: RULES });
+  assertEquals(summary().outcomes, { safe: "yes" }); // nobody asked the AI
+  await answer("needs_person", { answered: false, reason: "timed out" });
+  assertEquals([summary().outcomes, summary().missing], [{}, ["safe"]]);
+  const now = await stands();
+  assertEquals([now.source, now.why, now.by], [
+    "none",
+    "wi-1-ai did not answer: timed out",
+    [rule],
+  ]);
+  // One that does not count has none.
+  await answer("needs_person", { type: "@acme/other", answered: false });
+  assertEquals((await stands()).attempts, 2);
+  await answer("yes", { confidence: 0.95 });
+  assertEquals(summary().outcomes, { safe: "yes" });
+
+  const person = await setUp();
+  await person.answer("needs_person", { answered: false });
+  await person.override("yes");
+  assertEquals(person.summary().outcomes, { safe: "yes" });
+  await override("no");
+  assertEquals(summary().outcomes, { safe: "no" });
+});
+
+Deno.test("decision: a rule's latest answer stands, unless callers chose its inputs", async () => {
+  const says = (outcome: string, inputs: Record<string, unknown> = {}) =>
+    ({ outcome, inputs }) as const;
+  const ends = async (...runs: ReturnType<typeof says>[]) => {
+    const { answer, summary, stands } = await setUp();
+    for (const { outcome, inputs } of runs) {
+      await answer(outcome, { type: RULES, inputs });
+    }
+    return [summary().outcomes.safe, (await stands()).why];
+  };
+  const by = "wi-1-rules says yes";
+  const small = { lines: 20, files: { a: 1, b: 2 } };
+  const sameSmall = { files: { b: 2, a: 1 }, lines: 20 };
+  assertEquals(await ends(says("no"), says("yes")), ["yes", by]);
+  assertEquals(
+    await ends(says("no", small), says("yes", sameSmall)),
+    ["yes", by],
+  );
+  // Different inputs that come to the same are fine.
+  assertEquals(await ends(says("yes"), says("yes", small)), ["yes", by]);
+  const chosen = [
+    "needs_person",
+    "wi-1-rules gave different answers for different inputs: no, yes",
+  ];
+  assertEquals(await ends(says("no"), says("yes", small)), chosen);
+  assertEquals(
+    await ends(says("no", { l: [1, 2] }), says("yes", { l: [2, 1] })),
+    chosen,
+  );
+  // With the first inputs it now says yes too, since its facts changed.
+  assertEquals(
+    await ends(says("no"), says("yes", small), says("yes")),
+    ["yes", by],
+  );
+});
+
+Deno.test("decision: what a caller told a decider is kept", async () => {
+  const { answer, override, entries } = await setUp();
+  await answer("no", { type: RULES, inputs: { lines: 700 } });
+  await override("yes");
+  const [first, second] = await entries() as {
+    receipt: { inputs: unknown };
+    replaced: { receipt: { inputs: unknown } }[];
+  }[];
+  assertEquals(first.receipt.inputs, { lines: 700 });
+  assertEquals(second.replaced[0].receipt.inputs, { lines: 700 });
+});
+
+Deno.test("decision: an answer from before it had to say so does not count", async () => {
+  const { host, subject, answer, override, summary, stands, entries } =
+    await setUp();
+  await answer("yes", { confidence: 0.95 });
+  // As 2026.12.23.3 saved it.
+  for (const saved of host.data.values()) {
+    for (const entry of (saved.entries ?? []) as Record<string, unknown>[]) {
+      delete entry.answered;
+      delete (entry.receipt as Record<string, unknown>).inputs;
+    }
+  }
+  await host.run({ method: "summary", arguments: { subject } });
+  assertEquals([summary().missing, summary().attempts], [["safe"], {
+    safe: 0,
+  }]);
+  assertEquals((await stands()).source, "none");
+  assertEquals((await entries())[0].outcome, "yes");
+  await answer("no", { confidence: 0.95 });
+  assertEquals(summary().outcomes, { safe: "no" });
+  await override("yes");
+  assertEquals(summary().outcomes, { safe: "yes" });
+  await refused(
+    answer("yes", { answered: undefined }),
+    "receipt_invalid",
+    "so upgrade it",
+  );
 });
 
 Deno.test("decision: refuses what is not a decider's answer to the question", async () => {
@@ -339,8 +543,8 @@ Deno.test("decision: an override stands, and what it replaced is kept", async ()
   const now = await stands();
   assertEquals([now.source, now.by[0].id], ["override", "tester"]);
 
-  // Asked again, the decider replaces its own answer and nothing else.
-  await answer("needs_person", { reason: "503" });
+  // Asked again, the decider changes nothing.
+  await answer("needs_person", { reason: "503", answered: false });
   assertEquals(summary().outcomes, { safe: "yes" });
   await override("no", { reason: "On second thoughts" });
   assertEquals(summary().outcomes, { safe: "no" });
@@ -378,6 +582,33 @@ Deno.test("decision: overrideWhen says who may override", async () => {
   assertEquals(summary().outcomes, { safe: "needs_person" });
   await override("yes");
   assertEquals(summary().outcomes, { safe: "yes" });
+
+  // Swamp knows who signed in, whatever a caller says of itself.
+  for (const [who, allowed] of [["user:tester", true], ["user:ann", false]]) {
+    const signedIn = await setUp({
+      overrideWhen: `actor.initiatedBy in ["${who}"]`,
+    });
+    const claims = signedIn.override("yes", {
+      by: { kind: "person", id: "ann" },
+    });
+    if (allowed) await claims;
+    else await refused(claims, "not_allowed");
+  }
+
+  // A decider that is away does not hide what another one said.
+  const away = await setUp({ overrideWhen: 'current != "no"' });
+  await away.answer("no", { type: RULES });
+  await away.answer("needs_person", { answered: false });
+  assertEquals(away.summary().missing, ["safe"]);
+  await refused(away.override("yes"), "not_allowed");
+  const seen = await setUp();
+  await seen.answer("no", { type: RULES });
+  await seen.answer("needs_person", { answered: false });
+  await seen.override("yes");
+  const { replaced } = (await seen.entries()).at(-1) as {
+    replaced: { outcome: string }[];
+  };
+  assertEquals(replaced.map(({ outcome }) => outcome), ["no"]);
 
   const nobody = await setUp({ overrideWhen: undefined });
   await refused(nobody.override("yes"), "not_allowed", "nobody can");

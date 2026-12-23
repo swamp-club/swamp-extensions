@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/decider-method"
-version: "2026.12.23.2"
+version: "2026.12.23.3"
 license: "AGPL-3.0-or-later"
 description: |
   Answers questions about a plan, a commit or anything else by calling a method

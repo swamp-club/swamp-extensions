@@ -96,15 +96,24 @@ method saved, and `question` and `outcomes`. Fixed text needs its own quotes:
 
 ## When it asks for a person
 
-- The call fails, or gives no answer in time.
-- The outcome is not one of the question's.
-- There is no confidence, or it is not from 0 to 1.
-- An expression reads something that is not there.
-- The method saved no record, or several and `resource` does not pick one.
-- The settings do not have the question.
+**It answers `needs_person`** when that is the outcome the method gave.
 
-The decision ledger adds its own: an answer less sure than `minConfidence`, and
-deciders that disagree.
+**It does not answer** when:
+
+- the call fails, or gives no answer in time;
+- the outcome is not one of the question's;
+- there is no confidence, or it is not from 0 to 1;
+- an expression reads something that is not there;
+- the method saved no record, or several and `resource` does not pick one;
+- the settings do not have the question.
+
+Its run record then has `answered: false`, and the ledger keeps the question
+open, so you can ask again.
+
+The decision ledger asks for a person as well: when an answer is less sure than
+`minConfidence`, when deciders disagree, and when this one is asked again about
+the same version and says something else. Of the same answer twice, the less
+sure one counts.
 
 The decider always signs as an agent, so the ledger always wants a confidence.
 For a behavior that follows fixed rules, write `confidence: "1.0"`. Never do
@@ -112,11 +121,11 @@ that for an AI: it would count as certain whatever it says.
 
 ### Timeouts
 
-`needs_person` is recorded as soon as `timeoutSeconds` have passed, and an
-answer that comes later is dropped. Swamp cannot stop a method that is running,
-though, so `decide` itself ends only when the called method does. Lower that
-behavior's own limits as well. By default `@swamp/typesafe-ai` tries three times
-for 30 seconds, which is why the settings above say otherwise.
+That it did not answer is recorded as soon as `timeoutSeconds` have passed, and
+an answer that comes later is dropped. Swamp cannot stop a method that is
+running, though, so `decide` itself ends only when the called method does. Lower
+that behavior's own limits as well. By default `@swamp/typesafe-ai` tries three
+times for 30 seconds, which is why the settings above say otherwise.
 
 ## Its settings stay put
 
@@ -157,10 +166,10 @@ limit.
 
 ## Keep secrets out
 
-Settings, and what is sent, are saved in the clear. A name that ends like a
-secret's, such as `apiKey`, `secretKey`, `token`, `password` or `credentials`,
-is refused. Only names are checked, so a secret under another name gets through.
-Give the called behavior its key another way:
+Settings, `inputs` and what is sent are saved in the clear. A name that ends
+like a secret's, such as `apiKey`, `secretKey`, `token`, `password` or
+`credentials`, is refused. Only names are checked, so a secret under another
+name gets through. Give the called behavior its key another way:
 
 - by the variable it reads, such as `TYPESAFE_API_KEY`;
 - or make it yourself with a vault reference, and use its name as `behavior`.

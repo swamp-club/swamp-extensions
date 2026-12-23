@@ -149,7 +149,8 @@ stops until the two agree again:
 
 - **You meant it:** change the stage's settings to the same ones.
 - **You did not:** `repin` the old ones back, and find out who changed them.
-  Then check again, since an answer given in between still counts.
+  Then check again, since an answer given in between still counts. For an AI
+  decider, advance with `newRound`: its answers about one version are combined.
 
 **Changing the settings in a stage stops the items already under way,** at the
 next stage that opens the same thing. Each keeps the settings it was opened
@@ -234,15 +235,17 @@ takes a `question`, a `subject` and optional `inputs`. `decide` must:
 1. Read the item with its `show`, and use only notes that are current and about
    this subject.
 2. Save a run record with the `subject`,
-   `evidence: { kind: decision, name: <question> }`, the `outcome`, a `reason`
-   when that is `needs_person`, the `blockers` that stood in the way, `basis`
-   (which notes it could see), `by` and, once it has read its settings,
-   `details.settingsVersion`. An AI also saves its model, and its `confidence`
-   from 0 to 1.
+   `evidence: { kind: decision, name: <question> }`, `answered`, the `inputs` it
+   was given, the `outcome`, a `reason` when that is `needs_person`, the
+   `blockers` that stood in the way, `basis` (which notes it could see), `by`
+   and, once it has read its settings, `details.settingsVersion`. An AI also
+   saves its model, and its `confidence` from 0 to 1.
 3. Call `record` on `<item>-decision` with the `subject`, the `question` and
    `receipt: { behavior: <its own name>, name: <the record's name>, version: <the version it saved> }`.
-4. Turn anything that goes wrong into `needs_person`, never a guess. That
-   includes the ledger refusing the answer.
+4. Record anything that goes wrong as `answered: false` with the outcome
+   `needs_person`, never a guess. That includes a missing input, and the ledger
+   refusing the answer. Coming to `needs_person` by itself is an answer.
+5. Refuse `inputs` that name a secret, since they are saved in the clear.
 
 `assertDeciderConformance` in `_shared/testing/` (`decider@1`) checks all of it
 against the real ledger. In this folder, `runDecide` in `_shared/slot_lib/` does
@@ -555,6 +558,12 @@ these conditions for you are planned.
   `self.data["note-decision-plan"].attributes.summary`. Never ask what it is
   not: `needs_person` is not `"no"` either, so `!= "no"` would open the gate
   when nobody could decide.
+- **Do not ask how old a decision is.** It holds for its version, so require the
+  note's `current` and the outcome, and nothing else. Comparing `decidedAt` with
+  `lifecycle.since` would refuse an item that was put back to work, although its
+  answer is still good. To decide again about the same content, `advance` with
+  `newRound`. A stage asks only while nobody has answered: the
+  [decision README](ledgers/decision/README.md#in-a-workflow) shows how.
 - **An empty list has nothing to judge.** For a kind whose settings require
   nothing, `judgedAt` stays null until something is recorded, so leave the
   freshness condition out of its gate. Run the ledger's `summary` once so that

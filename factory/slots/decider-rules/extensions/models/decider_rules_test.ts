@@ -73,8 +73,11 @@ Deno.test("decider-rules: passes decider@1", async () => {
     outcomes: ["yes", "no"],
     decides: { ...settings(small), inputs: { lines: 20 }, outcome: "yes" },
     swapped: { ...settings({ name: "never", outcome: "no" }), outcome: "no" },
-    cannot: {
+    asks: {
       "no rule holds": { ...settings(small), inputs: { lines: 700 } },
+      "a rule that says so": settings({ name: "ask", outcome: "needs_person" }),
+    },
+    cannot: {
       "a rule cannot be evaluated": settings(small),
       "no rules for the question": {
         settings: { questions: { size: [small] } },

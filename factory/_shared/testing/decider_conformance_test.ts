@@ -24,7 +24,11 @@ function decider(how: Parameters<typeof testDecider>[0]): DeciderCase {
     model: testDecider(how),
     question: "safe_to_automate",
     outcomes: ["yes", "no"],
-    decides: { settings: { answer: "yes" }, outcome: "yes" },
+    decides: {
+      settings: { answer: "yes" },
+      inputs: { lines: 20 },
+      outcome: "yes",
+    },
     swapped: { settings: { answer: "no" }, outcome: "no" },
     cannot: {
       "a model that is not there": {
@@ -65,6 +69,9 @@ const FLAWS: Record<Flaw, string> = {
   "hides what it saw": "basis:",
   "shows old notes": "basis:",
   "accepts any subject": "subject:",
+  "hides that it did not answer": "cannot: a model that is not there",
+  "drops what it was told": "inputs: the run record",
+  "takes a secret": "inputs: one named like a secret",
 };
 
 for (const [flaw, message] of Object.entries(FLAWS)) {

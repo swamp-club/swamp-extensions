@@ -16,7 +16,6 @@ import { z } from "npm:zod@4.6.7";
 import {
   DecideArguments,
   type DeciderContext,
-  openDecider,
   runDecide,
   runResource,
 } from "../../_shared/slot_lib/decider.ts";
@@ -34,7 +33,11 @@ export const model = {
   globalArguments: Settings,
   resources: { run: runResource },
   methods: {
-    open: openDecider(Settings),
+    open: {
+      description: "Create it without deciding anything",
+      arguments: z.object({}),
+      execute: () => Promise.resolve({ dataHandles: [] }),
+    },
     decide: {
       description: "Answer a question",
       arguments: DecideArguments,

@@ -61,7 +61,7 @@ const HAS_ON_INDEX = /\bhas\(\s*self\s*\.\s*data\s*\[/;
 
 /** Whether a condition that asks for fresh work misses a case that throws. */
 function freshnessGap(when: string): string | undefined {
-  if (!/\b(judgedAt|verifiedAt|decidedAt)\b/.test(when)) return;
+  if (!/\b(judgedAt|verifiedAt)\b/.test(when)) return;
   if (!/\blifecycle\.since\b/.test(when)) return;
   // One quote style, so a gate may read with one and guard with the other.
   const text = when.replaceAll(/\s+/g, "").replaceAll("'", '"');
@@ -71,7 +71,7 @@ function freshnessGap(when: string): string | undefined {
   }
   const verified = new RegExp(
     String
-      .raw`(${note}\.summary\.(?:verifiedAt|decidedAt))(?:\["([^"]*)"\]|\.(\w+))`,
+      .raw`(${note}\.summary\.verifiedAt)(?:\["([^"]*)"\]|\.(\w+))`,
     "g",
   );
   for (const [, map, quoted, plain] of text.matchAll(verified)) {
@@ -114,6 +114,29 @@ const NOT_AN_OUTCOME = (() => {
     `${read}!=|${text}!=${read}|!\\(*${read}|!\\(+${text}==${read}`,
   );
 })();
+
+/**
+ * How a condition asks when a decision was made. It holds for its version
+ * however old it is, so an item that was put back to work would be stuck.
+ */
+const FRESH_DECISION = (() => {
+  const time = String
+    .raw`self\.data\["note-decision-[^"]*"\]\.attributes\.(?:judgedAt|summary\.decidedAt(?:\["[^"]*"\]|\.\w+))`;
+  const since = String.raw`lifecycle\.since`;
+  const compared = String.raw`\)*[<>]=?\(*(?:timestamp\()?`;
+  return new RegExp(`${time}${compared}${since}|${since}${compared}${time}`);
+})();
+
+/**
+ * Whether a condition that reads a note also requires that it is current. Asked
+ * of gates that read a decision's outcomes only.
+ */
+function requiresCurrent(when: string, note: string): boolean {
+  const read = `self.data["${note}"].attributes.current`
+    .replaceAll(/[^\w]/g, "\\$&");
+  return new RegExp(`(?<!!\\(*)${read}(?!==false|!=true)\\b`)
+    .test(when.replaceAll(/\s+/g, "").replaceAll("'", '"'));
+}
 
 /**
  * Runs `process@1` on a factory's process. `prefix` is the factory's own: stage
@@ -168,22 +191,31 @@ export function assertProcessConformance(
       !CREATED_AT.test(when),
       `gates: "${method}" reads createdAt, which summary and repin move without anything being judged again; use judgedAt`,
     );
-    const gap = freshnessGap(when);
-    assert(
-      !gap,
-      `gates: "${method}" compares with lifecycle.since without ${gap}`,
-    );
     assert(
       !NOT_AN_OUTCOME.test(
         when.replaceAll(/\s+/g, "").replaceAll("'", '"'),
       ),
       `gates: "${method}" asks what a decision is not, which needs_person also is not; name the outcome with ==`,
     );
+    assert(
+      !FRESH_DECISION.test(when.replaceAll(/\s+/g, "").replaceAll("'", '"')),
+      `gates: "${method}" compares a decision with lifecycle.since, which stops an item that is put back to work; a decision holds for its version, so require current and the outcome, and start a new round to decide again`,
+    );
+    const gap = freshnessGap(when);
+    assert(
+      !gap,
+      `gates: "${method}" compares with lifecycle.since without ${gap}`,
+    );
     const notes = new Set([...when.matchAll(NOTE_READ)].map((m) => m[1]));
     for (const note of notes) {
       assert(
         NOTE_NAME.test(note),
         `gates: "${method}" reads "${note}", which is not note-<ledger>-<subject kind>`,
+      );
+      assert(
+        !note.startsWith("note-decision-") || !/\boutcomes\b/.test(when) ||
+          requiresCurrent(when, note),
+        `gates: "${method}" reads a decision in "${note}" without its current, so one about an earlier version would count`,
       );
       if (
         !note.startsWith("note-findings-") ||

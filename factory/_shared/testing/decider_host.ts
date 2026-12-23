@@ -26,6 +26,7 @@ export interface DeciderHostOptions extends SlotHostOptions {
 
 /** An entry in the ledger's view. */
 export interface Answer {
+  answered?: boolean;
   outcome: string;
   reason?: string;
   confidence?: number;

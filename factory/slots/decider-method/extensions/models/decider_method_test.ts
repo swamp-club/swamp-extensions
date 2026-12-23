@@ -173,6 +173,12 @@ Deno.test("decider-method: passes decider@1 with the README's settings for Jev",
         },
       },
     },
+    asks: {
+      "a model that says so": {
+        settings: JEV,
+        behaviors: jev("needs_person"),
+      },
+    },
     ai: {
       model: "jev-1.13.0",
       unsure: { settings: JEV, behaviors: jev("yes", 0.6) },
@@ -320,7 +326,7 @@ Deno.test("decider-method: a run cannot bring its own settings", async () => {
   ];
   for (const opened of [true, false]) {
     const host = hostFor(mine, { honest: no, eager: yes });
-    const subject = await host.item.advance("plan", "v1");
+    let subject = await host.item.advance("plan", "v1");
     // Without open, the first decide saves them.
     if (opened) await host.run("open");
     else await host.decide(subject);
@@ -334,6 +340,10 @@ Deno.test("decider-method: a run cannot bring its own settings", async () => {
     assert(!host.called.includes("eager.ask"));
 
     await host.run("repin", { settings: others[0] });
+    await host.decide(subject);
+    // It said something else about this version before.
+    assertEquals(await host.outcome(subject), "needs_person");
+    subject = await host.item.advance("plan", "v2");
     await host.decide(subject);
     assertEquals(await host.outcome(subject), "yes");
     assertEquals(runOf(host).details?.settingsVersion, 2);

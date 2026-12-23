@@ -7,7 +7,8 @@ on swamp.
 
 You ask questions with fixed answers: is this safe to automate, which lane, how
 urgent. Deciders answer them, and your process gates on the outcome. When nobody
-can decide, the outcome is `needs_person` and the gate stays shut.
+can decide, the outcome is `needs_person` and the gate stays shut. Asking again
+until somebody says yes does not help.
 
 ## Start
 
@@ -20,7 +21,7 @@ swamp behavior run acme-42-decision open --input 'settings:json={
   "questions": {"plan": {"safe_to_automate": {
     "outcomes": ["yes", "no"],
     "deciders": ["@swamp/factory/decider-rules"]}}},
-  "overrideWhen": "actor.kind != \"agent\""}'
+  "overrideWhen": "actor.initiatedBy in [\"user:sam\"]"}'
 swamp behavior run acme-42 advance --input kind=plan --input digest=v1
 ```
 
@@ -28,20 +29,23 @@ Then have a decider answer, such as
 [`@swamp/factory/decider-rules`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/decider-rules/README.md),
 or decide yourself with `override`.
 
-It needs `@swamp/factory/item` 2026.12.23.3 or later. An older item refuses its
-note, and the gate stays shut.
+It needs `@swamp/factory/item` 2026.12.23.3, `@swamp/factory/decider-rules`
+2026.12.23.4 and `@swamp/factory/decider-method` 2026.12.23.3, or later. An
+older item refuses its note, and it refuses an older decider's answers, so the
+gate stays shut. Answers recorded before this ledger was 2026.12.23.4 are shown
+but do not count: ask those questions again. Overrides still count.
 
 ## Methods
 
-| Method     | What it does                                                                                                                  |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `open`     | Gives the ledger its settings. Safe to run again with the ones it has.                                                        |
-| `record`   | A decider's answer to a `question` about a `subject`. It takes only a `receipt`: the ledger reads the answer from that run.   |
-| `override` | Decides a `question` instead of the deciders, with an `outcome` and a `reason`, when `overrideWhen` allows it.                |
-| `outcome`  | Reads where one question stands: `outcome`, `why`, `source`, `by` and `blockers`. Saved as `outcome-main`, for your workflow. |
-| `summary`  | Writes the note again, after something failed.                                                                                |
-| `repin`    | Changes the settings and judges every saved answer by the new ones.                                                           |
-| `show`     | Reads every subject with each answer and override. Saved as `view-main`.                                                      |
+| Method     | What it does                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `open`     | Gives the ledger its settings. Safe to run again with the ones it has.                                                      |
+| `record`   | A decider's answer to a `question` about a `subject`. It takes only a `receipt`: the ledger reads the answer from that run. |
+| `override` | Decides a `question` instead of the deciders, with an `outcome` and a `reason`, when `overrideWhen` allows it.              |
+| `outcome`  | Reads where one question stands. See below. Saved as `outcome-main`, for your workflow.                                     |
+| `summary`  | Writes the note again, after something failed.                                                                              |
+| `repin`    | Changes the settings and judges every saved answer by the new ones.                                                         |
+| `show`     | Reads every subject with each answer and override. Saved as `view-main`.                                                    |
 
 ## Settings
 
@@ -58,7 +62,7 @@ questions:
       outcomes: [fast, careful]
       deciders: ["@acme/lane-ai"]
       minConfidence: 0.9
-overrideWhen: 'actor.kind != "agent"'
+overrideWhen: 'actor.initiatedBy in ["user:sam", "user:ann"]'
 ```
 
 | Setting         | Means                                                                                                  |
@@ -86,31 +90,57 @@ how sure it is.
 ## How the outcome comes about
 
 1. **An override stands** until the subject changes, whatever deciders say.
-2. **An AI that is not sure enough** counts as `needs_person`. What it said is
-   kept, with its confidence.
-3. **One answer per decider.** Asking a decider again replaces its answer.
-4. **Deciders that disagree** make it `needs_person`, in whatever order they
+2. **Not answering is not an answer.** That is an error, a timeout, output the
+   decider cannot read, or a rule that needs an input or a note that is not
+   there. The question stays in `missing`, and you can ask again. Coming to
+   `needs_person` is an answer: the AI said so, or no rule holds.
+3. **Everybody you asked must answer.** One that was asked about this version
+   and never answered keeps the question in `missing`, since it might have
+   disagreed. One you did not ask is not waited for.
+4. **An AI cannot be asked until it agrees.** All its answers about a version
+   count: different outcomes come to `needs_person`, and of the same outcome the
+   lowest confidence counts. Under `minConfidence`, or without a confidence,
+   that is `needs_person` too.
+5. **A rule's latest answer stands,** since the same facts give the same answer.
+   But when callers gave it different `inputs` and it came out differently, that
+   is `needs_person`: somebody may be choosing the inputs.
+6. **Deciders that disagree** make it `needs_person`, in whatever order they
    answered. So a second decider is not a fallback for the first. For that, ask
    a second question when the first comes to `needs_person`.
-5. **Nobody asked** leaves the question in `missing`.
+
+A `repin` of a decider does not clear what it said before. To decide again, move
+to a new version, or start a new round on the same one with
+`advance --input newRound:json=true`.
+
+Everything an AI answered is kept. Of a rule's answers to the same `inputs`, and
+of the runs that did not answer, the last one is, with `times` for how many
+there were. The `inputs` a caller gave are under `receipt`. They are saved in
+the clear, so keep secrets out of them.
 
 There is no setting that turns "could not decide" into an answer.
 
 ## Overrides
 
 `overrideWhen` can read `actor`, `question`, `outcome` (the new one), `current`
-(null when there is none) and `subject`. It is to decisions what `acceptWhen` is
-to findings, and factories often set the two alike:
+(what those who answered so far come to, or null when nobody did) and `subject`.
+It is to decisions what `acceptWhen` is to findings, and factories often set the
+two alike:
 
 ```yaml
-# findings: only people accept a finding.
-acceptWhen: 'actor.kind != "agent"'
-# decision: only people override, and only ops sends something to the fast lane.
-overrideWhen: 'actor.kind != "agent" && (outcome != "fast" || actor.id == "ops")'
+# findings: only these two accept a finding.
+acceptWhen: 'actor.initiatedBy in ["user:sam", "user:ann"]'
+# decision: they override, and only Ann sends something to the fast lane.
+overrideWhen: >-
+  actor.initiatedBy in ["user:sam", "user:ann"] &&
+  (outcome != "fast" || actor.initiatedBy == "user:ann")
 ```
 
-`actor.kind` is what the caller says it is unless `actor.verified` is true, so
-limit who can run `override` too.
+**Name people by `actor.initiatedBy`.** That is who signed in, as swamp recorded
+it. `actor.id` and `actor.kind` are what the caller says, so an agent can claim
+to be a person. Without `initiatedBy` such a rule refuses.
+
+Swamp cannot tell an agent that uses your sign-in from you. Give agents their
+own, and limit who can run `override`.
 
 An override keeps a copy of what it took the place of: the outcome, who gave it,
 the confidence and the run. That is how you later learn where your deciders are
@@ -124,12 +154,13 @@ an AI made it.
 
 `note-decision-<kind>` on the item has this `summary`:
 
-| Field        | Means                                                                                       |
-| ------------ | ------------------------------------------------------------------------------------------- |
-| `outcomes`   | The outcome of each question somebody answered: `{ safe_to_automate: "yes" }`.              |
-| `missing`    | The questions nobody whose answer counts was asked.                                         |
-| `decidedAt`  | When each was decided. For a decider that is when it ran, for an override when it was made. |
-| `overridden` | The questions an override decided.                                                          |
+| Field        | Means                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `outcomes`   | The outcome of each question somebody answered: `{ safe_to_automate: "yes" }`.                       |
+| `missing`    | The questions still open: nobody was asked, or somebody who was asked did not answer.                |
+| `decidedAt`  | When each was decided, for people to read: when the decider last answered, or the override was made. |
+| `overridden` | The questions an override decided.                                                                   |
+| `attempts`   | How often the deciders that count were asked, by question.                                           |
 
 Always name the outcome you need. `D` is `self.data["note-decision-plan"]`:
 
@@ -139,32 +170,83 @@ D != null && D.attributes.current && "summary" in D.attributes &&
 D.attributes.summary.outcomes["safe_to_automate"] == "yes"
 ```
 
-`!= "no"` would open the gate on `needs_person`. So would testing only that
-`missing` is empty: it says that somebody was asked, not what came of it.
+`!= "no"` would open the gate on `needs_person`, and `missing` only says who has
+answered, not what.
+
+**Do not ask how old a decision is.** It holds for its version, and `current`
+says that this still is the version. A gate that also compared `decidedAt` with
+`lifecycle.since` would refuse an item that stalled and was put back to work,
+although its answer is still good. For a new decision on the same content, start
+a new round.
 
 A decision rests on what was known when it was made. A finding that arrives
 later does not reopen it, so have the gate read the findings note as well.
 
-For a decision made since the item came to its state, add, with `S` for
-`D.attributes.summary`:
-
-```
-"safe_to_automate" in S.decidedAt && (lifecycle.since == null ||
-S.decidedAt["safe_to_automate"] > lifecycle.since)
-```
-
 ## In a workflow
 
-Ask, then read what to do next:
+A stage can be started twice, or tried again after a crash. So first read
+whether the question was answered, and ask only if it was not:
 
 ```yaml
-- name: read
-  task:
-    type: behavior
-    behavior: acme-42-decision
-    methodName: outcome
-    inputs: { question: safe_to_automate, subject: "plan:acme-42@v1#1" }
+inputs:
+  properties:
+    item: { type: string }
+    subject: { type: string }
+  required: [item, subject]
+jobs:
+  - name: triage
+    steps:
+      - name: asked
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-decision
+          methodName: outcome
+          inputs:
+            question: safe_to_automate
+            subject: ${{ inputs.subject }}
+      - name: ask
+        dependsOn:
+          - step: asked
+            condition: { type: succeeded }
+        # Skipped when somebody answered already.
+        guard: ${{ steps.asked.outputs.source != 'none' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-rules
+          methodName: decide
+          inputs:
+            question: safe_to_automate
+            subject: ${{ inputs.subject }}
+            inputs: { lines: 120 }
+      - name: read
+        dependsOn:
+          - step: ask
+            condition:
+              type: or
+              conditions: [{ type: succeeded }, { type: skipped }]
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-decision
+          methodName: outcome
+          inputs:
+            question: safe_to_automate
+            subject: ${{ inputs.subject }}
 ```
+
+`outcome` gives:
+
+| Field            | Means                                                                |
+| ---------------- | -------------------------------------------------------------------- |
+| `outcome`, `why` | What it comes to. `needs_person` while the question is open.         |
+| `source`         | `decider`, `override`, or `none` while the question is open.         |
+| `by`             | Who answered so far, or who overrode them.                           |
+| `blockers`       | What stood in the way of another outcome.                            |
+| `attempts`       | How often the deciders that count were asked.                        |
+| `unanswered`     | Each decider whose last run did not answer: `by`, `reason` and `at`. |
 
 A later step uses `steps.read.outputs.outcome`. Keep the condition in your
 process's gate as well: the gate is what holds, however the item is moved.
+
+With several deciders, skip each one that is in `by` already, or an AI is asked
+again because another decider was away. Use `attempts` to stop asking one that
+never answers.

@@ -117,6 +117,14 @@ const RULES: Record<"overrideWhen", RuleSpec> = {
 
 /** What a decider's run record says, besides which subject and question. */
 const AnswerSchema = z.object({
+  /** Whether it came to an answer. Asking for a person is one. */
+  answered: z.boolean({
+    error:
+      "it must be true or false. A decider from before 2026.12.23.4 does " +
+      "not say, so upgrade it",
+  }),
+  /** What its caller told it. */
+  inputs: z.record(z.string(), z.unknown()),
   outcome: z.string(),
   reason: z.string().optional(),
   /** How likely the outcome is to be right, from 0 to 1. */
@@ -135,21 +143,27 @@ const AnswerSchema = z.object({
   }),
 });
 
+/** The run an answer was read from, and what the caller gave it. */
+const RunReceiptSchema = ProducedSchema.extend({
+  inputs: AnswerSchema.shape.inputs.optional(),
+});
+
 const OverriddenSchema = z.object({
   outcome: z.string(),
   by: BySchema,
   confidence: z.number().optional(),
-  receipt: ProducedSchema.optional(),
+  receipt: RunReceiptSchema.optional(),
   at: z.string(),
 });
 
 const EntrySchema = AttributionSchema.extend({
   kind: z.enum(["answer", "override"]),
   question: z.string(),
-  ...AnswerSchema.omit({ by: true }).partial().shape,
+  ...AnswerSchema.omit({ by: true, inputs: true }).partial().shape,
   outcome: z.string(),
-  /** The run an answer was read from. */
-  receipt: ProducedSchema.optional(),
+  receipt: RunReceiptSchema.optional(),
+  /** How many runs it stands for: see `supersedes`. One without it. */
+  times: z.number().int().min(1).optional(),
   /** What an override took the place of. */
   replaced: z.array(OverriddenSchema).optional(),
   settingsVersion: z.number().int(),
@@ -239,11 +253,27 @@ interface Outcome {
   readonly blockers: readonly { name: string; value?: unknown }[];
 }
 
+type Weighed = Pick<Outcome, "outcome" | "why" | "blockers">;
+
+/** Where a question stands. */
+interface Standing {
+  /** Missing until everybody who was asked has answered, or somebody overrides. */
+  readonly decided?: Outcome;
+  /** The same, by those who answered so far. An override must see it. */
+  readonly soFar?: Outcome;
+  /** Who answered, or who overrode them. */
+  readonly by: readonly By[];
+  /** How often the deciders that count were asked. */
+  readonly attempts: number;
+  /** The last run of each decider that did not answer then. */
+  readonly unanswered: readonly Entry[];
+}
+
 /** What an answer comes to once the team's threshold is applied to it. */
 function weighed(
   { outcomes, minConfidence }: Question,
   answer: Entry,
-): Pick<Outcome, "outcome" | "why" | "blockers"> {
+): Weighed {
   const { by, outcome, confidence, reason, rule, blockers = [] } = answer;
   if (outcome === NEEDS_PERSON || !outcomes.includes(outcome)) {
     return {
@@ -291,19 +321,128 @@ function counts(
   );
 }
 
-/** Where a question stands; undefined when nobody whose word counts spoke. */
+/** The same text for the same values, whatever the order of their keys. */
+function canonical(value: unknown): string {
+  return JSON.stringify(
+    value,
+    (_key, inner) =>
+      typeof inner === "object" && inner !== null && !Array.isArray(inner)
+        // As pairs, since an object puts keys that look like numbers first.
+        ? { pairs: Object.entries(inner).sort(([a], [b]) => a < b ? -1 : 1) }
+        : inner,
+  );
+}
+
+/**
+ * Whether only the newer of two runs needs keeping, so that asking over and
+ * over does not fill the ledger: when a decider twice did not answer, or a rule
+ * was told the same. What an AI answered is always kept.
+ */
+function supersedes(a: Entry, b: Entry): boolean {
+  const [one, other] = [a.receipt, b.receipt];
+  return one !== undefined && other !== undefined &&
+    a.question === b.question && one.type === other.type &&
+    one.behavior === other.behavior &&
+    a.answered !== undefined && a.answered === b.answered &&
+    (!a.answered || a.by.kind === "rule" && b.by.kind === "rule" &&
+        canonical(one.inputs) === canonical(other.inputs));
+}
+
+/** The entries with one more run, unless that very run is there already. */
+function withRun(entries: readonly Entry[], next: Entry): Entry[] {
+  const { behavior, type, name, version, createdAt } = next.receipt!;
+  const recorded = entries.some(({ question, receipt }) =>
+    question === next.question && receipt?.behavior === behavior &&
+    receipt.type === type && receipt.name === name &&
+    receipt.version === version && receipt.createdAt === createdAt
+  );
+  if (recorded) return [...entries];
+  const last = entries.find((entry) => supersedes(next, entry));
+  if (!last) return [...entries, next];
+  // An older run recorded late must not hide what a newer one said.
+  const newer = decidedWhen(next) < decidedWhen(last) ? last : next;
+  return [
+    ...entries.filter((entry) => entry !== last),
+    { ...newer, times: (last.times ?? 1) + 1 },
+  ];
+}
+
+function differs(answers: readonly Entry[]): boolean {
+  return new Set(answers.map(({ outcome }) => outcome)).size > 1;
+}
+
+/**
+ * What one decider's answers about a version come to, in the order it gave
+ * them. An AI can answer the same question differently, so all its answers
+ * count and the least sure one stands: asking again never makes it surer. A
+ * rule gives the same answer to the same facts, so its latest one stands,
+ * unless what callers told it made the difference.
+ */
+function combined(
+  question: Question,
+  answers: readonly Entry[],
+): Weighed & { from: readonly Entry[] } {
+  const latest = answers.at(-1)!;
+  const { id } = latest.by;
+  const disagreeing = (from: readonly Entry[], when: string) => ({
+    outcome: NEEDS_PERSON,
+    why: `${id} gave different answers ${when}: ${
+      [...new Set(from.map(({ outcome }) => outcome))].join(", ")
+    }`,
+    blockers: latest.blockers ?? [],
+    from,
+  });
+  if (answers.some(({ by }) => by.kind === "agent")) {
+    if (differs(answers)) return disagreeing(answers, "when asked again");
+    const leastSure = answers.reduce((least, answer) =>
+      (answer.confidence ?? -1) <= (least.confidence ?? -1) ? answer : least
+    );
+    return { ...weighed(question, leastSure), from: [leastSure] };
+  }
+  const byInputs = new Map(
+    answers.map((answer) => [canonical(answer.receipt?.inputs), answer]),
+  );
+  const each = [...byInputs.values()];
+  if (differs(each)) return disagreeing(each, "for different inputs");
+  return { ...weighed(question, latest), from: [latest] };
+}
+
+/** Where a question stands, by what everybody whose word counts said. */
 function standing(
   name: string,
   question: Question,
   entries: readonly Entry[],
   item: string,
-): Outcome | undefined {
+): Standing {
   const about = entries.filter((entry) => entry.question === name);
+  // An entry from before 2026.12.23.4 does not say whether it is an answer.
+  const runs = about.filter(({ receipt, answered }) =>
+    receipt && answered !== undefined && counts(question, receipt, item)
+  ).toSorted((a, b) => {
+    const [first, second] = [decidedWhen(a), decidedWhen(b)];
+    return first < second ? -1 : first > second ? 1 : 0;
+  });
+  const deciders = [
+    ...Map.groupBy(
+      runs,
+      ({ receipt }) => `${receipt!.type} ${receipt!.behavior}`,
+    ).values(),
+  ].map((all) => ({
+    last: all.at(-1)!,
+    answers: all.filter(({ answered }) => answered),
+  }));
+  const answered = deciders.filter(({ answers }) => answers.length > 0);
+  const asked = {
+    attempts: runs.reduce((sum, { times = 1 }) => sum + times, 0),
+    unanswered: deciders.filter(({ last }) => !last.answered)
+      .map(({ last }) => last),
+  };
+
   const override = about.findLast(({ kind }) => kind === "override");
   if (override) {
     const { outcome, reason, by } = override;
     const known = [NEEDS_PERSON, ...question.outcomes].includes(outcome);
-    return {
+    const decided: Outcome = {
       outcome: known ? outcome : NEEDS_PERSON,
       why: known
         ? `${by.id} says ${outcome}: ${reason}`
@@ -313,22 +452,32 @@ function standing(
       from: [override],
       blockers: [],
     };
+    return { ...asked, by: [by], decided, soFar: decided };
   }
-  const answers = about.filter(({ receipt }) =>
-    receipt && counts(question, receipt, item)
-  );
-  if (answers.length === 0) return undefined;
-  const all = answers.map((answer) => weighed(question, answer));
+  const by = answered.map(({ answers }) => answers.at(-1)!.by);
+  if (answered.length === 0) return { ...asked, by };
+  const all = answered.map(({ answers }) => combined(question, answers));
   const agreed = new Set(all.map(({ outcome }) => outcome)).size === 1;
-  return {
+  const soFar: Outcome = {
     outcome: agreed ? all[0].outcome : NEEDS_PERSON,
     why: (agreed ? "" : "The deciders do not agree: ") +
       all.map(({ why }) => why).join("; "),
     source: "decider",
-    at: oldestOf(answers.map(decidedWhen))!,
-    from: answers,
+    at: oldestOf(answered.map(({ answers }) => decidedWhen(answers.at(-1)!)))!,
+    from: all.flatMap(({ from }) => from),
     blockers: all.flatMap(({ blockers }) => blockers),
   };
+  // One that was asked and never answered might have disagreed.
+  const complete = answered.length === deciders.length;
+  return { ...asked, by, soFar, ...(complete ? { decided: soFar } : {}) };
+}
+
+/** Why a question is still open. */
+function openBecause({ unanswered }: Standing): string {
+  if (unanswered.length === 0) return "nobody whose answer counts was asked";
+  return unanswered.map(({ by, reason }) =>
+    `${by.id} did not answer: ${reason ?? "it gave no reason"}`
+  ).join("; ");
 }
 
 /** What has been decided about a subject, for a gate to read. */
@@ -343,22 +492,26 @@ function judge(
     .map(([name, question]) =>
       [name, standing(name, question, entries, subject.id)] as const
     );
-  const decided = stands.flatMap(([name, stand]) =>
-    stand ? [[name, stand] as const] : []
+  const decided = stands.flatMap(([name, { decided }]) =>
+    decided ? [[name, decided] as const] : []
   );
   return {
     summary: {
       outcomes: Object.fromEntries(
         decided.map(([name, { outcome }]) => [name, outcome]),
       ),
-      missing: stands.filter(([, stand]) => !stand).map(([name]) => name),
+      missing: stands.filter(([, { decided }]) => !decided)
+        .map(([name]) => name),
       decidedAt: Object.fromEntries(
         decided.map(([name, { at }]) => [name, at]),
       ),
       overridden: decided.filter(([, { source }]) => source === "override")
         .map(([name]) => name),
+      attempts: Object.fromEntries(
+        stands.map(([name, { attempts }]) => [name, attempts]),
+      ),
     },
-    judgedAt: oldestOf(stands.map(([, stand]) => stand?.at)),
+    judgedAt: oldestOf(stands.map(([, { decided }]) => decided?.at)),
   };
 }
 
@@ -400,13 +553,17 @@ async function answerFrom(
     );
   }
   const { outcome } = answer.data;
+  if (!answer.data.answered && outcome !== NEEDS_PERSON) {
+    throw receiptRefused(receipt, `did not answer, yet says "${outcome}"`);
+  }
   if (outcome !== NEEDS_PERSON && !outcomes.includes(outcome)) {
     throw receiptRefused(
       receipt,
       `answers "${outcome}"; the outcomes are ${outcomes.join(", ")}`,
     );
   }
-  return { ...answer.data, receipt: record.receipt };
+  const { inputs, ...said } = answer.data;
+  return { ...said, receipt: { ...record.receipt, inputs } };
 }
 
 function requireAllowed(
@@ -441,7 +598,7 @@ const done = () => ({ dataHandles: [] });
 /** What was decided about a subject, by which rule, AI or person, and why. */
 export const model = {
   type: "@swamp/factory/decision",
-  version: "2026.12.23.3",
+  version: "2026.12.23.4",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -451,6 +608,11 @@ export const model = {
     toVersion: "2026.12.23.3",
     description:
       "After a repin, open accepts only the settings in force; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.4",
+    description:
+      "Answers recorded before no longer count, so ask open questions again, with upgraded deciders; settings and overrides stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -514,22 +676,11 @@ export const model = {
           at: new Date().toISOString(),
         };
         const entries = await store.entries(context, subject);
-        const last = entries.find(({ kind, question, receipt }) =>
-          kind === "answer" && question === args.question &&
-          receipt?.behavior === answer.receipt.behavior &&
-          receipt.type === answer.receipt.type
-        );
-        // An older run recorded late must not hide what a newer one said.
-        const outdated = last && decidedWhen(next) < decidedWhen(last);
         await report(
           context,
           settings,
           subject,
-          () =>
-            outdated ? Promise.resolve() : store.save(context, subject, [
-              ...entries.filter((entry) => entry !== last),
-              next,
-            ]),
+          () => store.save(context, subject, withRun(entries, next)),
         );
         return done();
       },
@@ -568,7 +719,7 @@ export const model = {
           );
         }
         const entries = await store.entries(context, subject);
-        const stands = standing(
+        const { soFar } = standing(
           args.question,
           question,
           entries,
@@ -578,7 +729,7 @@ export const model = {
         requireAllowed(rules, attribution, {
           question: args.question,
           outcome,
-          current: stands?.outcome ?? null,
+          current: soFar?.outcome ?? null,
           subject,
         });
         const next: Entry = {
@@ -587,8 +738,8 @@ export const model = {
           outcome,
           reason,
           ...attribution,
-          // Its own copy: a decider asked again replaces its answer.
-          replaced: (stands?.from ?? []).map((entry) => ({
+          // Its own copy: a decider asked again may change what stands.
+          replaced: (soFar?.from ?? []).map((entry) => ({
             outcome: entry.outcome,
             by: entry.by,
             ...(entry.confidence === undefined
@@ -626,13 +777,20 @@ export const model = {
           await store.entries(context, subject),
           subject.id,
         );
+        const { decided, by, attempts, unanswered } = stands;
         const handle = await context.writeResource("view", "outcome-main", {
           ...args,
-          outcome: stands?.outcome ?? NEEDS_PERSON,
-          why: stands?.why ?? "nobody whose answer counts was asked",
-          source: stands?.source ?? "none",
-          by: stands?.from.map(({ by }) => by) ?? [],
-          blockers: stands?.blockers ?? [],
+          outcome: decided?.outcome ?? NEEDS_PERSON,
+          why: decided?.why ?? openBecause(stands),
+          source: decided?.source ?? "none",
+          by,
+          blockers: decided?.blockers ?? [],
+          attempts,
+          unanswered: unanswered.map((entry) => ({
+            by: entry.by,
+            reason: entry.reason ?? null,
+            at: decidedWhen(entry),
+          })),
         });
         return { dataHandles: [handle] };
       },

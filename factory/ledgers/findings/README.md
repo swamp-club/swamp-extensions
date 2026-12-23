@@ -69,12 +69,14 @@ that compares work with its plan needs it, since a justified difference has to
 be accepted by someone:
 
 ```yaml
-acceptWhen: 'actor.kind == "person" && finding.severity != "critical"'
+acceptWhen: 'actor.initiatedBy in ["user:sam", "user:ann"] && finding.severity != "critical"'
 ```
 
-`actor` has `kind`, `id`, `verified` and, when swamp knows it, `initiatedBy`. A
-caller can claim to be anyone, so compare `actor.initiatedBy` when it matters. A
-rule that cannot be evaluated takes the safe side.
+**Name people by `actor.initiatedBy`.** That is who signed in, as swamp recorded
+it. `actor.kind` and `actor.id` are what the caller says, so an agent can claim
+to be a person. Swamp cannot tell an agent that uses your sign-in from you, so
+give agents their own. A rule that cannot be evaluated, as when `initiatedBy` is
+not known, takes the safe side: nobody may.
 
 A disposition holds for one version. On the next, the finding is open again and
 shows what was decided as `previousDisposition`. When a checker runs again on

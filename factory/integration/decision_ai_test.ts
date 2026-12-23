@@ -33,7 +33,7 @@ Deno.test("an AI that is away or unsure keeps the gate shut, until a person deci
       return (await repo.summary(item, "decision", "plan")).outcomes;
     };
     const person = { [question]: "needs_person" };
-    assertEquals(await ask({ unavailable: true }), person);
+    assertEquals(await ask({ unavailable: true }), {});
     await repo.refused(item, "demo_automate", {}, SHUT);
     assertEquals(await ask({ confidence: 0.6 }), person);
     await repo.refused(item, "demo_automate", {}, SHUT);
@@ -50,14 +50,14 @@ Deno.test("an AI that is away or unsure keeps the gate shut, until a person deci
     const { subjects } = await repo.data(ledger, "view-main") as {
       subjects: { entries: Record<string, unknown>[] }[];
     };
-    const [override, away] = subjects[0].entries;
+    const [override, away] = subjects[0].entries.slice(-2);
     const [{ confidence, by }] = override.replaced as Record<string, unknown>[];
     assertEquals([confidence, by], [
       0.6,
       { kind: "agent", id: decider, model: "oracle-1" },
     ]);
-    assertEquals([away.outcome, away.reason], [
-      "needs_person",
+    assertEquals([away.answered, away.reason], [
+      false,
       "503 from the model",
     ]);
     await repo.run(item, "demo_automate");

@@ -38,6 +38,10 @@ Deno.test("a gate opens on what a rule decided about this version", async () => 
       ]],
     );
     await ask({}); // the rule cannot read what it was not given
+    await repo.run(ledger, "outcome", { subject, question });
+    const same = await repo.data(ledger, "outcome-main");
+    assertEquals([same.outcome, same.attempts], ["needs_person", 2]);
+    assertEquals((same.unanswered as unknown[]).length, 1);
     await shut();
 
     await repo.run(item, "set_field", { name: "area", value: "docs" });

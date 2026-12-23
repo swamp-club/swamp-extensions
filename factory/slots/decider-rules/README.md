@@ -68,14 +68,25 @@ off it was.
 
 ## When it asks for a person
 
-The outcome is `needs_person` when:
+**It answers `needs_person`** when no rule holds, or the one that does has
+`needs_person` as its `outcome`.
 
-- no rule holds, or the one that does has `needs_person` as its `outcome`;
-- a condition cannot be evaluated, such as one that reads an input nobody gave.
-  Rules after it are not tried, since that one might have held. Guard what can
-  be missing: `"area" in item.fields && item.fields.area == "docs"`;
+**It does not answer** when:
+
+- a condition cannot be evaluated, such as one that reads an input nobody gave
+  or a note no ledger has written yet. Rules after it are not tried, since that
+  one might have held;
 - there are no rules for the question;
 - the item could not be read, or the ledger did not take the answer.
+
+Its run record then has `answered: false`, and the ledger keeps the question
+open, so ask again when the input or the note is there. A condition that tests
+first, such as `"lines" in inputs && inputs.lines <= 500`, is false instead.
+Then maybe no rule holds, and that is an answer.
+
+The latest answer replaces the one before. But if callers gave different
+`inputs` for one version and it came out differently, the ledger asks for a
+person.
 
 ## Methods
 
@@ -128,4 +139,6 @@ either.
 - **An answer proves your rules were used** only when the ledger allows this
   decider by name and you opened it first. With a type alone, it proves the
   type.
-- **`inputs` are saved** with the run, so keep secrets out of them.
+- **`inputs` are saved** with the run and in the ledger, in the clear, so keep
+  secrets out of them. One whose name ends like a secret's, such as `token` or
+  `api_key`, is refused. Only names are checked.
