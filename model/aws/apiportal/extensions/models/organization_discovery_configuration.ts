@@ -105,8 +105,7 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   DiscoverySources: z.array(z.enum(["API_GATEWAY", "ELB", "CLOUDFRONT"]))
-    .describe("The AWS services whose resources are scanned to discover APIs.")
-    .optional(),
+    .describe("The sources APIs are discovered from.").optional(),
   DiscoveryFilters: z.object({
     ExclusionFilters: ExclusionFiltersSchema.describe(
       "Resources matching any of these filters are excluded from discovery.",
@@ -115,7 +114,7 @@ const GlobalArgsSchema = z.object({
       "Only resources matching any of these filters are included in discovery.",
     ).optional(),
   }).describe(
-    "Scopes organization-wide discovery. Exactly one of ExclusionFilters or InclusionFilters is set.",
+    "The accounts or organizational units included in or excluded from discovery.",
   ).optional(),
   DiscoveryFeatures: z.array(z.enum(["AI_DISCOVERY"])).describe(
     "Optional discovery capabilities to enable.",
@@ -148,8 +147,7 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   DiscoverySources: z.array(z.enum(["API_GATEWAY", "ELB", "CLOUDFRONT"]))
-    .describe("The AWS services whose resources are scanned to discover APIs.")
-    .optional(),
+    .describe("The sources APIs are discovered from.").optional(),
   DiscoveryFilters: z.object({
     ExclusionFilters: ExclusionFiltersSchema.describe(
       "Resources matching any of these filters are excluded from discovery.",
@@ -158,7 +156,7 @@ const InputsSchema = z.object({
       "Only resources matching any of these filters are included in discovery.",
     ).optional(),
   }).describe(
-    "Scopes organization-wide discovery. Exactly one of ExclusionFilters or InclusionFilters is set.",
+    "The accounts or organizational units included in or excluded from discovery.",
   ).optional(),
   DiscoveryFeatures: z.array(z.enum(["AI_DISCOVERY"])).describe(
     "Optional discovery capabilities to enable.",
@@ -187,7 +185,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal OrganizationDiscoveryConfiguration. Registered at `@swamp/aws/apiportal/organization-discovery-configuration`. */
 export const model = {
   type: "@swamp/aws/apiportal/organization-discovery-configuration",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

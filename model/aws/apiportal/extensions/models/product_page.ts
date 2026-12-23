@@ -65,15 +65,15 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe("The identifier of the parent Product.").optional(),
+    .describe("The identifier of the product.").optional(),
   DisplayContent: z.object({
     Title: z.string().min(1).max(255).describe(
-      "The title of the product page.",
+      "The page title, from 1 to 255 characters.",
     ),
     Body: z.string().min(1).max(32768).describe(
-      "Markdown-formatted body of the product page.",
+      "The Markdown body of the page, from 1 to 32,768 characters.",
     ),
-  }).describe("The displayed content of the product page.").optional(),
+  }).describe("The title and body of the page.").optional(),
   Tags: z.array(TagSchema).describe(
     "The tags associated with the product page.",
   ).optional(),
@@ -100,14 +100,15 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe("The identifier of the parent Product.").optional(),
+    .describe("The identifier of the product.").optional(),
   DisplayContent: z.object({
-    Title: z.string().min(1).max(255).describe("The title of the product page.")
-      .optional(),
-    Body: z.string().min(1).max(32768).describe(
-      "Markdown-formatted body of the product page.",
+    Title: z.string().min(1).max(255).describe(
+      "The page title, from 1 to 255 characters.",
     ).optional(),
-  }).describe("The displayed content of the product page.").optional(),
+    Body: z.string().min(1).max(32768).describe(
+      "The Markdown body of the page, from 1 to 32,768 characters.",
+    ).optional(),
+  }).describe("The title and body of the page.").optional(),
   Tags: z.array(TagSchema).describe(
     "The tags associated with the product page.",
   ).optional(),
@@ -132,7 +133,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal ProductPage. Registered at `@swamp/aws/apiportal/product-page`. */
 export const model = {
   type: "@swamp/aws/apiportal/product-page",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

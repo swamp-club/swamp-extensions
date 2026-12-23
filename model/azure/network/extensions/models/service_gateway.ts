@@ -52,6 +52,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -70,6 +71,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -88,6 +90,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -106,6 +109,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -124,6 +128,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -142,6 +147,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -169,6 +175,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -196,6 +203,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -223,6 +231,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -250,6 +259,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -268,6 +278,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -286,6 +297,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -308,6 +320,7 @@ const RESOURCE: ResourceDescriptor = {
       "serviceGatewayName": "name",
     },
     "knownApiVersions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -3159,7 +3172,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/serviceGateways. Registered at `@swamp/azure/network/service-gateway`. */
 export const model = {
   type: "@swamp/azure/network/service-gateway",
-  version: "2026.12.21.2",
+  version: "2026.12.23.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -3174,6 +3187,11 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.23.1",
+      description: "API versions added: 2026-07-01",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

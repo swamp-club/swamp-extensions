@@ -57,6 +57,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -119,6 +120,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -181,6 +183,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -234,6 +237,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -296,6 +300,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -358,6 +363,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -420,6 +426,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -489,6 +496,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -554,6 +562,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -579,6 +588,7 @@ const RESOURCE: ResourceDescriptor = {
       "azureFirewallName": "name",
     },
     "knownApiVersions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -852,6 +862,31 @@ const RESOURCE: ResourceDescriptor = {
         null,
       ],
       [
+        "properties.hubIPAddresses.publicIPv6s",
+        "2026-07-01",
+        null,
+      ],
+      [
+        "properties.hubIPAddresses.publicIPv6s.addresses",
+        "2025-05-01",
+        null,
+      ],
+      [
+        "properties.hubIPAddresses.publicIPv6s.addresses[].address",
+        "2025-05-01",
+        null,
+      ],
+      [
+        "properties.hubIPAddresses.publicIPv6s.count",
+        "2025-05-01",
+        null,
+      ],
+      [
+        "properties.hubIPAddresses.privateIPv6Address",
+        "2026-07-01",
+        null,
+      ],
+      [
         "properties.sku",
         "2019-08-01",
         null,
@@ -1119,6 +1154,12 @@ const HubIPAddressesInput = z.object({
   "privateIPAddress": z.string().describe(
     "Private IP Address associated with azure firewall.",
   ).nullish(),
+  "publicIPv6s": HubPublicIPAddressesInput.describe(
+    "Public IPv6 addresses associated with azure firewall. This field is optional.",
+  ).nullish(),
+  "privateIPv6Address": z.string().describe(
+    "Private IPv6 Address associated with azure firewall.",
+  ).nullish(),
 });
 
 const AzureFirewallSkuInput = z.object({
@@ -1307,6 +1348,8 @@ const HubPublicIPAddressesCreate: z.ZodType = z.object({
 const HubIPAddressesCreate: z.ZodType = z.object({
   "publicIPs": HubPublicIPAddressesCreate.nullish(),
   "privateIPAddress": z.string().nullish(),
+  "publicIPv6s": HubPublicIPAddressesCreate.nullish(),
+  "privateIPv6Address": z.string().nullish(),
 });
 
 const AzureFirewallSkuCreate: z.ZodType = z.object({
@@ -1584,6 +1627,12 @@ const HubIPAddresses = z.looseObject({
   "privateIPAddress": z.string().describe(
     "Private IP Address associated with azure firewall.",
   ).nullish(),
+  "publicIPv6s": HubPublicIPAddresses.describe(
+    "Public IPv6 addresses associated with azure firewall. This field is optional.",
+  ).nullish(),
+  "privateIPv6Address": z.string().describe(
+    "Private IPv6 Address associated with azure firewall.",
+  ).nullish(),
 });
 
 const AzureFirewallIpGroups = z.looseObject({
@@ -1745,7 +1794,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/azureFirewalls. Registered at `@swamp/azure/network/azure-firewall`. */
 export const model = {
   type: "@swamp/azure/network/azure-firewall",
-  version: "2026.12.21.2",
+  version: "2026.12.23.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1760,6 +1809,12 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.23.1",
+      description:
+        "API versions added: 2026-07-01. Nested fields added: properties.hubIPAddresses.publicIPv6s, properties.hubIPAddresses.privateIPv6Address",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

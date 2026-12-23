@@ -45,12 +45,13 @@ const OPS: Record<string, OpDescriptor> = {
     "verb": "PUT",
     "path":
       "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkSecurityPerimeters/{networkSecurityPerimeterName}",
-    "lro": false,
+    "lro": true,
     "query": [],
     "bodyFields": null,
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -78,6 +79,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -105,6 +107,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -136,6 +139,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -172,6 +176,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -208,6 +213,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -239,6 +245,7 @@ const RESOURCE: ResourceDescriptor = {
       "networkSecurityPerimeterName": "name",
     },
     "knownApiVersions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -276,14 +283,34 @@ const RESOURCE: ResourceDescriptor = {
         "2024-07-01",
         null,
       ],
+      [
+        "properties.createMode",
+        "2026-07-01",
+        null,
+      ],
+      [
+        "properties.remotePerimeterId",
+        "2026-07-01",
+        null,
+      ],
     ],
   },
   read: OPS.get,
 };
 
-const NetworkSecurityPerimeterPropertiesInput = z.object({});
+const NetworkSecurityPerimeterPropertiesInput = z.object({
+  "createMode": z.string().describe(
+    "The perimeter creation mode. When omitted, the createMode is set to Default. This property cannot be changed after creation. Known values: Default, GeoLinkedPerimeter. Set at create; cannot change.",
+  ).nullish(),
+  "remotePerimeterId": z.string().describe(
+    'The resource ID of the primary network security perimeter in another region for which the geo-linked perimeter is created. Required when createMode is GeoLinkedPerimeter and empty for a primary perimeter. The source/primary perimeter can itself be a geo-linked perimeter. This property cannot be changed after creation. E.g. "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkSecurityPerimeters/{networkSecurityPerimeterName}" Set at create; cannot change.',
+  ).nullish(),
+});
 
-const NetworkSecurityPerimeterPropertiesCreate: z.ZodType = z.object({});
+const NetworkSecurityPerimeterPropertiesCreate: z.ZodType = z.object({
+  "createMode": z.string().nullish(),
+  "remotePerimeterId": z.string().nullish(),
+});
 
 const SystemData = z.looseObject({
   "createdBy": z.string().describe("The identity that created the resource.")
@@ -310,6 +337,12 @@ const NetworkSecurityPerimeterProperties = z.looseObject({
   ).nullish(),
   "perimeterGuid": z.string().describe(
     "perimeter guid of the network security perimeter.",
+  ).nullish(),
+  "createMode": z.string().describe(
+    "The perimeter creation mode. When omitted, the createMode is set to Default. This property cannot be changed after creation.",
+  ).nullish(),
+  "remotePerimeterId": z.string().describe(
+    'The resource ID of the primary network security perimeter in another region for which the geo-linked perimeter is created. Required when createMode is GeoLinkedPerimeter and empty for a primary perimeter. The source/primary perimeter can itself be a geo-linked perimeter. This property cannot be changed after creation. E.g. "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkSecurityPerimeters/{networkSecurityPerimeterName}"',
   ).nullish(),
 });
 
@@ -380,7 +413,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Network/networkSecurityPerimeters. Registered at `@swamp/azure/network/network-security-perimeter`. */
 export const model = {
   type: "@swamp/azure/network/network-security-perimeter",
-  version: "2026.12.21.2",
+  version: "2026.12.23.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -395,6 +428,12 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.23.1",
+      description:
+        "API versions added: 2026-07-01. Nested fields added: properties.createMode, properties.remotePerimeterId",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

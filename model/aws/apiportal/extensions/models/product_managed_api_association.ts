@@ -53,7 +53,7 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
     .describe(
-      "The identifier of the product. The product must use CUSTOM API selection.",
+      "The identifier of the product to associate the Managed APIs with.",
     ),
   ManagedApiIds: z.array(
     z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$")),
@@ -76,7 +76,7 @@ const InputsSchema = z.object({
   region: z.string().optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
     .describe(
-      "The identifier of the product. The product must use CUSTOM API selection.",
+      "The identifier of the product to associate the Managed APIs with.",
     ).optional(),
   ManagedApiIds: z.array(
     z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$")),
@@ -104,7 +104,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal ProductManagedApiAssociation. Registered at `@swamp/aws/apiportal/product-managed-api-association`. */
 export const model = {
   type: "@swamp/aws/apiportal/product-managed-api-association",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

@@ -50,6 +50,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -106,6 +107,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -162,6 +164,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -218,6 +221,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -274,6 +278,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -334,6 +339,7 @@ const RESOURCE: ResourceDescriptor = {
       "policyName": "name",
     },
     "knownApiVersions": [
+      "2026-07-01",
       "2026-05-01",
       "2026-03-01",
       "2026-01-01",
@@ -1429,6 +1435,9 @@ const ApplicationGatewayProbeHealthResponseMatch: z.ZodType = z.looseObject({
 const ApplicationGatewayProbePropertiesFormat: z.ZodType = z.looseObject({
   "protocol": z.string().describe("The protocol used for the probe.").nullish(),
   "host": z.string().describe("Host name to send the probe to.").nullish(),
+  "serverNameIndication": z.string().describe(
+    "Server name indication for TLS protocol probe.",
+  ).nullish(),
   "path": z.string().describe(
     "Relative path of probe. Valid path starts from '/'. Probe is sent to <Protocol>://<host>:<port><path>.",
   ).nullish(),
@@ -1455,6 +1464,9 @@ const ApplicationGatewayProbePropertiesFormat: z.ZodType = z.looseObject({
   ).nullish(),
   "enableProbeProxyProtocolHeader": z.boolean().describe(
     "Whether to send Proxy Protocol header along with the Health Probe over TCP or TLS protocol. Default value is false.",
+  ).nullish(),
+  "pickServerNameIndicationFromBackendSettings": z.boolean().describe(
+    "Whether to pick server name indication from the backend settings for Tls protocol. Default value is true.",
   ).nullish(),
   "provisioningState": z.string().describe(
     "The provisioning state of the probe resource.",
@@ -3165,6 +3177,15 @@ const ApplicationGatewayBackendSettingsPropertiesFormat: z.ZodType = z
     "enableL4ClientIpPreservation": z.boolean().describe(
       "Whether to send Proxy Protocol header to backend servers over TCP or TLS protocols. Default value is false.",
     ).nullish(),
+    "pickServerNameIndicationFromBackendAddress": z.boolean().describe(
+      "Whether to pick server name indication from the backend server name for Tls protocol. Default value is false.",
+    ).nullish(),
+    "validateCertChainAndExpiry": z.boolean().describe(
+      "Verify or skip both chain and expiry validations of the certificate on the backend server. Default is set to true.",
+    ).nullish(),
+    "validateSNI": z.boolean().describe(
+      "When enabled, verifies if the Common Name of the certificate provided by the backend server matches the Server Name Indication (SNI) value. Default value is true.",
+    ).nullish(),
     "provisioningState": z.string().describe(
       "The provisioning state of the backend HTTP settings resource.",
     ).nullish(),
@@ -4373,7 +4394,7 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/network/application-gateway-web-application-firewall-policy",
-  version: "2026.12.21.2",
+  version: "2026.12.23.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -4388,6 +4409,11 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.23.1",
+      description: "API versions added: 2026-07-01",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

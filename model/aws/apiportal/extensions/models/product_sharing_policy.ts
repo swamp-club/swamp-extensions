@@ -62,11 +62,9 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe(
-      "The identifier of the parent Product. Singleton key for this CFN type.",
-    ),
+    .describe("The identifier of the product."),
   PolicyDocument: z.string().min(1).max(409600).describe(
-    "JSON IAM-style resource-based policy document. Size limit raised to 409,600 chars per RAM's recommended public-policy onboarding guidance.",
+    "The sharing policy as a JSON resource policy document.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags associated with the product sharing policy.",
@@ -87,11 +85,9 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe(
-      "The identifier of the parent Product. Singleton key for this CFN type.",
-    ).optional(),
+    .describe("The identifier of the product.").optional(),
   PolicyDocument: z.string().min(1).max(409600).describe(
-    "JSON IAM-style resource-based policy document. Size limit raised to 409,600 chars per RAM's recommended public-policy onboarding guidance.",
+    "The sharing policy as a JSON resource policy document.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags associated with the product sharing policy.",
@@ -117,7 +113,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal ProductSharingPolicy. Registered at `@swamp/aws/apiportal/product-sharing-policy`. */
 export const model = {
   type: "@swamp/aws/apiportal/product-sharing-policy",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

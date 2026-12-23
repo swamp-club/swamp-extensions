@@ -104,6 +104,23 @@ const GlobalArgsSchema = z.object({
     .describe(
       "The collection of log types to be exported provided by the customer. Should only be one of the three supported log types: userlog, useractivitylog and connectionlog",
     ).optional(),
+  SystemTableIntegration: z.object({
+    SystemTables: z.array(
+      z.string().min(1).regex(
+        new RegExp("^([Aa][Ll][Ll]|[Ss][Yy][Ss]_[A-Za-z0-9_]+)$"),
+      ),
+    ).describe(
+      'The SYS_* system tables to publish, for example sys_query_history. Use ["all"] on its own to publish every supported system table, including ones added later. This list is the full set: on each stack update, tables turned on outside the template are turned off, and listed tables turned off outside the template are turned back on.',
+    ),
+    Granularity: z.enum(["namespace", "account"]).describe(
+      "Where published rows are stored. namespace (default) gives this namespace its own tables. account shares tables with other data warehouses in the same account and Region.",
+    ).optional(),
+    KmsKeyId: z.string().describe(
+      "The AWS KMS key ARN or ID used to encrypt the published tables. Defaults to Amazon S3 managed keys (SSE-S3). This can't be changed after the tables exist. A key ID and the ARN of the same key count as the same value; an alias does not. The key policy must allow the Redshift system tables service (systemtables.redshift.amazonaws.com) and S3 Tables maintenance (maintenance.s3tables.amazonaws.com) to use the key.",
+    ).optional(),
+  }).describe(
+    "Publishes Amazon Redshift system tables to Amazon S3 Tables. Remove this property to stop publishing. Data already published is kept.",
+  ).optional(),
   ManageAdminPassword: z.boolean().describe(
     "If true, Amazon Redshift uses AWS Secrets Manager to manage the namespace's admin credentials. You can't use adminUserPassword if manageAdminPassword is true. If manageAdminPassword is false or not set, Amazon Redshift uses adminUserPassword for the admin user account's password.",
   ).optional(),
@@ -145,6 +162,12 @@ const StateSchema = z.object({
   IamRoles: z.array(z.string()).optional(),
   KmsKeyId: z.string().optional(),
   LogExports: z.array(z.string()).optional(),
+  SystemTableIntegration: z.object({
+    SystemTables: z.array(z.string()),
+    Granularity: z.string(),
+    KmsKeyId: z.string(),
+    S3TableNamespace: z.string(),
+  }).partial().optional(),
   ManageAdminPassword: z.boolean().optional(),
   Namespace: z.object({
     NamespaceArn: z.string(),
@@ -209,6 +232,23 @@ const InputsSchema = z.object({
     .describe(
       "The collection of log types to be exported provided by the customer. Should only be one of the three supported log types: userlog, useractivitylog and connectionlog",
     ).optional(),
+  SystemTableIntegration: z.object({
+    SystemTables: z.array(
+      z.string().min(1).regex(
+        new RegExp("^([Aa][Ll][Ll]|[Ss][Yy][Ss]_[A-Za-z0-9_]+)$"),
+      ),
+    ).describe(
+      'The SYS_* system tables to publish, for example sys_query_history. Use ["all"] on its own to publish every supported system table, including ones added later. This list is the full set: on each stack update, tables turned on outside the template are turned off, and listed tables turned off outside the template are turned back on.',
+    ).optional(),
+    Granularity: z.enum(["namespace", "account"]).describe(
+      "Where published rows are stored. namespace (default) gives this namespace its own tables. account shares tables with other data warehouses in the same account and Region.",
+    ).optional(),
+    KmsKeyId: z.string().describe(
+      "The AWS KMS key ARN or ID used to encrypt the published tables. Defaults to Amazon S3 managed keys (SSE-S3). This can't be changed after the tables exist. A key ID and the ARN of the same key count as the same value; an alias does not. The key policy must allow the Redshift system tables service (systemtables.redshift.amazonaws.com) and S3 Tables maintenance (maintenance.s3tables.amazonaws.com) to use the key.",
+    ).optional(),
+  }).describe(
+    "Publishes Amazon Redshift system tables to Amazon S3 Tables. Remove this property to stop publishing. Data already published is kept.",
+  ).optional(),
   ManageAdminPassword: z.boolean().describe(
     "If true, Amazon Redshift uses AWS Secrets Manager to manage the namespace's admin credentials. You can't use adminUserPassword if manageAdminPassword is true. If manageAdminPassword is false or not set, Amazon Redshift uses adminUserPassword for the admin user account's password.",
   ).optional(),
@@ -260,7 +300,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for RedshiftServerless Namespace. Registered at `@swamp/aws/redshiftserverless/namespace`. */
 export const model = {
   type: "@swamp/aws/redshiftserverless/namespace",
-  version: "2026.11.08.2",
+  version: "2026.12.23.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -344,6 +384,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.23.1",
+      description: "Added: SystemTableIntegration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

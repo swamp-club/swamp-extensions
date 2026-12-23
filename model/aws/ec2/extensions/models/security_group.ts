@@ -117,6 +117,9 @@ const GlobalArgsSchema = z.object({
   GroupName: z.string().describe("The name of the security group.").optional(),
   VpcId: z.string().describe("The ID of the VPC for the security group.")
     .optional(),
+  MaxRules: z.number().int().min(1).max(1000).describe(
+    "Overrides the account-level quota for the maximum number of inbound or outbound rules in this security group.",
+  ).optional(),
   SecurityGroupIngress: z.array(IngressSchema).describe(
     "The inbound rules associated with the security group. There is a short interruption during which you cannot connect to the security group.",
   ).optional(),
@@ -131,6 +134,7 @@ const StateSchema = z.object({
   GroupDescription: z.string().optional(),
   GroupName: z.string().optional(),
   VpcId: z.string().optional(),
+  MaxRules: z.number().optional(),
   Id: z.string(),
   SecurityGroupIngress: z.array(IngressStateSchema).optional(),
   SecurityGroupEgress: z.array(EgressStateSchema).optional(),
@@ -151,6 +155,9 @@ const InputsSchema = z.object({
   GroupName: z.string().describe("The name of the security group.").optional(),
   VpcId: z.string().describe("The ID of the VPC for the security group.")
     .optional(),
+  MaxRules: z.number().int().min(1).max(1000).describe(
+    "Overrides the account-level quota for the maximum number of inbound or outbound rules in this security group.",
+  ).optional(),
   SecurityGroupIngress: z.array(IngressSchema).describe(
     "The inbound rules associated with the security group. There is a short interruption during which you cannot connect to the security group.",
   ).optional(),
@@ -180,7 +187,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 SecurityGroup. Registered at `@swamp/aws/ec2/security-group`. */
 export const model = {
   type: "@swamp/aws/ec2/security-group",
-  version: "2026.11.08.2",
+  version: "2026.12.23.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -250,6 +257,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.23.1",
+      description: "Added: MaxRules",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

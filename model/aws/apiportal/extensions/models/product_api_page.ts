@@ -39,20 +39,19 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const IdentifierPartsSchema = z.object({
-  Path: z.string().min(1).max(4096).describe(
-    "The route path within the source-service resource.",
-  ),
-  Method: z.string().min(1).max(20).describe("The HTTP method of the route."),
+  Path: z.string().min(1).max(4096).describe("The request path of the API."),
+  Method: z.string().min(1).max(20).describe("The HTTP method of the API."),
   ResourceArn: z.string().min(20).max(2048).describe(
-    "ARN of the source-service resource (API Gateway RestApi+Stage, ALB, or CloudFront distribution).",
+    "The ARN of the resource that serves the API.",
   ),
 });
 
 const DisplayContentOverridesSchema = z.object({
-  ApiUrl: z.string().min(1).max(1024).describe("Override for the API URL.")
-    .optional(),
+  ApiUrl: z.string().min(1).max(1024).describe(
+    "The invoke URL shown on the page and used by Try-It.",
+  ).optional(),
   OperationName: z.string().min(1).max(255).describe(
-    "Override for the operation name.",
+    "The operation name shown as the page title, from 1 to 255 characters.",
   ).optional(),
   Body: z.string().min(1).max(32768).describe(
     "Override for the documentation body.",
@@ -98,26 +97,24 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe("The identifier of the parent Product.").optional(),
+    .describe("The identifier of the product.").optional(),
   ManagedApiId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe("Identifier of the Managed API this page documents.").optional(),
+    .describe("The identifier of the Managed API.").optional(),
   ApiId: z.object({
-    IdentifierParts: IdentifierPartsSchema,
-  }).describe(
-    "The route (Path + Method) on the source-service resource, resolved from the Managed API's signature. One ResourceArn covers API Gateway, ALB, and CloudFront.",
-  ).optional(),
+    IdentifierParts: IdentifierPartsSchema.describe(
+      "The resource, method, and path that identify the API.",
+    ),
+  }).describe("The API the page documents.").optional(),
   DisplayContent: z.object({
     Overrides: DisplayContentOverridesSchema.describe(
-      "Customer-supplied overrides for the service-rendered API documentation.",
+      "Replace the generated content with your own.",
     ).optional(),
     None: z.record(z.string(), z.unknown()).describe(
-      "Marker selecting the default service-rendered content with no overrides.",
+      "Use the content generated from the Managed API.",
     ).optional(),
-  }).describe(
-    "Three-mode content: write with either Overrides or None; the service populates ApiUrl, OperationName and Body on Read.",
-  ).optional(),
+  }).describe("The content shown on the page.").optional(),
   TryItState: z.enum(["ENABLED", "DISABLED"]).describe(
-    "Whether the interactive TryIt UI is enabled for this API.",
+    "Whether Try-It is enabled on the page.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags associated with the product API page.",
@@ -158,26 +155,24 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe("The identifier of the parent Product.").optional(),
+    .describe("The identifier of the product.").optional(),
   ManagedApiId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe("Identifier of the Managed API this page documents.").optional(),
+    .describe("The identifier of the Managed API.").optional(),
   ApiId: z.object({
-    IdentifierParts: IdentifierPartsSchema.optional(),
-  }).describe(
-    "The route (Path + Method) on the source-service resource, resolved from the Managed API's signature. One ResourceArn covers API Gateway, ALB, and CloudFront.",
-  ).optional(),
+    IdentifierParts: IdentifierPartsSchema.describe(
+      "The resource, method, and path that identify the API.",
+    ).optional(),
+  }).describe("The API the page documents.").optional(),
   DisplayContent: z.object({
     Overrides: DisplayContentOverridesSchema.describe(
-      "Customer-supplied overrides for the service-rendered API documentation.",
+      "Replace the generated content with your own.",
     ).optional(),
     None: z.record(z.string(), z.unknown()).describe(
-      "Marker selecting the default service-rendered content with no overrides.",
+      "Use the content generated from the Managed API.",
     ).optional(),
-  }).describe(
-    "Three-mode content: write with either Overrides or None; the service populates ApiUrl, OperationName and Body on Read.",
-  ).optional(),
+  }).describe("The content shown on the page.").optional(),
   TryItState: z.enum(["ENABLED", "DISABLED"]).describe(
-    "Whether the interactive TryIt UI is enabled for this API.",
+    "Whether Try-It is enabled on the page.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags associated with the product API page.",
@@ -203,7 +198,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal ProductApiPage. Registered at `@swamp/aws/apiportal/product-api-page`. */
 export const model = {
   type: "@swamp/aws/apiportal/product-api-page",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

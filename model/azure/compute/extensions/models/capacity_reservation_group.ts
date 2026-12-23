@@ -45,7 +45,7 @@ const OPS: Record<string, OpDescriptor> = {
     "verb": "PUT",
     "path":
       "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Compute/capacityReservationGroups/{capacityReservationGroupName}",
-    "lro": false,
+    "lro": true,
     "query": [],
     "bodyFields": null,
     "bodyArg": null,
@@ -106,7 +106,7 @@ const OPS: Record<string, OpDescriptor> = {
     "verb": "PATCH",
     "path":
       "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Compute/capacityReservationGroups/{capacityReservationGroupName}",
-    "lro": false,
+    "lro": true,
     "query": [],
     "bodyFields": null,
     "bodyArg": null,
@@ -441,6 +441,13 @@ const CapacityReservationGroupProperties = z.looseObject({
   "reservationType": z.string().describe(
     "Indicates the type of capacity reservation. Allowed values are 'Block' for block capacity reservations that enable a VM to consume capacity only from this capacity block when it is associated using a capacity reservation group, 'Targeted' for reservations that enable a VM to consume capacity from an explicitly associated capacity reservation group and fall back to the publicly available capacity if the reservation is full, and 'Open' for reservations that a VM consumes when it is eligible from an implicitly associated capacity reservation group with the matching VM size and zone without associating that capacity reservation group and fall back to the publicly available capacity if the reservation is full. The reservation type is immutable and cannot be changed after the capacity reservation group is created.",
   ).nullish(),
+  "provisioningState": z.union([
+    z.string(),
+    z.literal("Creating"),
+    z.literal("Updating"),
+    z.literal("Deleting"),
+  ]).describe("The provisioning state, which only appears in the response.")
+    .nullish(),
 });
 
 const CapacityReservationGroup = z.looseObject({
@@ -514,7 +521,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/capacityReservationGroups. Registered at `@swamp/azure/compute/capacity-reservation-group`. */
 export const model = {
   type: "@swamp/azure/compute/capacity-reservation-group",
-  version: "2026.12.21.2",
+  version: "2026.12.23.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -529,6 +536,12 @@ export const model = {
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.23.1",
+      description:
+        "Descriptions or types updated from the specs; stored attributes need no change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -39,39 +39,56 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const CognitoConfigSchema = z.object({
-  AppClientId: z.string().min(1).max(256).describe("The app client ID."),
-  UserPoolArn: z.string().min(20).max(2048).describe("The user pool ARN."),
+  AppClientId: z.string().min(1).max(256).describe(
+    "The ID of the user pool app client the portal uses.",
+  ),
+  IdentityPoolId: z.string().min(1).max(64).regex(
+    new RegExp("^[\\w-]+:[0-9a-f-]+$"),
+  ).describe(
+    "The ID of the Cognito identity pool. Required only for fine-grained access control.",
+  ).optional(),
+  UserPoolArn: z.string().min(20).max(2048).describe(
+    "The ARN of the Cognito user pool.",
+  ),
   UserPoolDomain: z.string().min(20).max(2048).describe(
-    "The user pool domain.",
+    "The domain of the user pool's hosted sign-in pages.",
   ),
 });
 
 const AuthorizationConfigSchema = z.object({
   CognitoConfig: CognitoConfigSchema.describe(
-    "The configuration for using Amazon Cognito user pools to control access to your portal.",
+    "Readers sign in through an Amazon Cognito user pool.",
   ).optional(),
   None: z.record(z.string(), z.unknown()).describe(
-    "Provide no authorization for your portal. This makes your portal publicly accessible on the web.",
+    "The portal is public and readers do not sign in.",
   ).optional(),
 });
 
 const CustomColorsSchema = z.object({
-  AccentColor: z.string().min(1).max(16),
-  BackgroundColor: z.string().min(1).max(16),
-  ErrorValidationColor: z.string().min(1).max(16),
-  HeaderColor: z.string().min(1).max(16),
-  NavigationColor: z.string().min(1).max(16),
-  TextColor: z.string().min(1).max(16),
+  AccentColor: z.string().min(1).max(16).describe(
+    "The color of links, buttons, and other highlighted elements.",
+  ),
+  BackgroundColor: z.string().min(1).max(16).describe(
+    "The page background color.",
+  ),
+  ErrorValidationColor: z.string().min(1).max(16).describe(
+    "The color of error and validation messages.",
+  ),
+  HeaderColor: z.string().min(1).max(16).describe("The header color."),
+  NavigationColor: z.string().min(1).max(16).describe(
+    "The navigation pane color.",
+  ),
+  TextColor: z.string().min(1).max(16).describe("The text color."),
 });
 
 const PortalThemeSchema = z.object({
-  CustomColors: CustomColorsSchema.describe(
-    "Represents custom colors for a published portal.",
-  ),
+  CustomColors: CustomColorsSchema.describe("The colors used in the portal."),
 });
 
 const ACMManagedSchema = z.object({
-  CertificateArn: z.string().min(10).max(2048).describe("The certificate ARN."),
+  CertificateArn: z.string().min(10).max(2048).describe(
+    "The ARN of the ACM certificate for the domain. The certificate must be in us-east-1, issued, not private, and must cover the domain name.",
+  ),
   DomainName: z.string().min(3).max(256).describe("The domain name."),
 });
 
@@ -82,6 +99,7 @@ const TagSchema = z.object({
 
 const CognitoConfigStateSchema = z.object({
   AppClientId: z.string(),
+  IdentityPoolId: z.string(),
   UserPoolArn: z.string(),
   UserPoolDomain: z.string(),
 }).partial();
@@ -136,35 +154,36 @@ const GlobalArgsSchema = z.object({
       "Exactly one of the members is set: None for no authorization, or CognitoConfig for Amazon Cognito.",
     ),
     FineGrainedAccessControl: z.enum(["ENABLED", "DISABLED"]).describe(
-      "Whether fine-grained access control is enforced for the portal. No default: the template states the posture explicitly.",
+      "Whether access to individual products in the portal is controlled per reader.",
     ),
-  }).describe("Represents an authorization configuration for a portal.")
-    .optional(),
+  }).describe(
+    "How readers sign in to the portal, and whether fine-grained access control is on.",
+  ).optional(),
   PortalContent: z.object({
     Description: z.string().min(0).max(1024).describe(
-      "A description of the portal.",
+      "A description of the portal, up to 1024 characters.",
     ).optional(),
     DisplayName: z.string().min(3).max(255).describe(
-      "The display name for the portal.",
+      "The name shown in the portal, from 3 to 255 characters.",
     ),
-    Theme: PortalThemeSchema.describe("Defines the theme for a portal."),
-  }).describe(
-    "Contains the content that is visible to portal consumers including the themes, display names, and description.",
-  ).optional(),
+    Theme: PortalThemeSchema.describe("The colors and logo of the portal."),
+  }).describe("The portal's display name, description, and theme.").optional(),
   EndpointConfiguration: z.object({
     ACMManaged: ACMManagedSchema.describe(
-      "Represents a domain name and certificate for a portal.",
+      "Serve the portal on your own domain, using a certificate from AWS Certificate Manager.",
     ).optional(),
     None: z.record(z.string(), z.unknown()).describe(
-      "Provide no authorization for your portal. This makes your portal publicly accessible on the web.",
+      "Serve the portal only on its default domain.",
     ).optional(),
-  }).describe("Represents an endpoint configuration for a portal.").optional(),
-  LogoUri: z.string().min(0).max(1092).describe("The logo URI").optional(),
+  }).describe("The domain configuration of the portal.").optional(),
+  LogoUri: z.string().min(0).max(1092).describe(
+    "The S3 location of the portal logo, in the form s3://bucket/key.",
+  ).optional(),
   IncludedProductArns: z.array(z.string().min(20).max(2048)).describe(
-    "The ARNs of the products included in the portal.",
+    "The ARNs of the products the portal includes.",
   ).optional(),
   RumAppMonitorName: z.string().min(0).max(255).describe(
-    "The name of the Amazon CloudWatch RUM app monitor.",
+    "The name of the CloudWatch RUM app monitor that collects reader telemetry for the portal.",
   ).optional(),
   Tags: z.array(TagSchema).describe("The tags associated with a portal.")
     .optional(),
@@ -217,36 +236,37 @@ const InputsSchema = z.object({
       "Exactly one of the members is set: None for no authorization, or CognitoConfig for Amazon Cognito.",
     ).optional(),
     FineGrainedAccessControl: z.enum(["ENABLED", "DISABLED"]).describe(
-      "Whether fine-grained access control is enforced for the portal. No default: the template states the posture explicitly.",
+      "Whether access to individual products in the portal is controlled per reader.",
     ).optional(),
-  }).describe("Represents an authorization configuration for a portal.")
-    .optional(),
+  }).describe(
+    "How readers sign in to the portal, and whether fine-grained access control is on.",
+  ).optional(),
   PortalContent: z.object({
     Description: z.string().min(0).max(1024).describe(
-      "A description of the portal.",
+      "A description of the portal, up to 1024 characters.",
     ).optional(),
     DisplayName: z.string().min(3).max(255).describe(
-      "The display name for the portal.",
+      "The name shown in the portal, from 3 to 255 characters.",
     ).optional(),
-    Theme: PortalThemeSchema.describe("Defines the theme for a portal.")
+    Theme: PortalThemeSchema.describe("The colors and logo of the portal.")
       .optional(),
-  }).describe(
-    "Contains the content that is visible to portal consumers including the themes, display names, and description.",
-  ).optional(),
+  }).describe("The portal's display name, description, and theme.").optional(),
   EndpointConfiguration: z.object({
     ACMManaged: ACMManagedSchema.describe(
-      "Represents a domain name and certificate for a portal.",
+      "Serve the portal on your own domain, using a certificate from AWS Certificate Manager.",
     ).optional(),
     None: z.record(z.string(), z.unknown()).describe(
-      "Provide no authorization for your portal. This makes your portal publicly accessible on the web.",
+      "Serve the portal only on its default domain.",
     ).optional(),
-  }).describe("Represents an endpoint configuration for a portal.").optional(),
-  LogoUri: z.string().min(0).max(1092).describe("The logo URI").optional(),
+  }).describe("The domain configuration of the portal.").optional(),
+  LogoUri: z.string().min(0).max(1092).describe(
+    "The S3 location of the portal logo, in the form s3://bucket/key.",
+  ).optional(),
   IncludedProductArns: z.array(z.string().min(20).max(2048)).describe(
-    "The ARNs of the products included in the portal.",
+    "The ARNs of the products the portal includes.",
   ).optional(),
   RumAppMonitorName: z.string().min(0).max(255).describe(
-    "The name of the Amazon CloudWatch RUM app monitor.",
+    "The name of the CloudWatch RUM app monitor that collects reader telemetry for the portal.",
   ).optional(),
   Tags: z.array(TagSchema).describe("The tags associated with a portal.")
     .optional(),
@@ -271,7 +291,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal Portal. Registered at `@swamp/aws/apiportal/portal`. */
 export const model = {
   type: "@swamp/aws/apiportal/portal",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

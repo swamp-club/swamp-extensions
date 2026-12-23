@@ -38,10 +38,24 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const RuleFilterSchema = z.object({
+  Key: z.enum(["RESOURCE_ARN", "HOST", "METHOD", "PATH", "PORT", "ACCOUNT"])
+    .describe("The Managed API attribute to match on."),
+  Values: z.array(z.string().min(1).max(4096).regex(new RegExp("^\\S+$")))
+    .describe(
+      "The values to match. The filter matches when the attribute equals any of them.",
+    ),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128),
   Value: z.string().min(0).max(256),
 });
+
+const RuleFilterStateSchema = z.object({
+  Key: z.string(),
+  Values: z.array(z.string()),
+}).partial();
 
 const TagStateSchema = z.object({
   Key: z.string(),
@@ -65,17 +79,20 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   DisplayName: z.string().min(1).max(255).describe(
-    "The display name of the product.",
+    "The name of the product, from 1 to 255 characters.",
   ).optional(),
   Description: z.string().min(0).max(1024).describe(
-    "A description of the product.",
+    "A description of the product, up to 1024 characters.",
   ).optional(),
   ApiSelectionConfiguration: z.object({
-    ApiSelectionMode: z.enum(["CUSTOM"]).describe(
+    ApiSelectionMode: z.enum(["CUSTOM", "RULE_BASED"]).describe(
       "The mode used to select APIs for the product.",
     ),
+    RuleFilters: z.array(RuleFilterSchema).describe(
+      "The filters that select the product's Managed APIs.",
+    ).optional(),
   }).describe(
-    "Configuration controlling how APIs are selected for the product.",
+    "How Managed APIs are selected for a product. With CUSTOM, you associate APIs yourself. With RULE_BASED, the APIs that match RuleFilters are selected.",
   ).optional(),
   Tags: z.array(TagSchema).describe("The tags associated with the product.")
     .optional(),
@@ -88,7 +105,9 @@ const StateSchema = z.object({
   Description: z.string().optional(),
   ApiSelectionConfiguration: z.object({
     ApiSelectionMode: z.string(),
+    RuleFilters: z.array(RuleFilterStateSchema),
   }).partial().optional(),
+  Status: z.string().optional(),
   UpdatedAt: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
@@ -102,17 +121,20 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   DisplayName: z.string().min(1).max(255).describe(
-    "The display name of the product.",
+    "The name of the product, from 1 to 255 characters.",
   ).optional(),
   Description: z.string().min(0).max(1024).describe(
-    "A description of the product.",
+    "A description of the product, up to 1024 characters.",
   ).optional(),
   ApiSelectionConfiguration: z.object({
-    ApiSelectionMode: z.enum(["CUSTOM"]).describe(
+    ApiSelectionMode: z.enum(["CUSTOM", "RULE_BASED"]).describe(
       "The mode used to select APIs for the product.",
     ).optional(),
+    RuleFilters: z.array(RuleFilterSchema).describe(
+      "The filters that select the product's Managed APIs.",
+    ).optional(),
   }).describe(
-    "Configuration controlling how APIs are selected for the product.",
+    "How Managed APIs are selected for a product. With CUSTOM, you associate APIs yourself. With RULE_BASED, the APIs that match RuleFilters are selected.",
   ).optional(),
   Tags: z.array(TagSchema).describe("The tags associated with the product.")
     .optional(),
@@ -137,7 +159,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal Product. Registered at `@swamp/aws/apiportal/product`. */
 export const model = {
   type: "@swamp/aws/apiportal/product",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -250,7 +279,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          undefined,
+          ["ApiSelectionConfiguration/ApiSelectionMode"],
           credentials,
         );
         const handle = await context.writeResource(

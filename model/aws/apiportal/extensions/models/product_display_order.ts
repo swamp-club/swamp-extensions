@@ -40,9 +40,7 @@ import type { AwsCredentials } from "./_lib/aws.ts";
 
 const SectionSchema = z.object({
   SectionName: z.string().min(1).max(255),
-  ProductApiPageArns: z.array(z.string().min(20).max(2048)).describe(
-    "Ordered ProductApiPage ARNs shown under this section. Required; use an empty list for a placeholder section.",
-  ),
+  ProductApiPageArns: z.array(z.string().min(20).max(2048)),
 });
 
 const SectionStateSchema = z.object({
@@ -64,18 +62,12 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe(
-      "The identifier of the parent Product. Singleton key for this CFN type.",
-    ),
+    .describe("The identifier of the product."),
   OverviewPageArn: z.string().min(20).max(2048).describe(
-    "ARN of the ProductPage rendered as the overview/landing page.",
+    "The ARN of the product page shown as the product overview.",
   ).optional(),
-  ProductPageArns: z.array(z.string().min(20).max(2048)).describe(
-    "Top-level ProductPage ARNs in display order.",
-  ).optional(),
-  Contents: z.array(SectionSchema).describe(
-    "Sectioned arrangement of ProductApiPage ARNs.",
-  ).optional(),
+  ProductPageArns: z.array(z.string().min(20).max(2048)).optional(),
+  Contents: z.array(SectionSchema).optional(),
 });
 
 const StateSchema = z.object({
@@ -93,18 +85,12 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   ProductId: z.string().min(10).max(30).regex(new RegExp("^[a-z0-9]+$"))
-    .describe(
-      "The identifier of the parent Product. Singleton key for this CFN type.",
-    ).optional(),
+    .describe("The identifier of the product.").optional(),
   OverviewPageArn: z.string().min(20).max(2048).describe(
-    "ARN of the ProductPage rendered as the overview/landing page.",
+    "The ARN of the product page shown as the product overview.",
   ).optional(),
-  ProductPageArns: z.array(z.string().min(20).max(2048)).describe(
-    "Top-level ProductPage ARNs in display order.",
-  ).optional(),
-  Contents: z.array(SectionSchema).describe(
-    "Sectioned arrangement of ProductApiPage ARNs.",
-  ).optional(),
+  ProductPageArns: z.array(z.string().min(20).max(2048)).optional(),
+  Contents: z.array(SectionSchema).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -126,7 +112,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal ProductDisplayOrder. Registered at `@swamp/aws/apiportal/product-display-order`. */
 export const model = {
   type: "@swamp/aws/apiportal/product-display-order",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

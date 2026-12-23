@@ -47,6 +47,38 @@ const TagSchema = z.object({
   ),
 });
 
+const NodeGroupSchema = z.object({
+  InstanceModes: z.array(
+    z.enum([
+      "PRIMARY",
+      "STANDBY",
+      "REPLICA",
+      "INGEST",
+      "QUERY",
+      "COMPACT",
+      "PROCESS",
+    ]),
+  ).describe("The modes performed by nodes in this group."),
+  Count: z.number().int().min(1).max(13).describe(
+    "The number of nodes in this group.",
+  ),
+  InstanceType: z.enum([
+    "db.influx.medium",
+    "db.influx.large",
+    "db.influx.xlarge",
+    "db.influx.2xlarge",
+    "db.influx.4xlarge",
+    "db.influx.8xlarge",
+    "db.influx.12xlarge",
+    "db.influx.16xlarge",
+    "db.influx.24xlarge",
+  ]).describe("The compute instance type used by nodes in this group."),
+});
+
+const InfluxDBv3EnterpriseDeploymentConfigurationSchema = z.object({
+  NodeGroups: z.array(NodeGroupSchema),
+});
+
 const MemberModeCountStateSchema = z.object({
   Mode: z.string(),
   Count: z.number(),
@@ -55,6 +87,16 @@ const MemberModeCountStateSchema = z.object({
 const TagStateSchema = z.object({
   Value: z.string(),
   Key: z.string(),
+}).partial();
+
+const NodeGroupStateSchema = z.object({
+  InstanceModes: z.array(z.string()),
+  Count: z.number(),
+  InstanceType: z.string(),
+}).partial();
+
+const InfluxDBv3EnterpriseDeploymentConfigurationStateSchema = z.object({
+  NodeGroups: z.array(NodeGroupStateSchema),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -167,6 +209,13 @@ const GlobalArgsSchema = z.object({
       "The preferred maintenance window in format ddd:HH:MM-ddd:HH:MM.",
     ),
   }).describe("The maintenance schedule for the InfluxDB cluster.").optional(),
+  DeploymentConfiguration: z.object({
+    InfluxDBv3Enterprise: InfluxDBv3EnterpriseDeploymentConfigurationSchema
+      .describe(
+        "The node-group topology for an InfluxDB V3 Enterprise cluster.",
+      ),
+  }).describe("The node-group topology for an InfluxDB V3 Enterprise cluster.")
+    .optional(),
 });
 
 const StateSchema = z.object({
@@ -208,6 +257,10 @@ const StateSchema = z.object({
   MaintenanceSchedule: z.object({
     Timezone: z.string(),
     PreferredMaintenanceWindow: z.string(),
+  }).partial().optional(),
+  DeploymentConfiguration: z.object({
+    InfluxDBv3Enterprise:
+      InfluxDBv3EnterpriseDeploymentConfigurationStateSchema,
   }).partial().optional(),
 }).passthrough();
 
@@ -314,6 +367,13 @@ const InputsSchema = z.object({
       "The preferred maintenance window in format ddd:HH:MM-ddd:HH:MM.",
     ).optional(),
   }).describe("The maintenance schedule for the InfluxDB cluster.").optional(),
+  DeploymentConfiguration: z.object({
+    InfluxDBv3Enterprise: InfluxDBv3EnterpriseDeploymentConfigurationSchema
+      .describe(
+        "The node-group topology for an InfluxDB V3 Enterprise cluster.",
+      ).optional(),
+  }).describe("The node-group topology for an InfluxDB V3 Enterprise cluster.")
+    .optional(),
 });
 
 const _credentialKeys = new Set([
@@ -335,7 +395,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Timestream InfluxDBCluster. Registered at `@swamp/aws/timestream/influx-dbcluster`. */
 export const model = {
   type: "@swamp/aws/timestream/influx-dbcluster",
-  version: "2026.11.08.1",
+  version: "2026.12.23.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -410,6 +470,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.23.1",
+      description: "Added: DeploymentConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

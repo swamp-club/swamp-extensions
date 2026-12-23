@@ -69,9 +69,7 @@ const GlobalArgsSchema = z.object({
       new RegExp(
         "^arn:aws[a-z\\-]*:[a-z0-9\\-]+:[a-z0-9\\-]*:([0-9]{12})?:.+$",
       ),
-    ).describe(
-      "ARN of the source-service resource (API Gateway stage, load balancer, or CloudFront distribution).",
-    ),
+    ).describe("The ARN of the resource that serves the API."),
     Method: z.enum([
       "GET",
       "POST",
@@ -83,15 +81,13 @@ const GlobalArgsSchema = z.object({
       "OPTIONS",
     ]).describe("The HTTP method of the API."),
     Hostname: z.string().min(1).max(256).describe(
-      "The front-door hostname of the API.",
+      "The host name the API is served on.",
     ),
     Port: z.number().int().min(0).max(65535).describe(
-      "The port the API is served on.",
+      "The port the API listens on, from 0 to 65535.",
     ),
-    Path: z.string().min(1).max(4096).describe("The route path of the API."),
-  }).describe(
-    "Identifies a discovered API by its source resource, method, hostname, port, and path.",
-  ).optional(),
+    Path: z.string().min(1).max(4096).describe("The request path of the API."),
+  }).describe("The attributes that identify the API.").optional(),
   Tags: z.array(TagSchema).describe("The tags associated with the managed API.")
     .optional(),
 });
@@ -124,9 +120,7 @@ const InputsSchema = z.object({
       new RegExp(
         "^arn:aws[a-z\\-]*:[a-z0-9\\-]+:[a-z0-9\\-]*:([0-9]{12})?:.+$",
       ),
-    ).describe(
-      "ARN of the source-service resource (API Gateway stage, load balancer, or CloudFront distribution).",
-    ).optional(),
+    ).describe("The ARN of the resource that serves the API.").optional(),
     Method: z.enum([
       "GET",
       "POST",
@@ -138,16 +132,14 @@ const InputsSchema = z.object({
       "OPTIONS",
     ]).describe("The HTTP method of the API.").optional(),
     Hostname: z.string().min(1).max(256).describe(
-      "The front-door hostname of the API.",
+      "The host name the API is served on.",
     ).optional(),
     Port: z.number().int().min(0).max(65535).describe(
-      "The port the API is served on.",
+      "The port the API listens on, from 0 to 65535.",
     ).optional(),
-    Path: z.string().min(1).max(4096).describe("The route path of the API.")
+    Path: z.string().min(1).max(4096).describe("The request path of the API.")
       .optional(),
-  }).describe(
-    "Identifies a discovered API by its source resource, method, hostname, port, and path.",
-  ).optional(),
+  }).describe("The attributes that identify the API.").optional(),
   Tags: z.array(TagSchema).describe("The tags associated with the managed API.")
     .optional(),
 });
@@ -171,7 +163,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal ManagedApi. Registered at `@swamp/aws/apiportal/managed-api`. */
 export const model = {
   type: "@swamp/aws/apiportal/managed-api",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

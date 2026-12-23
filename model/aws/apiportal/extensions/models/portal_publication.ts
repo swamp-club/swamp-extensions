@@ -51,14 +51,12 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  PortalArn: z.string().min(20).max(2048).describe(
-    "The ARN of the parent portal that this PortalPublication targets.",
-  ),
+  PortalArn: z.string().min(20).max(2048).describe("The ARN of the portal."),
   ChangeToken: z.string().min(1).max(4096).describe(
-    "Customer-supplied change-trigger string. Any change forces a republish on UpdateHandler. Customers may set this to a literal token, a CFN parameter, or a Fn::Sub-composed string (for example, a concatenation of dependent resources' UpdatedAt attributes) to chain republish through CFN's dependency graph.",
+    "Customer-supplied change-trigger string. Any change forces a republish on UpdateHandler. Customers may set this to a literal token or to a Fn::Sub-composed string (for example, a concatenation of dependent resources' UpdatedAt attributes).",
   ).optional(),
   Description: z.string().min(0).max(1024).describe(
-    "A description of the changes made in this published version. Forwarded to PublishPortal.description.",
+    "A description of this publish request, up to 1024 characters.",
   ).optional(),
 });
 
@@ -75,14 +73,13 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  PortalArn: z.string().min(20).max(2048).describe(
-    "The ARN of the parent portal that this PortalPublication targets.",
-  ).optional(),
+  PortalArn: z.string().min(20).max(2048).describe("The ARN of the portal.")
+    .optional(),
   ChangeToken: z.string().min(1).max(4096).describe(
-    "Customer-supplied change-trigger string. Any change forces a republish on UpdateHandler. Customers may set this to a literal token, a CFN parameter, or a Fn::Sub-composed string (for example, a concatenation of dependent resources' UpdatedAt attributes) to chain republish through CFN's dependency graph.",
+    "Customer-supplied change-trigger string. Any change forces a republish on UpdateHandler. Customers may set this to a literal token or to a Fn::Sub-composed string (for example, a concatenation of dependent resources' UpdatedAt attributes).",
   ).optional(),
   Description: z.string().min(0).max(1024).describe(
-    "A description of the changes made in this published version. Forwarded to PublishPortal.description.",
+    "A description of this publish request, up to 1024 characters.",
   ).optional(),
 });
 
@@ -105,7 +102,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for APIPortal PortalPublication. Registered at `@swamp/aws/apiportal/portal-publication`. */
 export const model = {
   type: "@swamp/aws/apiportal/portal-publication",
-  version: "2026.11.24.1",
+  version: "2026.12.23.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
