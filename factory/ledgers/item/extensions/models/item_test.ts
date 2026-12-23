@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertRejects } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { RealItem } from "../../testing/suite_item.ts";
 import { errorCodeOf } from "./_lib/factory/errors.ts";
 import { model } from "./item.ts";
@@ -162,6 +162,27 @@ Deno.test("item: advance returns the subject even when nothing changed", async (
   }
 });
 
+Deno.test("item: a version says since when it is current", async () => {
+  const item = new RealItem("wi-1");
+  const at = async (args: Record<string, unknown> = {}) => {
+    await new Promise((resolve) => setTimeout(resolve, 3));
+    const result = await item.call({
+      definition: "wi-1",
+      method: "advance",
+      arguments: { kind: "plan", digest: "v1", ...args },
+    });
+    assert(result.ok);
+    return String(
+      result.resources.find((r) => r.name === "subject-plan")?.attributes?.at,
+    );
+  };
+  const first = await at();
+  assertEquals(await at(), first);
+  const again = await at({ newRound: true });
+  assert(again > first, `${again} is not after ${first}`);
+  assert(await at({ digest: "v2" }) > again);
+});
+
 Deno.test("item: a note is kept whole, and refused unless its subject is current", async () => {
   const item = new RealItem("wi-1");
   const v1 = await item.advance("plan", "v1");
@@ -255,12 +276,14 @@ Deno.test("item: only its own ledgers may write a note", async () => {
     from("@swamp/factory/evidence", "wi-1-findings"),
     from(kit, "wi-2-findings"),
     from("@local/approval", "wi-1-decision", "decision"),
+    from("@local/approval", "wi-1-plan", "plan"),
   ];
   for (const run of refusals) await refused(run, "note_source_refused");
   assertEquals(item.noteOf("findings", "plan"), undefined);
   await from(kit, "wi-1-findings");
   await from("@swamp/factory/evidence", "wi-1-evidence", "evidence");
   await from("@swamp/factory/decision", "wi-1-decision", "decision");
+  await from("@swamp/factory/plan", "wi-1-plan", "plan");
   await from("@local/approval", "wi-1-approval", "approval");
 });
 
@@ -288,6 +311,7 @@ Deno.test("item: a run cannot bring its own note sources", async () => {
     "@swamp/factory/findings",
     "@swamp/factory/evidence",
     "@swamp/factory/decision",
+    "@swamp/factory/plan",
     "@local/mine",
   ]);
 

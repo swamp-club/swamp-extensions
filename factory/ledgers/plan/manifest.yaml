@@ -1,0 +1,25 @@
+manifestVersion: 1
+name: "@swamp/factory/plan"
+version: "2026.12.23.1"
+license: "AGPL-3.0-or-later"
+description: |
+  How the work will be done, version by version.
+
+  A plan is a text and a list of named steps. The ledger refuses one that lacks
+  a step your team requires, such as a rollback, and makes each new version the
+  item's current one, so reviews and approvals of the last one stop counting.
+  It can write the plan to a file, for your checkers to review as they are.
+
+  One of the parts for building your own factory on swamp. See the README for
+  its methods, settings and a process to copy.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - plan.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - plan
+platforms: []
+dependencies: []

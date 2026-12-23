@@ -58,6 +58,17 @@ export async function filesOf(
   );
 }
 
+/** A README's own extension files, by the name in their first line. */
+export async function filesInReadme(
+  readme = "README.md",
+): Promise<Record<string, string>> {
+  const text = await Deno.readTextFile(join(FACTORY, readme));
+  const file = /^```ts\n\/\/ extensions\/models\/(\w+\.ts)\n([\s\S]*?)^```$/gm;
+  return Object.fromEntries(
+    [...text.matchAll(file)].map(([, name, source]) => [name, source]),
+  );
+}
+
 /** Waits until `done`, and fails after a minute and a half. */
 export async function until(
   what: string,
@@ -139,6 +150,7 @@ export class Repo {
         "ledgers/findings",
         "ledgers/evidence",
         "ledgers/decision",
+        "ledgers/plan",
         "slots/checker-command",
         "slots/checker-lens",
         "slots/decider-rules",

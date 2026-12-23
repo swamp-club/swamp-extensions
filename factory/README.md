@@ -64,7 +64,7 @@ and takes **your rules** and **your data** on top.
 | Ledger          | Extension                    | Keeps                                                                                                         |
 | --------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | **item**        | `@swamp/factory/item`        | The thing being worked on: an issue, an incident, a request. Carries the notes other ledgers write for gates. |
-| **plan**        | `@swamp/factory/plan`        | How the work will be done, version by version, and afterwards whether each step was done.                     |
+| **plan**        | `@swamp/factory/plan`        | How the work will be done, version by version. A changed plan voids the reviews of the last one.              |
 | **findings**    | `@swamp/factory/findings`    | Problems found about something, with severity, who found them, and what was done about each.                  |
 | **evidence**    | `@swamp/factory/evidence`    | Facts about what happened: a check ran and passed, a PR was opened, a deploy succeeded.                       |
 | **decision**    | `@swamp/factory/decision`    | Choices made automatically: triage, which lane, safe to automate. Which model decided, and how sure it was.   |
@@ -74,6 +74,7 @@ and takes **your rules** and **your data** on top.
 | **outcome**     | `@swamp/factory/outcome`     | What happened after the work finished: it held up, was reverted, or came back.                                |
 
 Those that are ready have their own pages: [item](ledgers/item/README.md),
+[plan](ledgers/plan/README.md), with a process to copy,
 [findings](ledgers/findings/README.md), [evidence](ledgers/evidence/README.md)
 and [decision](ledgers/decision/README.md).
 
@@ -564,6 +565,20 @@ these conditions for you are planned.
   answer is still good. To decide again about the same content, `advance` with
   `newRound`. A stage asks only while nobody has answered: the
   [decision README](ledgers/decision/README.md#in-a-workflow) shows how.
+- **Keep facts a gate depends on out of a decider's `inputs`.** Whoever asks
+  first picks them, and a stage that skips an answered question keeps that
+  answer. Put such facts in the item's fields or in ledger notes, which deciders
+  read. Let a stage always ask its rule deciders, which costs nothing: different
+  `inputs` then end in `needs_person`. Let it skip only an AI that has answered.
+  Grant `decide` only to those you trust to supply `inputs`.
+- **Give every step that is safe to repeat a `guard`.** After a crash swamp
+  continues a run only from a guarded step. In a workflow that takes a person's
+  answer the guard must never skip, or a crash drops an approval that was
+  accepted.
+- **A crash inside a transition needs a person.** Swamp cannot know what the
+  method did, so it refuses every later one with `lifecycle_transition_lost`.
+  Find out what happened, then say where the item is:
+  `swamp behavior lifecycle set acme-42 <state>`.
 - **An empty list has nothing to judge.** For a kind whose settings require
   nothing, `judgedAt` stays null until something is recorded, so leave the
   freshness condition out of its gate. Run the ledger's `summary` once so that

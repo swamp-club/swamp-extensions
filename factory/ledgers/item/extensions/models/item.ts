@@ -51,6 +51,7 @@ const KIT_LEDGERS = [
   "@swamp/factory/findings",
   "@swamp/factory/evidence",
   "@swamp/factory/decision",
+  "@swamp/factory/plan",
 ];
 
 /** As swamp writes a type, so an entry in another form cannot go unnoticed. */
@@ -101,6 +102,8 @@ const CurrentSchema = z.object({
   digest: z.string(),
   round: z.number().int().min(1),
   subject: z.string(),
+  /** When its round started. One from before 2026.12.23.5 has none. */
+  at: z.string().optional(),
 });
 
 /** Which ledgers have written a note about each kind of subject. */
@@ -255,7 +258,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.23.4",
+  version: "2026.12.23.5",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -268,6 +271,11 @@ export const model = {
   }, {
     toVersion: "2026.12.23.4",
     description: "Nothing changes here; the shared code it comes with is newer",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.5",
+    description:
+      "Takes notes from @swamp/factory/plan, which reserves the name plan, and says since when a version is current; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -390,7 +398,8 @@ export const model = {
             kinds: { ...kinds, [kind]: [] },
           });
         }
-        const next = { kind, digest, round, subject };
+        const at = new Date().toISOString();
+        const next = { kind, digest, round, subject, at };
         return done(
           await context.writeResource("subject", name, next),
           ...handles,

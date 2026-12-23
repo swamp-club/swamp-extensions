@@ -16,19 +16,8 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
 import { assertProcessConformance } from "../_shared/testing/process_conformance.ts";
-import { BUG, filesOf, Repo } from "./harness.ts";
+import { BUG, filesInReadme, filesOf, Repo } from "./harness.ts";
 import { FAIL, PASS } from "./reference/set_up.ts";
-
-/** The README's own extension files, by the name in their first line. */
-async function filesInReadme(): Promise<Record<string, string>> {
-  const readme = await Deno.readTextFile(
-    new URL("../README.md", import.meta.url),
-  );
-  const file = /^```ts\n\/\/ extensions\/models\/(\w+\.ts)\n([\s\S]*?)^```$/gm;
-  return Object.fromEntries(
-    [...readme.matchAll(file)].map(([, name, text]) => [name, text]),
-  );
-}
 
 Deno.test("the README's process loads as written and gates an item", async () => {
   const files = await filesInReadme();

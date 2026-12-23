@@ -86,6 +86,8 @@ export class LedgerHost {
     /** What it was created with, or what one run by type brings instead. */
     public settings: Record<string, unknown>,
     readonly item: SuiteItem,
+    /** The swamp repository, for a ledger that writes a file. */
+    readonly repoDir?: string,
   ) {}
 
   #context(method: string) {
@@ -123,6 +125,7 @@ export class LedgerHost {
         {
           ...context,
           initiatedBy,
+          repoDir: this.repoDir,
           runModel,
           readModelData: (behavior: string) =>
             Promise.resolve(latest(this.records.get(behavior) ?? [])),

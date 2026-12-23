@@ -292,6 +292,10 @@ const BROKEN: Record<string, [Process, string]> = {
     gate(`!${named}`),
     "without its current",
   ],
+  "takes any version of a plan": [
+    gate('size(self.data["note-plan-plan"].attributes.summary.missing) == 0'),
+    "reads a plan in",
+  ],
   "ignores missing verifiers": [
     gate(`${summary}.blocking == 0 && ${summary}.errored == 0`),
     "without checking missingVerifiers",

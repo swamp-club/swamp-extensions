@@ -129,7 +129,7 @@ const FRESH_DECISION = (() => {
 
 /**
  * Whether a condition that reads a note also requires that it is current. Asked
- * of gates that read a decision's outcomes only.
+ * only of gates that read a decision's outcomes or what a plan comes to.
  */
 function requiresCurrent(when: string, note: string): boolean {
   const read = `self.data["${note}"].attributes.current`
@@ -216,6 +216,11 @@ export function assertProcessConformance(
         !note.startsWith("note-decision-") || !/\boutcomes\b/.test(when) ||
           requiresCurrent(when, note),
         `gates: "${method}" reads a decision in "${note}" without its current, so one about an earlier version would count`,
+      );
+      assert(
+        !note.startsWith("note-plan-") || !/\bsummary\b/.test(when) ||
+          requiresCurrent(when, note),
+        `gates: "${method}" reads a plan in "${note}" without its current, so an earlier version would count`,
       );
       if (
         !note.startsWith("note-findings-") ||
