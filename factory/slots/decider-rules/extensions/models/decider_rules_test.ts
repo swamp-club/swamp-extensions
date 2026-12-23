@@ -185,3 +185,123 @@ Deno.test("decider-rules: refuses rules that could never work", async () => {
     assertEquals((await host.checkErrors()).length > 0, true, `${rules}`);
   }
 });
+
+Deno.test("decider-rules: says when no rule holds, and which caps do", async () => {
+  const area = (value: string) => ({
+    label: { check: `item.fields.area == "${value}"` },
+  });
+  /** What it saved, and what the real ledger made of that. */
+  const run = async (settings: Record<string, unknown>) => {
+    const outcomes = ["p1", "p2", "p3"];
+    const host = new DeciderHost({
+      model: decider,
+      question: "safe",
+      outcomes,
+      settings,
+    });
+    const deciders = [
+      { type: model.type, name: "decider" },
+      { type: "@acme/ai", name: "ai" },
+    ];
+    await host.decision.run({
+      method: "repin",
+      arguments: {
+        settings: {
+          questions: {
+            plan: {
+              safe: { outcomes, deciders, precedence: true, ranked: true },
+            },
+          },
+        },
+      },
+    });
+    await host.item.run("open", { title: "Fix it", fields: { area: "docs" } });
+    const subject = await host.item.advance("plan", "v1");
+    await host.decide(subject);
+    const { answered, outcome, details, reason } = host.lastRun;
+    const [entry] = await host.answers(subject) as unknown as Record<
+      string,
+      unknown
+    >[];
+    return {
+      saved: [answered, outcome, details],
+      kept: [entry.noRule, entry.atMost],
+      stands: await host.outcome(subject),
+      reason,
+    };
+  };
+  const caps = {
+    safe: [
+      { name: "docs", atMost: "p3", when: area("docs") },
+      { name: "code", atMost: "p1", when: area("code") },
+      { name: "all", atMost: "p2" },
+    ],
+  };
+  const atMost = [{ rule: "docs", outcome: "p3" }, {
+    rule: "all",
+    outcome: "p2",
+  }];
+  const no = { name: "no", outcome: "p1", when: area("code") };
+
+  const passed = await run({ questions: { safe: [no] } });
+  assertEquals(passed.saved, [true, "needs_person", {
+    noRule: true,
+    settingsVersion: 1,
+  }]);
+  assertEquals([passed.kept, passed.stands], [[true, undefined], undefined]);
+  // With caps, whether the question has rules too or not.
+  for (const questions of [{ safe: [no] }, {}]) {
+    const capped = await run({ questions, caps });
+    assertEquals(capped.saved, [true, "needs_person", {
+      noRule: true,
+      atMost,
+      settingsVersion: 1,
+    }]);
+    assertEquals([capped.kept, capped.stands], [[true, atMost], undefined]);
+  }
+  // A rule that decides, or asks for a person, saves neither.
+  for (const outcome of ["p1", "needs_person"]) {
+    const rules = { safe: [{ name: "always", outcome }] };
+    const decided = await run({ questions: rules, caps });
+    assertEquals(decided.saved, [true, outcome, { settingsVersion: 1 }]);
+    assertEquals(decided.stands, outcome);
+  }
+  // One it cannot evaluate might have held, so it does not answer.
+  const broken = await run({
+    questions: {},
+    caps: {
+      safe: [{ name: "x", atMost: "p2", when: { x: { check: "inputs.x" } } }],
+    },
+  });
+  assertEquals([broken.saved.slice(0, 2), broken.stands], [
+    [false, "needs_person"],
+    undefined,
+  ]);
+  // Nor does one that the question has no outcome for.
+  const unknown = await run({
+    questions: {},
+    caps: { safe: [{ name: "x", atMost: "p9" }] },
+  });
+  assertEquals([unknown.saved[0], unknown.stands], [false, undefined]);
+  assertEquals(String(unknown.reason).includes('caps at "p9"'), true);
+});
+
+Deno.test("decider-rules: refuses caps that could never work", async () => {
+  const cap = { name: "a", atMost: "p2" };
+  for (
+    const caps of [
+      [],
+      [cap, cap],
+      [{ name: "a", outcome: "p2" }],
+      [{ ...cap, when: { x: { check: "nobody.knows == 1" } } }],
+    ]
+  ) {
+    const host = new LedgerHost(
+      decider,
+      "wi-1-decider",
+      { questions: {}, caps: { safe: caps } },
+      new FakeItem("wi-1"),
+    );
+    assertEquals((await host.checkErrors()).length > 0, true);
+  }
+});

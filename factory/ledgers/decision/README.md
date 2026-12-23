@@ -65,12 +65,14 @@ questions:
 overrideWhen: 'actor.initiatedBy in ["user:sam", "user:ann"]'
 ```
 
-| Setting         | Means                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------------ |
-| `outcomes`      | What the answer can be. `needs_person` is always possible, so it cannot be listed.                     |
-| `deciders`      | Whose answers count, as below. Any other answer is kept but does not count.                            |
-| `minConfidence` | How sure an AI must be, from 0 to 1. Without it no AI's answer is enough. Rules are not asked for one. |
-| `overrideWhen`  | A CEL rule for who may override. Without it nobody can.                                                |
+| Setting         | Means                                                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `outcomes`      | What the answer can be. `needs_person` is always possible, so it cannot be listed.                                         |
+| `deciders`      | Whose answers count, as below. Any other answer is kept but does not count.                                                |
+| `minConfidence` | How sure an AI must be, from 0 to 1. Without it no AI's answer is enough. Rules are not asked for one.                     |
+| `precedence`    | `true` when `deciders` is listed highest first and the first with an answer decides. See [below](#rules-first-then-an-ai). |
+| `ranked`        | `true` when `outcomes` is listed highest first, so that a rule can cap the deciders below it.                              |
+| `overrideWhen`  | A CEL rule for who may override. Without it nobody can.                                                                    |
 
 ### Name the decider, not only its type
 
@@ -96,7 +98,8 @@ how sure it is.
    `needs_person` is an answer: the AI said so, or no rule holds.
 3. **Everybody you asked must answer.** One that was asked about this version
    and never answered keeps the question in `missing`, since it might have
-   disagreed. One you did not ask is not waited for.
+   disagreed. One you did not ask is not waited for, unless the question has
+   `precedence` and that one comes first.
 4. **An AI cannot be asked until it agrees.** All its answers about a version
    count: different outcomes come to `needs_person`, and of the same outcome the
    lowest confidence counts. Under `minConfidence`, or without a confidence,
@@ -106,7 +109,8 @@ how sure it is.
    is `needs_person`: somebody may be choosing the inputs.
 6. **Deciders that disagree** make it `needs_person`, in whatever order they
    answered. So a second decider is not a fallback for the first. For that, ask
-   a second question when the first comes to `needs_person`.
+   a second question when the first comes to `needs_person`. With `precedence`
+   the first one with an answer decides instead.
 
 A `repin` of a decider does not clear what it said before. To decide again, move
 to a new version, or start a new round on the same one with
@@ -118,6 +122,168 @@ there were. The `inputs` a caller gave are under `receipt`. They are saved in
 the clear, so keep secrets out of them.
 
 There is no setting that turns "could not decide" into an answer.
+
+## Rules first, then an AI
+
+With nobody watching, a rule and an AI that disagree cannot always wait for a
+person. Set `precedence`, and list the deciders highest first, each with its
+type and name. Here an alert joins the incident it belongs to whatever the AI
+says, and a label limits how urgent the AI can call it:
+
+```yaml
+# acme-7-decision
+questions:
+  alert:
+    action:
+      outcomes: [attach, new, ignore]
+      precedence: true
+      deciders:
+        - { type: "@swamp/factory/decider-rules", name: rules }
+        - { type: "@swamp/factory/decider-method", name: ai }
+      minConfidence: 0.8
+    priority:
+      outcomes: [p1, p2, p3]
+      ranked: true
+      precedence: true
+      deciders:
+        - { type: "@swamp/factory/decider-rules", name: rules }
+        - { type: "@swamp/factory/decider-method", name: ai }
+      minConfidence: 0.8
+```
+
+```yaml
+# acme-7-rules
+questions:
+  action:
+    - name: known_incident
+      outcome: attach
+      when:
+        incident: { check: '"incident" in item.fields' }
+caps:
+  priority:
+    - name: label_p2
+      atMost: p2
+      when:
+        label:
+          check: '"max_priority" in item.fields && "p2" in item.fields.max_priority'
+    - name: label_p3
+      atMost: p3
+      when:
+        label:
+          check: '"max_priority" in item.fields && "p3" in item.fields.max_priority'
+```
+
+From the top, what a decider comes to:
+
+| The decider            | Then                                                                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| has an answer          | It decides. Those below it are kept, but do not count, also when they did not answer.                                              |
+| has no rule that holds | The next one decides, within the caps that hold.                                                                                   |
+| asks for a person      | `needs_person`. So does an AI that is not sure enough.                                                                             |
+| did not answer         | The question stays in `missing`: it might have had an answer. The same when it had no rule that holds, and broke when asked again. |
+| was not asked          | The same, so an AI that is quicker than your rules decides nothing.                                                                |
+
+- **Precedence is not a fallback.** An AI below another one is not heard when
+  the first is unsure or away. Only a rule decider that tried all its rules, and
+  found none that holds, leaves the question to the next one.
+- **Test that a field is there first,** as above. A rule that reads one that is
+  not there cannot be evaluated, which is not answering, and the alert waits for
+  a person.
+- **A cap only lowers, and the strictest one stands.** `p1` becomes `p2`, `p3`
+  stays. It is applied last, so it makes nothing of an answer that is unsure,
+  contradicts itself or is missing.
+- **A cap limits the deciders below it, not a rule's own outcome.** A rule that
+  answers `p1` gives `p1`, whatever caps stand beside it. When the label must
+  limit that rule too, say so in its `when`.
+- **A person's override is not capped.** `overrideWhen` can refuse one.
+- **Keep the facts in the item's fields,** not in `inputs`. When different
+  `inputs` change what a rule decider says, or its caps, that is `needs_person`.
+
+The note and `outcome` show what a rule changed: `capped` has the AI's own
+answer and the cap, and `overruled` what a lower decider said instead. `show`
+has every answer as it was given.
+
+A stage asks the rules every time, which costs nothing, and the AI only while
+the question is open. So an alert your rules settle costs no AI call, and does
+not wait for an AI that is down:
+
+```yaml
+# the stage
+inputs:
+  properties:
+    item: { type: string }
+    subject: { type: string }
+    question: { type: string }
+  required: [item, subject, question]
+jobs:
+  - name: decide
+    steps:
+      - name: rules
+        # Never skipped. With a guard, swamp can continue it after a crash.
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-rules
+          methodName: decide
+          inputs:
+            question: ${{ inputs.question }}
+            subject: ${{ inputs.subject }}
+      - name: asked
+        dependsOn:
+          - step: rules
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-decision
+          methodName: outcome
+          inputs:
+            question: ${{ inputs.question }}
+            subject: ${{ inputs.subject }}
+      - name: ai
+        dependsOn:
+          - step: asked
+            condition: { type: succeeded }
+        # Skipped when the rules decided, or the AI answered already.
+        guard: >-
+          ${{ steps.asked.outputs.source != 'none' ||
+          steps.asked.outputs.by.exists(b, b.id == inputs.item + '-ai') }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-ai
+          methodName: decide
+          inputs:
+            question: ${{ inputs.question }}
+            subject: ${{ inputs.subject }}
+      - name: read
+        dependsOn:
+          - step: ai
+            condition:
+              type: or
+              conditions: [{ type: succeeded }, { type: skipped }]
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-decision
+          methodName: outcome
+          inputs:
+            question: ${{ inputs.question }}
+            subject: ${{ inputs.subject }}
+```
+
+Route on `steps.read.outputs.outcome`, and send `needs_person` to a person. The
+gate is the same as without precedence: it names the outcome it needs.
+
+This needs `@swamp/factory/decider-rules` 2026.12.23.5 or later. An older one
+does not say that no rule holds, so its question comes to `needs_person`. The
+other way round is safe too: an older ledger refuses `precedence` and `ranked`
+at `open`, and takes a run with caps for one that asks for a person.
+
+### Your own rule decider
+
+One you write passes a question on with `details.noRule: true` in its run
+record, with `answered: true` and the outcome `needs_person`. Beside it
+`details.atMost: [{ rule, outcome }]` has its caps. Only a decider whose `by` is
+a rule can do either. The ledger refuses a cap it cannot apply, such as one for
+a question that is not `ranked`.
 
 ## Overrides
 
@@ -161,6 +327,8 @@ an AI made it.
 | `decidedAt`  | When each was decided, for people to read: when the decider last answered, or the override was made. |
 | `overridden` | The questions an override decided.                                                                   |
 | `attempts`   | How often the deciders that count were asked, by question.                                           |
+| `capped`     | The answers a cap lowered, by question: `from`, `to`, the `rule`, and `by`, its decider.             |
+| `overruled`  | What deciders lower in precedence said instead, by question: a list of `by` and `outcome`.           |
 
 Always name the outcome you need. `D` is `self.data["note-decision-plan"]`:
 
@@ -243,6 +411,8 @@ jobs:
 | `blockers`       | What stood in the way of another outcome.                            |
 | `attempts`       | How often the deciders that count were asked.                        |
 | `unanswered`     | Each decider whose last run did not answer: `by`, `reason` and `at`. |
+| `capped`         | The cap that lowered the answer, as in the note, or null.            |
+| `overruled`      | What deciders lower in precedence said instead.                      |
 
 A later step uses `steps.read.outputs.outcome`. Keep the condition in your
 process's gate as well: the gate is what holds, however the item is moved.

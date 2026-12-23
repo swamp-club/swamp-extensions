@@ -97,7 +97,23 @@ const QuestionSchema = z.object({
   deciders: z.array(AllowedSchema).min(1),
   /** How sure an AI must be. Without it no AI's answer is enough. */
   minConfidence: z.number().min(0).max(1).optional(),
-}).strict();
+  /** `deciders` is listed highest first, and the first with an answer decides. */
+  precedence: z.boolean().optional(),
+  /** `outcomes` is listed highest first, so a rule can cap those below it. */
+  ranked: z.boolean().optional(),
+}).strict().superRefine(({ precedence, deciders }, context) => {
+  if (!precedence) return;
+  const refuse = (message: string) =>
+    context.addIssue({ code: "custom", path: ["deciders"], message });
+  const names = deciders.flatMap((allowed) =>
+    typeof allowed === "string" ? [] : [allowed.name]
+  );
+  // Whether a bare type was asked has no answer: anybody can make another one.
+  if (names.length < deciders.length) {
+    refuse("with precedence each needs a type and a name");
+  }
+  if (new Set(names).size < names.length) refuse("lists one name twice");
+});
 type Question = z.infer<typeof QuestionSchema>;
 
 const SettingsSchema = z.object({
@@ -143,6 +159,26 @@ const AnswerSchema = z.object({
   }),
 });
 
+/** A rule that limits the deciders below its own. */
+const CapSchema = z.object({ rule: z.string(), outcome: z.string() }).strict();
+
+/** What a rule decider adds under `details` when it leaves a question open. */
+const PassedSchema = z.object({
+  /** Every rule was evaluated, and none holds. */
+  noRule: z.boolean().optional(),
+  /** The highest outcomes that those below may give. */
+  atMost: z.array(CapSchema).optional(),
+});
+
+/** What a cap did to an answer. */
+const CappedSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  rule: z.string(),
+  by: z.string(),
+});
+type Capped = z.infer<typeof CappedSchema>;
+
 /** The run an answer was read from, and what the caller gave it. */
 const RunReceiptSchema = ProducedSchema.extend({
   inputs: AnswerSchema.shape.inputs.optional(),
@@ -153,6 +189,8 @@ const OverriddenSchema = z.object({
   by: BySchema,
   confidence: z.number().optional(),
   receipt: RunReceiptSchema.optional(),
+  /** What a rule had made of it. */
+  capped: CappedSchema.optional(),
   at: z.string(),
 });
 
@@ -161,6 +199,7 @@ const EntrySchema = AttributionSchema.extend({
   question: z.string(),
   ...AnswerSchema.omit({ by: true, inputs: true }).partial().shape,
   outcome: z.string(),
+  ...PassedSchema.shape,
   receipt: RunReceiptSchema.optional(),
   /** How many runs it stands for: see `supersedes`. One without it. */
   times: z.number().int().min(1).optional(),
@@ -251,6 +290,9 @@ interface Outcome {
   /** The entries it rests on. */
   readonly from: readonly Entry[];
   readonly blockers: readonly { name: string; value?: unknown }[];
+  readonly capped?: Capped;
+  /** What deciders below the one that decided said instead. */
+  readonly overruled?: readonly { by: string; outcome: string }[];
 }
 
 type Weighed = Pick<Outcome, "outcome" | "why" | "blockers">;
@@ -267,6 +309,15 @@ interface Standing {
   readonly attempts: number;
   /** The last run of each decider that did not answer then. */
   readonly unanswered: readonly Entry[];
+  /** With precedence, the deciders it waits for that nobody asked. */
+  readonly unasked: readonly string[];
+}
+
+/** One decider's runs about a version, oldest first. */
+interface Runs {
+  readonly behavior: string;
+  readonly last: Entry;
+  readonly answers: readonly Entry[];
 }
 
 /** What an answer comes to once the team's threshold is applied to it. */
@@ -367,8 +418,29 @@ function withRun(entries: readonly Entry[], next: Entry): Entry[] {
   ];
 }
 
-function differs(answers: readonly Entry[]): boolean {
-  return new Set(answers.map(({ outcome }) => outcome)).size > 1;
+/** The lowest of some caps; undefined when the settings do not rank them. */
+function strictest<T extends z.infer<typeof CapSchema>>(
+  { outcomes, ranked }: Question,
+  caps: readonly T[],
+): T | undefined {
+  if (!ranked || caps.some(({ outcome }) => !outcomes.includes(outcome))) {
+    return undefined;
+  }
+  return caps.toSorted((a, b) =>
+    outcomes.indexOf(b.outcome) - outcomes.indexOf(a.outcome)
+  )[0];
+}
+
+/** What an answer comes down to, to compare it with another and to show it. */
+function said(question: Question, { outcome, noRule, atMost }: Entry): string {
+  if (!question.precedence || !noRule) return outcome;
+  if (!atMost?.length) return "no rule holds";
+  const cap = strictest(question, atMost);
+  return `no rule holds, at most ${cap?.outcome ?? "what no longer fits"}`;
+}
+
+function differs(question: Question, answers: readonly Entry[]): boolean {
+  return new Set(answers.map((answer) => said(question, answer))).size > 1;
 }
 
 /**
@@ -381,19 +453,25 @@ function differs(answers: readonly Entry[]): boolean {
 function combined(
   question: Question,
   answers: readonly Entry[],
-): Weighed & { from: readonly Entry[] } {
+): Weighed & {
+  readonly from: readonly Entry[];
+  /** It leaves the question to those below, with these caps. */
+  readonly passed?: readonly z.infer<typeof CapSchema>[];
+} {
   const latest = answers.at(-1)!;
   const { id } = latest.by;
   const disagreeing = (from: readonly Entry[], when: string) => ({
     outcome: NEEDS_PERSON,
     why: `${id} gave different answers ${when}: ${
-      [...new Set(from.map(({ outcome }) => outcome))].join(", ")
+      [...new Set(from.map((answer) => said(question, answer)))].join(", ")
     }`,
     blockers: latest.blockers ?? [],
     from,
   });
   if (answers.some(({ by }) => by.kind === "agent")) {
-    if (differs(answers)) return disagreeing(answers, "when asked again");
+    if (differs(question, answers)) {
+      return disagreeing(answers, "when asked again");
+    }
     const leastSure = answers.reduce((least, answer) =>
       (answer.confidence ?? -1) <= (least.confidence ?? -1) ? answer : least
     );
@@ -403,8 +481,111 @@ function combined(
     answers.map((answer) => [canonical(answer.receipt?.inputs), answer]),
   );
   const each = [...byInputs.values()];
-  if (differs(each)) return disagreeing(each, "for different inputs");
-  return { ...weighed(question, latest), from: [latest] };
+  if (differs(question, each)) return disagreeing(each, "for different inputs");
+  return {
+    ...weighed(question, latest),
+    from: [latest],
+    ...(question.precedence && latest.noRule
+      ? { passed: latest.atMost ?? [] }
+      : {}),
+  };
+}
+
+/** An outcome that stands, held to the strictest cap. */
+function limited(
+  question: Question,
+  result: Weighed,
+  caps: readonly (z.infer<typeof CapSchema> & { by: string })[],
+): Weighed & Pick<Outcome, "capped"> {
+  // Nothing makes an outcome of a doubtful answer.
+  if (caps.length === 0 || result.outcome === NEEDS_PERSON) return result;
+  const cap = strictest(question, caps);
+  if (!cap) {
+    return {
+      ...result,
+      outcome: NEEDS_PERSON,
+      why: `${result.why}, but a cap no longer fits the question's outcomes`,
+    };
+  }
+  const rank = (outcome: string) => question.outcomes.indexOf(outcome);
+  if (rank(result.outcome) >= rank(cap.outcome)) return result;
+  const { outcome: to, rule, by } = cap;
+  return {
+    ...result,
+    outcome: to,
+    why: `${result.why}, capped to ${to} by ${by}'s rule "${rule}"`,
+    capped: { from: result.outcome, to, rule, by },
+  };
+}
+
+/** When the last answer came of the decider that has been silent longest. */
+function answeredAt(deciders: readonly Runs[]): string {
+  return oldestOf(deciders.map(({ answers }) => decidedWhen(answers.at(-1)!)))!;
+}
+
+/**
+ * The first decider with an answer decides. One that nobody asked, or that did
+ * not answer, keeps the question open, since its word would come first. Only a
+ * rule decider that found no rule to hold leaves it to the next one.
+ */
+function byPrecedence(
+  question: Question,
+  deciders: readonly Runs[],
+  item: string,
+): Pick<Standing, "decided" | "soFar" | "unasked"> {
+  const order = question.deciders.flatMap((allowed) =>
+    typeof allowed === "string" ? [] : [`${item}-${allowed.name}`]
+  );
+  const unasked: string[] = [];
+  const heard: Runs[] = [];
+  const caps: (z.infer<typeof CapSchema> & { by: string })[] = [];
+  const passes: string[] = [];
+  let silent = false;
+  for (const [index, behavior] of order.entries()) {
+    const runs = deciders.find((decider) => decider.behavior === behavior);
+    if (!runs || runs.answers.length === 0) {
+      silent = true;
+      if (!runs) unasked.push(behavior);
+      continue;
+    }
+    heard.push(runs);
+    const { passed, from, ...result } = combined(question, runs.answers);
+    if (passed) {
+      // It had nothing to say, but might have when it was asked again.
+      if (!runs.last.answered) silent = true;
+      caps.push(...passed.map((cap) => ({ ...cap, by: behavior })));
+      passes.push(result.why);
+      continue;
+    }
+    const stands = limited(question, result, caps);
+    const below = deciders.filter((decider) =>
+      order.indexOf(decider.behavior) > index &&
+      !decider.answers.at(-1)?.noRule
+    );
+    const soFar: Outcome = {
+      ...stands,
+      source: "decider",
+      at: answeredAt(heard),
+      from,
+      overruled: below.flatMap(({ behavior: by, answers }) =>
+        [...new Set(answers.map(({ outcome }) => outcome))]
+          .filter((outcome) => outcome !== stands.outcome)
+          .map((outcome) => ({ by, outcome }))
+      ),
+    };
+    return { soFar, unasked, ...(silent ? {} : { decided: soFar }) };
+  }
+  // Everybody left it to the next one, and there is none.
+  if (silent) return { unasked };
+  const decided: Outcome = {
+    outcome: NEEDS_PERSON,
+    why: passes.join("; "),
+    source: "decider",
+    at: answeredAt(heard),
+    from: heard.map(({ answers }) => answers.at(-1)!),
+    blockers: heard.flatMap(({ answers }) => answers.at(-1)!.blockers ?? []),
+  };
+  return { soFar: decided, decided, unasked };
 }
 
 /** Where a question stands, by what everybody whose word counts said. */
@@ -427,7 +608,8 @@ function standing(
       runs,
       ({ receipt }) => `${receipt!.type} ${receipt!.behavior}`,
     ).values(),
-  ].map((all) => ({
+  ].map((all): Runs => ({
+    behavior: all[0].receipt!.behavior,
     last: all.at(-1)!,
     answers: all.filter(({ answered }) => answered),
   }));
@@ -436,6 +618,7 @@ function standing(
     attempts: runs.reduce((sum, { times = 1 }) => sum + times, 0),
     unanswered: deciders.filter(({ last }) => !last.answered)
       .map(({ last }) => last),
+    unasked: [],
   };
 
   const override = about.findLast(({ kind }) => kind === "override");
@@ -455,6 +638,9 @@ function standing(
     return { ...asked, by: [by], decided, soFar: decided };
   }
   const by = answered.map(({ answers }) => answers.at(-1)!.by);
+  if (question.precedence) {
+    return { ...asked, by, ...byPrecedence(question, deciders, item) };
+  }
   if (answered.length === 0) return { ...asked, by };
   const all = answered.map(({ answers }) => combined(question, answers));
   const agreed = new Set(all.map(({ outcome }) => outcome)).size === 1;
@@ -463,7 +649,7 @@ function standing(
     why: (agreed ? "" : "The deciders do not agree: ") +
       all.map(({ why }) => why).join("; "),
     source: "decider",
-    at: oldestOf(answered.map(({ answers }) => decidedWhen(answers.at(-1)!)))!,
+    at: answeredAt(answered),
     from: all.flatMap(({ from }) => from),
     blockers: all.flatMap(({ blockers }) => blockers),
   };
@@ -473,11 +659,14 @@ function standing(
 }
 
 /** Why a question is still open. */
-function openBecause({ unanswered }: Standing): string {
-  if (unanswered.length === 0) return "nobody whose answer counts was asked";
-  return unanswered.map(({ by, reason }) =>
-    `${by.id} did not answer: ${reason ?? "it gave no reason"}`
-  ).join("; ");
+function openBecause({ unanswered, unasked }: Standing): string {
+  const waiting = [
+    ...unanswered.map(({ by, reason }) =>
+      `${by.id} did not answer: ${reason ?? "it gave no reason"}`
+    ),
+    ...unasked.map((behavior) => `${behavior} has not been asked`),
+  ];
+  return waiting.join("; ") || "nobody whose answer counts was asked";
 }
 
 /** What has been decided about a subject, for a gate to read. */
@@ -510,6 +699,14 @@ function judge(
       attempts: Object.fromEntries(
         stands.map(([name, { attempts }]) => [name, attempts]),
       ),
+      capped: Object.fromEntries(
+        decided.flatMap(([name, { capped }]) => capped ? [[name, capped]] : []),
+      ),
+      overruled: Object.fromEntries(
+        decided.flatMap(([name, { overruled = [] }]) =>
+          overruled.length > 0 ? [[name, overruled]] : []
+        ),
+      ),
     },
     judgedAt: oldestOf(stands.map(([, { decided }]) => decided?.at)),
   };
@@ -538,8 +735,9 @@ async function answerFrom(
   receipt: Receipt,
   subject: string,
   name: string,
-  { outcomes }: Question,
+  question: Question,
 ) {
+  const { outcomes } = question;
   const record = await recordFrom(context, receipt, {
     subject,
     evidence: { kind: "decision", name },
@@ -562,8 +760,53 @@ async function answerFrom(
       `answers "${outcome}"; the outcomes are ${outcomes.join(", ")}`,
     );
   }
-  const { inputs, ...said } = answer.data;
-  return { ...said, receipt: { ...record.receipt, inputs } };
+  const { inputs, ...rest } = answer.data;
+  return {
+    ...rest,
+    ...passedFrom(receipt, answer.data, record.attributes.details, question),
+    receipt: { ...record.receipt, inputs },
+  };
+}
+
+/**
+ * Whether a rule decider left the question to those below, and its caps. A cap
+ * that cannot be applied is refused, since dropping it would let more through.
+ */
+function passedFrom(
+  receipt: Receipt,
+  { answered, outcome, by }: z.infer<typeof AnswerSchema>,
+  details: unknown,
+  { outcomes, precedence, ranked }: Question,
+): z.infer<typeof PassedSchema> {
+  // Only rules pass and cap. Others may use these names for something else.
+  if (by.kind !== "rule") return {};
+  const passed = PassedSchema.safeParse(details ?? {});
+  if (!passed.success) {
+    const [{ path, message }] = passed.error.issues;
+    throw receiptRefused(receipt, `details.${path.join(".")}: ${message}`);
+  }
+  const { noRule = false, atMost = [] } = passed.data;
+  if (noRule && !(answered && outcome === NEEDS_PERSON)) {
+    throw receiptRefused(receipt, `says that no rule holds, yet "${outcome}"`);
+  }
+  if (atMost.length === 0) return noRule ? { noRule } : {};
+  if (!noRule) {
+    throw receiptRefused(receipt, "has caps, but not that no rule holds");
+  }
+  if (!precedence || !ranked) {
+    throw receiptRefused(
+      receipt,
+      "has caps, which need precedence and ranked in the question's settings",
+    );
+  }
+  const unknown = atMost.find((cap) => !outcomes.includes(cap.outcome));
+  if (unknown) {
+    throw receiptRefused(
+      receipt,
+      `caps at "${unknown.outcome}"; the outcomes are ${outcomes.join(", ")}`,
+    );
+  }
+  return { noRule, atMost };
 }
 
 function requireAllowed(
@@ -598,7 +841,7 @@ const done = () => ({ dataHandles: [] });
 /** What was decided about a subject, by which rule, AI or person, and why. */
 export const model = {
   type: "@swamp/factory/decision",
-  version: "2026.12.23.4",
+  version: "2026.12.23.5",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -613,6 +856,11 @@ export const model = {
     toVersion: "2026.12.23.4",
     description:
       "Answers recorded before no longer count, so ask open questions again, with upgraded deciders; settings and overrides stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.5",
+    description:
+      "A question can give its deciders an order and let rules cap the others; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -746,6 +994,7 @@ export const model = {
               ? {}
               : { confidence: entry.confidence }),
             ...(entry.receipt ? { receipt: entry.receipt } : {}),
+            ...(soFar?.capped ? { capped: soFar.capped } : {}),
             at: decidedWhen(entry),
           })),
           settingsVersion,
@@ -785,6 +1034,8 @@ export const model = {
           source: decided?.source ?? "none",
           by,
           blockers: decided?.blockers ?? [],
+          capped: decided?.capped ?? null,
+          overruled: decided?.overruled ?? [],
           attempts,
           unanswered: unanswered.map((entry) => ({
             by: entry.by,

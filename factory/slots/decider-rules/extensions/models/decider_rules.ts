@@ -36,7 +36,7 @@ import {
   runResource,
 } from "./_lib/factory_slot/decider.ts";
 
-const VERSION = "2026.12.23.4";
+const VERSION = "2026.12.23.5";
 
 /** The longest value kept with a blocker, as JSON. */
 const MAX_VALUE = 200;
@@ -56,23 +56,41 @@ const ConditionSchema = z.object({
   ).optional().describe("Where to find the value that shows why it was false"),
 }).strict();
 
+const When = z.record(Name, ConditionSchema).optional().describe(
+  "What must all hold. Without it the rule always holds",
+);
+
 const RuleSchema = z.object({
   name: Name,
   outcome: z.string().min(1),
-  when: z.record(Name, ConditionSchema).optional().describe(
-    "What must all hold. Without it the rule always holds",
-  ),
+  when: When,
 }).strict();
 type Rule = z.infer<typeof RuleSchema>;
 
+const CapSchema = z.object({
+  name: Name,
+  atMost: z.string().min(1).describe(
+    "The highest outcome a decider below this one may give",
+  ),
+  when: When,
+}).strict();
+type Cap = z.infer<typeof CapSchema>;
+
+/** Rules in order, with no name twice. */
+function listOf<T extends z.ZodType<{ name: string }>>(rule: T) {
+  return z.array(rule).min(1).refine(
+    (rules) => new Set(rules.map(({ name }) => name)).size === rules.length,
+    "gives two rules the same name",
+  );
+}
+
 const SettingsSchema = z.object({
-  questions: z.record(
-    QuestionName,
-    z.array(RuleSchema).min(1).refine(
-      (rules) => new Set(rules.map(({ name }) => name)).size === rules.length,
-      "gives two rules the same name",
-    ),
-  ).describe("The rules for each question, tried in order"),
+  questions: z.record(QuestionName, listOf(RuleSchema)).describe(
+    "The rules for each question, tried in order",
+  ),
+  caps: z.record(QuestionName, listOf(CapSchema)).optional().describe(
+    "What limits the deciders below this one, when no rule decides",
+  ),
 }).strict();
 type Settings = z.infer<typeof SettingsSchema>;
 
@@ -82,17 +100,27 @@ const CONDITION: RuleSpec = {
   failsAs: false,
 };
 
-const conditionKey = (question: string, rule: string, condition: string) =>
-  `${question}.${rule}.${condition}`;
+type List = "questions" | "caps";
 
-function compile(context: CelContext, { questions }: Settings): RuleSet {
+const conditionKey = (
+  list: List,
+  question: string,
+  rule: string,
+  condition: string,
+) => `${list}.${question}.${rule}.${condition}`;
+
+function compile(context: CelContext, settings: Settings): RuleSet {
   const checks = Object.fromEntries(
-    Object.entries(questions).flatMap(([question, rules]) =>
-      rules.flatMap(({ name, when = {} }) =>
-        Object.entries(when).map(([condition, { check }]) => [
-          conditionKey(question, name, condition),
-          check,
-        ])
+    (["questions", "caps"] as const).flatMap((list) =>
+      Object.entries(settings[list] ?? {}).flatMap((
+        [question, rules]: [string, readonly (Rule | Cap)[]],
+      ) =>
+        rules.flatMap(({ name, when = {} }) =>
+          Object.entries(when).map(([condition, { check }]) => [
+            conditionKey(list, question, name, condition),
+            check,
+          ])
+        )
       )
     ),
   );
@@ -116,61 +144,104 @@ function valueAt(facts: Facts, path: string): unknown {
   return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}...` : value;
 }
 
-/** The first rule that holds decides; what stopped earlier ones is kept. */
+type Blocker = { rule: string; name: string; value: unknown };
+
+/** A condition that could not be evaluated, so nothing after it counts. */
+class Unknown extends Error {
+  constructor(message: string, readonly blocker: Blocker) {
+    super(message);
+  }
+}
+
+/** The conditions of a rule that are false. It holds when there are none. */
+function failing(
+  list: List,
+  question: string,
+  { name: rule, when = {} }: Rule | Cap,
+  compiled: RuleSet,
+  facts: Facts,
+): Blocker[] {
+  return Object.entries(when).flatMap(([name, { value }]) => {
+    const held = compiled.evaluate(
+      conditionKey(list, question, rule, name),
+      { ...facts },
+    );
+    if (!held || held.failure) {
+      throw new Unknown(
+        held?.failure ?? `"${name}" was not compiled`,
+        { rule, name, value: null },
+      );
+    }
+    return held.value
+      ? []
+      : [{ rule, name, value: value ? valueAt(facts, value) : null }];
+  });
+}
+
+function own<T>(record: Record<string, T[]> | undefined, key: string): T[] {
+  return record && Object.hasOwn(record, key) ? record[key] : [];
+}
+
+/**
+ * The first rule that holds decides; what stopped earlier ones is kept. When
+ * none does the run says so, and which caps hold for the deciders below.
+ */
 function decide(
-  rules: readonly Rule[] | undefined,
+  settings: Settings,
   question: string,
   compiled: RuleSet,
   facts: Facts,
 ): Decision {
-  if (!rules) {
+  const rules = own(settings.questions, question);
+  const caps = own(settings.caps, question);
+  if (rules.length === 0 && caps.length === 0) {
     return {
       answered: false,
       outcome: NEEDS_PERSON,
       reason: `There are no rules for "${question}"`,
     };
   }
-  const blockers: { rule: string; name: string; value: unknown }[] = [];
-  for (const { name: rule, outcome, when = {} } of rules) {
-    const failed: typeof blockers = [];
-    for (const [name, { value }] of Object.entries(when)) {
-      const held = compiled.evaluate(
-        conditionKey(question, rule, name),
-        { ...facts },
-      );
-      // A later rule must not answer for one that might have held.
-      if (!held || held.failure) {
-        return {
-          answered: false,
-          outcome: NEEDS_PERSON,
-          reason: held?.failure ?? `"${name}" was not compiled`,
-          blockers: [...blockers, { rule, name, value: null }],
-        };
+  const blockers: Blocker[] = [];
+  try {
+    for (const rule of rules) {
+      const failed = failing("questions", question, rule, compiled, facts);
+      if (failed.length === 0) {
+        const { name, outcome } = rule;
+        const reason = outcome === NEEDS_PERSON
+          ? { reason: `the rule "${name}" asks for a person` }
+          : {};
+        return { outcome, rule: name, blockers, ...reason };
       }
-      if (!held.value) {
-        failed.push({
-          rule,
-          name,
-          value: value ? valueAt(facts, value) : null,
-        });
-      }
+      blockers.push(...failed);
     }
-    if (failed.length === 0) {
-      const reason = outcome === NEEDS_PERSON
-        ? { reason: `the rule "${rule}" asks for a person` }
-        : {};
-      return { outcome, rule, blockers, ...reason };
-    }
-    blockers.push(...failed);
+    const atMost = caps
+      .filter((cap) =>
+        failing("caps", question, cap, compiled, facts).length === 0
+      )
+      .map(({ name, atMost }) => ({ rule: name, outcome: atMost }));
+    return {
+      outcome: NEEDS_PERSON,
+      reason: "no rule holds",
+      blockers,
+      details: { noRule: true, ...(atMost.length > 0 ? { atMost } : {}) },
+    };
+  } catch (error) {
+    // A later rule must not answer for one that might have held.
+    if (!(error instanceof Unknown)) throw error;
+    return {
+      answered: false,
+      outcome: NEEDS_PERSON,
+      reason: error.message,
+      blockers: [...blockers, error.blocker],
+    };
   }
-  return { outcome: NEEDS_PERSON, reason: "no rule holds", blockers };
 }
 
 /** Answers questions with a team's own rules: the same facts, the same answer. */
 export const model = {
   type: "@swamp/factory/decider-rules",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.23.4",
+  version: "2026.12.23.5",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -185,6 +256,11 @@ export const model = {
     toVersion: "2026.12.23.4",
     description:
       "Run records say whether the decider answered; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.5",
+    description:
+      "Settings can have caps, and run records say when no rule holds; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -249,16 +325,16 @@ export const model = {
               context,
               SettingsSchema,
             );
-            const { questions } = settings;
             const decision = decide(
-              Object.hasOwn(questions, args.question)
-                ? questions[args.question]
-                : undefined,
+              settings,
               args.question,
               compile(context, settings),
               facts,
             );
-            return { ...decision, details: { settingsVersion } };
+            return {
+              ...decision,
+              details: { ...decision.details, settingsVersion },
+            };
           },
         }),
     },

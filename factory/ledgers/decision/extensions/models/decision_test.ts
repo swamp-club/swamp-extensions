@@ -94,6 +94,8 @@ async function setUp(settings: Record<string, unknown> = {}) {
       decidedAt: Record<string, string>;
       overridden: string[];
       attempts: Record<string, number>;
+      capped: Record<string, Record<string, string>>;
+      overruled: Record<string, { by: string; outcome: string }[]>;
     };
   const stands = async () => {
     await host.run({
@@ -110,6 +112,8 @@ async function setUp(settings: Record<string, unknown> = {}) {
       blockers: Record<string, unknown>[];
       attempts: number;
       unanswered: { by: { id: string }; reason: string; at: string }[];
+      capped: Record<string, string> | null;
+      overruled: { by: string; outcome: string }[];
     };
   };
   const entries = async () => {
@@ -166,6 +170,12 @@ Deno.test("decision: passes ledger@1 against the real item", async () => {
       bad({ deciders: [{ type: RULES, name: "Triage" }] }),
       bad({ minConfidence: 90 }),
       bad({ whenUndecided: "yes" }),
+      bad({ precedence: true }),
+      bad({ precedence: true, deciders: [{ type: RULES, name: "a" }, AI] }),
+      bad({
+        precedence: true,
+        deciders: [{ type: RULES, name: "a" }, { type: AI, name: "a" }],
+      }),
       ...["actor ==", "undocumented == 1"].map((overrideWhen) => ({
         settings: { ...asks("safe"), overrideWhen },
         code: "rule_invalid",
@@ -196,6 +206,8 @@ Deno.test("decision: a rule and an AI leave the same note", async () => {
     decidedAt: { safe: "2026-12-22T10:01:00.000Z" },
     overridden: [],
     attempts: { safe: 1 },
+    capped: {},
+    overruled: {},
   });
   const [entry] = await byAi.entries();
   assertEquals([entry.by, entry.confidence], [agent, 0.9]);
@@ -242,6 +254,8 @@ Deno.test("decision: one that could not decide says why", async () => {
     blockers,
     attempts: 1,
     unanswered: [],
+    capped: null,
+    overruled: [],
   });
 });
 
@@ -370,6 +384,8 @@ Deno.test("decision: a run that did not answer is not an answer", async () => {
     blockers: [],
     attempts: 1,
     unanswered: [{ by: agent, reason: "503", at: "2026-12-22T10:01:00.000Z" }],
+    capped: null,
+    overruled: [],
   });
   await answer("yes", { confidence: 0.95 });
   assertEquals(summary().outcomes, { safe: "yes" });
@@ -641,4 +657,325 @@ Deno.test("decision: new settings judge the saved answers again", async () => {
   await override("never");
   await repin({});
   assertEquals(summary().outcomes, { safe: "needs_person" });
+});
+
+const RANKED = {
+  outcomes: ["p1", "p2", "p3"],
+  ranked: true,
+  precedence: true,
+  minConfidence: 0.9,
+  deciders: [{ type: RULES, name: "rules" }, { type: AI, name: "ai" }],
+};
+
+/** How urgent: the rules first, then the AI. */
+function setUpRanked(question: Record<string, unknown> = {}) {
+  return setUp({ questions: { plan: { safe: { ...RANKED, ...question } } } });
+}
+
+const away = { answered: false, reason: "503" };
+
+/** A run of the rules in which none holds, with the caps that do. */
+function pass(...caps: [rule: string, outcome: string][]) {
+  const atMost = caps.map(([rule, outcome]) => ({ rule, outcome }));
+  return {
+    type: RULES,
+    reason: "no rule holds",
+    details: {
+      settingsVersion: 1,
+      noRule: true,
+      ...(caps.length > 0 ? { atMost } : {}),
+    },
+  };
+}
+
+type Run = [outcome: string, more: Record<string, unknown>];
+
+Deno.test("decision: with precedence the first decider with an answer decides", async () => {
+  const rules: Record<string, Run[]> = {
+    unasked: [],
+    away: [["needs_person", { type: RULES, ...away }]],
+    passed: [["needs_person", pass()]],
+    p2: [["p2", { type: RULES }]],
+    person: [["needs_person", { type: RULES, rule: "ask", reason: "asks" }]],
+  };
+  const ai: Record<string, Run[]> = {
+    unasked: [],
+    away: [["needs_person", away]],
+    unsure: [["p1", { confidence: 0.5 }]],
+    p1: [["p1", { confidence: 0.95 }]],
+    torn: [["p1", { confidence: 0.95 }], ["p3", { confidence: 0.95 }]],
+  };
+  // What each pair comes to, with precedence and without; "open" when nothing.
+  const [open, person] = ["open", "needs_person"];
+  const expected: Record<string, Record<string, [string, string]>> = {
+    unasked: {
+      unasked: [open, open],
+      away: [open, open],
+      unsure: [open, person],
+      p1: [open, "p1"],
+      torn: [open, person],
+    },
+    away: {
+      unasked: [open, open],
+      away: [open, open],
+      unsure: [open, open],
+      p1: [open, open],
+      torn: [open, open],
+    },
+    passed: {
+      unasked: [open, person],
+      away: [open, open],
+      unsure: [person, person],
+      p1: ["p1", person],
+      torn: [person, person],
+    },
+    p2: {
+      unasked: ["p2", "p2"],
+      away: ["p2", open],
+      unsure: ["p2", person],
+      p1: ["p2", person],
+      torn: ["p2", person],
+    },
+    person: {
+      unasked: [person, person],
+      away: [person, open],
+      unsure: [person, person],
+      p1: [person, person],
+      torn: [person, person],
+    },
+  };
+  for (const [first, ruleRuns] of Object.entries(rules)) {
+    for (const [second, aiRuns] of Object.entries(ai)) {
+      for (const [column, precedence] of [true, false].entries()) {
+        for (
+          const runs of [[...ruleRuns, ...aiRuns], [...aiRuns, ...ruleRuns]]
+        ) {
+          const { host, subject, answer, summary, stands } = await setUpRanked({
+            precedence,
+          });
+          await host.run({ method: "summary", arguments: { subject } });
+          for (const [outcome, more] of runs) await answer(outcome, more);
+          const { outcomes, missing } = summary();
+          const what = `rules ${first}, ai ${second}, precedence ${precedence}`;
+          const want = expected[first][second][column];
+          assertEquals(outcomes.safe ?? open, want, what);
+          assertEquals(missing, want === open ? ["safe"] : [], what);
+          const { source, outcome } = await stands();
+          assertEquals(
+            [source, outcome],
+            want === open ? ["none", person] : ["decider", want],
+            what,
+          );
+        }
+      }
+    }
+  }
+});
+
+Deno.test("decision: with precedence an open question says whom it waits for", async () => {
+  const { answer, override, stands, summary } = await setUpRanked();
+  await answer("p1", { confidence: 0.95 });
+  assertEquals((await stands()).why, "wi-1-rules has not been asked");
+  await answer("needs_person", { type: RULES, ...away });
+  assertEquals((await stands()).why, "wi-1-rules did not answer: 503");
+  await answer("p3", { type: RULES });
+  assertEquals(summary().overruled, {
+    safe: [{ by: "wi-1-ai", outcome: "p1" }],
+  });
+  await override("p1");
+  assertEquals([summary().outcomes, summary().overruled], [{ safe: "p1" }, {}]);
+
+  const passed = await setUpRanked();
+  await passed.answer("needs_person", pass());
+  const now = await passed.stands();
+  assertEquals([now.source, now.why, now.by], [
+    "none",
+    "wi-1-ai has not been asked",
+    [rule],
+  ]);
+  await passed.answer("p1", { confidence: 0.95 });
+  assertEquals(passed.summary().outcomes, { safe: "p1" });
+  // Rules that break later might have held, so what they passed on is shut.
+  await passed.answer("needs_person", { type: RULES, ...away });
+  assertEquals(passed.summary().missing, ["safe"]);
+  assertEquals((await passed.stands()).why, "wi-1-rules did not answer: 503");
+  await passed.answer("needs_person", pass());
+  assertEquals(passed.summary().outcomes, { safe: "p1" });
+  // With nobody below, there is nobody left to ask.
+  const alone = await setUpRanked({ deciders: [RANKED.deciders[0]] });
+  await alone.answer("needs_person", pass());
+  assertEquals(alone.summary().outcomes, { safe: "needs_person" });
+});
+
+Deno.test("decision: the strictest cap limits those below, and both answers are kept", async () => {
+  const { answer, summary, stands, entries, override } = await setUpRanked();
+  await answer("needs_person", pass(["a", "p1"], ["b", "p3"], ["c", "p2"]));
+  await answer("p1", { confidence: 0.95 });
+  const capped = { from: "p1", to: "p3", rule: "b", by: "wi-1-rules" };
+  assertEquals([summary().outcomes, summary().capped], [{ safe: "p3" }, {
+    safe: capped,
+  }]);
+  const now = await stands();
+  assertEquals(now.capped, capped);
+  assertEquals(
+    now.why,
+    'wi-1-ai says p1, capped to p3 by wi-1-rules\'s rule "b"',
+  );
+  assertEquals((await entries()).map(({ outcome }) => outcome), [
+    "needs_person",
+    "p1",
+  ]);
+  await override("p2");
+  assertEquals([summary().outcomes, summary().capped], [{ safe: "p2" }, {}]);
+  const { replaced } = (await entries()).at(-1) as {
+    replaced: { outcome: string; capped: unknown }[];
+  };
+  assertEquals(
+    replaced.map((entry) => [entry.outcome, entry.capped]),
+    [["p1", capped]],
+  );
+
+  // It only ever lowers.
+  const low = await setUpRanked();
+  await low.answer("needs_person", pass(["b", "p2"]));
+  await low.answer("p3", { confidence: 0.95 });
+  assertEquals([low.summary().outcomes, low.summary().capped], [
+    { safe: "p3" },
+    {},
+  ]);
+});
+
+Deno.test("decision: a cap makes nothing of a doubtful answer", async () => {
+  const doubtful: Run[][] = [
+    [["p1", { confidence: 0.5 }]],
+    [["p1", {}]],
+    [["needs_person", { reason: "unclear" }]],
+    [["p1", { confidence: 1 }], ["p2", { confidence: 1 }]],
+  ];
+  for (const runs of doubtful) {
+    const { answer, summary } = await setUpRanked();
+    await answer("needs_person", pass(["label", "p2"]));
+    for (const [outcome, more] of runs) await answer(outcome, more);
+    assertEquals([summary().outcomes, summary().capped], [
+      { safe: "needs_person" },
+      {},
+    ]);
+  }
+  const silent = await setUpRanked();
+  await silent.answer("needs_person", pass(["label", "p2"]));
+  await silent.answer("needs_person", away);
+  assertEquals(silent.summary().missing, ["safe"]);
+});
+
+Deno.test("decision: callers cannot choose a cap away with their inputs", async () => {
+  const strict = pass(["label", "p2"]);
+  const others: Run[] = [
+    ["needs_person", pass()],
+    ["needs_person", pass(["label", "p1"])],
+    ["needs_person", { type: RULES, rule: "ask", reason: "asks" }],
+    ["p1", { type: RULES }],
+  ];
+  for (const [outcome, more] of others) {
+    for (const order of [0, 1]) {
+      const { answer, summary, stands } = await setUpRanked();
+      const runs: Run[] = [["needs_person", strict], [outcome, more]];
+      if (order === 1) runs.reverse();
+      for (const [index, [said, about]] of runs.entries()) {
+        await answer(said, { ...about, inputs: { run: index } });
+      }
+      await answer("p1", { confidence: 0.95 });
+      assertEquals(summary().outcomes, { safe: "needs_person" });
+      const { why } = await stands();
+      assertEquals(why.includes("for different inputs"), true, why);
+    }
+  }
+  // With the same inputs its facts changed, so the latest run stands.
+  const { answer, summary } = await setUpRanked();
+  await answer("needs_person", strict);
+  await answer("needs_person", pass());
+  await answer("p1", { confidence: 0.95 });
+  assertEquals(summary().outcomes, { safe: "p1" });
+});
+
+Deno.test("decision: a cap that cannot be applied is refused, never dropped", async () => {
+  const cap = pass(["label", "p2"]);
+  const refuse = async (
+    question: Record<string, unknown>,
+    run: Run,
+    text: string,
+  ) => {
+    const { answer, summary } = await setUpRanked(question);
+    await refused(answer(...run), "receipt_invalid", text);
+    assertEquals(summary(), undefined);
+  };
+  for (const question of [{ ranked: false }, { precedence: false }]) {
+    await refuse(question, ["needs_person", cap], "need precedence and ranked");
+  }
+  await refuse(
+    {},
+    ["needs_person", pass(["label", "p9"])],
+    'caps at "p9"; the outcomes are p1, p2, p3',
+  );
+  const atMost = [{ rule: "label", outcome: "p2" }];
+  await refuse(
+    {},
+    ["p1", { type: RULES, details: { atMost } }],
+    "not that no rule holds",
+  );
+  await refuse(
+    {},
+    ["p1", { type: RULES, details: { noRule: true } }],
+    'no rule holds, yet "p1"',
+  );
+  await refuse(
+    {},
+    ["needs_person", { ...away, type: RULES, details: { noRule: true } }],
+    "no rule holds, yet",
+  );
+  for (
+    const details of [
+      { noRule: "yes" },
+      { noRule: true, atMost: "p2" },
+      { noRule: true, atMost: [{ rule: "label" }] },
+    ]
+  ) {
+    await refuse({}, ["needs_person", { type: RULES, details }], "details.");
+  }
+  // An AI neither passes nor caps, whatever its record says.
+  const { answer, summary } = await setUpRanked({
+    deciders: RANKED.deciders.toReversed(),
+  });
+  await answer("needs_person", { ...cap, type: AI });
+  await answer("p1", { type: RULES });
+  assertEquals(summary().outcomes, { safe: "needs_person" });
+});
+
+Deno.test("decision: new settings that lose a cap leave the question shut", async () => {
+  const { host, answer, summary } = await setUpRanked();
+  await answer("needs_person", pass(["label", "p2"]));
+  await answer("p1", { confidence: 0.95 });
+  const repin = (question: Record<string, unknown>) =>
+    host.run({
+      method: "repin",
+      arguments: {
+        settings: { questions: { plan: { safe: { ...RANKED, ...question } } } },
+      },
+    });
+  const lost = [
+    { ranked: false },
+    { precedence: false },
+    { outcomes: ["p1", "p3"] },
+  ];
+  for (const question of lost) {
+    await repin(question);
+    assertEquals(summary().outcomes, { safe: "needs_person" });
+    await repin({});
+    assertEquals(summary().outcomes, { safe: "p2" });
+  }
+  // Nor does a cap that a caller's inputs lost come to nothing this way.
+  await answer("needs_person", { ...pass(), inputs: { other: true } });
+  for (const question of lost) {
+    await repin(question);
+    assertEquals(summary().outcomes, { safe: "needs_person" });
+  }
 });

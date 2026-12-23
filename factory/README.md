@@ -577,6 +577,10 @@ these conditions for you are planned.
   read. Let a stage always ask its rule deciders, which costs nothing: different
   `inputs` then end in `needs_person`. Let it skip only an AI that has answered.
   Grant `decide` only to those you trust to supply `inputs`.
+- **Say who goes first when rules and an AI answer one question.** Without
+  `precedence` a difference between them needs a person. With it the rules
+  decide where one holds, and can cap the AI elsewhere: see
+  [rules first, then an AI](ledgers/decision/README.md#rules-first-then-an-ai).
 - **Give every step that is safe to repeat a `guard`.** After a crash swamp
   continues a run only from a guarded step. In a workflow that takes a person's
   answer the guard must never skip, or a crash drops an approval that was

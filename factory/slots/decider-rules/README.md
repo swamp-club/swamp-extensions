@@ -66,17 +66,47 @@ and can read:
 the answer names it as a blocker with that value, so a person can see how far
 off it was.
 
+## Caps
+
+A cap limits what the deciders after this one may answer, instead of answering
+itself. The question needs `ranked` and `precedence` in the
+[decision ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/decision/README.md#rules-first-then-an-ai),
+with this decider listed before the AI:
+
+```yaml
+questions: {}
+caps:
+  priority:
+    - name: label_p2
+      atMost: p2
+      when:
+        label:
+          check: '"max_priority" in item.fields && "p2" in item.fields.max_priority'
+```
+
+- **They count only when no rule holds.** When a rule decides, its outcome is
+  what you gave it, and no cap changes that.
+- **All that hold are passed on,** and the ledger applies the strictest.
+- **One that cannot be evaluated** means this decider did not answer, so test
+  that a field is there first.
+
+The run record has them under `details.atMost`, and `details.noRule` says that
+no rule holds. A ledger older than 2026.12.23.5 takes such a run for one that
+asks for a person.
+
 ## When it asks for a person
 
 **It answers `needs_person`** when no rule holds, or the one that does has
-`needs_person` as its `outcome`.
+`needs_person` as its `outcome`. With `precedence` in the ledger they differ:
+when no rule holds the next decider answers, and a rule that asks for a person
+gets one.
 
 **It does not answer** when:
 
 - a condition cannot be evaluated, such as one that reads an input nobody gave
   or a note no ledger has written yet. Rules after it are not tried, since that
   one might have held;
-- there are no rules for the question;
+- there are no rules or caps for the question;
 - the item could not be read, or the ledger did not take the answer.
 
 Its run record then has `answered: false`, and the ledger keeps the question
