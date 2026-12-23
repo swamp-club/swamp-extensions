@@ -81,7 +81,7 @@ The outcome is `needs_person` when:
 
 | Method   | What it does                                                                       |
 | -------- | ---------------------------------------------------------------------------------- |
-| `open`   | Saves the settings and decides nothing. Safe to run again with the same ones.      |
+| `open`   | Saves the settings and decides nothing. Safe to run again with the ones it has.    |
 | `decide` | Answers a `question` about a `subject` and records it, with the rule that decided. |
 | `repin`  | Changes the rules. What was decided before stays, until it is asked again.         |
 
@@ -92,8 +92,11 @@ runs it by its type with other settings changes nothing. If nobody opened it,
 the first `decide` saves them, so open it before anything else can run it.
 
 - **`already_open`** means it has other settings than yours. Never carry on from
-  there: let the stage fail, and have a person find out who set them.
-- **`repin`** is the only way to change them, with all of the new `settings`.
+  there: let the stage fail, and have a person find out who set them. If it says
+  "after a repin", somebody changed them since they were first saved.
+- **`repin`** is the only way to change them, with all of the new `settings`. A
+  stage that still opens it with the old ones then stops, so
+  [change the stage too](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#after-a-repin).
   Editing the behavior's file does nothing once they are saved. Each run record
   names the settings version, under `details`, unless the item could not be
   read.

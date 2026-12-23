@@ -46,6 +46,7 @@ import type { LedgerModel } from "./ledger_host.ts";
 
 /** A way to break the test ledger, one for each rule of `ledger@1`. */
 export type Flaw =
+  | "accepts old settings after a repin"
   | "accepts any item"
   | "accepts incomplete settings"
   | "calls another ledger"
@@ -260,6 +261,7 @@ export function testLedger(flaw?: Flaw): LedgerModel {
         }
         const stored = await context.readResource("settings-main");
         if (Number(stored?.settingsVersion) > 1) {
+          if (flaw === "accepts old settings after a repin") return;
           if (flaw === "refuses open after a repin") {
             throw new FactoryError("already_open", "Repinned");
           }

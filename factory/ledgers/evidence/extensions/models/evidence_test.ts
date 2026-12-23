@@ -388,6 +388,8 @@ Deno.test("evidence: says which type is missing, when it asks for one", async ()
     "check_run:tests (type @acme/tests)",
     "pr",
   ]);
+  // A claim cannot meet it, so a gate must not find it there.
+  assertEquals(note()?.summary?.kinds, {});
   ran({ subject, evidence });
   await record(subject, { ...evidence, receipt });
   assertEquals(note()?.summary?.missing, ["pr"]);

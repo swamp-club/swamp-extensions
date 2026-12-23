@@ -16,7 +16,7 @@
 import { assertEquals } from "@std/assert";
 import { BUG, FINDINGS, openItem, Repo } from "./harness.ts";
 
-Deno.test("a stage tried again after a repin opens its ledger without changing it", async () => {
+Deno.test("after a repin, a ledger opens only with the settings in force", async () => {
   await Repo.with(async (repo) => {
     const item = "demo-1";
     const ledger = `${item}-findings`;
@@ -33,7 +33,13 @@ Deno.test("a stage tried again after a repin opens its ledger without changing i
     const note = await repo.data(item, "note-findings-plan");
     assertEquals((note.summary as { blocking: number }).blocking, 0);
 
-    await repo.run(ledger, "open", { settings: FINDINGS });
+    await repo.run(ledger, "open", { settings: repinned });
+    await repo.refused(
+      ledger,
+      "open",
+      { settings: FINDINGS },
+      "[factory:already_open]",
+    );
     await repo.refused(
       ledger,
       "open",

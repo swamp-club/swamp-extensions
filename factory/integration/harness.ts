@@ -155,6 +155,22 @@ export class Repo {
     };
   }
 
+  /**
+   * Starts a swamp command that a test means to kill. Its output is not kept:
+   * wait for what it does.
+   */
+  start(...args: string[]): Deno.ChildProcess {
+    return new Deno.Command("swamp", {
+      args,
+      cwd: this.dir,
+      env: environment(),
+      clearEnv: true,
+      stdin: "null",
+      stdout: "null",
+      stderr: "null",
+    }).spawn();
+  }
+
   /** The same, throwing when swamp fails. */
   async must(...args: string[]): Promise<string> {
     const { ok, stdout, output } = await this.swamp(...args);

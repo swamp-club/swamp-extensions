@@ -65,6 +65,7 @@ Deno.test("ledger@1: a rule that must be true to open a gate passes too", async 
 });
 
 const FLAWS: Record<Flaw, string> = {
+  "accepts old settings after a repin": "repin:",
   "accepts any item": "subject:",
   "accepts incomplete settings": "incomplete:",
   "calls another ledger": "lock order:",

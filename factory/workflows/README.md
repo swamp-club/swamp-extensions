@@ -38,6 +38,12 @@ as missing.
   same version standing. If a stage needs a new one each time, have its gate
   compare `verifiedAt`; the factory README shows how.
 - **Both ledgers write their notes at the end,** whatever happened before.
+- **A run that a crash cut off** can go on, since every step is safe to run
+  again. `swamp serve` continues it by itself. Without it, use
+  `swamp workflow recover @swamp/factory/verify` and then the `resume` it names,
+  or start verify again. The check that was cut off runs again, which for an AI
+  review costs a second one. Upgrade when no run is cut off: swamp does not
+  recover one that an older version started.
 
 ### How it ended
 

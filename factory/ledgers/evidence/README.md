@@ -26,7 +26,7 @@ swamp behavior run acme-42-evidence record \
 
 | Method    | What it does                                                                                                            |
 | --------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `open`    | Gives the ledger its settings. Safe to run again with the same ones.                                                    |
+| `open`    | Gives the ledger its settings. Safe to run again with the ones it has.                                                  |
 | `record`  | A fact about a subject, in place of the last of its `kind` and `name`, with either `data` or a `receipt`.               |
 | `has`     | Reads whether there is evidence of a `kind`, and optionally a `name`, `ran`, `type` and `checker`. Saved as `has-main`. |
 | `summary` | Writes the note again, after something failed.                                                                          |
@@ -90,6 +90,11 @@ who wants to look.
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `missing` | What is still needed, as `<kind>` or `<kind>:<name>`, and what it must come from: `check_run:tests (type @acme/tests, checker tests)`. |
 | `kinds`   | What there is, by the same names: `at` (when it happened), `verified` and `ran`.                                                       |
+
+`kinds` leaves out what cannot count: evidence your settings ask for by its kind
+and name, but which comes from another type or checker, or is only a claim where
+a run is asked for. If your settings ask for a kind without a name, that goes
+for everything of that kind. `show` lists it all.
 
 A gate checks `size(...summary.missing) == 0`. Evidence says that something
 happened, not that it went well: a failed test run is evidence too. Gate on

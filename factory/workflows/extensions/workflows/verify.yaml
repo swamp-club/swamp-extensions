@@ -31,10 +31,14 @@ inputs:
 # Each look asks the item for its subjects, each outcome asks the findings
 # ledger what these checkers came to, and what follows reads those steps' own
 # outputs. `data.latest` can lag behind what this run just wrote.
+#
+# `guard: ${{ false }}` never skips. It says that the step is safe to run again,
+# so a run a crash cut off can be recovered, and `swamp serve` continues it.
 jobs:
   - name: check
     steps:
       - name: look-0
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
@@ -48,6 +52,7 @@ jobs:
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ self.checker }}
@@ -60,6 +65,7 @@ jobs:
         condition: { type: succeeded }
     steps:
       - name: look-1
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
@@ -68,6 +74,7 @@ jobs:
         dependsOn:
           - step: look-1
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}-findings
@@ -92,6 +99,7 @@ jobs:
         dependsOn:
           - step: repair-1
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
@@ -105,6 +113,7 @@ jobs:
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ self.checker }}
@@ -117,6 +126,7 @@ jobs:
         condition: { type: succeeded }
     steps:
       - name: look-2
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
@@ -125,6 +135,7 @@ jobs:
         dependsOn:
           - step: look-2
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}-findings
@@ -149,6 +160,7 @@ jobs:
         dependsOn:
           - step: repair-2
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
@@ -162,6 +174,7 @@ jobs:
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ self.checker }}
@@ -174,6 +187,7 @@ jobs:
         condition: { type: succeeded }
     steps:
       - name: look-3
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
@@ -182,6 +196,7 @@ jobs:
         dependsOn:
           - step: look-3
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}-findings
@@ -206,6 +221,7 @@ jobs:
         dependsOn:
           - step: repair-3
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
@@ -219,6 +235,7 @@ jobs:
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ self.checker }}
@@ -246,6 +263,7 @@ jobs:
           conditions: [{ type: completed }, { type: skipped }]
     steps:
       - name: look
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
@@ -254,6 +272,7 @@ jobs:
         dependsOn:
           - step: look
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}-findings
@@ -264,6 +283,7 @@ jobs:
         dependsOn:
           - step: look
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}-evidence
@@ -278,6 +298,7 @@ jobs:
             condition: { type: succeeded }
           - step: evidence
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}-findings

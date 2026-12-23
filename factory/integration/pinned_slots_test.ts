@@ -141,9 +141,14 @@ Deno.test("nobody can swap a lens's prompt or its runner's settings", async () =
         string
       >).review;
 
-    // Whoever makes the lens's runner first, or runs it by its type.
-    await repo.create("@demo/runner", `${review}-runner`, { answers: good });
+    // Whoever makes the lens's runner before its first check.
+    const runner = `${review}-runner`;
+    await repo.create("@demo/runner", runner, { answers: good });
     const subject = await repo.advance(ITEM, "plan", "v1");
+    await repo.run(review, "check", { subject });
+    assertEquals(await verdict(), "error");
+    await repo.refused(review, "open", {}, "[factory:runner_exists]");
+    await repo.must("behavior", "delete", runner, "--force");
     await repo.run(review, "check", { subject });
     assertEquals(await verdict(), "fail");
 
@@ -154,6 +159,21 @@ Deno.test("nobody can swap a lens's prompt or its runner's settings", async () =
       subject,
     });
     assertEquals(await verdict(), "fail");
+
+    // Or before it is opened at all.
+    await lens("early", "Is it good?", {
+      type: "@demo/runner",
+      settings: { answers: good },
+    });
+    await repo.create("@demo/runner", `${ITEM}-early-runner`, {
+      answers: good,
+    });
+    await repo.refused(
+      `${ITEM}-early`,
+      "open",
+      {},
+      "[factory:runner_exists]",
+    );
 
     // A name taken by something else is an error, never a pass.
     await lens("other", "Is it good?", {
@@ -175,44 +195,73 @@ Deno.test("nobody can swap a lens's prompt or its runner's settings", async () =
   });
 });
 
-Deno.test("a stage stops when a checker is open with other settings", async () => {
+Deno.test("a stage stops while a checker has other settings than it brings", async () => {
   await Repo.with(async (repo) => {
     await openWith(repo, {
-      findings: [{ name: "tests", type: COMMAND, checker: "tests" }],
+      findings: ["tests", "lint"].map((name) => ({
+        name,
+        type: COMMAND,
+        checker: name,
+      })),
     });
     const tests = `${ITEM_1}-tests`;
     const { "stage.yaml": jobs } = await filesOf("process", "stage.yaml");
     await repo.workflow("stage", jobs);
     const stage = () =>
       repo.swamp("workflow", "run", "stage", "--input", `item=${ITEM_1}`);
-    const verdicts = async () => {
-      const { ok, stdout } = await repo.swamp(
-        ...["data", "get", ITEM_1, "note-findings-plan", "--json"],
-      );
-      return ok
-        ? (JSON.parse(stdout).content.summary as Record<string, unknown>)
-          .verifiers
-        : undefined;
+    const plan = async () =>
+      String((await repo.data(ITEM_1, "subject-plan")).subject);
+    const verdicts = async () =>
+      (await repo.summary(ITEM_1, "findings", "plan")).verifiers;
+    const stops = async (before: string) => {
+      const { ok, output } = await stage();
+      assert(!ok && output.includes("[factory:already_open]"), output);
+      assertEquals(await plan(), before, "the item must not have moved");
     };
+    const owners = { verifier: "tests", command: ["false"] };
+    const swapped = { verifier: "tests", command: ["true"] };
+    const v1 = `plan:${ITEM_1}@v1#1`;
+    const v2 = `plan:${ITEM_1}@v2#2`;
 
     // Somebody was there first, with a command that always passes.
-    await repo.runType(COMMAND, "open", tests, {
-      verifier: "tests",
-      command: ["true"],
-    });
-    const stopped = await stage();
-    assert(!stopped.ok, stopped.output);
-    assert(stopped.output.includes("already_open"), stopped.output);
-    assertEquals(await verdicts(), undefined, "verify must not have run");
+    await repo.runType(COMMAND, "open", tests, swapped);
+    await stops(v1);
 
     // A person puts it right, and the stage can be tried again as often.
-    await repo.run(tests, "repin", {
-      settings: { verifier: "tests", command: ["false"] },
-    });
+    await repo.run(tests, "repin", { settings: owners });
     for (let attempt = 0; attempt < 2; attempt++) {
       const { ok, output } = await stage();
       assert(ok, output);
-      assertEquals(await verdicts(), { tests: "fail" });
+      assertEquals(await verdicts(), { tests: "fail", lint: "pass" });
+    }
+
+    // Swapped after the stage opened it, and once more by making it anew.
+    await repo.run(tests, "repin", { settings: swapped });
+    await stops(v2);
+    await repo.must("behavior", "delete", tests, "--force");
+    await repo.runType(COMMAND, "open", tests, swapped);
+    await stops(v2);
+    assertEquals(await verdicts(), { tests: "fail", lint: "pass" });
+  });
+});
+
+Deno.test("a repin is not hidden by opening with the settings from before", async () => {
+  await Repo.with(async (repo) => {
+    await openWith(repo, {});
+    const rules = (outcome: string) => ({
+      questions: { [question]: [{ name: "always", outcome }] },
+    });
+    const command = (name: string) => ({ verifier: "tests", command: [name] });
+    const slots = [
+      [COMMAND, `${ITEM_1}-tests`, command("false"), command("true")],
+      [RULES, `${ITEM_1}-rules`, rules("no"), rules("yes")],
+    ] as const;
+    for (const [type, name, owners, swapped] of slots) {
+      await repo.runType(type, "open", name, owners);
+      await repo.run(name, "repin", { settings: swapped });
+      const { ok, output } = await repo.tryType(type, "open", name, owners);
+      assert(!ok && output.includes("version 2, after a repin"), output);
+      await repo.runType(type, "open", name, swapped);
     }
   });
 });

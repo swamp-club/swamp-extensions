@@ -35,7 +35,7 @@ note, and the gate stays shut.
 
 | Method     | What it does                                                                                                                  |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `open`     | Gives the ledger its settings. Safe to run again with the same ones.                                                          |
+| `open`     | Gives the ledger its settings. Safe to run again with the ones it has.                                                        |
 | `record`   | A decider's answer to a `question` about a `subject`. It takes only a `receipt`: the ledger reads the answer from that run.   |
 | `override` | Decides a `question` instead of the deciders, with an `outcome` and a `reason`, when `overrideWhen` allows it.                |
 | `outcome`  | Reads where one question stands: `outcome`, `why`, `source`, `by` and `blockers`. Saved as `outcome-main`, for your workflow. |

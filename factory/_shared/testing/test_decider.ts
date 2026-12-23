@@ -36,6 +36,7 @@ import type { LedgerModel } from "./ledger_host.ts";
 
 /** One way each for a decider to break `decider@1`. */
 export type Flaw =
+  | "accepts old settings after a repin"
   | "guesses on error"
   | "keeps no run record"
   | "names no version"
@@ -215,6 +216,18 @@ export function testDecider(how: "shared" | "by hand" | Flaw): LedgerModel {
     },
     methods: {
       ...pinning,
+      ...(how === "accepts old settings after a repin"
+        ? {
+          open: {
+            arguments: z.object({}),
+            execute: async (args: unknown, context: LedgerContext) => {
+              const saved = await context.readResource("settings-main");
+              if (Number(saved?.settingsVersion) > 1) return;
+              await pinning.open.execute(args, context);
+            },
+          },
+        }
+        : {}),
       ...(how === "decides when opened"
         ? {
           open: {

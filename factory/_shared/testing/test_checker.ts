@@ -24,12 +24,14 @@ import {
   runCheck,
 } from "../slot_lib/checker.ts";
 import { attributionFrom } from "../lib/by.ts";
+import type { LedgerContext } from "../lib/context.ts";
 import { effectiveSettings, keepSettings } from "../lib/settings.ts";
 import { parseSubject } from "../lib/subject.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
 /** One way each for a checker to break `checker@1`. */
 export type Flaw =
+  | "accepts old settings after a repin"
   | "passes on error"
   | "keeps no run record"
   | "names no version"
@@ -190,6 +192,18 @@ export function testChecker(how: "shared" | "by hand" | Flaw): LedgerModel {
     },
     methods: {
       ...checkerSettings(Settings),
+      ...(how === "accepts old settings after a repin"
+        ? {
+          open: {
+            arguments: z.object({}),
+            execute: async (args: unknown, context: LedgerContext) => {
+              const saved = await context.readResource("settings-main");
+              if (Number(saved?.settingsVersion) > 1) return;
+              await checkerSettings(Settings).open.execute(args, context);
+            },
+          },
+        }
+        : {}),
       ...(how === "checks when opened"
         ? {
           open: {

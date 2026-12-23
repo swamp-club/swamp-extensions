@@ -441,11 +441,16 @@ const done = () => ({ dataHandles: [] });
 /** What was decided about a subject, by which rule, AI or person, and why. */
 export const model = {
   type: "@swamp/factory/decision",
-  version: "2026.12.23.2",
+  version: "2026.12.23.3",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
       "deciders can name one behavior as well as its type; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.3",
+    description:
+      "After a repin, open accepts only the settings in force; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

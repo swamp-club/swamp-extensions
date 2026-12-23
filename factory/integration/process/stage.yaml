@@ -1,5 +1,6 @@
-# A stage that opens its checker before anything runs it. It has no
-# allowFailure, so a checker with other settings stops the stage here.
+# A stage that opens its checkers before anything else, side by side. No open has
+# allowFailure and the first step that does anything needs them all, so a
+# checker with other settings stops the stage here.
 inputs:
   properties:
     item: { type: string }
@@ -16,9 +17,29 @@ jobs:
           globalArgs:
             verifier: tests
             command: ["false"]
-      - name: verify
+      - name: open-lint
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/checker-command"
+          behaviorName: ${{ inputs.item }}-lint
+          methodName: open
+          globalArgs:
+            verifier: lint
+            command: ["true"]
+      - name: advance
         dependsOn:
           - step: open-tests
+            condition: { type: succeeded }
+          - step: open-lint
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: advance
+          inputs: { kind: plan, digest: v2 }
+      - name: verify
+        dependsOn:
+          - step: advance
             condition: { type: succeeded }
         task:
           type: workflow
@@ -26,4 +47,4 @@ jobs:
           inputs:
             item: ${{ inputs.item }}
             kind: plan
-            checkers: ["${{ inputs.item }}-tests"]
+            checkers: ["${{ inputs.item }}-tests", "${{ inputs.item }}-lint"]

@@ -127,9 +127,12 @@ run it.
 
 When `open` is refused with `already_open`, the decider has other settings than
 yours. Never carry on from there: let the stage fail, and have a person find out
-who set them.
+who set them. If it says "after a repin", somebody changed them since they were
+first saved.
 
-- **`repin`** is the only way to change them, with all of the new `settings`.
+- **`repin`** is the only way to change them, with all of the new `settings`. A
+  stage that still opens it with the old ones then stops, so
+  [change the stage too](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#after-a-repin).
   Whoever can run it can have the decider answer as they like, so see
   [who may run it](#who-may-run-it).
 - **Name the decider in the ledger,** as above. Otherwise a second decider with
@@ -201,7 +204,7 @@ settings were tried with version 2026.11.05.1.
 
 | Method   | What it does                                                                           |
 | -------- | -------------------------------------------------------------------------------------- |
-| `open`   | Saves the settings and decides nothing. Safe to run again with the same ones.          |
+| `open`   | Saves the settings and decides nothing. Safe to run again with the ones it has.        |
 | `decide` | Asks a `question` about a `subject`, and records the answer.                           |
 | `repin`  | Changes the settings. What was decided before stays, until the decider is asked again. |
 

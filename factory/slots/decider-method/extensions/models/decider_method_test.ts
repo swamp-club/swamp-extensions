@@ -337,9 +337,10 @@ Deno.test("decider-method: a run cannot bring its own settings", async () => {
     await host.decide(subject);
     assertEquals(await host.outcome(subject), "yes");
     assertEquals(runOf(host).details?.settingsVersion, 2);
-    // A stage tried again opens it with the settings it always had.
+    // A stage that brings the settings from before must stop.
     host.settings = mine;
-    await host.run("open");
+    const error = await assertRejects(() => host.run("open"), Error);
+    assertEquals(errorCodeOf(error.message), "already_open");
     await host.decide(subject);
     assertEquals(await host.outcome(subject), "yes");
   }

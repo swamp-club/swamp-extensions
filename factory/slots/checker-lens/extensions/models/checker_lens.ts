@@ -14,7 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
-import type { RunModelResult } from "./_lib/factory/context.ts";
+import type { LedgerContext, RunModelResult } from "./_lib/factory/context.ts";
+import { FactoryError } from "./_lib/factory/errors.ts";
+import { kept } from "./_lib/factory/ledger.ts";
+import { SETTINGS_NAME } from "./_lib/factory/settings.ts";
 import {
   type Answer,
   type CheckerContext,
@@ -24,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.23.2";
+const VERSION = "2026.12.23.3";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -73,6 +76,84 @@ type RunnerCall =
 
 interface LensContext extends CheckerContext {
   runModel?(options: RunnerCall): Promise<RunModelResult>;
+  /** Finds a behavior by its name, also one that has never run. */
+  definitionRepository?: { findByNameGlobal(name: string): Promise<unknown> };
+}
+
+const RUNNER = "runner";
+const RUNNER_NAME = "runner-main";
+
+/** Whether a lens has made the runner of its own. */
+const RunnerSchema = z.object({ made: z.boolean(), at: z.string() });
+
+const runnerOf = (context: LensContext) => `${context.definition.name}-runner`;
+
+/** Whether settings, checked or not, are for a runner of the lens's own. */
+function makesRunner(settings: unknown): boolean {
+  const runner = (settings as { runner?: unknown } | undefined)?.runner;
+  return typeof runner === "object" && runner !== null;
+}
+
+async function noteRunner(context: LensContext, made: boolean): Promise<void> {
+  const at = new Date().toISOString();
+  await context.writeResource(RUNNER, RUNNER_NAME, { made, at });
+}
+
+/**
+ * Notes that a runner is still to be made, when settings first ask for one. A
+ * lens from before 2026.12.23.3 has no such note and has made its own.
+ */
+async function expectRunner(
+  context: LensContext,
+  settings: unknown,
+): Promise<void> {
+  if (!makesRunner(settings) || await context.readResource(RUNNER_NAME)) return;
+  const saved = await context.readResource(SETTINGS_NAME);
+  if (!makesRunner(saved?.settings)) await noteRunner(context, false);
+}
+
+async function runnerExists(context: LensContext): Promise<boolean> {
+  const name = runnerOf(context);
+  if (!context.definitionRepository) {
+    throw new Error(`It cannot see whether "${name}" is already there`);
+  }
+  return Boolean(await context.definitionRepository.findByNameGlobal(name));
+}
+
+/**
+ * Refuses a runner that was there before the lens made it. Whoever made it
+ * chose every setting the lens does not send.
+ */
+async function requireOwnRunner(context: LensContext): Promise<void> {
+  const noted = await context.readResource(RUNNER_NAME);
+  if (!noted || noted.made || !await runnerExists(context)) return;
+  throw new FactoryError(
+    "runner_exists",
+    `"${
+      runnerOf(context)
+    }" was made before this lens could make it. Find out who made it, and delete it`,
+  );
+}
+
+/** Calls the runner, which makes it the first time, and notes whether it did. */
+async function callOwnRunner<T extends RunModelResult>(
+  context: LensContext,
+  call: () => Promise<T>,
+): Promise<T> {
+  await requireOwnRunner(context);
+  const noted = await context.readResource(RUNNER_NAME);
+  // Before the call, so that a review a crash cut off can be done again.
+  if (noted?.made === false) await noteRunner(context, true);
+  let ok = false;
+  try {
+    const called = await call();
+    ok = called.ok;
+    return called;
+  } finally {
+    if (!ok && noted?.made === false && !await runnerExists(context)) {
+      await noteRunner(context, false);
+    }
+  }
 }
 
 /** The parts of a runner's result this reads. */
@@ -173,27 +254,30 @@ async function review(
   const own = typeof settings.runner === "string" ? undefined : settings.runner;
   const runner = typeof settings.runner === "string"
     ? settings.runner
-    : `${context.definition.name}-runner`;
+    : runnerOf(context);
   if (!context.runModel) {
     throw new Error("It must run where it can call the agent runner");
   }
   const { $schema: _, ...outputSchema } = z.toJSONSchema(
     answerSchema(settings.severities),
   );
-  const called = await context.runModel({
-    ...(own ? { modelType: own.type, name: runner } : { definition: runner }),
-    method: "run",
-    arguments: {
-      ...own?.settings,
-      prompt: promptFor(settings, subject),
-      readOnly: true,
-      persistSession: false,
-      workingDir: dir,
-      outputSchema,
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
-    },
-  });
+  const { runModel } = context;
+  const call = () =>
+    runModel({
+      ...(own ? { modelType: own.type, name: runner } : { definition: runner }),
+      method: "run",
+      arguments: {
+        ...own?.settings,
+        prompt: promptFor(settings, subject),
+        readOnly: true,
+        persistSession: false,
+        workingDir: dir,
+        outputSchema,
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+      },
+    });
+  const called = await (own ? callOwnRunner(context, call) : call());
   if (!called.ok) throw new Error(`"${runner}": ${called.error.message}`);
   const result = called.resources
     .map(({ attributes }) => ResultSchema.safeParse(attributes))
@@ -222,7 +306,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.23.2",
+  version: "2026.12.23.3",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -233,30 +317,63 @@ export const model = {
     description:
       "Settings are saved at first use and only repin changes them, and a lens with settings for a runner of its own must name a model: add one if it has none. Other settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.3",
+    description:
+      "After a repin, open accepts only the settings in force, and a lens refuses a runner somebody made before it; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
-  resources: checkerResources,
+  resources: {
+    ...checkerResources,
+    runner: kept("Whether it has made the runner of its own", RunnerSchema),
+  },
   methods: {
     // By name, since the registry lists only methods it can read here.
-    open: pinning.open,
-    repin: pinning.repin,
+    open: {
+      ...pinning.open,
+      execute: async (args: unknown, context: LedgerContext) => {
+        await expectRunner(context, context.globalArgs);
+        const opened = await pinning.open.execute(args, context);
+        const saved = await context.readResource(SETTINGS_NAME);
+        if (makesRunner(saved?.settings)) await requireOwnRunner(context);
+        return opened;
+      },
+    },
+    repin: {
+      ...pinning.repin,
+      execute: async (
+        args: { settings: Record<string, unknown> },
+        context: LedgerContext,
+      ) => {
+        await expectRunner(context, args.settings);
+        return await pinning.repin.execute(args, context);
+      },
+    },
     check: {
       description:
         "Have the agent review a subject and record its findings on the item's ledgers",
       arguments: z.object({
         subject: z.string().describe("<kind>:<item>@<digest>#<round>"),
       }),
-      execute: (args: { subject: string }, context: LensContext) =>
-        runCheck(context, args.subject, SettingsSchema, (settings) => ({
-          by: {
-            kind: "agent",
-            version: VERSION,
-            ...(settings.model ? { model: settings.model } : {}),
-          },
-          files: settings.files,
-          severities: settings.severities,
-          work: (dir) => review(context, settings, args.subject, dir),
-        })),
+      execute: async (args: { subject: string }, context: LensContext) => {
+        await expectRunner(context, context.globalArgs);
+        return await runCheck(
+          context,
+          args.subject,
+          SettingsSchema,
+          (settings) => ({
+            by: {
+              kind: "agent",
+              version: VERSION,
+              ...(settings.model ? { model: settings.model } : {}),
+            },
+            files: settings.files,
+            severities: settings.severities,
+            work: (dir) => review(context, settings, args.subject, dir),
+          }),
+        );
+      },
     },
   },
 };

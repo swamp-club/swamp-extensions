@@ -43,6 +43,7 @@ Deno.test("checker@1: one that keeps the contract by hand passes too", () =>
   assertCheckerConformance(checker("by hand")));
 
 const FLAWS: Record<Flaw, string> = {
+  "accepts old settings after a repin": "pinned: open must refuse its first",
   "passes on error": "error: a check that cannot run",
   "keeps no run record": "record: no run record",
   "names no version": "version:",

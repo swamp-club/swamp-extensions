@@ -71,29 +71,45 @@ Deno.test("openSettings: settings from creation, or entries, are already in use"
   await refused(ledger()({ names: ["b"] }, true));
 });
 
-Deno.test("openSettings: after repins, the first settings change nothing", async () => {
+Deno.test("openSettings: after a repin, only the settings in force", async () => {
   const opened = ledger();
   await opened({ names: ["a"] });
   const created = ledger({ names: ["a"] });
   for (const open of [opened, created]) {
     await open.repin({ names: ["b"] });
     await open.repin({ names: ["c"] });
-    assertEquals(await open({ names: ["a"] }), {
+    const saved = open.data.get("settings-main");
+    for (const names of [["a"], ["b"], []]) await refused(open({ names }));
+    assertEquals(await open({ names: ["c"] }), {
       settings: { names: ["c"] },
       settingsVersion: 3,
     });
-    await refused(open({ names: ["b"] }));
+    assertEquals(open.data.get("settings-main"), saved);
   }
 });
 
-Deno.test("openSettings: a record that lost its first settings matches nothing", async () => {
+Deno.test("openSettings: a record from an older version still opens", async () => {
   const open = ledger();
   await open({ names: ["a"] });
-  const { firstSettings: _, ...rest } = open.data.get("settings-main")!;
-  open.data.set("settings-main", rest);
-  await open.repin({ names: ["b"] });
+  const saved = open.data.get("settings-main")!;
+  open.data.set("settings-main", {
+    ...saved,
+    settingsVersion: 2,
+    settings: { names: ["b"] },
+    firstSettings: { names: ["a"] },
+  });
   await refused(open({ names: ["a"] }));
-  await refused(open({}));
+  assertEquals((await open({ names: ["b"] })).settingsVersion, 2);
+});
+
+Deno.test("openSettings: a refusal says that somebody repinned", async () => {
+  const open = ledger();
+  await open({ names: ["a"] });
+  const said = async () =>
+    (await assertRejects(() => open({ names: ["x"] }), FactoryError)).message;
+  assertEquals((await said()).includes("(version 1)"), true);
+  await open.repin({ names: ["b"] });
+  assertEquals((await said()).includes("(version 2, after a repin)"), true);
 });
 
 Deno.test("keepSettings: saves what the ledger was created with, once", async () => {

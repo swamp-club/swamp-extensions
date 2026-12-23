@@ -288,7 +288,13 @@ async function ask(
 /** Answers questions by calling any behavior's method, as its settings say. */
 export const model = {
   type: "@swamp/factory/decider-method",
-  version: "2026.12.23.1",
+  version: "2026.12.23.2",
+  upgrades: [{
+    toVersion: "2026.12.23.2",
+    description:
+      "After a repin, open accepts only the settings in force; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     run: runResource,

@@ -48,6 +48,7 @@ Deno.test("decider@1: one that keeps the contract by hand passes too", () =>
   assertDeciderConformance(decider("by hand")));
 
 const FLAWS: Record<Flaw, string> = {
+  "accepts old settings after a repin": "pinned: open must refuse its first",
   "guesses on error": "cannot: a model that is not there",
   "keeps no run record": "does not exist",
   "names no version": "version:",

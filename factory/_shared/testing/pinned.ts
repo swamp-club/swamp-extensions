@@ -78,8 +78,13 @@ export async function assertPinned(
   );
   assertEquals(
     await openWith(own),
+    "already_open",
+    "pinned: open must refuse its first settings after a repin",
+  );
+  assertEquals(
+    await openWith(swapped),
     undefined,
-    "pinned: open must accept its first settings after a repin",
+    "pinned: open must accept the repinned settings",
   );
   assertEquals(await answer(), after, "pinned: open must not undo a repin");
 }

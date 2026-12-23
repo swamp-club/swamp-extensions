@@ -25,6 +25,7 @@ export type FactoryErrorCode =
   | "rule_invalid"
   | "settings_invalid"
   | "already_open"
+  | "runner_exists"
   | "schema_unsupported"
   | "data_invalid"
   | "by_invalid"

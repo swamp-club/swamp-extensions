@@ -60,7 +60,7 @@ of its checks. A kind it leaves out always counts as missing.
 
 | Method  | What it does                                                                    |
 | ------- | ------------------------------------------------------------------------------- |
-| `open`  | Saves the settings and checks nothing. Safe to run again with the same ones.    |
+| `open`  | Saves the settings and checks nothing. Safe to run again with the ones it has.  |
 | `check` | Runs the command for a `subject` and records the answer.                        |
 | `repin` | Changes the settings. What was checked before stays, until it is checked again. |
 
@@ -71,12 +71,15 @@ runs it by its type with other settings changes nothing. If nobody opened it,
 the first `check` saves them, so open it before anything else can run it.
 
 - **`already_open`** means it has other settings than yours. Never carry on from
-  there: let the stage fail, and have a person find out who set them.
-- **`repin`** is the only way to change them, with all of the new `settings`.
+  there: let the stage fail, and have a person find out who set them. If it says
+  "after a repin", somebody changed them since they were first saved.
+- **`repin`** is the only way to change them, with all of the new `settings`. A
+  stage that still opens it with the old ones then stops, so
+  [change the stage too](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#after-a-repin).
   Editing the behavior's file does nothing once they are saved. Each run record
   names the settings version, under `details`.
-- **`workingDir` is one of them.** Use one path per item, or `repin` when a new
-  attempt gets a new worktree.
+- **`workingDir` is one of them.** Use one path per item, and let every attempt
+  work there. With a new path for each attempt, a stage's `open` is refused.
 - **Secrets:** the settings are saved in the clear, so keep them out of
   `command`. Name the variable that holds one in `env`.
 

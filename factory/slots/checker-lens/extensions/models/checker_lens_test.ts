@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assert, assertEquals, assertMatch } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertRejects } from "@std/assert";
 import { GlobalArgsSchema } from "../../../../../agent-runner/extensions/models/_lib/schemas.ts";
 import { assertCheckerConformance } from "../../../../_shared/testing/checker_conformance.ts";
 import {
@@ -205,6 +205,120 @@ Deno.test("checker-lens: a runner of its own is made from its settings", async (
     security: "pass",
   });
   assertEquals(host.called[0], "wi-1-security-runner.run");
+});
+
+/** A lens with settings for a runner of its own, which always passes. */
+function ownRunner(runner: unknown = { settings: { version: "2.1.150" } }) {
+  const pass = fakeRunner({ output: PASS });
+  const host = new CheckerHost({
+    model: lens,
+    verifier: "security",
+    repoDir: Deno.cwd(),
+    settings: { ...SETTINGS, model: "model-a", runner },
+    behaviors: {
+      "wi-1-security-runner": (method, { version: _, ...args }) =>
+        pass(method, args),
+      reviewer: pass,
+    },
+  });
+  const verdict = async () => {
+    await host.check(await host.item.advance("plan", "v1"));
+    return host.lastRun.verdict;
+  };
+  return { host, verdict };
+}
+const OWN = "wi-1-security-runner";
+
+Deno.test("checker-lens: it refuses a runner somebody made before it", async () => {
+  const early = ownRunner();
+  early.host.existing.add(OWN);
+  await assertRejects(() => early.host.run("open"), Error, "runner_exists");
+  assertEquals(await early.verdict(), "error");
+  assertEquals(early.host.called.includes(`${OWN}.run`), false);
+
+  // Between its open and its first check, and with no open at all.
+  const between = ownRunner();
+  await between.host.run("open");
+  between.host.existing.add(OWN);
+  assertEquals(await between.verdict(), "error");
+  await assertRejects(() => between.host.run("open"), Error, "runner_exists");
+  const unopened = ownRunner();
+  unopened.host.existing.add(OWN);
+  assertEquals(await unopened.verdict(), "error");
+
+  // Once it is deleted, the lens makes its own and keeps it.
+  between.host.existing.delete(OWN);
+  assertEquals(await between.verdict(), "pass");
+  assertEquals(await between.verdict(), "pass");
+  await between.host.run("open");
+});
+
+Deno.test("checker-lens: a repin to a runner of its own expects none either", async () => {
+  const { host, verdict } = ownRunner("reviewer");
+  host.existing.add(OWN);
+  assertEquals(await verdict(), "pass");
+  await host.run("repin", {
+    settings: {
+      ...host.settings,
+      runner: { settings: { version: "2.1.150" } },
+    },
+  });
+  assertEquals(await verdict(), "error");
+});
+
+Deno.test("checker-lens: a call that made no runner leaves it still to be made", async () => {
+  const { host, verdict } = ownRunner();
+  host.refuseOnce.add(`${OWN}.run`);
+  assertEquals(await verdict(), "error");
+  host.existing.add(OWN);
+  assertEquals(await verdict(), "error");
+  host.existing.delete(OWN);
+  assertEquals(await verdict(), "pass");
+});
+
+Deno.test("checker-lens: a runner it made stays its own when the agent fails", async () => {
+  let fails = true;
+  const host = new CheckerHost({
+    model: lens,
+    verifier: "security",
+    repoDir: Deno.cwd(),
+    settings: {
+      ...SETTINGS,
+      model: "model-a",
+      runner: { settings: { version: "2.1.150" } },
+    },
+    behaviors: {
+      [OWN]: (method, { version: _, ...args }) =>
+        fails
+          ? Promise.reject(new Error("no sign-in"))
+          : fakeRunner({ output: PASS })(method, args),
+    },
+  });
+  const subject = await host.item.advance("plan", "v1");
+  await host.check(subject);
+  assertEquals(host.lastRun.verdict, "error");
+  fails = false;
+  await host.check(subject);
+  assertEquals(host.lastRun.verdict, "pass");
+});
+
+Deno.test("checker-lens: a refused open does not make a lens expect a runner", async () => {
+  const { host } = ownRunner("reviewer");
+  const own = host.settings;
+  await host.run("open");
+  host.existing.add(OWN);
+  host.settings = { ...own, runner: { settings: { version: "2.1.150" } } };
+  await assertRejects(() => host.run("open"), Error, "already_open");
+  host.settings = own;
+  await host.run("open");
+});
+
+Deno.test("checker-lens: one from an older version keeps its runner", async () => {
+  const { host, verdict } = ownRunner();
+  await host.run("open");
+  host.records.delete("runner-main");
+  host.existing.add(OWN);
+  assertEquals(await verdict(), "pass");
 });
 
 Deno.test("checker-lens: one that makes its own runner names the model", () => {

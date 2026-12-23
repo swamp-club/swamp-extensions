@@ -202,18 +202,27 @@ function sameSource(next: Entry, entry: Entry): boolean {
     entry.receipt?.behavior === next.receipt?.behavior;
 }
 
+/** Whether a requirement asks for this kind and name of evidence. */
+function asksFor({ kind, name }: Requirement, entry: Entry): boolean {
+  return entry.kind === kind && (name === undefined || entry.name === name);
+}
+
+/** Whether it also comes from what the requirement says it must come from. */
+function meets(requirement: Requirement, entry: Entry, item: string): boolean {
+  const { ran, type, checker } = requirement;
+  return asksFor(requirement, entry) && (!ran || entry.ran) &&
+    (type === undefined || entry.receipt?.type === type) &&
+    (checker === undefined || entry.receipt?.behavior === `${item}-${checker}`);
+}
+
 /** The newest entry that meets a requirement. */
 function met(
   entries: readonly Entry[],
-  { kind, name, ran, type, checker }: Requirement,
+  requirement: Requirement,
   item: string,
 ): Entry | undefined {
-  return entries.filter((entry) =>
-    entry.kind === kind && (name === undefined || entry.name === name) &&
-    (!ran || entry.ran) &&
-    (type === undefined || entry.receipt?.type === type) &&
-    (checker === undefined || entry.receipt?.behavior === `${item}-${checker}`)
-  ).toSorted(byTime).at(-1);
+  return entries.filter((entry) => meets(requirement, entry, item))
+    .toSorted(byTime).at(-1);
 }
 
 /** What the evidence about a subject comes to, for a gate to read. */
@@ -228,13 +237,19 @@ function judge(
   const found = required.map((requirement) =>
     met(entries, requirement, subject.id)
   );
+  // A gate may read these by name, so one that cannot count must not show.
+  const told = entries.filter((entry) => {
+    const asked = required.filter((r) => asksFor(r, entry));
+    return asked.length === 0 ||
+      asked.some((r) => meets(r, entry, subject.id));
+  });
   return {
     summary: {
       missing: required.filter((_, i) => !found[i]).map(wanted),
       kinds: Object.fromEntries(
         // Of several by one name, the last here is shown: one that meets a
         // requirement, else a run, else the newest.
-        entries.toSorted((a, b) =>
+        told.toSorted((a, b) =>
           Number(found.includes(a)) - Number(found.includes(b)) ||
           Number(a.ran) - Number(b.ran) || byTime(a, b)
         ).map((entry) => [evidenceLabel(entry), {
@@ -296,7 +311,7 @@ const done = () => ({ dataHandles: [] });
 /** Facts about a subject, so "never ran" and "ran clean" never look alike. */
 export const model = {
   type: "@swamp/factory/evidence",
-  version: "2026.12.23.3",
+  version: "2026.12.23.4",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -306,6 +321,11 @@ export const model = {
     toVersion: "2026.12.23.3",
     description:
       "requiredEvidence can name one checker as well as its type; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.4",
+    description:
+      "After a repin, open accepts only the settings in force, and the note leaves out evidence that cannot count; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

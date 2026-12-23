@@ -129,9 +129,9 @@ judgedAt != null && (lifecycle.since == null || judgedAt > lifecycle.since)
 
 Each item has its own instance of each ledger, named `<item>-<ledger>`, such as
 `wi-42-findings`. Your factory gives it its settings with `open(settings)`
-before anything is judged. Opening it again with the settings it has, or with
-its first ones, does nothing, so a stage can be tried again even after someone
-changed them. Any others are refused. They stay as they were, so changing your
+before anything is judged. Opening it again with the settings it has does
+nothing, so a stage can be tried again. Any others are refused, also its first
+ones [after a repin](#after-a-repin). They stay as they were, so changing your
 factory does not change items already moving through it. A ledger created with
 its settings keeps the ones of its first write, so `open` it before anything
 else can run it. To change one on purpose, call the ledger's `repin` with the
@@ -140,6 +140,21 @@ judged. Every entry records which version of the settings it was judged under.
 
 Ledgers call the item; the item never calls a ledger. Calls in both directions
 could each wait for the other's lock until they time out.
+
+#### After a repin
+
+A stage says what it expects, by the settings it opens each ledger, checker and
+decider with. After a `repin` its `open` answers `already_open`, and the stage
+stops until the two agree again:
+
+- **You meant it:** change the stage's settings to the same ones.
+- **You did not:** `repin` the old ones back, and find out who changed them.
+  Then check again, since an answer given in between still counts.
+
+**Changing the settings in a stage stops the items already under way,** at the
+next stage that opens the same thing. Each keeps the settings it was opened
+with, so that what a check means never changes unseen. Either `repin` those
+items too, or let them finish on a copy of the old stage.
 
 ## Slots
 
@@ -495,11 +510,43 @@ these conditions for you are planned.
   the time above, and let the last gate ask for everything. Leave `errored` out:
   an old error from the later check would hold this stage up. What the later
   check found still blocks.
+- **Open what a stage uses, in every stage that uses it.** A checker or decider
+  opened only once, at the start, can be changed or deleted and made again
+  before a later stage runs it. Open them side by side, and let the first step
+  that does anything depend on every one of them, so the item stays where it is
+  when one is refused:
+
+  ```yaml
+  - name: open-tests
+    task:
+      type: behavior
+      behaviorType: "@swamp/factory/checker-command"
+      behaviorName: ${{ inputs.item }}-tests
+      methodName: open
+      globalArgs: { verifier: tests, command: ["deno", "test"] }
+  - name: open-lint
+    task:
+      type: behavior
+      behaviorType: "@swamp/factory/checker-command"
+      behaviorName: ${{ inputs.item }}-lint
+      methodName: open
+      globalArgs: { verifier: lint, command: ["deno", "lint"] }
+  - name: advance
+    dependsOn:
+      - { step: open-tests, condition: { type: succeeded } }
+      - { step: open-lint, condition: { type: succeeded } }
+    # ...
+  ```
+
 - **Stop when `open` is refused.** `already_open` means that a ledger, a checker
-  or a decider already has other settings than your stage brings, perhaps
-  because somebody ran it first. A person has to look, so let the step fail the
-  stage: never give it `allowFailure`. Opening it again with the same settings
-  is not refused.
+  or a decider has other settings than your stage brings: somebody ran it first,
+  or [changed it since](#after-a-repin). A person has to look, so let the step
+  fail the stage: never give it `allowFailure`.
+- **Limit who may `repin`, delete and remake.** Somebody who may do that to a
+  checker or a decider can still get an answer counted. A stage sees the change
+  only at the next `open`. The protection is a grant: keep `open`, `repin` and
+  deleting behaviors for the factory's owner, and give others `--methods check`
+  or `--methods decide`.
 - **Let the triggers start your stages.** When sign-in is on under
   `swamp serve`, `service:lifecycle-trigger` needs `signal` on the stage
   workflows. Without it no stage starts.

@@ -28,7 +28,7 @@ swamp behavior run acme-42-findings record \
 
 | Method    | What it does                                                                                                                                                        |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `open`    | Gives the ledger its settings. Safe to run again with the same ones.                                                                                                |
+| `open`    | Gives the ledger its settings. Safe to run again with the ones it has.                                                                                              |
 | `record`  | One verifier's full answer about a subject, in place of its last one from the same source: `verdict` (`pass`, `fail`, `error`, `skipped`), `findings` and `reason`. |
 | `dispose` | Decides about a finding: `accepted`, `wont_fix`, `deferred`, `rejected`, `resolved`, or `open` again. Needs a `reason`.                                             |
 | `summary` | Writes the note again, after something failed.                                                                                                                      |

@@ -47,6 +47,8 @@ export class SlotHost {
   readonly records = new Map<string, DataRecord>();
   /** Every call the filler made, as `definition.method`. */
   readonly called: string[] = [];
+  /** Behaviors that exist, by name, whether or not they ever ran. */
+  readonly existing = new Set<string>();
   /** Calls to refuse once each, as `definition.method`. */
   readonly refuseOnce = new Set<string>();
   /** What it was created with, or what one run by type brings instead. */
@@ -86,6 +88,10 @@ export class SlotHost {
           name: string,
           data: Record<string, unknown>,
         ) => this.#write(spec, name, data),
+        definitionRepository: {
+          findByNameGlobal: (name: string) =>
+            Promise.resolve(this.existing.has(name) ? {} : null),
+        },
         readModelData: (behavior: string) =>
           Promise.resolve(this.#others.get(behavior) ?? []),
         // Called by type, a behavior is known by the name it is given.
@@ -152,6 +158,7 @@ export class SlotHost {
       if (this.refuseOnce.delete(call)) throw new Error("lock timeout");
       const other = this.filler.behaviors?.[definition];
       if (other) {
+        this.existing.add(definition);
         const records = (await other(method, args)).map((record) => ({
           ...record,
           version: 1,

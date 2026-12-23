@@ -448,23 +448,23 @@ export async function assertLedgerConformance(test: LedgerCase): Promise<void> {
       2,
       "repin: a new entry names the old settings",
     );
-    // A stage tried again opens the ledger with the settings it always had.
+    // A stage that brings the old settings must not carry on by the new ones.
     const saved = JSON.stringify([...host.data]);
     const open = (settings: Record<string, unknown>) =>
       host.run({ method: "open", arguments: { settings } });
-    for (const settings of [test.settings, test.stricterSettings]) {
+    assertEquals(
+      await refusal(open(test.stricterSettings)),
+      undefined,
+      "repin: open was refused with the settings in force",
+    );
+    for (const settings of [test.settings, test.pair.settings]) {
+      const other = await refusal(open(settings));
       assertEquals(
-        await refusal(open(settings)),
-        undefined,
-        `repin: open was refused after it with ${JSON.stringify(settings)}`,
+        other && errorCodeOf(other),
+        "already_open",
+        `repin: open accepted ${JSON.stringify(settings)} after it`,
       );
     }
-    const other = await refusal(open(test.pair.settings));
-    assertEquals(
-      other && errorCodeOf(other),
-      "already_open",
-      "repin: open changed the settings after it",
-    );
     assertEquals(
       JSON.stringify([...host.data]),
       saved,
