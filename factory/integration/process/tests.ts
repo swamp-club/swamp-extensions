@@ -18,6 +18,7 @@ import { z } from "npm:zod@4.6.7";
 const Run = z.object({
   subject: z.string(),
   evidence: z.object({ kind: z.string(), name: z.string() }),
+  verdict: z.literal("pass"),
   exitCode: z.number(),
 });
 
@@ -51,6 +52,7 @@ export const model = {
           await context.writeResource("run", "run-main", {
             subject: args.subject,
             evidence: { kind: "check_run", name: "tests" },
+            verdict: "pass",
             exitCode: 0,
           }),
         ],

@@ -72,7 +72,11 @@ export interface LedgerCase {
    * disposing a finding. It follows `closing`. Leave it out when there is none.
    */
   dispose?(subject: string): Call;
-  /** Two writes the settings both require, by two verifiers or of two kinds. */
+  /**
+   * Two writes the settings both require, by two verifiers or of two kinds.
+   * The settings must differ from `settings` and from `stricterSettings`: the
+   * suite repins to those and then expects `open` with these to be refused.
+   */
   pair: {
     settings: Record<string, unknown>;
     first(subject: string): Call;

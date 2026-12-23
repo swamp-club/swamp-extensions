@@ -61,14 +61,21 @@ const HAS_ON_INDEX = /\bhas\(\s*self\s*\.\s*data\s*\[/;
 
 /** Whether a condition that asks for fresh work misses a case that throws. */
 function freshnessGap(when: string): string | undefined {
-  if (!/\bjudgedAt\b/.test(when) || !/\blifecycle\.since\b/.test(when)) return;
-  const text = when.replaceAll(/\s+/g, "");
-  const reads = new Set(
-    [...text.matchAll(/self\.data\[["'][^"']*["']\]\.attributes\.judgedAt/g)]
-      .map((m) => m[0]),
-  );
-  for (const read of reads) {
+  if (!/\b(judgedAt|verifiedAt)\b/.test(when)) return;
+  if (!/\blifecycle\.since\b/.test(when)) return;
+  // One quote style, so a gate may read with one and guard with the other.
+  const text = when.replaceAll(/\s+/g, "").replaceAll("'", '"');
+  const note = String.raw`self\.data\["[^"]*"\]\.attributes`;
+  for (const [read] of text.matchAll(new RegExp(`${note}\\.judgedAt`, "g"))) {
     if (!text.includes(`${read}!=null`)) return "judgedAt != null";
+  }
+  const verified = new RegExp(
+    String.raw`(${note}\.summary\.verifiedAt)(?:\["([^"]*)"\]|\.(\w+))`,
+    "g",
+  );
+  for (const [, map, quoted, plain] of text.matchAll(verified)) {
+    const name = quoted ?? plain;
+    if (!text.includes(`"${name}"in${map}`)) return `"${name}" in verifiedAt`;
   }
   if (!text.includes("lifecycle.since==null")) return "lifecycle.since == null";
 }
@@ -140,7 +147,7 @@ export function assertProcessConformance(
     const gap = freshnessGap(when);
     assert(
       !gap,
-      `gates: "${method}" compares judgedAt with lifecycle.since without ${gap}`,
+      `gates: "${method}" compares with lifecycle.since without ${gap}`,
     );
     const notes = new Set([...when.matchAll(NOTE_READ)].map((m) => m[1]));
     for (const note of notes) {

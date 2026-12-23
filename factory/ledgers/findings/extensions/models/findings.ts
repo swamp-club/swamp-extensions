@@ -21,7 +21,11 @@ import {
   type By,
   BySchema,
 } from "./_lib/factory/by.ts";
-import type { CelContext, LedgerContext } from "./_lib/factory/context.ts";
+import type {
+  CelContext,
+  LedgerContext,
+  RecordsContext,
+} from "./_lib/factory/context.ts";
 import { FactoryError } from "./_lib/factory/errors.ts";
 import { type Judged, kept, SubjectStore } from "./_lib/factory/ledger.ts";
 import {
@@ -47,6 +51,12 @@ import {
 } from "./_lib/factory/subject.ts";
 import { TeamData, TeamSchemaSchema } from "./_lib/factory/team_data.ts";
 import { findingIds } from "./_lib/finding_id.ts";
+import {
+  answerFrom,
+  ProducedSchema,
+  type Receipt,
+  ReceiptSchema,
+} from "./_lib/receipt.ts";
 
 const LEDGER = "findings";
 
@@ -57,9 +67,21 @@ const VerifierName = z.string().regex(
 );
 const SubjectKind = z.string().regex(/^[a-z][a-z0-9_]*$/);
 
+/** Who must report: by name, or only as a run of one behavior type. */
+const RequirementSchema = z.union([
+  VerifierName.transform((name): Requirement => ({ name })),
+  z.object({ name: VerifierName, type: z.string().min(1).optional() })
+    .strict(),
+]);
+interface Requirement {
+  name: string;
+  type?: string;
+}
+
 const SettingsSchema = z.object({
   /** Who must report on each kind of subject. An empty list is a choice. */
-  requiredVerifiers: z.record(SubjectKind, z.array(VerifierName)).optional(),
+  requiredVerifiers: z.record(SubjectKind, z.array(RequirementSchema))
+    .optional(),
   /** The scale, worst first. */
   severities: z.array(z.string().min(1)).min(1).default([
     "critical",
@@ -145,6 +167,8 @@ const AnswerSchema = AttributionSchema.extend({
   verdict: z.enum(VERDICTS),
   reason: z.string().optional(),
   findings: z.array(FindingSchema),
+  /** The run it was read from. */
+  receipt: ProducedSchema.optional(),
   settingsVersion: z.number().int(),
   at: z.string(),
 });
@@ -195,7 +219,7 @@ function compileComplete(context: CelContext, settings: Settings): Rules {
  * The verifiers a kind needs. A kind the settings leave out is refused, since
  * with nobody required it would look clean before anyone had checked it.
  */
-function requiredFor(settings: Settings, kind: string): string[] {
+function requiredFor(settings: Settings, kind: string): Requirement[] {
   const required = settings.requiredVerifiers;
   if (!required || !Object.hasOwn(required, kind)) {
     throw new FactoryError(
@@ -240,6 +264,24 @@ function blockers(
   );
 }
 
+/**
+ * The one answer that stands for each verifier: the last from the behavior type
+ * the settings ask for, or without a type (or any such answer) the last of all.
+ */
+function standing(
+  { settings }: Rules,
+  kind: string,
+  answers: readonly Answer[],
+): Answer[] {
+  const required = settings.requiredVerifiers?.[kind] ?? [];
+  return [...new Set(answers.map((a) => a.verifier))].map((verifier) => {
+    const own = answers.filter((a) => a.verifier === verifier);
+    const type = required.find(({ name }) => name === verifier)?.type;
+    return (type && own.findLast((a) => a.receipt?.type === type)) ||
+      own.at(-1)!;
+  });
+}
+
 /** The newest subject of the same kind judged in an earlier round. */
 function lastRound(
   all: readonly Judged<Answer>[],
@@ -254,6 +296,11 @@ function lastRound(
   return last?.judged;
 }
 
+/** When it was judged: a run recorded again later is no newer for that. */
+function judgedWhen(answer: Answer): string {
+  return answer.receipt?.createdAt ?? answer.at;
+}
+
 /** What the answers about a subject come to, for a gate to read. */
 function judge(
   rules: Rules,
@@ -262,9 +309,16 @@ function judge(
 ): Judgement {
   const required = requiredFor(rules.settings, subject.kind);
   const text = formatSubject(subject);
-  const answers = all.find((j) => j.subject === text)?.entries ?? [];
-  const counted = required.map((name) =>
-    answers.find((a) => a.verifier === name && a.verdict !== "skipped")
+  const answers = standing(
+    rules,
+    subject.kind,
+    all.find((j) => j.subject === text)?.entries ?? [],
+  );
+  const counted = required.map(({ name, type }) =>
+    answers.find((a) =>
+      a.verifier === name && a.verdict !== "skipped" &&
+      (type === undefined || a.receipt?.type === type)
+    )
   );
   const missing = counted.filter((answer) => !answer).length;
   const blocking = blockers(rules, subject, answers);
@@ -276,9 +330,18 @@ function judge(
   ) {
     const last = lastRound(all, subject);
     const before = last &&
-      blockers(rules, parseSubject(last.subject), last.entries);
+      blockers(
+        rules,
+        parseSubject(last.subject),
+        standing(rules, subject.kind, last.entries),
+      );
     repeated = before?.size === blocking.size && before.isSupersetOf(blocking);
   }
+  // An answer that cannot count for its verifier must not look fresh either.
+  const verified = answers.filter((a) =>
+    a.verdict !== "skipped" &&
+    (counted.includes(a) || !required.some(({ name }) => name === a.verifier))
+  );
   return {
     summary: {
       blocking: blocking.size,
@@ -289,10 +352,13 @@ function judge(
       verifiers: Object.fromEntries(
         answers.map((a) => [a.verifier, a.verdict]),
       ),
+      verifiedAt: Object.fromEntries(
+        verified.map((a) => [a.verifier, judgedWhen(a)]),
+      ),
       ...(repeated ? { repeated: true } : {}),
     },
     judgedAt: oldestOf(
-      (required.length > 0 ? counted : answers).map((a) => a?.at),
+      (required.length > 0 ? counted : answers).map((a) => a && judgedWhen(a)),
     ),
   };
 }
@@ -323,6 +389,14 @@ interface Report {
   by?: By;
 }
 
+/** What a checker's own record says it found. */
+const RecordedSchema = z.object({
+  verdict: z.enum(VERDICTS),
+  reason: z.string().min(1).optional(),
+  findings: z.array(ReportedSchema).default([]),
+  by: BySchema.optional(),
+});
+
 /** Refuses an answer that contradicts itself, rather than guessing. */
 function requireSound(answer: Report, settings: Settings): void {
   const { verdict, findings } = answer;
@@ -346,29 +420,48 @@ function requireSound(answer: Report, settings: Settings): void {
   }
 }
 
-/** Whether a verifier that ran again on the same version means the same thing. */
+/** The same text for the same content, whatever order its keys are in. */
+function canonical(value: unknown): string {
+  return JSON.stringify(
+    value,
+    (_, v) =>
+      v && typeof v === "object" && !Array.isArray(v)
+        ? Object.fromEntries(
+          Object.entries(v).toSorted(([a], [b]) => a < b ? -1 : 1),
+        )
+        : v,
+  );
+}
+
+/**
+ * Whether a verifier that ran again on the same version means the same thing.
+ * It compares everything a rule can read that says how bad it is.
+ */
 function unchanged(a: Finding, b: z.infer<typeof ReportedSchema>): boolean {
   return a.severity === b.severity && a.title === b.title &&
     a.location?.path === b.location?.path &&
-    a.location?.line === b.location?.line;
+    a.location?.line === b.location?.line &&
+    canonical(a.data) === canonical(b.data) &&
+    canonical(a.tags.toSorted()) === canonical(b.tags.toSorted());
 }
 
 /** The answer's findings with ids, and what was decided about each before. */
 async function identified(
   answer: Report,
-  data: TeamData,
+  rules: Rules,
   all: readonly Judged<Answer>[],
   subject: Subject,
 ): Promise<Finding[]> {
   const ids = await findingIds(answer.verifier, answer.findings);
   const last = lastRound(all, subject);
   const find = (judged: Judged<Answer> | undefined, id: string) =>
-    judged?.entries.find((a) => a.verifier === answer.verifier)
+    standing(rules, subject.kind, judged?.entries ?? [])
+      .find((a) => a.verifier === answer.verifier)
       ?.findings.find((f) => f.id === id);
   const now = all.find((j) => j.subject === formatSubject(subject));
   return answer.findings.map((reported, i) => {
     const id = ids[i];
-    const version = data.validate(reported.data, answer.verifier);
+    const version = rules.data.validate(reported.data, answer.verifier);
     const same = find(now, id);
     const keep = same?.disposed && unchanged(same, reported);
     const before = find(last, id);
@@ -420,7 +513,13 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.22.1",
+  version: "2026.12.22.2",
+  upgrades: [{
+    toVersion: "2026.12.22.2",
+    description:
+      "requiredVerifiers can name a behavior type; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     ...store.resources,
@@ -454,39 +553,74 @@ export const model = {
     },
     record: {
       description:
-        "Record a verifier's full answer about a subject, in place of its last one",
+        "Record a verifier's full answer about a subject, in place of its last one from the same source",
       arguments: z.object({
         subject: z.string().describe("<kind>:<item>@<digest>#<round>"),
         verifier: VerifierName,
-        verdict: z.enum(VERDICTS),
+        verdict: z.enum(VERDICTS).optional(),
         reason: z.string().min(1).optional().describe(
           "Needed when the verdict is error or skipped",
         ),
-        findings: z.array(ReportedSchema).default([]),
+        findings: z.array(ReportedSchema).optional(),
         by: BySchema.optional(),
-      }),
-      execute: async (args: Report, context: LedgerContext) => {
-        const subject = own(args.subject, context);
+        receipt: ReceiptSchema.optional().describe(
+          "The checker's own record, instead of verdict, reason, findings and by",
+        ),
+      }).refine(
+        ({ receipt, verdict, reason, findings, by }) =>
+          receipt ? !(verdict || reason || findings || by) : verdict,
+        {
+          message:
+            "Give a verdict, or a receipt alone: a receipt brings its own answer",
+        },
+      ),
+      execute: async (
+        given: Partial<Report> & {
+          subject: string;
+          verifier: string;
+          receipt?: Receipt;
+        },
+        context: LedgerContext & RecordsContext,
+      ) => {
+        const { subject: about, verifier } = given;
+        const subject = own(about, context);
         const rules = await current(context);
         requiredFor(rules.settings, subject.kind);
+        const { answer, receipt } = given.receipt
+          ? await answerFrom(context, given.receipt, {
+            subject: about,
+            verifier,
+          }, RecordedSchema)
+          : { answer: RecordedSchema.parse(given), receipt: undefined };
+        const args: Report = { subject: about, verifier, ...answer };
         requireSound(args, rules.settings);
         const attribution = attributionFrom(context, args.by);
         const all = await store.all(context);
-        const findings = await identified(args, rules.data, all, subject);
+        const findings = await identified(args, rules, all, subject);
         const answers = await store.entries(context, subject);
+        // A claim never takes the place of a run, nor one behavior type's run
+        // another's.
+        const sameSource = (a: Answer) =>
+          a.verifier === verifier && a.receipt?.type === receipt?.type;
+        // An older run recorded late must not hide what a newer one found.
+        const outdated = answers.some((a) =>
+          sameSource(a) && receipt !== undefined && a.receipt !== undefined &&
+          a.receipt.createdAt > receipt.createdAt
+        );
         await report(
           context,
           rules,
           subject,
           () =>
-            store.save(context, subject, [
-              ...answers.filter((a) => a.verifier !== args.verifier),
+            outdated ? Promise.resolve() : store.save(context, subject, [
+              ...answers.filter((a) => !sameSource(a)),
               {
                 verifier: args.verifier,
                 verdict: args.verdict,
                 ...(args.reason ? { reason: args.reason } : {}),
                 findings,
                 ...attribution,
+                ...(receipt ? { receipt } : {}),
                 settingsVersion: rules.settingsVersion,
                 at: new Date().toISOString(),
               },
@@ -520,8 +654,9 @@ export const model = {
         const subject = own(args.subject, context);
         const rules = await current(context);
         const answers = await store.entries(context, subject);
-        const finding = answers.find((a) => a.verifier === args.verifier)
-          ?.findings.find((f) => f.id === args.finding);
+        const answer = standing(rules, subject.kind, answers)
+          .find((a) => a.verifier === args.verifier);
+        const finding = answer?.findings.find((f) => f.id === args.finding);
         if (!finding) {
           throw new FactoryError(
             "finding_unknown",
@@ -552,7 +687,7 @@ export const model = {
             context,
             subject,
             answers.map((a) =>
-              a.verifier === args.verifier
+              a === answer
                 ? {
                   ...a,
                   findings: a.findings.map((f) => f === finding ? next : f),

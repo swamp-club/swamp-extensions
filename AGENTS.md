@@ -73,21 +73,24 @@ recent swamp).
 Extensions sit one level deeper than elsewhere: `factory/ledgers/<name>` and
 `factory/slots/<name>`. Read `factory/README.md` first. They share code by copy:
 edit `factory/_shared/lib/`, never an extension's `_lib/factory/`, then
-regenerate:
+regenerate. `factory/_shared/slot_lib/` is the same for slot fillers only
+(`_lib/factory_slot/`):
 
 ```bash
 cd factory/_shared
-deno task generate        # copy lib/ into every factory extension
+deno task generate        # copy lib/ and slot_lib/ into the extensions
 deno task generate:check  # fail if a copy was edited, is missing or is extra
 deno task test
 ```
 
-`factory/integration` runs the ledgers and a small process on the installed
-swamp, in temporary repos: `deno task test` there.
+`factory/integration` runs the kit on the installed swamp, in temporary repos:
+`deno task test` there. It also loads the process example out of
+`factory/README.md`, so keep that example complete.
 
 A new factory extension's target in `verification/checks.yaml` also triggers on
-`factory/_shared/lib/`. A ledger passes `assertLedgerConformance` and a factory's
-process passes `assertProcessConformance`, both in `factory/_shared/testing/`.
+`factory/_shared/lib/`. A ledger passes `assertLedgerConformance`, a checker
+`assertCheckerConformance` and a factory's process `assertProcessConformance`,
+all in `factory/_shared/testing/`.
 
 ### Code generation (run from codegen/)
 

@@ -58,8 +58,8 @@ groups:
           check: extensions/models/
           paths: extensions/models/
           testFlags: --allow-read --allow-write --allow-env --allow-run --allow-sys
-      # The code every factory extension copies, its generator and the ledger
-      # and process suites. Any change under factory/ runs the drift check.
+      # The code every factory extension copies, its generator and the ledger,
+      # checker and process suites. Any change under factory/ runs the drift check.
       # An extension's own target must also trigger on factory/_shared/lib/, so
       # its tests run against new shared code.
       - dir: factory/_shared
@@ -67,7 +67,7 @@ groups:
         vars:
           check: .
           paths: .
-          testFlags: --allow-read --allow-write --allow-env
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=git
         commands:
           fmt: deno fmt --check . ../README.md
           drift: deno task generate:check
@@ -89,14 +89,37 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
-      # The ledgers and a process on the installed swamp, one temporary repo per
+      # Its tests run small local programs through the checker, so --allow-run
+      # cannot name them all.
+      - dir: factory/slots/checker-command
+        triggers: [factory/slots/checker-command/, factory/_shared/, factory/ledgers/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-write --allow-env --allow-run
+      # Its fake runner is held to agent-runner's own schemas. git is for the
+      # repository checker@1 makes.
+      - dir: factory/slots/checker-lens
+        triggers: [factory/slots/checker-lens/, factory/_shared/, factory/ledgers/, agent-runner/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-write --allow-env --allow-run=git
+      # Workflows only: its one test has the installed swamp validate them.
+      - dir: factory/workflows
+        triggers: [factory/workflows/, factory/integration/harness.ts]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-write --allow-env --allow-run=swamp
+      # The whole kit on the installed swamp, one temporary repo per
       # test file. Nothing reaches the network or a live service.
       - dir: factory/integration
         triggers: [factory/]
         vars:
           check: .
           paths: .
-          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=swamp
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=swamp,git
       - dir: issue-lifecycle
         vars:
           check: extensions/models/issue_lifecycle.ts

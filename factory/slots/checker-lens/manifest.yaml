@@ -1,0 +1,32 @@
+manifestVersion: 1
+name: "@swamp/factory/checker-lens"
+version: "2026.12.22.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Has an AI agent review a plan, a commit or anything else from one angle:
+  security, performance, whether the code does what the plan says.
+
+  You write the angle as a prompt. The agent runs read-only through
+  @swamp/agent-runner, with Claude or Codex, and must answer with structured
+  findings. An answer that is missing, unusable or contradicts itself is
+  recorded as an error, never as a pass.
+
+  Fills the checker slot (`checker@1`) of a factory you build on swamp. See the
+  README for its settings and an example.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - checker_lens.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - checker
+  - review
+  - ai
+platforms: []
+dependencies:
+  - "@swamp/factory/item"
+  - "@swamp/factory/findings"
+  - "@swamp/factory/evidence"
+  - "@swamp/agent-runner"

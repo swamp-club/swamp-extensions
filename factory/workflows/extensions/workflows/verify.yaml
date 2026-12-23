@@ -1,0 +1,251 @@
+id: db4059d3-d555-4e8c-927d-d15178183942
+name: "@swamp/factory/verify"
+description: >-
+  Run checkers on an item's current plan, commit or other subject, repair and
+  check again if asked, and leave the result on the item
+tags: {}
+inputs:
+  properties:
+    item:
+      type: string
+      description: The item's behavior name
+    kind:
+      type: string
+      description: What to check, such as plan or commit; its current version is used
+    checkers:
+      type: array
+      items: { type: string }
+      description: Behavior names of the checkers, which run side by side
+    repairWith:
+      type: string
+      default: ""
+      description: >-
+        A behavior whose work method fixes what blocks and advances the item.
+        Nothing is repaired without it
+  required: [item, kind, checkers]
+# Swamp workflows have no loops, so the three repair rounds are written out. A
+# repair and its new checks share a job on purpose: a job whose only step was
+# skipped counts as succeeded, so in jobs of their own the checks would run
+# again after a clean round.
+#
+# Each look asks the item for its subjects and notes, and what follows reads that
+# step's own output. `data.latest` can lag behind what this run just wrote.
+jobs:
+  - name: check
+    steps:
+      - name: look-0
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: summary
+      - name: check-${{ self.checker }}
+        dependsOn:
+          - step: look-0
+            condition: { type: succeeded }
+        forEach:
+          item: checker
+          in: ${{ inputs.checkers }}
+        # A checker that crashes leaves its verifier missing, and the gate shut.
+        allowFailure: true
+        task:
+          type: behavior
+          behavior: ${{ self.checker }}
+          methodName: check
+          inputs:
+            subject: ${{ steps['look-0'].outputs.subjects[?inputs.kind].orValue('') }}
+  - name: round-1
+    dependsOn:
+      - job: check
+        condition: { type: succeeded }
+    steps:
+      - name: look-1
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: summary
+      - name: repair-1
+        dependsOn:
+          - step: look-1
+            condition: { type: succeeded }
+        # A guard says when to skip: with nobody to repair, or unless every
+        # checker answered and something blocks.
+        guard: >-
+          ${{ inputs.repairWith == '' || !(
+          steps['look-1'].outputs.notes[?'note-findings-' + inputs.kind].?blocking.orValue(0) > 0 &&
+          steps['look-1'].outputs.notes[?'note-findings-' + inputs.kind].?missingVerifiers.orValue(1) == 0 &&
+          steps['look-1'].outputs.notes[?'note-findings-' + inputs.kind].?errored.orValue(1) == 0) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.repairWith }}
+          methodName: work
+          inputs:
+            subject: ${{ steps['look-1'].outputs.subjects[?inputs.kind].orValue('') }}
+      - name: repaired-1
+        dependsOn:
+          - step: repair-1
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: summary
+      - name: recheck-1-${{ self.checker }}
+        dependsOn:
+          - step: repaired-1
+            condition: { type: succeeded }
+        forEach:
+          item: checker
+          in: ${{ inputs.checkers }}
+        # A checker that crashes leaves its verifier missing, and the gate shut.
+        allowFailure: true
+        task:
+          type: behavior
+          behavior: ${{ self.checker }}
+          methodName: check
+          inputs:
+            subject: ${{ steps['repaired-1'].outputs.subjects[?inputs.kind].orValue('') }}
+  - name: round-2
+    dependsOn:
+      - job: round-1
+        condition: { type: succeeded }
+    steps:
+      - name: look-2
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: summary
+      - name: repair-2
+        dependsOn:
+          - step: look-2
+            condition: { type: succeeded }
+        # A guard says when to skip: with nobody to repair, or unless every
+        # checker answered and something blocks.
+        guard: >-
+          ${{ inputs.repairWith == '' || !(
+          steps['look-2'].outputs.notes[?'note-findings-' + inputs.kind].?blocking.orValue(0) > 0 &&
+          steps['look-2'].outputs.notes[?'note-findings-' + inputs.kind].?missingVerifiers.orValue(1) == 0 &&
+          steps['look-2'].outputs.notes[?'note-findings-' + inputs.kind].?errored.orValue(1) == 0) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.repairWith }}
+          methodName: work
+          inputs:
+            subject: ${{ steps['look-2'].outputs.subjects[?inputs.kind].orValue('') }}
+      - name: repaired-2
+        dependsOn:
+          - step: repair-2
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: summary
+      - name: recheck-2-${{ self.checker }}
+        dependsOn:
+          - step: repaired-2
+            condition: { type: succeeded }
+        forEach:
+          item: checker
+          in: ${{ inputs.checkers }}
+        # A checker that crashes leaves its verifier missing, and the gate shut.
+        allowFailure: true
+        task:
+          type: behavior
+          behavior: ${{ self.checker }}
+          methodName: check
+          inputs:
+            subject: ${{ steps['repaired-2'].outputs.subjects[?inputs.kind].orValue('') }}
+  - name: round-3
+    dependsOn:
+      - job: round-2
+        condition: { type: succeeded }
+    steps:
+      - name: look-3
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: summary
+      - name: repair-3
+        dependsOn:
+          - step: look-3
+            condition: { type: succeeded }
+        # A guard says when to skip: with nobody to repair, or unless every
+        # checker answered and something blocks.
+        guard: >-
+          ${{ inputs.repairWith == '' || !(
+          steps['look-3'].outputs.notes[?'note-findings-' + inputs.kind].?blocking.orValue(0) > 0 &&
+          steps['look-3'].outputs.notes[?'note-findings-' + inputs.kind].?missingVerifiers.orValue(1) == 0 &&
+          steps['look-3'].outputs.notes[?'note-findings-' + inputs.kind].?errored.orValue(1) == 0) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.repairWith }}
+          methodName: work
+          inputs:
+            subject: ${{ steps['look-3'].outputs.subjects[?inputs.kind].orValue('') }}
+      - name: repaired-3
+        dependsOn:
+          - step: repair-3
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: summary
+      - name: recheck-3-${{ self.checker }}
+        dependsOn:
+          - step: repaired-3
+            condition: { type: succeeded }
+        forEach:
+          item: checker
+          in: ${{ inputs.checkers }}
+        # A checker that crashes leaves its verifier missing, and the gate shut.
+        allowFailure: true
+        task:
+          type: behavior
+          behavior: ${{ self.checker }}
+          methodName: check
+          inputs:
+            subject: ${{ steps['repaired-3'].outputs.subjects[?inputs.kind].orValue('') }}
+  # Whatever happened above, both notes end up saying what is known.
+  - name: report
+    dependsOn:
+      - job: check
+        condition:
+          type: or
+          conditions: [{ type: completed }, { type: skipped }]
+      - job: round-1
+        condition:
+          type: or
+          conditions: [{ type: completed }, { type: skipped }]
+      - job: round-2
+        condition:
+          type: or
+          conditions: [{ type: completed }, { type: skipped }]
+      - job: round-3
+        condition:
+          type: or
+          conditions: [{ type: completed }, { type: skipped }]
+    steps:
+      - name: look
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: summary
+      - name: findings
+        dependsOn:
+          - step: look
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-findings
+          methodName: summary
+          inputs:
+            subject: ${{ steps['look'].outputs.subjects[?inputs.kind].orValue('') }}
+      - name: evidence
+        dependsOn:
+          - step: look
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-evidence
+          methodName: summary
+          inputs:
+            subject: ${{ steps['look'].outputs.subjects[?inputs.kind].orValue('') }}
+version: 1

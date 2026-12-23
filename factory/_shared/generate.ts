@@ -15,7 +15,8 @@
 
 /**
  * Copies `factory/_shared/lib/` into every factory extension, so each one can
- * be published alone. With `--check` it writes nothing and fails when a copy
+ * be published alone, and `factory/_shared/slot_lib/` into the slots' fillers,
+ * so a change to checkers never touches a ledger. With `--check` it writes nothing and fails when a copy
  * was edited, is missing or should not be there.
  *
  *   deno task generate
@@ -24,13 +25,15 @@
 
 import { dirname, fromFileUrl, join } from "@std/path";
 
-const HEADER = `// Generated from factory/_shared/lib/ - do not edit this copy.
+const header = (source: string) =>
+  `// Generated from factory/_shared/${source}/ - do not edit this copy.
 // Change the source, then run \`deno task generate\` in factory/_shared/.
 
 `;
 
 /** Where the copies live inside an extension. The generator owns all of it. */
 export const COPY_DIR = "extensions/models/_lib/factory";
+export const SLOT_COPY_DIR = "extensions/models/_lib/factory_slot";
 
 /** The folders whose children are extensions; `workflows` is one itself. */
 const GROUPS = ["ledgers", "slots", "reference"];
@@ -80,27 +83,52 @@ export async function factoryExtensions(factoryDir: string): Promise<string[]> {
   return found.sort();
 }
 
-async function sources(factoryDir: string): Promise<Map<string, string>> {
-  const lib = join(factoryDir, "_shared/lib");
+/** The files of one source folder, as they read in an extension. */
+async function sources(
+  factoryDir: string,
+  source: "lib" | "slot_lib",
+): Promise<Map<string, string>> {
+  const dir = join(factoryDir, "_shared", source);
   const copies = new Map<string, string>();
-  for (const name of await names(lib, "file")) {
+  for (const name of await names(dir, "file")) {
     if (!name.endsWith(".ts") || name.endsWith("_test.ts")) continue;
-    copies.set(name, HEADER + await Deno.readTextFile(join(lib, name)));
+    const text = await Deno.readTextFile(join(dir, name));
+    copies.set(
+      name,
+      header(source) + text.replaceAll('from "../lib/', 'from "../factory/'),
+    );
   }
-  if (copies.size === 0) throw new Error(`No shared source in ${lib}`);
+  if (copies.size === 0) throw new Error(`No shared source in ${dir}`);
   return copies;
+}
+
+/** What each folder of copies should hold, by its path under `factory/`. */
+async function expected(
+  factoryDir: string,
+): Promise<Map<string, Map<string, string>>> {
+  const lib = await sources(factoryDir, "lib");
+  const folders = new Map<string, Map<string, string>>();
+  for (const extension of await factoryExtensions(factoryDir)) {
+    folders.set(`${extension}/${COPY_DIR}`, lib);
+    folders.set(
+      `${extension}/${SLOT_COPY_DIR}`,
+      extension.startsWith("slots/")
+        ? await sources(factoryDir, "slot_lib")
+        : new Map(),
+    );
+  }
+  return folders;
 }
 
 /** Every way the copies differ from the source, in a stable order. */
 export async function findDrift(factoryDir: string): Promise<Drift[]> {
-  const copies = await sources(factoryDir);
   const drift: Drift[] = [];
-  for (const extension of await factoryExtensions(factoryDir)) {
-    const dir = join(factoryDir, extension, COPY_DIR);
+  for (const [folder, copies] of await expected(factoryDir)) {
+    const dir = join(factoryDir, folder);
     const present = new Set(await names(dir, "file"));
     const others = await names(dir, "other");
     for (const [name, text] of copies) {
-      const path = `${extension}/${COPY_DIR}/${name}`;
+      const path = `${folder}/${name}`;
       if (others.includes(name)) drift.push({ path, problem: "unexpected" });
       if (!present.has(name)) drift.push({ path, problem: "missing" });
       else if (await Deno.readTextFile(join(dir, name)) !== text) {
@@ -109,10 +137,7 @@ export async function findDrift(factoryDir: string): Promise<Drift[]> {
     }
     for (const name of [...present, ...others]) {
       if (!copies.has(name)) {
-        drift.push({
-          path: `${extension}/${COPY_DIR}/${name}`,
-          problem: "unexpected",
-        });
+        drift.push({ path: `${folder}/${name}`, problem: "unexpected" });
       }
     }
   }
@@ -121,7 +146,7 @@ export async function findDrift(factoryDir: string): Promise<Drift[]> {
 
 /** Brings every copy in line with the source and returns what it changed. */
 export async function generate(factoryDir: string): Promise<Drift[]> {
-  const copies = await sources(factoryDir);
+  const folders = await expected(factoryDir);
   const drift = await findDrift(factoryDir);
   for (const { path, problem } of drift) {
     const target = join(factoryDir, path);
@@ -130,8 +155,9 @@ export async function generate(factoryDir: string): Promise<Drift[]> {
       continue;
     }
     await Deno.mkdir(dirname(target), { recursive: true });
-    const name = path.slice(path.lastIndexOf("/") + 1);
-    await Deno.writeTextFile(target, copies.get(name)!);
+    const slash = path.lastIndexOf("/");
+    const text = folders.get(path.slice(0, slash))!.get(path.slice(slash + 1))!;
+    await Deno.writeTextFile(target, text);
   }
   return drift;
 }
@@ -148,7 +174,7 @@ if (import.meta.main) {
   }
   if (checking && drift.length > 0) {
     console.error(
-      "Copies of factory/_shared/lib differ from it. Run `deno task generate` in factory/_shared/.",
+      "Copies of the code in factory/_shared differ from it. Run `deno task generate` in factory/_shared/.",
     );
     Deno.exit(1);
   }

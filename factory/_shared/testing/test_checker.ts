@@ -1,0 +1,201 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { z } from "npm:zod@4.6.7";
+import { requireCommit } from "../slot_lib/binding.ts";
+import {
+  type Answer,
+  type CheckerContext,
+  CheckerSettings,
+  runCheck,
+  runResource,
+} from "../slot_lib/checker.ts";
+import { parseSubject } from "../lib/subject.ts";
+import type { LedgerModel } from "./ledger_host.ts";
+
+/** One way each for a checker to break `checker@1`. */
+export type Flaw =
+  | "passes on error"
+  | "keeps no run record"
+  | "checks the wrong commit"
+  | "misses a commit that moves"
+  | "records evidence first"
+  | "proves a refused answer"
+  | "calls an error evidence"
+  | "carries on without evidence"
+  | "does not say who"
+  | "names findings anew"
+  | "accepts any subject"
+  | "skips without a trace";
+
+const Settings = z.object({
+  ...CheckerSettings,
+  answer: z.enum(["pass", "fail", "skipped", "error", "move"]),
+});
+type Settings = z.infer<typeof Settings>;
+
+async function work(settings: Settings, dir: string): Promise<Answer> {
+  switch (settings.answer) {
+    case "error":
+      throw new Error("no such command");
+    case "skipped":
+      return { verdict: "skipped", reason: "nothing to check" };
+    case "fail":
+      return {
+        verdict: "fail",
+        findings: [{ rule: "bug", severity: "high", title: "A bug" }],
+      };
+    case "move":
+      await Deno.writeTextFile(`${dir}/tracked.txt`, "moved\n");
+      return { verdict: "pass" };
+    case "pass":
+      return { verdict: "pass" };
+  }
+}
+
+/** The contract written out by hand, so that one part can be broken. */
+async function rough(
+  context: CheckerContext,
+  subject: string,
+  settings: Settings,
+  flaw?: Flaw,
+): Promise<void> {
+  const { kind, id, digest } = parseSubject(subject);
+  const dir = context.repoDir!;
+  const name = settings.verifier;
+  const evidence = { kind: "check_run", name };
+  const by = { kind: "rule", id: context.definition.name };
+  const bind = async () => {
+    if (kind === "commit" && flaw !== "checks the wrong commit") {
+      await requireCommit(dir, digest);
+    }
+  };
+  let answer: Answer;
+  try {
+    await bind();
+    answer = await work(settings, dir);
+    if (flaw !== "misses a commit that moves") await bind();
+  } catch (error) {
+    answer = flaw === "passes on error"
+      ? { verdict: "pass" }
+      : { verdict: "error", reason: (error as Error).message };
+  }
+  if (flaw === "names findings anew") {
+    answer = {
+      ...answer,
+      findings: answer.findings?.map((f) => ({
+        ...f,
+        rule: crypto.randomUUID(),
+      })),
+    };
+  }
+  if (flaw === "skips without a trace" && answer.verdict === "skipped") return;
+
+  const record = async (ledger: string, args: Record<string, unknown>) => {
+    const result = await context.runModel!({
+      definition: `${id}-${ledger}`,
+      method: "record",
+      arguments: { subject, ...args },
+    });
+    if (!result.ok) throw new Error(result.error.message);
+  };
+  const publish = async ({ verdict, reason, findings = [] }: Answer) => {
+    const said = { verdict, ...(reason ? { reason } : {}), findings };
+    const who = flaw === "does not say who" ? {} : { by };
+    if (flaw === "keeps no run record") {
+      if (verdict !== "error") await record("evidence", evidence);
+      await record("findings", { verifier: name, ...said, ...who });
+      return;
+    }
+    await context.writeResource("run", "run-1", {
+      subject,
+      evidence,
+      ...said,
+      ...who,
+      bound: kind === "commit",
+    });
+    const receipt = { behavior: context.definition.name, name: "run-1" };
+    const prove = async () => {
+      const looked = verdict === "pass" || verdict === "fail";
+      const claims = flaw === "calls an error evidence" && verdict === "error";
+      if (!looked && !claims) return;
+      try {
+        await record("evidence", { ...evidence, receipt });
+      } catch (error) {
+        if (flaw !== "carries on without evidence") throw error;
+      }
+    };
+    if (flaw === "records evidence first") await prove();
+    try {
+      await record("findings", { verifier: name, receipt });
+    } catch (error) {
+      if (flaw === "proves a refused answer") await prove();
+      throw error;
+    }
+    if (flaw !== "records evidence first") await prove();
+  };
+  try {
+    await publish(answer);
+  } catch (error) {
+    try {
+      await publish({ verdict: "error", reason: (error as Error).message });
+    } catch (again) {
+      if (flaw !== "accepts any subject") throw again;
+    }
+  }
+}
+
+/** A checker that does what its settings say, broken in one way if asked. */
+export function testChecker(how: "shared" | "by hand" | Flaw): LedgerModel {
+  return {
+    type: "@demo/checker",
+    globalArguments: Settings,
+    resources: {
+      run: {
+        ...runResource,
+        // By hand, so that a flaw reaches the ledgers.
+        ...(how === "shared"
+          ? {}
+          : { schema: z.record(z.string(), z.unknown()) }),
+      },
+    },
+    methods: {
+      check: {
+        arguments: z.object({ subject: z.string() }),
+        execute: async (
+          { subject }: { subject: string },
+          context: CheckerContext,
+        ) => {
+          const settings = Settings.parse(context.globalArgs);
+          if (how !== "shared") {
+            await rough(
+              context,
+              subject,
+              settings,
+              how === "by hand" ? undefined : how,
+            );
+            return;
+          }
+          await runCheck(context, {
+            subject,
+            settings,
+            by: { kind: "rule", version: "1" },
+            work: (dir) => work(settings, dir),
+          });
+        },
+      },
+    },
+  };
+}

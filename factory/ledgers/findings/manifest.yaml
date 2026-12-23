@@ -1,7 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/findings"
-version: "2026.12.22.1"
-minSwampVersion: "20261222.001953.0"
+version: "2026.12.22.2"
 license: "AGPL-3.0-or-later"
 description: |
   Problems found about a plan, a commit or anything else, and what was done about each.

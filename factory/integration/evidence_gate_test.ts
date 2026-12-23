@@ -71,7 +71,10 @@ Deno.test("a gate on evidence opens only for a run swamp recorded", async () => 
     const [claim, echo, entry] = subjects[0].entries;
     assertEquals([claim.ran, claim.receipt], [false, undefined]);
     assertEquals((echo.receipt as { type: string }).type, "@demo/echo");
-    assertEquals([entry.ran, entry.data], [true, { exitCode: 0 }]);
+    assertEquals([entry.ran, entry.data], [true, {
+      verdict: "pass",
+      exitCode: 0,
+    }]);
     assertEquals(
       (entry.receipt as { type: string }).type,
       "@demo/tests",

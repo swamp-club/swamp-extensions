@@ -20,6 +20,7 @@ import {
   factoryExtensions,
   findDrift,
   generate,
+  SLOT_COPY_DIR,
 } from "./generate.ts";
 
 const COPY = `ledgers/demo/${COPY_DIR}`;
@@ -79,6 +80,37 @@ Deno.test("findDrift: finds an edited, a missing and an unexpected copy", () =>
     assertEquals(await findDrift(dir), drift);
     assertEquals(await generate(dir), drift);
     assertEquals(await findDrift(dir), []);
+  }));
+
+Deno.test("generate: slot code goes to slots only, and imports the copied lib", () =>
+  withFactory(async (dir) => {
+    const write = async (path: string, text: string) => {
+      await Deno.mkdir(dirname(join(dir, path)), { recursive: true });
+      await Deno.writeTextFile(join(dir, path), text);
+    };
+    await write(
+      "_shared/slot_lib/run.ts",
+      'export { one } from "../lib/one.ts";\n',
+    );
+    await write("slots/tool/manifest.yaml", "");
+    await write("slots/tool/extensions/models/tool.ts", "");
+    await write(`ledgers/demo/${SLOT_COPY_DIR}/run.ts`, "");
+    const drift = await generate(dir);
+    assertEquals(
+      drift.filter(({ path }) => path.endsWith("/run.ts")),
+      [
+        {
+          path: `ledgers/demo/${SLOT_COPY_DIR}/run.ts`,
+          problem: "unexpected",
+        },
+        { path: `slots/tool/${SLOT_COPY_DIR}/run.ts`, problem: "missing" },
+      ],
+    );
+    assertEquals(await findDrift(dir), []);
+    const copy = await Deno.readTextFile(
+      join(dir, "slots/tool", SLOT_COPY_DIR, "run.ts"),
+    );
+    assertEquals(copy.includes('from "../factory/one.ts"'), true);
   }));
 
 Deno.test("generate: every copy in this repository matches the source", async () => {

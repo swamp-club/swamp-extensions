@@ -1,0 +1,157 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { assertEquals } from "@std/assert";
+import { join } from "@std/path";
+import { Repo } from "./harness.ts";
+
+const COMMAND = "@swamp/factory/checker-command";
+const REQUIRED = {
+  requiredVerifiers: {
+    plan: [{ name: "one", type: COMMAND }, { name: "two", type: COMMAND }],
+  },
+};
+const EVIDENCE = {
+  requiredEvidence: {
+    plan: [{ kind: "check_run", name: "one", type: COMMAND }],
+  },
+};
+
+interface Case {
+  /** How many repairs `two` needs before it passes. */
+  readonly needs?: number;
+  readonly checkers?: string[];
+  readonly worker?: "works" | "idle" | "missing";
+}
+
+/** Runs verify on a plan of its own and says how it ended. */
+async function verify(repo: Repo, item: string, options: Case) {
+  const { needs = 0, checkers = ["one", "two"], worker } = options;
+  const work = join(repo.dir, `${item}.txt`);
+  const runs = join(repo.dir, `${item}.runs`);
+  await Deno.writeTextFile(work, "");
+  await Deno.writeTextFile(runs, "");
+  await repo.create("@swamp/factory/item", item);
+  await repo.create("@swamp/factory/findings", `${item}-findings`);
+  await repo.create("@swamp/factory/evidence", `${item}-evidence`);
+  await repo.run(item, "open", { title: "Fix it" });
+  await repo.run(`${item}-findings`, "open", { settings: REQUIRED });
+  await repo.run(`${item}-evidence`, "open", { settings: EVIDENCE });
+  await repo.advance(item, "plan", "v1");
+  for (const verifier of ["one", "two"]) {
+    const least = verifier === "two" ? needs : 0;
+    await repo.create(COMMAND, `${item}-${verifier}`, {
+      verifier,
+      command: [
+        "sh",
+        "-c",
+        `echo ${verifier} >> ${runs}; test $(wc -l < ${work}) -ge ${least}`,
+      ],
+    });
+  }
+  await repo.create("@demo/crash", `${item}-crash`);
+  if (worker && worker !== "missing") {
+    await repo.create(
+      "@demo/worker",
+      `${item}-worker`,
+      worker === "works" ? { file: work } : {},
+    );
+  }
+  const { ok, output } = await repo.verify(
+    item,
+    "plan",
+    checkers.map((name) => `${item}-${name}`),
+    worker && `${item}-worker`,
+  );
+  const { blocking, missingVerifiers, errored } = await repo.summary(
+    item,
+    "findings",
+    "plan",
+  );
+  const { missing } = await repo.summary(item, "evidence", "plan");
+  const { round } = await repo.data(item, "subject-plan");
+  return {
+    result: {
+      ok,
+      blocking,
+      missingVerifiers,
+      errored,
+      unproven: (missing as unknown[]).length,
+      round,
+      // How often each checker ran: an AI reviewer costs money every time.
+      runs:
+        (await Deno.readTextFile(runs)).split("\n").filter((l) => l === "one")
+          .length,
+    },
+    output,
+  };
+}
+
+const CLEAN = {
+  ok: true,
+  blocking: 0,
+  missingVerifiers: 0,
+  errored: 0,
+  unproven: 0,
+  round: 1,
+  runs: 1,
+};
+
+const CASES: Record<string, [Case, typeof CLEAN]> = {
+  "runs each checker once when all is clean": [{ worker: "works" }, CLEAN],
+  "repairs nothing unless asked": [{ needs: 1 }, { ...CLEAN, blocking: 1 }],
+  "repairs until it is clean": [
+    { needs: 2, worker: "works" },
+    { ...CLEAN, round: 3, runs: 3 },
+  ],
+  "stops after three repairs": [
+    { needs: 9, worker: "works" },
+    { ...CLEAN, blocking: 1, round: 4, runs: 4 },
+  ],
+  "stops when the worker changes nothing": [
+    { needs: 1, worker: "idle" },
+    { ...CLEAN, blocking: 1, runs: 4 },
+  ],
+  "a crashed checker stays missing, and nothing is repaired": [
+    { checkers: ["one", "crash"], worker: "works" },
+    { ...CLEAN, missingVerifiers: 1 },
+  ],
+  "with no checkers nothing looks checked": [
+    { checkers: [] },
+    { ...CLEAN, missingVerifiers: 2, unproven: 1, runs: 0 },
+  ],
+  "a broken worker fails the run, and the notes are still written": [
+    { needs: 1, worker: "missing" },
+    { ...CLEAN, ok: false, blocking: 1 },
+  ],
+};
+
+Deno.test("verify on real swamp", async (t) => {
+  await Repo.with(async (repo) => {
+    // Side by side, since each has an item of its own.
+    const ended = await Promise.allSettled(
+      Object.values(CASES).map(([options], i) =>
+        verify(repo, `demo-v${i}`, options)
+      ),
+    );
+    for (const [i, [name, [, expected]]] of Object.entries(CASES).entries()) {
+      await t.step(name, () => {
+        const outcome = ended[i];
+        if (outcome.status === "rejected") throw outcome.reason;
+        assertEquals(outcome.value.result, expected, outcome.value.output);
+      });
+    }
+  });
+});

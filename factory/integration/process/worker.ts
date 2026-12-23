@@ -1,0 +1,54 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { z } from "npm:zod@4.6.7";
+import type { ItemContext } from "../../_shared/lib/context.ts";
+import { parseSubject } from "../../_shared/lib/subject.ts";
+
+const Settings = z.object({
+  /** It adds a line here each time it works; it does nothing without it. */
+  file: z.string().optional(),
+});
+
+/** Stands in for a worker: it changes a file and makes a new version. */
+export const model = {
+  type: "@demo/worker",
+  version: "2026.12.22.1",
+  globalArguments: Settings,
+  resources: {},
+  methods: {
+    work: {
+      description: "Fix what blocks",
+      arguments: z.object({ subject: z.string() }),
+      execute: async (
+        args: { subject: string },
+        context: ItemContext & { globalArgs: Record<string, unknown> },
+      ) => {
+        const { file } = Settings.parse(context.globalArgs);
+        if (file) {
+          const { kind, id, round } = parseSubject(args.subject);
+          await Deno.writeTextFile(file, "fixed\n", { append: true });
+          const result = await context.runModel!({
+            definition: id,
+            method: "advance",
+            arguments: { kind, digest: `v${round + 1}` },
+          });
+          if (!result.ok) throw new Error(result.error.message);
+        }
+        return { dataHandles: [] };
+      },
+    },
+  },
+};

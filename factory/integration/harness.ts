@@ -43,52 +43,84 @@ export interface Result {
   readonly output: string;
 }
 
+/** Reads files of a folder here, by name. */
+export async function filesOf(
+  folder: string,
+  ...names: string[]
+): Promise<Record<string, string>> {
+  return Object.fromEntries(
+    await Promise.all(
+      names.map(async (name) => [
+        name,
+        await Deno.readTextFile(join(FACTORY, "integration", folder, name)),
+      ]),
+    ),
+  );
+}
+
+/** The process for `demo-*` items, and behaviors to use with it. */
+async function demo(): Promise<Record<string, string>> {
+  const files = await filesOf(
+    "process",
+    "process.ts",
+    "stages.ts",
+    "tests.ts",
+    "worker.ts",
+    "crash.ts",
+  );
+  // Another behavior type that saves the same record.
+  const echo = files["tests.ts"].replace("@demo/tests", "@demo/echo");
+  return { ...files, "echo.ts": echo };
+}
+
 /** A swamp repo in a temporary folder, with the ledgers and a process. */
 export class Repo {
   private constructor(readonly dir: string) {}
 
-  /** Runs `test` in a new repo, and removes it afterwards. */
-  static async with(test: (repo: Repo) => Promise<void>): Promise<void> {
+  /**
+   * Runs `test` in a new repo, and removes it afterwards. `files` are the
+   * repo's own extensions, by name.
+   */
+  static async with(
+    test: (repo: Repo) => Promise<void>,
+    files?: Record<string, string>,
+  ): Promise<void> {
     const repo = new Repo(await Deno.makeTempDir({ prefix: "factory-it-" }));
     try {
-      await repo.#setUp();
+      await repo.#setUp(files ?? await demo());
       await test(repo);
     } finally {
       await Deno.remove(repo.dir, { recursive: true });
     }
   }
 
-  async #setUp(): Promise<void> {
+  async #setUp(files: Record<string, string>): Promise<void> {
     await this.must("init", "--tool", "none");
     const models = join(this.dir, "extensions/models");
     const lib = join(models, "_lib/factory");
     await Deno.mkdir(lib, { recursive: true });
-    for (const name of ["process.ts", "stages.ts", "tests.ts"]) {
-      const source = await Deno.readTextFile(
-        join(FACTORY, "integration/process", name),
-      );
+    for (const [name, source] of Object.entries(files)) {
       await Deno.writeTextFile(
         join(models, name),
         source.replaceAll("../../_shared/lib/", "./_lib/factory/"),
       );
     }
-    const tests = await Deno.readTextFile(join(models, "tests.ts"));
-    await Deno.writeTextFile(
-      join(models, "echo.ts"),
-      tests.replace("@demo/tests", "@demo/echo"),
-    );
     const shared = join(FACTORY, "_shared/lib");
     for await (const { name } of Deno.readDir(shared)) {
       if (name.endsWith("_test.ts")) continue;
       await Deno.copyFile(join(shared, name), join(lib, name));
     }
-    for (const ledger of ["item", "findings", "evidence"]) {
-      await this.must(
-        "extension",
-        "source",
-        "add",
-        join(FACTORY, "ledgers", ledger),
-      );
+    for (
+      const extension of [
+        "ledgers/item",
+        "ledgers/findings",
+        "ledgers/evidence",
+        "slots/checker-command",
+        "slots/checker-lens",
+        "workflows",
+      ]
+    ) {
+      await this.must("extension", "source", "add", join(FACTORY, extension));
     }
   }
 
@@ -116,8 +148,47 @@ export class Repo {
     return stdout;
   }
 
-  async create(type: string, name: string): Promise<void> {
-    await this.must("behavior", "create", type, name, "--json");
+  async create(
+    type: string,
+    name: string,
+    settings: Record<string, unknown> = {},
+  ): Promise<void> {
+    const args = Object.entries(settings).flatMap(([key, value]) => [
+      "--global-arg",
+      `${key}:json=${JSON.stringify(value)}`,
+    ]);
+    await this.must("behavior", "create", type, name, ...args, "--json");
+  }
+
+  /** Runs the verify workflow, whatever comes of it. */
+  verify(
+    item: string,
+    kind: string,
+    checkers: string[],
+    repairWith?: string,
+  ): Promise<Result> {
+    return this.swamp(
+      "workflow",
+      "run",
+      "@swamp/factory/verify",
+      "--input",
+      `item=${item}`,
+      "--input",
+      `kind=${kind}`,
+      "--input",
+      `checkers:json=${JSON.stringify(checkers)}`,
+      ...(repairWith ? ["--input", `repairWith=${repairWith}`] : []),
+    );
+  }
+
+  /** The summary in the note a ledger left on an item. */
+  async summary(
+    item: string,
+    ledger: string,
+    kind: string,
+  ): Promise<Record<string, unknown>> {
+    const note = await this.data(item, `note-${ledger}-${kind}`);
+    return note.summary as Record<string, unknown>;
   }
 
   /** Runs a method, whatever comes of it. */

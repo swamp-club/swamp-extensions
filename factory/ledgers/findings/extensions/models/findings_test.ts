@@ -146,7 +146,11 @@ Deno.test("findings: passes ledger@1 against the real item", async () => {
 });
 
 Deno.test("findings: a gate can tell missing, errored, skipped and failed apart", async () => {
-  const { item, record, summary, host } = setUp();
+  const { item, record, host, ...rest } = setUp();
+  const summary = () => {
+    const { verifiedAt: _, ...summary } = rest.summary() ?? {};
+    return summary;
+  };
   const subject = await item.advance("plan", "v1");
   await host.run({ method: "summary", arguments: { subject } });
   const none = {
@@ -347,4 +351,212 @@ Deno.test("finding ids: the same after an edit, and never shared", async () => {
   assertEquals(twin, `${a}-2`);
   assertEquals(new Set([a, twin, elsewhere, untitled]).size, 4);
   assert((await findingIds("tests", [bug]))[0] !== a);
+});
+
+const CHECKER = "@acme/checker";
+const RUN = { behavior: "wi-1-security", name: "run-1" };
+
+/** Saves a checker's own record, as swamp would hold it. */
+function ran(
+  { records }: LedgerHost,
+  attributes: Record<string, unknown>,
+  { at = "2026-12-22T10:00:00.000Z", type = CHECKER } = {},
+) {
+  records.set(RUN.behavior, [{
+    name: RUN.name,
+    version: 1,
+    modelType: type,
+    createdAt: at,
+    attributes: {
+      evidence: { kind: "check_run", name: "security" },
+      ...attributes,
+    },
+  }]);
+}
+
+const fromRun = (subject: string, rest: Record<string, unknown> = {}) => ({
+  method: "record",
+  arguments: { subject, verifier: "security", receipt: RUN, ...rest },
+});
+
+Deno.test("findings: a verifier's type counts only from a run of that type", async () => {
+  const { item, host, record, summary, answers } = setUp({
+    requiredVerifiers: { plan: [{ name: "security", type: CHECKER }] },
+  });
+  const subject = await item.advance("plan", "v1");
+  const missing = () => summary()?.missingVerifiers;
+  await record(subject, "pass");
+  assertEquals(missing(), 1);
+  ran(host, { subject, verdict: "pass" }, { type: "@any/echo" });
+  await host.run(fromRun(subject));
+  assertEquals(missing(), 1);
+  const by = { kind: "agent", id: "lens", model: "m-1" };
+  ran(host, { subject, verdict: "fail", findings: [bug], by });
+  await host.run(fromRun(subject));
+  assertEquals([missing(), summary()?.blocking], [0, 1]);
+  assertEquals(
+    item.noteOf("findings", "plan")?.judgedAt,
+    "2026-12-22T10:00:00.000Z",
+  );
+  const entries = await answers(subject) as unknown as {
+    by: unknown;
+    receipt?: { type: string };
+  }[];
+  assertEquals(entries.map((e) => e.receipt?.type), [
+    undefined,
+    "@any/echo",
+    CHECKER,
+  ]);
+  assertEquals(entries[2].by, by);
+});
+
+Deno.test("findings: a claim or another type's run cannot replace a typed answer", async () => {
+  const { item, host, record, summary, answers } = setUp({
+    requiredVerifiers: { plan: [{ name: "security", type: CHECKER }] },
+    acceptWhen: "true",
+  });
+  const subject = await item.advance("plan", "v1");
+  ran(host, { subject, verdict: "fail", findings: [bug] });
+  await host.run(fromRun(subject));
+  const proven = summary();
+  assertEquals([proven?.missingVerifiers, proven?.blocking], [0, 1]);
+
+  await record(subject, "pass");
+  assertEquals(summary(), proven);
+  ran(host, { subject, verdict: "pass" }, { type: "@any/echo" });
+  await host.run(fromRun(subject));
+  assertEquals(summary(), proven);
+  // All three are kept, and a decision is about the one that stands.
+  const entries = await answers(subject);
+  assertEquals(entries.length, 3);
+  const { id } = entries.find(({ findings }) => findings.length > 0)!
+    .findings[0];
+  await host.run({
+    method: "dispose",
+    arguments: {
+      subject,
+      verifier: "security",
+      finding: id,
+      disposition: "accepted",
+      reason: "known",
+    },
+  });
+  assertEquals(summary()?.blocking, 0);
+
+  // Nor can a claim of a problem shut the gate on a real pass.
+  const next = await item.advance("plan", "v2");
+  ran(host, { subject: next, verdict: "pass" });
+  await host.run(fromRun(next));
+  await record(next, "fail", [bug]);
+  assertEquals([summary()?.missingVerifiers, summary()?.blocking], [0, 0]);
+});
+
+Deno.test("findings: a receipt brings its own answer, and must be about this check", async () => {
+  const { item, host, summary } = setUp();
+  const subject = await item.advance("plan", "v1");
+  ran(host, { subject, verdict: "fail", findings: [bug] });
+  for (
+    const rest of [{ verdict: "pass" }, { findings: [] }, {
+      by: { kind: "person", id: "ann" },
+    }]
+  ) {
+    await assertRejects(() => host.run(fromRun(subject, rest)), Error);
+  }
+  await assertRejects(
+    () =>
+      host.run({
+        method: "record",
+        arguments: { subject, verifier: "security" },
+      }),
+    Error,
+  );
+  const wrong: [Record<string, unknown>, string][] = [
+    [{ subject: "plan:wi-1@v0#1", verdict: "pass" }, "receipt_invalid"],
+    [{
+      subject,
+      verdict: "pass",
+      evidence: { kind: "check_run", name: "style" },
+    }, "receipt_invalid"],
+    [{ subject, evidence: { kind: "check_run" } }, "receipt_invalid"],
+    [{ subject }, "receipt_invalid"],
+    [{ subject, verdict: "fail" }, "answer_invalid"],
+  ];
+  for (const [attributes, code] of wrong) {
+    ran(host, attributes);
+    await refused(host.run(fromRun(subject)), code);
+  }
+  host.records.clear();
+  await refused(host.run(fromRun(subject)), "receipt_invalid");
+  assertEquals(summary(), undefined);
+});
+
+Deno.test("findings: an older run recorded late does not hide a newer one", async () => {
+  const { item, host, summary } = setUp();
+  const subject = await item.advance("plan", "v1");
+  for (const [hour, verdict] of [["11", "fail"], ["10", "pass"]]) {
+    ran(host, {
+      subject,
+      verdict,
+      findings: verdict === "fail" ? [bug] : [],
+    }, { at: `2026-12-22T${hour}:00:00.000Z` });
+    await host.run(fromRun(subject));
+  }
+  assertEquals(summary()?.blocking, 1);
+});
+
+Deno.test("findings: a finding accepted at one cvss blocks again at a worse one", async () => {
+  const { item, record, dispose, summary } = setUp({
+    acceptWhen: "true",
+    blockWhen: "finding.data.cvss >= 7",
+  });
+  const subject = await item.advance("plan", "v1");
+  const report = (data: unknown, tags = ["a", "b"]) =>
+    record(subject, "fail", [{
+      rule: "cve",
+      severity: "medium",
+      title: "Known hole",
+      data,
+      tags,
+    }]);
+  await report({ cvss: 5, at: "x" });
+  await dispose(subject, "accepted");
+  assertEquals(summary()?.open, 0);
+  // The same thing in another order is still the same thing.
+  await report({ at: "x", cvss: 5 }, ["b", "a"]);
+  assertEquals(summary()?.open, 0);
+  await report({ cvss: 9.8, at: "x" });
+  assertEquals([summary()?.open, summary()?.blocking], [1, 1]);
+  await dispose(subject, "accepted");
+  await report({ cvss: 9.8, at: "x" }, ["a", "exploited"]);
+  assertEquals(summary()?.blocking, 1);
+});
+
+Deno.test("findings: verifiedAt says when each verifier's own run was", async () => {
+  const { item, host, record, summary } = setUp({
+    requiredVerifiers: {
+      plan: [{ name: "security", type: CHECKER }, "style"],
+    },
+  });
+  const subject = await item.advance("plan", "v1");
+  const at = () => summary()?.verifiedAt as Record<string, string>;
+  // A claim, and a look-alike, cannot count for a verifier with a type.
+  await record(subject, "pass");
+  assertEquals(at(), {});
+  ran(host, { subject, verdict: "pass" }, { type: "@any/echo" });
+  await host.run(fromRun(subject));
+  assertEquals(at(), {});
+  ran(host, { subject, verdict: "pass" });
+  await host.run(fromRun(subject));
+  // Recording the same run again does not make it newer.
+  await host.run(fromRun(subject));
+  assertEquals(at(), { security: "2026-12-22T10:00:00.000Z" });
+  await host.run(answer("extra", "pass")(subject));
+  assertEquals(Object.keys(at()).sort(), ["extra", "security"]);
+  ran(
+    host,
+    { subject, verdict: "skipped", reason: "nothing to check" },
+    { at: "2026-12-22T11:00:00.000Z" },
+  );
+  await host.run(fromRun(subject));
+  assertEquals(Object.keys(at()), ["extra"]);
 });

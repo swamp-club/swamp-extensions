@@ -11,10 +11,11 @@ one your team actually runs.
 
 **Slots do the work. Ledgers keep the score.** Your process ties them together.
 
-> **Status.** Three ledgers are ready: **item**, **findings** and **evidence**,
-> with the shared code and the `ledger@1` and `process@1` suites. Every other
-> `@swamp/factory/...` named below is planned, and this page changes as each one
-> lands.
+> **Status.** Ready: the **item**, **findings** and **evidence** ledgers; the
+> **checker** slot with a command and an AI reviewer; and the **verify**
+> workflow. So are the `ledger@1`, `checker@1` and `process@1` suites. Every
+> other `@swamp/factory/...` named below is planned, and this page changes as
+> each one lands.
 
 ## Contents
 
@@ -165,14 +166,46 @@ Every filler:
 Anything else a step needs to do, such as deploying, granting access or paging,
 is just a behavior method. It doesn't need a slot.
 
+### Checkers
+
+Two are ready: [`checker-command`](slots/checker-command/README.md) runs your
+tests, linter or scanner, and [`checker-lens`](slots/checker-lens/README.md) has
+Claude or Codex review from one angle. Use as many of each as you like, each
+with its own name.
+
+To write your own, give a behavior a `check` method that takes a `subject`
+(`<kind>:<item>@<digest>#<round>`). It must:
+
+1. For a commit, make sure the working directory is at that commit with no
+   tracked file changed, before and after the work.
+2. Save a run record with the `subject`,
+   `evidence: { kind: check_run, name: <verifier> }`, a `verdict` (`pass`,
+   `fail`, `error` or `skipped`), a `reason` for the last two, its `findings`,
+   and `by`: what answered, with the model if it was AI.
+3. Call `record` on `<item>-findings` with the `verifier` and
+   `receipt: { behavior: <its own name>, name: <the record's name> }`. The
+   ledger reads the answer from the record.
+4. After that, for a pass or a fail, call `record` on `<item>-evidence` with the
+   evidence's `kind` and `name` and the same `receipt`. An errored or skipped
+   check looked at nothing, and an answer findings refused does not count, so
+   neither is evidence.
+5. Turn anything that goes wrong into an `error`, never a `pass`. That includes
+   a ledger refusing the answer.
+
+`assertCheckerConformance` in `_shared/testing/` (`checker@1`) checks all of it
+against the real ledgers. In this folder, `runCheck` in `_shared/slot_lib/` does
+everything but the work itself.
+
 ## Workflows
 
-`@swamp/factory/workflows` ships three workflows you use as they are or copy:
+`@swamp/factory/workflows` ships the workflows you use as they are or copy. The
+last two are planned:
 
-- **verify:** run several checkers on one subject, in parallel or in order, and
-  optionally fix and check again inside the stage, for at most three rounds.
-  Workflows have no loops, so those rounds are written out; the usual way to try
-  again is a transition back in your process, with a `limit`.
+- **verify** ([ready](workflows/README.md)): run several checkers on one
+  subject, side by side, and optionally fix and check again inside the stage,
+  for at most three rounds. Workflows have no loops, so those rounds are written
+  out; the usual way to try again is a transition back in your process, with a
+  `limit`.
 - **intake:** turn webhooks and events into items reliably: no duplicates,
   retries with backoff, parked with a reason when it keeps failing.
 - **stage:** the template for each step of your process, started when an item
@@ -190,9 +223,11 @@ is just a behavior method. It doesn't need a slot.
 4. **Publish it** as your own extension. Someone else can start from your
    factory and change any part of it.
 
-A process looks like this:
+Here is a whole one, in two files. Put them in your repository's
+`extensions/models/`, and every item named `acme-...` follows it.
 
 ```ts
+// extensions/models/acme_process.ts
 const states = [
   "new",
   "planning",
@@ -202,8 +237,8 @@ const states = [
   "done",
 ];
 
-// The states in which the factory itself does the work, so it can get stuck.
-// Waiting for an approval is not one.
+// The states where the factory itself does something that can get stuck.
+// "approving" only waits for a person, so it is not one.
 export const workingStates = ["planning", "building"];
 
 // The item methods ledgers and people use in any state. Swamp refuses a method
@@ -215,21 +250,21 @@ const housekeeping = Object.fromEntries(
 );
 
 // A note counts only if it is there, about the current subject and finished.
-const usable = (note: string) =>
-  `self.data["${note}"] != null && self.data["${note}"].attributes.current && ` +
-  `"summary" in self.data["${note}"].attributes`;
-
-const findings = 'self.data["note-findings-plan"].attributes.summary';
-const approval = 'self.data["note-approval-plan"].attributes.summary';
-const planApproved = [
-  usable("note-findings-plan"),
-  `${findings}.blocking == 0`,
-  `${findings}.missingVerifiers == 0`,
-  `${findings}.errored == 0`,
-  usable("note-approval-plan"),
-  `${approval}.approved`,
-  `(${approval}.expiresAt == null || now() < timestamp(${approval}.expiresAt))`,
+const note = 'self.data["note-findings-plan"]';
+const summary = `${note}.attributes.summary`;
+const planIsClean = [
+  `${note} != null`,
+  `${note}.attributes.current`,
+  `"summary" in ${note}.attributes`,
+  `${summary}.blocking == 0`,
+  `${summary}.missingVerifiers == 0`,
+  `${summary}.errored == 0`,
 ].join(" && ");
+
+const needsCleanPlan = {
+  when: "${{ " + planIsClean + " }}",
+  message: "The plan needs clean checks.",
+};
 
 export const extension = {
   type: "@swamp/factory/item",
@@ -240,15 +275,16 @@ export const extension = {
     transitions: {
       ...housekeeping,
       open: { from: ["new"], to: "planning" },
-      acme_planned: { from: ["planning"], to: "approving" },
+      acme_planned: {
+        from: ["planning"],
+        to: "approving",
+        requires: needsCleanPlan,
+      },
+      // Asked again, since the plan may have changed while it waited.
       acme_approve: {
         from: ["approving"],
         to: "building",
-        requires: {
-          when: "${{ " + planApproved + " }}",
-          message:
-            "The plan needs clean checks and an approval that has not expired.",
-        },
+        requires: needsCleanPlan,
       },
       acme_ship: { from: ["building"], to: "done" },
       // A failed stage passes its own state, so it cannot stall an item that
@@ -271,37 +307,46 @@ export const extension = {
 };
 ```
 
-The stage methods (`acme_planned` and so on) are yours: add them to the item in
-a second type extension. Each one calls `requireProcess` from
-`_shared/lib/lifecycle.ts` first. Swamp gates nothing on an item your `select`
-missed, so without it a mistyped name would run every stage unguarded.
+The stage methods are yours: add them to the item in a second type extension.
+Each one first checks that a process applies. Swamp gates nothing on an item
+your `select` missed, so without that a mistyped name would run every stage
+unguarded.
 
 ```ts
+// extensions/models/acme_stages.ts
+import { z } from "npm:zod@4.6.7";
+
+interface StageContext {
+  definition: { name: string };
+  lifecycle?: { state: string };
+}
+
+const stage = (description: string) => ({
+  description,
+  arguments: z.object({ state: z.string().optional() }),
+  execute: (_args: unknown, context: StageContext) => {
+    if (!context.lifecycle) {
+      throw new Error(`No process applies to "${context.definition.name}"`);
+    }
+    return Promise.resolve({ dataHandles: [] });
+  },
+});
+
 export const extension = {
   type: "@swamp/factory/item",
   methods: [{
-    acme_planned: {
-      description: "The plan is ready to approve",
-      arguments: z.object({}),
-      execute: (_args, context) => {
-        requireProcess(context);
-        return Promise.resolve({ dataHandles: [] });
-      },
-    },
-    acme_stalled: {
-      description: "A stage failed or went quiet",
-      arguments: z.object({ state: z.string().optional() }),
-      execute: (_args, context) => {
-        requireProcess(context);
-        return Promise.resolve({ dataHandles: [] });
-      },
-    },
+    acme_planned: stage("The plan is ready to approve"),
+    acme_approve: stage("A person approves the plan"),
+    acme_ship: stage("It is out"),
+    acme_stalled: stage("A stage failed or went quiet"),
+    acme_resume: stage("A person looked at it"),
   }],
 };
 ```
 
-The approval ledger this gate reads is not built yet. Helpers that write these
-conditions for you are planned.
+When the approval ledger is built, `acme_approve` will ask for its note as well.
+Until then the person who runs the method is the approval. Helpers that write
+these conditions for you are planned.
 
 - **Check more than `blocking == 0`.** Nothing blocks when no checker has
   reported, or when one failed to run, so also require `missingVerifiers` and
@@ -317,21 +362,45 @@ conditions for you are planned.
   checked again. With `--steps-require-explicit-grant` they are, so whoever runs
   the workflow needs both. Someone using the repository locally has no such
   limit.
-- **Ask for proof where it matters.** Where a gate needs to know a check really
-  ran, also gate on evidence, and name the behavior `type` that must have run
-  it.
-- **Compare `judgedAt`, never `createdAt`,** to ask for fresh work. `summary`
-  and `repin` write the note again without anything being judged again.
+- **Ask for proof where it matters.** A gate that needs to know a check really
+  ran reads both findings and evidence, and both ledgers' settings name the
+  behavior `type` that must have run it. Neither note is enough alone: evidence
+  says a check ran, even one that failed, and a checker killed between its two
+  writes leaves a pass in findings with no evidence. So next to the findings
+  conditions, add these, where `E` is `self.data["note-evidence-commit"]`:
+  `E != null && E.attributes.current && "summary" in E.attributes && size(E.attributes.summary.missing) == 0`.
+- **Ask for fresh work by when it was judged,** never by a note's `createdAt`:
+  `summary` and `repin` write the note again without anything being judged
+  again. There are two times to compare with `lifecycle.since`, which is when
+  the item came to its state:
+  - `summary.verifiedAt["<verifier>"]` in a findings note, for the checks this
+    gate needs. Use it when stages share a kind of subject, as tests and
+    conformance both judge the commit, and when a checker that died could leave
+    its earlier answer standing:
+    `"conformance" in N.summary.verifiedAt && (lifecycle.since == null || N.summary.verifiedAt["conformance"] > lifecycle.since)`,
+    where `N` is `self.data["note-findings-commit"].attributes`. An answer
+    without a receipt is dated when it was recorded, so set the verifier's
+    `type` where proof matters: then such an answer has no time at all. An
+    evidence note has the same in `summary.kinds["<kind>:<name>"].at`.
+  - `judgedAt`, the oldest of everything required, only when this stage checks
+    all of it again:
+    `N.judgedAt != null && (lifecycle.since == null ||
+    N.judgedAt > lifecycle.since)`.
+- **An earlier stage asks for its own checks by name.** When a later stage's
+  check is required for the same subject, `missingVerifiers` is not 0 yet, so
+  test `summary.verifiers["tests"] == "pass"` with the time above, and let the
+  last gate ask for everything.
 - **An empty list has nothing to judge.** For a kind whose settings require
   nothing, `judgedAt` stays null until something is recorded, so leave the
   freshness condition out of its gate. Run the ledger's `summary` once so that
   there is a note to read.
-- **List your working states.** A state that waits is one too when its stage
-  first does something that can fail, such as sending the request. If a signal
-  only copies the state somewhere, list that state in `nonWorkingStages`. Each
-  working state needs a timer and the `<name>_stalled` transition to
-  `needs_attention`, so a stage that fails or goes quiet always ends up in front
-  of a person.
+- **List your working states.** Those are the ones where the factory does
+  something that can fail or get stuck. A state that only waits for a person is
+  not one. If its stage must first do something, such as sending the request, it
+  is. If a signal only copies the state somewhere, list that state in
+  `nonWorkingStages`. Each working state needs a timer and the `<name>_stalled`
+  transition to `needs_attention`, so a stage that fails or goes quiet always
+  ends up in front of a person.
 - **Let people resume.** `needs_attention` is not a final state and has a way
   back to work. Every `limit` lists it in `resetOn`, so a person who steps in
   gets a fresh set of tries.
@@ -470,15 +539,16 @@ factory/
 ## Contributing
 
 - One concept per extension. A new concept is a new extension.
-- A new ledger passes `ledger@1`, a factory's process passes `process@1`, and a
-  new filler passes its slot's suite. The first two are in `_shared/testing/`
-  and will move to `@swamp-club/swamp-testing`, so you can run them on your own
-  extensions too.
-- Each extension's `manifest.yaml` sets `minSwampVersion` to the oldest swamp
-  with the features it uses, such as `requires`, `limit` and signal triggers.
+- `FACTORY_STALE_READ_MINUTES=5 deno task test stale_read_test.ts` in
+  `integration/` checks that notes and ledgers agree under load. It is off by
+  default because it takes minutes.
+- A new ledger passes `ledger@1`, a checker `checker@1` and a factory's process
+  `process@1`. They are in `_shared/testing/` and will move to
+  `@swamp-club/swamp-testing`, so you can run them on your own extensions too.
 - Never change a ledger's fixed core or a slot's contract in place. A breaking
   change is a new contract version.
-- Shared code lives in `_shared/lib/` and is copied into each extension. Don't
-  edit the copies: change the source and run `deno task generate` in `_shared/`.
+- Shared code lives in `_shared/lib/` and is copied into each extension, as
+  `_shared/slot_lib/` is into each slot filler. Don't edit the copies: change
+  the source and run `deno task generate` in `_shared/`.
   `deno task generate:check` fails when a copy differs, and runs before every
   pull request.

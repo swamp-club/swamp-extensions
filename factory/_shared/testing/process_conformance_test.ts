@@ -111,6 +111,9 @@ Deno.test("process@1: only a gate that takes findings as clean needs all three",
 const note = 'self.data["note-findings-plan"].attributes';
 const fresh = `${note}.judgedAt != null && ` +
   `(lifecycle.since == null || ${note}.judgedAt > lifecycle.since)`;
+const verifiedAt = `${note}.summary.verifiedAt`;
+const freshCheck = `"conformance" in ${verifiedAt} && ` +
+  `(lifecycle.since == null || ${verifiedAt}["conformance"] > lifecycle.since)`;
 const signals = (...to: string[]) => ({
   triggers: to.map((state) => ({
     on: { transition: { to: state } },
@@ -120,6 +123,14 @@ const signals = (...to: string[]) => ({
 
 Deno.test("process@1: a gate on fresh work and signals for its stages pass", () => {
   assertProcessConformance(gate(`${clean} && ${fresh}`), "demo");
+  // Swamp takes either quote, also when a gate mixes them.
+  const single = note.replaceAll('"', "'");
+  for (const [guard, read] of [[single, note], [note, single]]) {
+    const mixed = `${guard}.judgedAt != null && ` +
+      `(lifecycle.since == null || ${read}.judgedAt > lifecycle.since)`;
+    assertProcessConformance(gate(`${clean} && ${mixed}`), "demo");
+  }
+  assertProcessConformance(gate(`${clean} && ${freshCheck}`), "demo");
   const mirrored = process({}, signals("planning", "building", "done"));
   assertProcessConformance({ ...mirrored, nonWorkingStages: ["done"] }, "demo");
 });
@@ -186,6 +197,26 @@ const BROKEN: Record<string, [Process, string]> = {
   "compares a judgedAt that can be null": [
     gate(`lifecycle.since == null || ${note}.judgedAt > lifecycle.since`),
     "without judgedAt != null",
+  ],
+  "compares a judgedAt that can be null, in single quotes": [
+    gate(
+      `lifecycle.since == null || ${
+        note.replaceAll('"', "'")
+      }.judgedAt > lifecycle.since`,
+    ),
+    "without judgedAt != null",
+  ],
+  "compares a verifiedAt that may not be there": [
+    gate(freshCheck.replace(/^.*?&& /, "")),
+    'without "conformance" in verifiedAt',
+  ],
+  "guards another verifier's verifiedAt": [
+    gate(freshCheck.replace('"conformance" in', '"security" in')),
+    'without "conformance" in verifiedAt',
+  ],
+  "forgets an item that has not moved, with verifiedAt": [
+    gate(freshCheck.replace("lifecycle.since == null || ", "")),
+    "without lifecycle.since == null",
   ],
   "guards another note's judgedAt": [
     gate(

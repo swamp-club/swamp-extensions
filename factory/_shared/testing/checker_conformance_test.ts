@@ -1,0 +1,67 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { assertRejects } from "@std/assert";
+import {
+  assertCheckerConformance,
+  type CheckerCase,
+} from "./checker_conformance.ts";
+import { type Flaw, testChecker } from "./test_checker.ts";
+
+function checker(how: Parameters<typeof testChecker>[0]): CheckerCase {
+  const ends = (answer: string) => ({
+    settings: { verifier: "tests", answer },
+  });
+  return {
+    model: testChecker(how),
+    verifier: "tests",
+    pass: ends("pass"),
+    fail: ends("fail"),
+    skip: ends("skipped"),
+    error: ends("error"),
+    moves: () => ends("move"),
+  };
+}
+
+Deno.test("checker@1: a checker built on the shared code passes", () =>
+  assertCheckerConformance(checker("shared")));
+
+Deno.test("checker@1: one that keeps the contract by hand passes too", () =>
+  assertCheckerConformance(checker("by hand")));
+
+const FLAWS: Record<Flaw, string> = {
+  "passes on error": "error: a check that cannot run",
+  "keeps no run record": "record: no run record",
+  "checks the wrong commit": "commit: another commit",
+  "misses a commit that moves": "commit: one that moves",
+  "records evidence first": "order:",
+  "proves a refused answer": "there must be no evidence",
+  "calls an error evidence": "must leave no evidence",
+  "carries on without evidence": "ledgers: when evidence",
+  "does not say who": "by:",
+  "names findings anew": "repeat: the same findings",
+  "accepts any subject": "subject:",
+  "skips without a trace": "skip:",
+};
+
+for (const [flaw, message] of Object.entries(FLAWS)) {
+  Deno.test(`checker@1: refuses a checker that ${flaw}`, async () => {
+    await assertRejects(
+      () => assertCheckerConformance(checker(flaw as Flaw)),
+      Error,
+      message,
+    );
+  });
+}
