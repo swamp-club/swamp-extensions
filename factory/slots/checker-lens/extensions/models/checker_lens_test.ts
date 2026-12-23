@@ -216,8 +216,10 @@ function ownRunner(runner: unknown = { settings: { version: "2.1.150" } }) {
     repoDir: Deno.cwd(),
     settings: { ...SETTINGS, model: "model-a", runner },
     behaviors: {
-      "wi-1-security-runner": (method, { version: _, ...args }) =>
-        pass(method, args),
+      "wi-1-security-runner": (method, args) => {
+        const { version: _, auth: __, providerConfig: ___, ...rest } = args;
+        return pass(method, rest);
+      },
       reviewer: pass,
     },
   });
@@ -229,9 +231,25 @@ function ownRunner(runner: unknown = { settings: { version: "2.1.150" } }) {
 }
 const OWN = "wi-1-security-runner";
 
+/** A runner as swamp stores it. */
+const stored = (
+  globalArguments: Record<string, unknown>,
+  other: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  type: "@swamp/agent-runner",
+  typeVersion: "2026.12.1.1",
+  id: "0d4cdf47-c3d6-4769-b3fc-1f29d964c442",
+  name: OWN,
+  version: 1,
+  tags: {},
+  globalArguments,
+  methods: {},
+  ...other,
+});
+
 Deno.test("checker-lens: it refuses a runner somebody made before it", async () => {
   const early = ownRunner();
-  early.host.existing.add(OWN);
+  early.host.existing.set(OWN, stored({ version: "2.0.0" }));
   await assertRejects(() => early.host.run("open"), Error, "runner_exists");
   assertEquals(await early.verdict(), "error");
   assertEquals(early.host.called.includes(`${OWN}.run`), false);
@@ -239,11 +257,11 @@ Deno.test("checker-lens: it refuses a runner somebody made before it", async () 
   // Between its open and its first check, and with no open at all.
   const between = ownRunner();
   await between.host.run("open");
-  between.host.existing.add(OWN);
+  between.host.existing.set(OWN, stored({ version: "2.0.0" }));
   assertEquals(await between.verdict(), "error");
   await assertRejects(() => between.host.run("open"), Error, "runner_exists");
   const unopened = ownRunner();
-  unopened.host.existing.add(OWN);
+  unopened.host.existing.set(OWN, stored({ version: "2.0.0" }));
   assertEquals(await unopened.verdict(), "error");
 
   // Once it is deleted, the lens makes its own and keeps it.
@@ -253,9 +271,77 @@ Deno.test("checker-lens: it refuses a runner somebody made before it", async () 
   await between.host.run("open");
 });
 
+Deno.test("checker-lens: it accepts a runner that is just what it would make", async () => {
+  const providerConfig = { claude: { a: 1, b: [2] } };
+  const settings = { version: "2.1.150", auth: "cli", providerConfig };
+  const same = stored({ version: "2.1.150", auth: "cli" });
+  const accepts = async (runner: Record<string, unknown>) => {
+    const said: string[] = [];
+    for (const method of ["open", "check"]) {
+      const { host, verdict } = ownRunner({ settings });
+      host.existing.set(OWN, runner);
+      if (method === "open") {
+        said.push(
+          await host.run("open").then(() => "yes", (error) => {
+            assert(String(error).includes("runner_exists"), String(error));
+            return "no";
+          }),
+        );
+        continue;
+      }
+      said.push(await verdict() === "pass" ? "yes" : "no");
+    }
+    assertEquals(said[0], said[1], "open and check agree");
+    return said[0];
+  };
+
+  const { typeVersion: _, ...older } = same;
+  const accepted: [string, Record<string, unknown>][] = [
+    ["what a crash leaves", same],
+    ["a setting not stored, which every call sends", stored({ auth: "cli" })],
+    [
+      "keys in another order",
+      stored({ providerConfig: { claude: { b: [2], a: 1 } } }),
+    ],
+    ["the lens's model", stored({ model: "model-a" })],
+    ["no type version", { ...older, id: "another", version: 3 }],
+  ];
+  for (const [what, runner] of accepted) {
+    assertEquals(await accepts(runner), "yes", what);
+  }
+  const refused: [string, Record<string, unknown>][] = [
+    ["another type", { ...same, type: "@acme/agent" }],
+    ["another value", stored({ version: "2.1.150", auth: "apiKey" })],
+    ["another value inside one", stored({ providerConfig: { claude: {} } })],
+    ["a setting nobody pinned", stored({ defaultModel: "model-a" })],
+    ["another model", stored({ model: "model-b" })],
+    ["one named like a built-in", stored({ constructor: "x" })],
+    [
+      "a stored argument",
+      stored({}, { methods: { run: { arguments: { model: "model-b" } } } }),
+    ],
+    ["a tag", stored({}, { tags: { team: "a" } })],
+    ["a skipped check", stored({}, { checks: { skip: ["sign-in"] } })],
+    ["a field swamp adds later", stored({}, { hooks: ["x"] })],
+  ];
+  for (const [what, runner] of refused) {
+    assertEquals(await accepts(runner), "no", what);
+  }
+});
+
+Deno.test("checker-lens: a second crash changes nothing", async () => {
+  const { host, verdict } = ownRunner();
+  await host.run("open");
+  const before = host.records.get("runner-main")!;
+  host.existing.set(OWN, stored({ version: "2.1.150" }));
+  await host.run("open");
+  host.records.set("runner-main", before);
+  assertEquals(await verdict(), "pass");
+});
+
 Deno.test("checker-lens: a repin to a runner of its own expects none either", async () => {
   const { host, verdict } = ownRunner("reviewer");
-  host.existing.add(OWN);
+  host.existing.set(OWN, stored({ version: "2.0.0" }));
   assertEquals(await verdict(), "pass");
   await host.run("repin", {
     settings: {
@@ -270,7 +356,7 @@ Deno.test("checker-lens: a call that made no runner leaves it still to be made",
   const { host, verdict } = ownRunner();
   host.refuseOnce.add(`${OWN}.run`);
   assertEquals(await verdict(), "error");
-  host.existing.add(OWN);
+  host.existing.set(OWN, stored({ version: "2.0.0" }));
   assertEquals(await verdict(), "error");
   host.existing.delete(OWN);
   assertEquals(await verdict(), "pass");
@@ -306,7 +392,7 @@ Deno.test("checker-lens: a refused open does not make a lens expect a runner", a
   const { host } = ownRunner("reviewer");
   const own = host.settings;
   await host.run("open");
-  host.existing.add(OWN);
+  host.existing.set(OWN, stored({ version: "2.0.0" }));
   host.settings = { ...own, runner: { settings: { version: "2.1.150" } } };
   await assertRejects(() => host.run("open"), Error, "already_open");
   host.settings = own;
@@ -317,7 +403,7 @@ Deno.test("checker-lens: one from an older version keeps its runner", async () =
   const { host, verdict } = ownRunner();
   await host.run("open");
   host.records.delete("runner-main");
-  host.existing.add(OWN);
+  host.existing.set(OWN, stored({ version: "2.0.0" }));
   assertEquals(await verdict(), "pass");
 });
 

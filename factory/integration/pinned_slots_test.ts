@@ -160,20 +160,37 @@ Deno.test("nobody can swap a lens's prompt or its runner's settings", async () =
     });
     assertEquals(await verdict(), "fail");
 
-    // Or before it is opened at all.
+    // Or before it is opened at all. Only just what it would make will do.
     await lens("early", "Is it good?", {
       type: "@demo/runner",
       settings: { answers: good },
     });
-    await repo.create("@demo/runner", `${ITEM}-early-runner`, {
+    const early = `${ITEM}-early-runner`;
+    const refused = async () => {
+      await repo.refused(
+        `${ITEM}-early`,
+        "open",
+        {},
+        "[factory:runner_exists]",
+      );
+      await repo.must("behavior", "delete", early, "--force");
+    };
+    await repo.create("@demo/runner", early, {
       answers: good,
+      together: { dir: repo.dir, runs: 1 },
     });
-    await repo.refused(
-      `${ITEM}-early`,
-      "open",
-      {},
-      "[factory:runner_exists]",
+    await refused();
+    await repo.create("@demo/runner", early, { answers: good });
+    const file = join(repo.dir, "models/@demo/runner", `${early}.yaml`);
+    const made = await Deno.readTextFile(file);
+    assert(made.includes("methods: {}"), made);
+    await Deno.writeTextFile(
+      file,
+      made.replace("methods: {}", "methods: {run: {arguments: {model: b}}}"),
     );
+    await refused();
+    await repo.create("@demo/runner", early, { answers: good });
+    await repo.run(`${ITEM}-early`, "open");
 
     // A name taken by something else is an error, never a pass.
     await lens("other", "Is it good?", {

@@ -15,7 +15,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import { Repo } from "./harness.ts";
+import { Repo, until } from "./harness.ts";
 
 const COMMAND = "@swamp/factory/checker-command";
 const VERIFY = "@swamp/factory/verify";
@@ -44,17 +44,6 @@ async function exists(path: string): Promise<boolean> {
     return true;
   } catch {
     return false;
-  }
-}
-
-async function until(
-  what: string,
-  done: () => Promise<boolean>,
-): Promise<void> {
-  const end = Date.now() + 90_000;
-  while (!await done()) {
-    if (Date.now() > end) throw new Error(`Timed out: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
   }
 }
 
@@ -132,36 +121,10 @@ Deno.test("verify: serve continues a run it was killed in, inside a stage", asyn
   await Repo.with(async (repo) => {
     const checking = await hanging(repo);
     await repo.workflow("stage", STAGE);
-    const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
-    const { port } = listener.addr;
-    listener.close();
-    const serve = () =>
-      repo.start("serve", "--port", String(port), "--auth-mode", "none");
-    const ready = () =>
-      until("serve is ready", async () => {
-        try {
-          const response = await fetch(`http://127.0.0.1:${port}/ready`);
-          await response.body?.cancel();
-          return response.ok;
-        } catch {
-          return false;
-        }
-      });
-
-    let server = serve();
-    let client: Deno.ChildProcess | undefined;
-    try {
-      await ready();
-      client = repo.start(
-        ...["workflow", "run", "stage", "--input", `item=${ITEM}`],
-        ...["--server", `ws://127.0.0.1:${port}`],
-      );
+    await repo.crashing(async ({ client, restart }) => {
+      client("workflow", "run", "stage", "--input", `item=${ITEM}`);
       await checking();
-      server.kill("SIGKILL");
-      await server.status;
-      await Deno.writeTextFile(join(repo.dir, "go"), "");
-      server = serve();
-      await ready();
+      await restart(() => Deno.writeTextFile(join(repo.dir, "go"), ""));
       // The stage starts a new verify, which takes the place of the old one.
       const settled = ["succeeded", "cancelled"];
       await until("every run settles", async () => {
@@ -171,15 +134,6 @@ Deno.test("verify: serve continues a run it was killed in, inside a stage", asyn
       });
       assert((await runs(repo))[VERIFY].includes("succeeded"));
       assertEquals(await verdicts(repo), { tests: "pass" });
-    } finally {
-      for (const process of [client, server]) {
-        try {
-          process?.kill("SIGKILL");
-        } catch {
-          // It has ended by itself.
-        }
-        await process?.status;
-      }
-    }
+    });
   });
 });

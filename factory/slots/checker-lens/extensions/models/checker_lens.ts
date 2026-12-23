@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.23.3";
+const VERSION = "2026.12.23.4";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -77,7 +77,11 @@ type RunnerCall =
 interface LensContext extends CheckerContext {
   runModel?(options: RunnerCall): Promise<RunModelResult>;
   /** Finds a behavior by its name, also one that has never run. */
-  definitionRepository?: { findByNameGlobal(name: string): Promise<unknown> };
+  definitionRepository?: {
+    findByNameGlobal(name: string): Promise<
+      { definition?: { toData?(): Record<string, unknown> } } | null
+    >;
+  };
 }
 
 const RUNNER = "runner";
@@ -92,6 +96,47 @@ const runnerOf = (context: LensContext) => `${context.definition.name}-runner`;
 function makesRunner(settings: unknown): boolean {
   const runner = (settings as { runner?: unknown } | undefined)?.runner;
   return typeof runner === "object" && runner !== null;
+}
+
+/** What differs from one runner to the next without changing a review. */
+const FREE = ["id", "name", "version", "typeVersion"];
+
+/** A value as text, the same whatever order its keys are in. */
+function inOrder(value: unknown): string | undefined {
+  return JSON.stringify(
+    value,
+    (_, part) =>
+      typeof part === "object" && part !== null && !Array.isArray(part)
+        ? Object.fromEntries(
+          Object.entries(part).sort(([a], [b]) => a < b ? -1 : 1),
+        )
+        : part,
+  );
+}
+
+/**
+ * Whether a stored runner is just what the lens would make. Anything stored
+ * that the lens would not store could change a review, also a field swamp adds
+ * later. A setting that is not stored cannot, since the lens sends every one of
+ * them with each call, and swamp never stores those the method declares.
+ */
+function wouldMake(settings: Settings, stored: Record<string, unknown>) {
+  if (typeof settings.runner === "string") return false;
+  const { type, globalArguments, tags, methods, ...rest } = stored;
+  const { model, effort } = settings;
+  const sent: Record<string, unknown> = {
+    ...settings.runner.settings,
+    model,
+    effort,
+  };
+  return type === settings.runner.type &&
+    Object.entries(globalArguments ?? {}).every(([name, value]) =>
+      Object.hasOwn(sent, name) && inOrder(value) === inOrder(sent[name])
+    ) &&
+    [tags, methods].every((part) => Object.keys(part ?? {}).length === 0) &&
+    Object.entries(rest).every(([name, value]) =>
+      FREE.includes(name) || value === undefined
+    );
 }
 
 async function noteRunner(context: LensContext, made: boolean): Promise<void> {
@@ -112,35 +157,47 @@ async function expectRunner(
   if (!makesRunner(saved?.settings)) await noteRunner(context, false);
 }
 
-async function runnerExists(context: LensContext): Promise<boolean> {
+async function findRunner(context: LensContext) {
   const name = runnerOf(context);
   if (!context.definitionRepository) {
     throw new Error(`It cannot see whether "${name}" is already there`);
   }
-  return Boolean(await context.definitionRepository.findByNameGlobal(name));
+  return await context.definitionRepository.findByNameGlobal(name);
 }
 
 /**
- * Refuses a runner that was there before the lens made it. Whoever made it
- * chose every setting the lens does not send.
+ * Refuses a runner the lens has no record of making, unless it is just what the
+ * lens would make. A crash during the first review leaves the runner and
+ * removes the record, and may remove this one too. Then the next run compares
+ * again.
  */
-async function requireOwnRunner(context: LensContext): Promise<void> {
+async function requireOwnRunner(
+  context: LensContext,
+  settings: Settings,
+): Promise<void> {
   const noted = await context.readResource(RUNNER_NAME);
-  if (!noted || noted.made || !await runnerExists(context)) return;
+  if (!noted || noted.made) return;
+  const found = await findRunner(context);
+  if (!found) return;
+  const stored = found.definition?.toData?.();
+  if (stored && wouldMake(settings, stored)) {
+    return await noteRunner(context, true);
+  }
   throw new FactoryError(
     "runner_exists",
     `"${
       runnerOf(context)
-    }" was made before this lens could make it. Find out who made it, and delete it`,
+    }" is there, but this lens did not make it like that. Find out who made it, and delete it`,
   );
 }
 
 /** Calls the runner, which makes it the first time, and notes whether it did. */
 async function callOwnRunner<T extends RunModelResult>(
   context: LensContext,
+  settings: Settings,
   call: () => Promise<T>,
 ): Promise<T> {
-  await requireOwnRunner(context);
+  await requireOwnRunner(context, settings);
   const noted = await context.readResource(RUNNER_NAME);
   // Before the call, so that a review a crash cut off can be done again.
   if (noted?.made === false) await noteRunner(context, true);
@@ -150,7 +207,7 @@ async function callOwnRunner<T extends RunModelResult>(
     ok = called.ok;
     return called;
   } finally {
-    if (!ok && noted?.made === false && !await runnerExists(context)) {
+    if (!ok && noted?.made === false && !await findRunner(context)) {
       await noteRunner(context, false);
     }
   }
@@ -277,7 +334,7 @@ async function review(
         ...(effort ? { effort } : {}),
       },
     });
-  const called = await (own ? callOwnRunner(context, call) : call());
+  const called = await (own ? callOwnRunner(context, settings, call) : call());
   if (!called.ok) throw new Error(`"${runner}": ${called.error.message}`);
   const result = called.resources
     .map(({ attributes }) => ResultSchema.safeParse(attributes))
@@ -306,7 +363,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.23.3",
+  version: "2026.12.23.4",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -322,6 +379,11 @@ export const model = {
     description:
       "After a repin, open accepts only the settings in force, and a lens refuses a runner somebody made before it; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.4",
+    description:
+      "After a crash a lens accepts the runner it had made, since it is just what it would make; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -336,7 +398,12 @@ export const model = {
         await expectRunner(context, context.globalArgs);
         const opened = await pinning.open.execute(args, context);
         const saved = await context.readResource(SETTINGS_NAME);
-        if (makesRunner(saved?.settings)) await requireOwnRunner(context);
+        if (makesRunner(saved?.settings)) {
+          await requireOwnRunner(
+            context,
+            SettingsSchema.parse(saved?.settings),
+          );
+        }
         return opened;
       },
     },

@@ -58,6 +58,18 @@ export async function filesOf(
   );
 }
 
+/** Waits until `done`, and fails after a minute and a half. */
+export async function until(
+  what: string,
+  done: () => boolean | Promise<boolean>,
+): Promise<void> {
+  const end = Date.now() + 90_000;
+  while (!await done()) {
+    if (Date.now() > end) throw new Error(`Timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 /** The process for `demo-*` items, and behaviors to use with it. */
 export async function demo(): Promise<Record<string, string>> {
   const files = await filesOf(
@@ -404,6 +416,68 @@ export class Repo {
     } finally {
       server.kill("SIGTERM");
       await server.status;
+    }
+  }
+
+  /**
+   * Runs `test` against a server without sign-in, which `restart` kills the
+   * hard way before starting another on the same port. `client` runs swamp
+   * through it without waiting.
+   */
+  async crashing(
+    test: (
+      server: {
+        client(...args: string[]): Deno.ChildProcess;
+        restart(between?: () => Promise<void>): Promise<void>;
+      },
+    ) => Promise<void>,
+  ): Promise<void> {
+    const free = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+    const { port } = free.addr;
+    free.close();
+    const serve = async () => {
+      const server = this.start(
+        ...["serve", "--port", String(port), "--auth-mode", "none"],
+      );
+      started.push(server);
+      await until(
+        "serve is ready",
+        () =>
+          fetch(`http://127.0.0.1:${port}/ready`).then(async (response) => {
+            await response.body?.cancel();
+            return response.ok;
+          }, () => false),
+      );
+      return server;
+    };
+    const started: Deno.ChildProcess[] = [];
+    try {
+      let server = await serve();
+      await test({
+        client: (...args) => {
+          const client = this.start(
+            ...args,
+            ...["--server", `ws://127.0.0.1:${port}`],
+          );
+          started.push(client);
+          return client;
+        },
+        restart: async (between) => {
+          server.kill("SIGKILL");
+          await server.status;
+          await between?.();
+          server = await serve();
+        },
+      });
+    } finally {
+      for (const process of started) {
+        try {
+          process.kill("SIGKILL");
+        } catch {
+          // It has ended by itself.
+        }
+        await process.status;
+      }
     }
   }
 
