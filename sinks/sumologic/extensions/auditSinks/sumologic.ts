@@ -76,6 +76,10 @@ function requestBodies(events: readonly unknown[]): string[] {
   return bodies;
 }
 
+/**
+ * The audit sink swamp loads for `type: "@swamp/sumologic-sink"` in
+ * `serve.yaml`. `configSchema` lists its settings.
+ */
 export const auditSink = {
   type: "@swamp/sumologic-sink",
   name: "Sumo Logic",

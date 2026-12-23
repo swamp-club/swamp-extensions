@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/sumologic-sink"
-version: "2026.12.23.1"
+version: "2026.12.23.2"
 license: "AGPL-3.0-or-later"
 description: |
   An audit sink that sends `swamp serve` audit events to a Sumo Logic HTTP Logs
