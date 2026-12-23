@@ -218,8 +218,9 @@ takes a `subject` (`<kind>:<item>@<digest>#<round>`). `check` must:
    a ledger refusing the answer.
 
 `assertCheckerConformance` in `_shared/testing/` (`checker@1`) checks all of it
-against the real ledgers. In this folder, `runCheck` in `_shared/slot_lib/` does
-everything but the work itself.
+against the real ledgers. If yours has an `expectedFiles` setting, it also
+checks that a changed file ends as an error. In this folder, `runCheck` in
+`_shared/slot_lib/` does everything but the work itself.
 
 ### Deciders
 
@@ -463,6 +464,11 @@ these conditions for you are planned.
 - **Check more than `blocking == 0`.** Nothing blocks when no checker has
   reported, or when one failed to run, so also require `missingVerifiers` and
   `errored` to be 0, or a pass by name from each check the stage relies on.
+- **Keep what the work is checked against out of the worker's reach.** A worker
+  that can edit the plan can pass any check against it. Keep the plan outside
+  its folder, and name it in the checker's `expectedFiles`, so an edited one
+  ends the check as an error. See
+  [the plan ledger](ledgers/plan/README.md#have-it-reviewed).
 - **Leave notes to the ledgers.** The item refuses a workflow that calls its
   `note`. Have the workflow record on a ledger instead.
 - **List your own ledgers.** An item takes notes only from its ledgers: the

@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.23.4";
+const VERSION = "2026.12.23.5";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -240,9 +240,13 @@ function answerSchema(severities: readonly string[]) {
 }
 
 function promptFor(settings: Settings, subject: string): string {
-  const files = settings.files.length > 0
+  const paths = new Set([
+    ...settings.files,
+    ...Object.values(settings.expectedFiles ?? {}),
+  ]);
+  const files = paths.size > 0
     ? `Read these files first:\n${
-      settings.files.map((file) => `- ${file}`).join("\n")
+      [...paths].map((file) => `- ${file}`).join("\n")
     }\n\n`
     : "";
   return `${settings.prompt}
@@ -363,7 +367,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.23.4",
+  version: "2026.12.23.5",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -383,6 +387,11 @@ export const model = {
     toVersion: "2026.12.23.4",
     description:
       "After a crash a lens accepts the runner it had made, since it is just what it would make; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.5",
+    description:
+      "expectedFiles names the file that must be the item's current version of a kind; none by default, and settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

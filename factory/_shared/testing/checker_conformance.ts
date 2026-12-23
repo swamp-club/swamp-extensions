@@ -69,6 +69,15 @@ export async function newRepository(dir: string): Promise<string> {
   return await gitIn(dir, "rev-parse", "HEAD");
 }
 
+async function sha256(text: string): Promise<string> {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 /**
  * `checker@1`: everything a filler of the checker slot must do, run in memory
  * against the real item, findings and evidence. It needs git.
@@ -78,7 +87,9 @@ export async function assertCheckerConformance(
 ): Promise<void> {
   const dir = await Deno.makeTempDir({ prefix: "checker-suite-" });
   try {
-    await assertIn(checker, dir, await newRepository(dir));
+    const repoDir = `${dir}/repo`;
+    await Deno.mkdir(repoDir);
+    await assertIn(checker, repoDir, await newRepository(repoDir), dir);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -88,6 +99,7 @@ async function assertIn(
   checker: CheckerCase,
   repoDir: string,
   head: string,
+  outside: string,
 ): Promise<void> {
   const { model, verifier } = checker;
   const host = (setUp: CheckerSetUp, overtaken = false) =>
@@ -287,6 +299,57 @@ async function assertIn(
     await run(checker.moves(repoDir), "commit", head),
     "commit: one that moves during the check",
   );
+
+  // expected: a file that must be the item's current version is that version.
+  await Deno.writeTextFile(`${repoDir}/tracked.txt`, "one\n");
+  // It is kept outside the working directory, where nothing may be untracked.
+  const standard = `${outside}/standard.md`;
+  const expectedFiles = { plan: standard };
+  const accepted = model.globalArguments.safeParse({
+    ...checker.pass.settings,
+    expectedFiles,
+  });
+  // A checker without the setting refuses it, or leaves it out.
+  if (
+    accepted.success &&
+    (accepted.data as Record<string, unknown>).expectedFiles !== undefined
+  ) {
+    const against = async (text: string | null, plan: string | null) => {
+      const h = host({
+        ...checker.pass,
+        settings: { ...checker.pass.settings, expectedFiles },
+      });
+      if (plan !== null) await h.item.advance("plan", plan);
+      const subject = await h.item.advance("commit", head);
+      if (text !== null) await Deno.writeTextFile(standard, text);
+      await h.check(subject);
+      await h.summarize(subject);
+      if (text !== null) await Deno.remove(standard);
+      const findings = h.summary("findings", "commit") ?? {};
+      return {
+        h,
+        subject,
+        findings,
+        verdict: (findings.verifiers as Record<string, string>)?.[verifier],
+        proven: (h.summary("evidence", "commit")?.missing as unknown[])
+          ?.length === 0,
+      };
+    };
+    const digest = `sha256:${await sha256("promise\n")}`;
+    assertEquals(
+      (await against("promise\n", digest)).verdict,
+      "pass",
+      "expected: the item's current version must be accepted",
+    );
+    for (
+      const [text, plan, what] of [
+        ["edited\n", digest, "a file somebody changed"],
+        [null, digest, "a file that is not there"],
+        ["promise\n", null, "a kind the item has none of"],
+        ["promise\n", "v1", "a digest that is not a SHA-256"],
+      ] as const
+    ) requireError(await against(text, plan), `expected: ${what}`);
+  }
 
   // pinned: a run by type cannot bring another command, prompt or rule.
   for (const first of ["open", "check"] as const) {

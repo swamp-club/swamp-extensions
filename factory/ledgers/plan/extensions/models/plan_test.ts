@@ -18,7 +18,7 @@ import { assertMakerConformance } from "../../../../_shared/testing/maker_confor
 import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
 import { errorCodeOf } from "./_lib/factory/errors.ts";
-import { parseSubject } from "./_lib/factory/subject.ts";
+import { parseSubject, subjectKey } from "./_lib/factory/subject.ts";
 import { model } from "./plan.ts";
 
 const BUILD = { id: "build", text: "Build it" };
@@ -58,6 +58,29 @@ async function sha256(text: string): Promise<string> {
     [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0"))
       .join("");
 }
+
+/** A document as the ledger marks it, written out by hand. */
+const markedBy = async (ledger: string, plan: string) =>
+  `---
+# Written by swamp, which refuses this file once anybody changes it.
+ledger: ${ledger}
+checksum: ${await sha256(plan)}
+---
+${plan}`;
+
+const withFile = { requiredSteps: [], file: "plan.md" };
+
+async function inTempDir(run: (dir: string) => Promise<void>): Promise<void> {
+  const dir = await Deno.makeTempDir();
+  try {
+    await run(dir);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+const names = (dir: string) =>
+  [...Deno.readDirSync(dir)].map(({ name }) => name).sort();
 
 Deno.test("plan: passes ledger@1 against the real item", async () => {
   await assertMakerConformance({
@@ -171,10 +194,9 @@ Deno.test("plan: the file holds the document its digest names", async () => {
     await Deno.remove(file);
     await write("Add a page", [BUILD, ROLLBACK]);
     const text = await Deno.readTextFile(file);
-    assertEquals(
-      text,
-      "Add a page\n\n## Steps\n\n1. **build**: Build it\n2. **rollback**: Revert the commit\n",
-    );
+    const plan =
+      "\nAdd a page\n\n## Steps\n\n1. **build**: Build it\n2. **rollback**: Revert the commit\n";
+    assertEquals(text, await markedBy("wi-1-plan", plan));
     assertEquals(parseSubject(note().subject).digest, await sha256(text));
     assertEquals((await shown())[0].document, text);
     assertEquals(await Deno.readTextFile(secret), "keep");
@@ -367,7 +389,7 @@ Deno.test("plan: settings never leave another plan in the file", async () => {
     const names = () => [...Deno.readDirSync(dir)].map((f) => f.name).sort();
     const stale = (name: string) => Deno.writeTextFile(`${dir}/${name}`, "Old");
     const settings = { requiredSteps: [], file: "a.md" };
-    const { host, item, write, note } = setUp({}, dir);
+    const { host, item, write, note, shown } = setUp({}, dir);
     const opened = (file: string) =>
       host.run({
         method: "open",
@@ -380,8 +402,6 @@ Deno.test("plan: settings never leave another plan in the file", async () => {
       });
     const exported = () => host.run({ method: "export", arguments: {} });
     const moved = () => host.data.get("moved-main")!;
-    const documentOf = (body: string) =>
-      `${body}\n\n## Steps\n\n1. **build**: Build it\n`;
     const holdsPlan = async (name: string) =>
       assertEquals(
         await sha256(await Deno.readTextFile(`${dir}/${name}`)),
@@ -437,7 +457,8 @@ Deno.test("plan: settings never leave another plan in the file", async () => {
     assertEquals([names(), moved().written], [[], false]);
     await write("Two");
     // An older plan of its own is replaced.
-    await Deno.writeTextFile(`${dir}/d.md`, documentOf("One"));
+    const [{ document }] = await shown();
+    await Deno.writeTextFile(`${dir}/d.md`, String(document));
     await write("Three");
     await holdsPlan("d.md");
     await repin({ file: undefined });
@@ -608,3 +629,218 @@ Deno.test("plan: it has nothing to say of a plan it does not hold", async () => 
     "subject_other_item",
   );
 });
+
+Deno.test("plan: after a crash lost its record, another plan is written", () =>
+  inTempDir(async (dir) => {
+    const { host, open, write, note } = setUp(withFile, dir);
+    await open();
+    await write("One");
+    const kept = structuredClone(host.data);
+    await write("Two");
+    // Swamp drops what a killed method had saved, and the file stays.
+    host.data.clear();
+    for (const [name, record] of kept) host.data.set(name, record);
+    await write("Three");
+    assertEquals(
+      await sha256(await Deno.readTextFile(`${dir}/plan.md`)),
+      parseSubject(note().subject).digest,
+    );
+  }));
+
+Deno.test("plan: a mark makes nobody else's file the ledger's", () =>
+  inTempDir(async (dir) => {
+    const file = `${dir}/plan.md`;
+    const { host, open, write, note } = setUp(withFile, dir);
+    await open();
+    await write("One");
+    const document = await Deno.readTextFile(file);
+    const own = await markedBy("wi-1-plan", "\nLost\n");
+    for (
+      const [text, why] of [
+        // A worker that drops a step from the plan it is checked against.
+        [document.replace("Build it", "Skip it"), "that somebody changed"],
+        [`${document}\n`, "that somebody changed"],
+        [document.slice(0, -1), "that somebody changed"],
+        [document.replace("Written", "Edited"), "that somebody changed"],
+        [`${own.split("\nLost")[0]}\nMy notes\n`, "that somebody changed"],
+        [`\ufeff${own}`, "didn't write"],
+        [own.replaceAll("\n", "\r\n"), "didn't write"],
+        [`---\nledger: wi-1-plan\n---\nMine`, "didn't write"],
+        [await markedBy("wi-2-plan", "\nTheirs\n"), 'plan of "wi-2-plan"'],
+      ]
+    ) {
+      await Deno.writeTextFile(file, text);
+      const { subject } = note();
+      for (
+        const run of [
+          () => write("Two"),
+          () => host.run({ method: "export", arguments: {} }),
+        ]
+      ) {
+        const message = await refused(run(), "settings_invalid");
+        assert(message.includes(why), message);
+      }
+      assertEquals([await Deno.readTextFile(file), note().subject], [
+        text,
+        subject,
+      ]);
+    }
+    await Deno.writeFile(file, new Uint8Array([0xff, 0xfe, 0]));
+    await refused(write("Two"), "settings_invalid");
+    // Edited with a mark that fits, or an older plan put back: no export or
+    // repin hides it. A new plan replaces it, as after a crash.
+    await Deno.writeTextFile(file, own);
+    const exported = () => host.run({ method: "export", arguments: {} });
+    const why = await refused(exported(), "settings_invalid");
+    assert(why.includes("another plan than the ledger's current one"), why);
+    await host.run({ method: "repin", arguments: { settings: withFile } });
+    assertEquals(await Deno.readTextFile(file), own);
+    assertEquals(host.data.get("moved-main")?.written, false);
+    await write("Two");
+    await Deno.writeTextFile(file, document);
+    await refused(exported(), "settings_invalid");
+  }));
+
+Deno.test("plan: two ledgers never replace each other's file", () =>
+  inTempDir(async (dir) => {
+    const item = new RealItem("wi-2");
+    const other = new LedgerHost(model, "wi-2-plan", withFile, item, dir);
+    const openOther = () =>
+      other.run({ method: "open", arguments: { settings: withFile } });
+    const first = setUp(withFile, dir);
+    await first.open();
+    await first.write("One");
+    const why = await refused(openOther(), "settings_invalid");
+    assert(why.includes('a plan of "wi-1-plan"'), why);
+    assertEquals(other.data.size, 0);
+    // Both opened before either wrote.
+    await Deno.remove(`${dir}/plan.md`);
+    await openOther();
+    await first.write("Two");
+    const text = await Deno.readTextFile(`${dir}/plan.md`);
+    await refused(
+      other.run({
+        method: "write",
+        arguments: { body: "One", steps: [BUILD] },
+      }),
+      "settings_invalid",
+    );
+    assertEquals(await Deno.readTextFile(`${dir}/plan.md`), text);
+  }));
+
+Deno.test("plan: what a killed write left is cleared, and nothing else", () =>
+  inTempDir(async (dir) => {
+    const uuid = () => crypto.randomUUID();
+    const put = (name: string, text = "half a pl") =>
+      Deno.writeTextFile(`${dir}/${name}`, text);
+    // A folder is never one of its files, whatever its name.
+    await Deno.mkdir(`${dir}/.wi-1-plan.${uuid()}.tmp`);
+    const folder = names(dir);
+    const others = [
+      ...folder,
+      `.wi-2-plan.${uuid()}.tmp`,
+      ".wi-1-plan.notes.tmp",
+      `plan.md.${uuid()}`,
+    ].sort();
+    for (const name of others.filter((n) => !folder.includes(n))) {
+      await put(name);
+    }
+    const { host, open, write, shown } = setUp(withFile, dir);
+    const stale = () => put(`.wi-1-plan.${uuid()}.tmp`);
+    await stale();
+    // Its own plan by the mark, though it holds none: a crash lost that too.
+    await put("plan.md", await markedBy("wi-1-plan", "\nLost\n"));
+    await open();
+    assertEquals(names(dir), others);
+    const all = [...others, "plan.md"].sort();
+    const again = {
+      write: () => write("One"),
+      "the same write": () => write("One"),
+      open,
+      export: () => host.run({ method: "export", arguments: {} }),
+      repin: () =>
+        host.run({ method: "repin", arguments: { settings: withFile } }),
+    };
+    for (const [what, run] of Object.entries(again)) {
+      await stale();
+      await run();
+      assertEquals(names(dir), all, what);
+    }
+    // As 2026.12.23.1 named them.
+    await put(`plan.md.${uuid()}`, String((await shown())[0].document));
+    await write("Two");
+    assertEquals(names(dir), all);
+  }));
+
+Deno.test("plan: a repin run again writes the file that is missing", () =>
+  inTempDir(async (dir) => {
+    await Deno.mkdir(`${dir}/a`);
+    const { item, host, open, write, note } = setUp(withFile, dir);
+    const repin = (settings: Record<string, unknown> = {}) =>
+      host.run({
+        method: "repin",
+        arguments: {
+          settings: { ...withFile, file: "a/plan.md", ...settings },
+        },
+      });
+    const moved = () => host.data.get("moved-main");
+    await open();
+    await write("One");
+    // The folder takes no file just after the settings were saved.
+    const save = item.call.bind(item);
+    item.call = async (options, by) => {
+      const result = await save(options, by);
+      await Deno.chmod(`${dir}/a`, 0o500);
+      return result;
+    };
+    await assertRejects(() => repin(), Error, "could not be written");
+    item.call = save;
+    await Deno.chmod(`${dir}/a`, 0o700);
+    assertEquals([names(dir), names(`${dir}/a`)], [["a"], []]);
+    await repin();
+    assertEquals(
+      await sha256(await Deno.readTextFile(`${dir}/a/plan.md`)),
+      parseSubject(note().subject).digest,
+    );
+    assertEquals([moved()?.to, moved()?.written], ["a/plan.md", true]);
+
+    // Somebody's file does not stop other settings.
+    await Deno.writeTextFile(`${dir}/a/plan.md`, "Mine");
+    await repin({ approval: "none" });
+    assertEquals(await Deno.readTextFile(`${dir}/a/plan.md`), "Mine");
+    assertEquals(note().summary?.needsApproval, false);
+    assertEquals(moved()?.written, false);
+    assert(String(moved()?.message).includes("didn't write"));
+  }));
+
+Deno.test("plan: one saved without a mark keeps its reviews", () =>
+  inTempDir(async (dir) => {
+    const { item, host, open, write, note, shown } = setUp(withFile, dir);
+    await open();
+    // What 2026.12.23.1 left: the record, the file and the item's subject.
+    const document = "One\n\n## Steps\n\n1. **build**: Build it\n";
+    await write("One");
+    const [key, record] = [...host.data].find(([name]) =>
+      name.startsWith("judged-")
+    )!;
+    const { entries: [{ marked: _, ...entry }] } = record as {
+      entries: Record<string, unknown>[];
+    };
+    const subject = await item.advance("plan", await sha256(document));
+    const older = `judged-${await subjectKey(parseSubject(subject))}`;
+    host.data.delete(key);
+    host.data.set(older, { subject, entries: [entry] });
+    host.data.set("subjects-main", { keys: [older] });
+    await Deno.writeTextFile(`${dir}/plan.md`, document);
+
+    await write("One");
+    assertEquals(note().subject, subject);
+    await Deno.remove(`${dir}/plan.md`);
+    await host.run({ method: "export", arguments: {} });
+    assertEquals(await Deno.readTextFile(`${dir}/plan.md`), document);
+    assertEquals((await shown())[0].document, document);
+    await write("Two");
+    const text = await Deno.readTextFile(`${dir}/plan.md`);
+    assert(text.startsWith("---\n"), text);
+    assertEquals(parseSubject(note().subject).round, 3);
+  }));

@@ -25,6 +25,8 @@ import { FAIL, LENS, PASS } from "./reference/set_up.ts";
 
 const ITEM = "acme-42";
 const PLAN = `${ITEM}-plan`;
+/** From the folder the work is in, which it is outside of. */
+const FILE = `plans/${ITEM}.md`;
 const PAGE = { id: "page", text: "Add the page and its test" };
 const ROLLBACK = { id: "rollback", text: "Turn off the login flag" };
 
@@ -41,13 +43,18 @@ async function onPlanProcess(
       shut(method: string, message: string): Promise<void>;
     },
   ) => Promise<void>,
-  approval?: "none",
+  { approval, conformance = {} }: {
+    approval?: "none";
+    /** Other settings for the lens that compares the work with the plan. */
+    conformance?: Record<string, unknown>;
+  } = {},
 ): Promise<void> {
   const files = await filesInReadme("ledgers/plan/README.md");
   assertEquals(Object.keys(files), ["acme_process.ts", "acme_stages.ts"]);
   await Repo.with(async (repo) => {
-    const work = join(repo.dir, "work");
-    await Deno.mkdir(work);
+    const work = join(repo.dir, "work", ITEM);
+    await Deno.mkdir(work, { recursive: true });
+    await Deno.mkdir(join(repo.dir, "plans"));
     await newRepository(work);
     const answers = join(repo.dir, "answer.json");
     await repo.create("@swamp/factory/item", ITEM);
@@ -58,7 +65,7 @@ async function onPlanProcess(
       const [ledger, settings] of [
         ["plan", {
           requiredSteps: ["rollback"],
-          file: "work/plan.md",
+          file: FILE,
           ...(approval ? { approval } : {}),
         }],
         ["findings", {
@@ -68,7 +75,12 @@ async function onPlanProcess(
           },
           acceptWhen: 'actor.kind == "person"',
         }],
-        ["evidence", { requiredEvidence: { plan: [], commit: [] } }],
+        ["evidence", {
+          requiredEvidence: {
+            plan: [],
+            commit: [{ ...lens(names.commit)[0], kind: "check_run" }],
+          },
+        }],
       ] as const
     ) {
       await repo.create(`@swamp/factory/${ledger}`, `${ITEM}-${ledger}`);
@@ -80,8 +92,9 @@ async function onPlanProcess(
         runner: { type: "@demo/runner", settings: { answers } },
         model: "model-a",
         prompt: "Is it good?",
-        files: ["plan.md"],
+        expectedFiles: { plan: `../../${FILE}` },
         workingDir: work,
+        ...(name === names.commit ? conformance : {}),
       });
     }
     await test(repo, {
@@ -105,6 +118,15 @@ async function onPlanProcess(
       shut: (method, message) => repo.refused(ITEM, method, {}, message),
     });
   }, { ...files, ...(await filesOf("reference", "fake_runner.ts")) });
+}
+
+/** The document of the plan the ledger wrote last. */
+async function documentOf(repo: Repo): Promise<string> {
+  await repo.run(PLAN, "show");
+  const { subjects } = await repo.data(PLAN, "view-main") as {
+    subjects: { entries: { document: string }[] }[];
+  };
+  return subjects.at(-1)!.entries[0].document;
 }
 
 const UNCLEAN = "The plan needs clean reviews";
@@ -139,7 +161,7 @@ Deno.test("a plan is reviewed, sent back, revised, approved and followed", async
     // What the lens read is what the subject names.
     await write("Add a login page, behind a flag");
     const { subject } = await repo.data(ITEM, "subject-plan");
-    const text = await Deno.readFile(join(work, "plan.md"));
+    const text = await Deno.readFile(join(repo.dir, FILE));
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", text));
     const hex = [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
     assertEquals(subject, `plan:${ITEM}@sha256:${hex}#2`);
@@ -221,7 +243,7 @@ Deno.test("a plan that changes after it was approved is reviewed again", async (
     await shut("acme_finish", NOT_CONFORMED);
     assertEquals(await review("commit", PASS), "pass");
     assertEquals(await moves("acme_finish"), "done");
-  }, "none");
+  }, { approval: "none" });
 });
 
 Deno.test("a plan sent back too often is rejected", async () => {
@@ -328,7 +350,7 @@ Deno.test("a plan is written only where open says, in the repository", async () 
       assertEquals(await Deno.readTextFile(readme), "Read me");
       assertEquals(
         await Deno.readTextFile(join(repo.dir, "work/plan.md")),
-        `${plan.body}\n\n## Steps\n\n1. **page**: ${PAGE.text}\n`,
+        await documentOf(repo),
       );
 
       assertEquals([...Deno.readDirSync(outside)], []);
@@ -337,4 +359,160 @@ Deno.test("a plan is written only where open says, in the repository", async () 
   } finally {
     await Deno.remove(outside, { recursive: true });
   }
+});
+
+for (const guarded of [false, true]) {
+  const what = guarded
+    ? "expectedFiles stops a worker that edits its plan"
+    : "without expectedFiles a worker that edits its plan passes";
+  Deno.test(`tampering: ${what}`, async () => {
+    // A stand-in that really compares: each step needs its file in the commit.
+    const plan = `../../${FILE}`;
+    await onPlanProcess(async (repo, { work, write, review, moves, shut }) => {
+      await write("Add a login page");
+      await moves("acme_submit");
+      assertEquals(await review("plan", PASS), "pass");
+      assertEquals(await moves("acme_approve"), "approved");
+
+      // The worker skips the rollback, and takes it out of the plan.
+      const file = join(repo.dir, FILE);
+      const approved = await Deno.readTextFile(file);
+      await Deno.writeTextFile(file, approved.replace(/^2\. .*\n/m, ""));
+      await Deno.writeTextFile(join(work, "page.txt"), "a page\n");
+      await gitIn(work, "add", ".");
+      await gitIn(work, "commit", "--quiet", "--no-gpg-sign", "-m", "page");
+      await repo.advance(
+        ITEM,
+        "commit",
+        await gitIn(work, "rev-parse", "HEAD"),
+      );
+
+      if (!guarded) {
+        assertEquals(await review("commit", null), "pass");
+        assertEquals(await moves("acme_finish"), "done");
+        return;
+      }
+      assertEquals(await review("commit", null), "error");
+      const { missing } = await repo.summary(ITEM, "evidence", "commit");
+      assertEquals((missing as unknown[]).length, 1);
+      await shut("acme_finish", NOT_CONFORMED);
+      // Nothing puts it right behind a person's back.
+      await repo.refused(PLAN, "export", {}, "that somebody changed");
+      await Deno.remove(file);
+      assertEquals(await review("commit", null), "error");
+      await repo.run(PLAN, "export");
+      assertEquals(await Deno.readTextFile(file), approved);
+      assertEquals(await review("commit", null), "fail");
+      await shut("acme_finish", NOT_CONFORMED);
+    }, {
+      conformance: {
+        runner: { type: "@demo/runner", settings: { plan } },
+        ...(guarded ? {} : { expectedFiles: {}, files: [plan] }),
+      },
+    });
+  });
+}
+
+Deno.test("the README's part of a stage opens the lens and checks the work", async () => {
+  await onPlanProcess(async (repo, { work, write }) => {
+    const readme = await Deno.readTextFile(
+      new URL("../ledgers/plan/README.md", import.meta.url),
+    );
+    const part = readme.match(
+      /^```yaml\n(- name: open-conformance\n[\s\S]*?)^```$/m,
+    )
+      ?.[1];
+    assert(part, "the README has no part of a stage");
+    // The live agent is all that is swapped.
+    const steps = part.replace(
+      /runner:\n.*$/m,
+      `runner: { type: "@demo/runner", settings: { plan: "../../${FILE}" } }`,
+    );
+    assert(steps !== part);
+    await repo.must("behavior", "delete", `${ITEM}-conformance`, "--force");
+    await repo.workflow(
+      "conform",
+      `inputs:
+  properties: { item: { type: string } }
+  required: [item]
+jobs:
+  - name: conform
+    steps:
+${steps.replaceAll(/^(?=.)/gm, "      ")}`,
+    );
+    await write("Add a login page");
+    for (const step of ["page", "rollback"]) {
+      await Deno.writeTextFile(join(work, `${step}.txt`), "done\n");
+      await gitIn(work, "add", ".");
+      await gitIn(work, "commit", "--quiet", "--no-gpg-sign", "-m", step);
+      await repo.advance(
+        ITEM,
+        "commit",
+        await gitIn(work, "rev-parse", "HEAD"),
+      );
+      await repo.must("workflow", "run", "conform", "--input", `item=${ITEM}`);
+      assertEquals(
+        (await repo.summary(ITEM, "findings", "commit")).verifiers,
+        { conformance: step === "page" ? "fail" : "pass" },
+      );
+    }
+  });
+});
+
+Deno.test("a write that is killed never blocks another plan", async () => {
+  await Repo.with(async (repo) => {
+    await repo.create("@swamp/factory/item", ITEM);
+    await repo.run(ITEM, "open", { title: "Add a login page" });
+    await Deno.mkdir(join(repo.dir, "plans"));
+    await repo.create("@swamp/factory/plan", PLAN);
+    await repo.run(PLAN, "open", {
+      settings: { requiredSteps: [], file: FILE },
+    });
+    const file = join(repo.dir, FILE);
+    const text = () => Deno.readTextFile(file).catch(() => "");
+    const steps = JSON.stringify([PAGE]);
+    for (const attempt of [1, 2, 3]) {
+      const killed = repo.start(
+        ...["behavior", "run", PLAN, "write", "--input"],
+        ...[`body=Killed ${attempt}`, "--input", `steps:json=${steps}`],
+      );
+      // As soon as the plan is there, when its record may still be lost.
+      let ended = false;
+      killed.status.then(() => ended = true);
+      while (!ended && !(await text()).includes(`Killed ${attempt}`)) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      if (!ended) killed.kill("SIGKILL");
+      await killed.status;
+      assert((await text()).includes(`Killed ${attempt}`));
+      const stale = `.${PLAN}.${crypto.randomUUID()}.tmp`;
+      await Deno.writeTextFile(join(repo.dir, "plans", stale), "half a pl");
+
+      await repo.run(PLAN, "write", {
+        body: `Another ${attempt}`,
+        steps: [PAGE],
+      });
+      assertEquals(await text(), await documentOf(repo));
+      assert((await text()).includes(`Another ${attempt}`));
+      assertEquals(
+        [...Deno.readDirSync(join(repo.dir, "plans"))].map((f) => f.name),
+        [`${ITEM}.md`],
+      );
+      assertEquals(
+        (await repo.data(ITEM, "note-plan-plan")).subject,
+        (await repo.data(ITEM, "subject-plan")).subject,
+      );
+    }
+
+    // Another item's ledger that names the same file.
+    const kept = await text();
+    await repo.create("@swamp/factory/plan", "acme-43-plan");
+    await repo.refused(
+      "acme-43-plan",
+      "open",
+      { settings: { requiredSteps: [], file: FILE } },
+      `holds a plan of "${PLAN}"`,
+    );
+    assertEquals(await text(), kept);
+  }, await filesInReadme("ledgers/plan/README.md"));
 });

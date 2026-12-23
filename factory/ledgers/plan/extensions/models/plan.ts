@@ -102,6 +102,8 @@ const EntrySchema = AttributionSchema.extend({
   body: z.string(),
   steps: z.array(StepSchema),
   settingsVersion: z.number().int(),
+  /** Whether its document names its ledger. Those of 2026.12.23.1 do not. */
+  marked: z.literal(true).optional(),
   /** When it was first written. Trying again does not move it. */
   at: z.string(),
 });
@@ -162,6 +164,50 @@ function render(body: string, steps: readonly Step[]): string {
   return `${body}\n\n## Steps\n\n${lines.join("")}`;
 }
 
+const NOTICE =
+  "# Written by swamp, which refuses this file once anybody changes it.";
+
+/**
+ * A plan under front matter that says whose it is, so the ledger knows its own
+ * file even when a crash lost the record of it (swamp-club#6339). The checksum
+ * is of all that follows: naming the ledger makes nobody's file the ledger's,
+ * and a plan somebody changed is no longer it either.
+ */
+async function mark(ledger: string, plan: string): Promise<string> {
+  const checksum = await digestOf(plan);
+  return `---\n${NOTICE}\nledger: ${ledger}\nchecksum: ${checksum}\n---\n${plan}`;
+}
+
+const MARKED = /^---\n#[^\n]*\nledger: ([^\n]+)\nchecksum: [^\n]+\n---\n/;
+
+/** Which ledger a file says it is of, and whether it is as it was written. */
+async function markOn(
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<{ ledger: string; intact: boolean } | undefined> {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+      .decode(bytes);
+  } catch {
+    return undefined;
+  }
+  const [head, ledger] = MARKED.exec(text) ?? [];
+  if (head === undefined) return undefined;
+  const intact = text === await mark(ledger, text.slice(head.length));
+  return { ledger, intact };
+}
+
+/** The document of a plan the ledger holds, in the form it was saved in. */
+const documentOf = (
+  context: LedgerContext,
+  { body, steps, marked }: Pick<Entry, "body" | "steps" | "marked">,
+): Promise<string> => {
+  const plan = render(body, steps);
+  return marked
+    ? mark(context.definition.name, `\n${plan}`)
+    : Promise.resolve(plan);
+};
+
 async function digestOf(document: string | BufferSource): Promise<string> {
   const bytes = typeof document === "string"
     ? new TextEncoder().encode(document)
@@ -221,29 +267,25 @@ async function currentWithFile(context: LedgerContext) {
   return found;
 }
 
-/** The digest of the file at a path, or `null` when something else is there. */
-async function digestAt(path: string): Promise<string | null | undefined> {
-  const found = await Deno.lstat(path).catch(ifMissing);
-  if (!found) return undefined;
-  return found.isFile ? await digestOf(await Deno.readFile(path)) : null;
-}
-
 /** The digests of every plan this ledger holds. */
 async function ownDigests(context: LedgerContext): Promise<Set<string>> {
   const all = await store.all(context);
   return new Set(all.map(({ subject }) => parseSubject(subject).digest));
 }
 
-const foreign = (file: string) =>
+const foreign = (
+  file: string,
+  what = "holds a file this ledger didn't write",
+) =>
   new FactoryError(
     "settings_invalid",
-    `"${file}" holds a file this ledger didn't write; move it or choose another path`,
+    `"${file}" ${what}; move it or choose another path`,
   );
 
 /**
  * The digest of what is at a path, which must be nothing or a plan of this
- * ledger. Anything else is somebody's, also a link or a plan they changed, and
- * the ledger never replaces or removes it.
+ * ledger: one it holds, or one with its mark that nobody changed. Anything else
+ * is somebody's, also a link, and the ledger never replaces or removes it.
  */
 async function claim(
   context: PlanContext,
@@ -251,12 +293,81 @@ async function claim(
   path: string,
   written?: string,
 ): Promise<string | undefined> {
-  const digest = await digestAt(path);
-  if (digest === undefined || digest === written) return digest;
-  if (digest === null || !(await ownDigests(context)).has(digest)) {
-    throw foreign(file);
+  const found = await Deno.lstat(path).catch(ifMissing);
+  if (!found) return undefined;
+  if (!found.isFile) throw foreign(file);
+  const bytes = await Deno.readFile(path);
+  const digest = await digestOf(bytes);
+  if (digest === written || (await ownDigests(context)).has(digest)) {
+    return digest;
+  }
+  const marked = await markOn(bytes);
+  if (!marked) throw foreign(file);
+  if (marked.ledger !== context.definition.name) {
+    throw foreign(file, `holds a plan of "${marked.ledger}"`);
+  }
+  if (!marked.intact) {
+    throw foreign(file, "holds a plan of this ledger that somebody changed");
   }
   return digest;
+}
+
+const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+
+/** What the names of this ledger's unfinished files start with. */
+const unfinished = (context: LedgerContext) =>
+  `.${encodeURIComponent(context.definition.name)}.`;
+
+/**
+ * Removes what a killed write left beside the file. Swamp runs one method of a
+ * ledger at a time, so none is in use. It must not stop the method.
+ */
+async function sweep(context: PlanContext, path: string): Promise<void> {
+  const folder = dirname(path);
+  const ours = unfinished(context);
+  // As 2026.12.23.1 named them, which said nothing of whose they are.
+  const older = `${basename(path)}.`;
+  const rest = (name: string, start: string, end = "") =>
+    name.startsWith(start) &&
+    new RegExp(`^${UUID}${end}$`).test(name.slice(start.length));
+  const own = await ownDigests(context);
+  const found: string[] = [];
+  try {
+    for await (const { name, isFile } of Deno.readDir(folder)) {
+      if (isFile && (rest(name, ours, "\\.tmp") || rest(name, older))) {
+        found.push(name);
+      }
+    }
+  } catch {
+    // The folder may be missing or closed to us; writing says so if it matters.
+  }
+  for (const name of found) {
+    const left = join(folder, name);
+    try {
+      if (
+        name.startsWith(ours) ||
+        own.has(await digestOf(await Deno.readFile(left)))
+      ) await Deno.remove(left);
+    } catch {
+      // One that cannot be removed keeps none of the others.
+    }
+  }
+}
+
+/**
+ * Whether the plan the ledger holds as current is at a path, which must be that
+ * or nothing. No crash leaves another there while this one is current, so a
+ * mark alone does not count: whoever edits a plan can make the mark fit again.
+ */
+async function isThere(
+  context: PlanContext,
+  file: string,
+  path: string,
+  current: string,
+): Promise<boolean> {
+  const digest = await claim(context, file, path, current);
+  if (digest === undefined || digest === current) return digest !== undefined;
+  throw foreign(file, "holds another plan than the ledger's current one");
 }
 
 /** Removes a plan of this ledger, asked again at the last moment. */
@@ -294,11 +405,16 @@ async function prepareFile(
   if (file === undefined) return { place: nothing, discard: nothing };
   return await onDisk(file, async () => {
     const path = await pathOf(context, file);
+    await sweep(context, path);
     const digest = await digestOf(document);
     if (await claim(context, file, path, digest) === digest) {
       return { place: nothing, discard: nothing };
     }
-    const temporary = `${path}.${crypto.randomUUID()}`;
+    // Hidden, so nobody who looks for *.md takes it for a plan.
+    const temporary = join(
+      dirname(path),
+      `${unfinished(context)}${crypto.randomUUID()}.tmp`,
+    );
     const discard = () => Deno.remove(temporary).catch(() => {});
     try {
       // Written first, so a folder that takes no file changes nothing.
@@ -314,7 +430,7 @@ async function prepareFile(
         if (await pathOf(context, file) !== path) {
           throw new Error("its folder moved while it was being written");
         }
-        if (await digestAt(path) !== undefined) throw foreign(file);
+        if (await Deno.lstat(path).catch(ifMissing)) throw foreign(file);
         await Deno.rename(temporary, path);
       });
     return { place, discard };
@@ -327,7 +443,7 @@ async function putFile(
   file: string | undefined,
   entry: Entry,
 ): Promise<void> {
-  const document = render(entry.body, entry.steps);
+  const document = await documentOf(context, entry);
   const ready = await prepareFile(context, file, document);
   try {
     await ready.place();
@@ -348,6 +464,12 @@ function judge(settings: Settings, entry: Entry): Judgement {
     },
     judgedAt: entry.at,
   };
+}
+
+/** The subject of the last plan written. */
+function lastOf(all: readonly { subject: string }[]): Subject | undefined {
+  return all.map(({ subject }) => parseSubject(subject))
+    .toSorted((a, b) => a.round - b.round).at(-1);
 }
 
 /** The plan a subject names. */
@@ -383,12 +505,18 @@ const done = () => ({ dataHandles: [] });
 /** How the work will be done. It makes each version it writes the current one. */
 export const model = {
   type: "@swamp/factory/plan",
-  version: "2026.12.23.1",
+  version: "2026.12.23.2",
+  upgrades: [{
+    toVersion: "2026.12.23.2",
+    description:
+      "A plan's document names its ledger; plans already written keep their form, and settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     ...store.resources,
     settings: kept("The settings in force", PinnedSettingsSchema),
-    moved: kept("Where the last repin moved the file", MovedSchema),
+    moved: kept("What the last repin did with the file", MovedSchema),
     view: {
       description: "What show returns",
       schema: z.record(z.string(), z.unknown()),
@@ -406,18 +534,23 @@ export const model = {
         context: PlanContext,
       ) => {
         const { file } = parseSettings(SettingsSchema, args.settings);
-        const place = file && !await context.readResource(SETTINGS_NAME)
-          ? await placeOf(context, file)
-          : undefined;
-        if (file && place) await claim(context, file, place);
+        const path = file ? await placeOf(context, file) : undefined;
+        const isNew = !await context.readResource(SETTINGS_NAME);
+        if (file && path && isNew) await claim(context, file, path);
+        const empty = await store.isEmpty(context);
         await openSettings(
           context,
           SettingsSchema,
           compileComplete,
           args.settings,
           attributionFrom(context),
-          !await store.isEmpty(context),
+          !empty,
         );
+        if (file && path) {
+          // With no plan yet, one of its own is what a crash left there.
+          if (isNew && empty) await takeAway(context, file, path);
+          await sweep(context, path);
+        }
         return done();
       },
     },
@@ -448,12 +581,19 @@ export const model = {
           );
         }
         const attribution = attributionFrom(context, by);
-        const document = render(body, steps);
+        const all = await store.all(context);
+        const last = lastOf(all);
+        const [previous] = last ? await store.entries(context, last) : [];
+        // The same plan again keeps its form, and so its digest and reviews.
+        const marked = previous && !previous.marked &&
+            render(previous.body, previous.steps) === render(body, steps)
+          ? undefined
+          : true;
+        const document = await documentOf(context, { body, steps, marked });
         const digest = await digestOf(document);
         const ready = await prepareFile(context, settings.file, document);
         try {
           const subject = await advanceSubject(context, item, KIND, digest);
-          const all = await store.all(context);
           const [before] = await store.entries(context, subject);
           const versions = all.flatMap((j) => j.entries.map((e) => e.version));
           // The same plan keeps its author and date. Its file and note are still
@@ -464,6 +604,7 @@ export const model = {
             body,
             steps,
             settingsVersion,
+            ...(marked ? { marked } : {}),
             at: new Date().toISOString(),
           };
           await saveAndNote(context, LEDGER, subject, async () => {
@@ -494,16 +635,14 @@ export const model = {
             "The settings name no file to write the plan to",
           );
         }
-        const last = (await store.all(context)).map((j) =>
-          parseSubject(j.subject)
-        ).toSorted((a, b) => a.round - b.round).at(-1);
+        const last = lastOf(await store.all(context));
         if (!last) {
           throw new FactoryError("data_invalid", "No plan has been written");
         }
         const entry = await planOf(context, last);
         // Before the note, so somebody else's file shuts no gate.
         const place = await placeOf(context, settings.file);
-        if (place) await claim(context, settings.file, place);
+        if (place) await isThere(context, settings.file, place, last.digest);
         // The item refuses the note when this plan is not the current one.
         await saveAndNote(context, LEDGER, last, async () => {
           await putFile(context, settings.file, entry);
@@ -560,6 +699,7 @@ export const model = {
         if (file && place) await claim(context, file, place);
         let left: string | undefined;
         let written = false;
+        let failed: string | undefined;
         await saveAndNoteAll(context, LEDGER, subjects, async () => {
           // Neither place may keep a plan that a checker could take for the
           // current one. The old one gets no later version, and what is there
@@ -567,7 +707,10 @@ export const model = {
           if (moves && lastFile) {
             try {
               const path = await placeOf(context, lastFile);
-              if (path) await takeAway(context, lastFile, path);
+              if (path) {
+                await sweep(context, path);
+                await takeAway(context, lastFile, path);
+              }
             } catch (error) {
               left = withoutErrorCode((error as Error).message);
             }
@@ -586,11 +729,24 @@ export const model = {
             if (moves) {
               await putFile(context, file, entry);
               written = file !== undefined;
+            } else if (file) {
+              // A repin that stopped halfway left no file, and is run again.
+              // What is there now must not stop a change of other settings.
+              try {
+                const path = await pathOf(context, file);
+                if (!await isThere(context, file, path, subject.digest)) {
+                  await putFile(context, file, entry);
+                  written = true;
+                }
+                await sweep(context, path);
+              } catch (error) {
+                failed = withoutErrorCode((error as Error).message);
+              }
             }
             return judge(settings, entry);
           };
         });
-        if (!moves) return done();
+        if (!moves && !written && !failed) return done();
         const handle = await context.writeResource("moved", "moved-main", {
           from: lastFile,
           to: file,
@@ -601,6 +757,9 @@ export const model = {
               message:
                 `"${lastFile}" was left as it is, so make sure no checker reads it: ${left}`,
             }
+            : {}),
+          ...(failed
+            ? { message: `The plan was not written to "${file}": ${failed}` }
             : {}),
           at: new Date().toISOString(),
         });
@@ -618,14 +777,18 @@ export const model = {
           ledger: LEDGER,
           item: itemOf(context),
           settingsVersion,
-          subjects: all.map(({ subject, entries }) => ({
-            subject,
-            entries: entries.map((entry) => ({
-              ...entry,
-              document: render(entry.body, entry.steps),
+          subjects: await Promise.all(
+            all.map(async ({ subject, entries }) => ({
+              subject,
+              entries: await Promise.all(
+                entries.map(async (entry) => ({
+                  ...entry,
+                  document: await documentOf(context, entry),
+                })),
+              ),
+              summary: judge(settings, entries[0]).summary,
             })),
-            summary: judge(settings, entries[0]).summary,
-          })),
+          ),
         });
         return { dataHandles: [handle] };
       },

@@ -61,6 +61,7 @@ const FLAWS: Record<Flaw, string> = {
   "names findings anew": "repeat: the same findings",
   "accepts any subject": "subject:",
   "skips without a trace": "skip:",
+  "judges a changed file": "expected: a file somebody changed",
 };
 
 for (const [flaw, message] of Object.entries(FLAWS)) {

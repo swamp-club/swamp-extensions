@@ -22,6 +22,7 @@ import {
   type CheckerHostOptions,
 } from "../../../../_shared/testing/checker_host.ts";
 import { type FakeRun, fakeRunner } from "../../testing/fake_runner.ts";
+import { digestFiles } from "./_lib/factory_slot/binding.ts";
 import { model } from "./checker_lens.ts";
 
 const lens = model as unknown as CheckerHostOptions["model"];
@@ -100,6 +101,39 @@ Deno.test("checker-lens: passes checker@1", async () => {
       }),
     aiModel: "runner-default",
   });
+});
+
+Deno.test("checker-lens: has the agent read the expected files too", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const repoDir = await Deno.makeTempDir();
+  try {
+    const host = new CheckerHost({
+      model: lens,
+      verifier: "security",
+      repoDir,
+      settings: {
+        ...SETTINGS,
+        files: ["notes.md", "plan.md"],
+        expectedFiles: { plan: "plan.md" },
+      },
+      behaviors: { reviewer: fakeRunner({ output: PASS }, seen) },
+    });
+    await Deno.writeTextFile(`${repoDir}/notes.md`, "Notes");
+    await Deno.writeTextFile(`${repoDir}/plan.md`, "The plan");
+    const [{ sha256 }] = await digestFiles(repoDir, ["plan.md"]);
+    await host.check(await host.item.advance("plan", `sha256:${sha256}`));
+    assertEquals(host.lastRun.verdict, "pass");
+    assertEquals(String(seen[0].prompt).match(/^- .*$/gm)?.slice(0, 2), [
+      "- notes.md",
+      "- plan.md",
+    ]);
+    // An edited plan is not even shown to the agent.
+    await Deno.writeTextFile(`${repoDir}/plan.md`, "Another");
+    await host.check(await host.item.advance("plan", `sha256:${sha256}`));
+    assertEquals([host.lastRun.verdict, seen.length], ["error", 1]);
+  } finally {
+    await Deno.remove(repoDir, { recursive: true });
+  }
 });
 
 Deno.test("checker-lens: runs the agent read-only, without a session", async () => {

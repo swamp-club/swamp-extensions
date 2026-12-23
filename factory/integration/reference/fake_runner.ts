@@ -17,10 +17,32 @@ import { z } from "npm:zod@4.6.7";
 
 const Settings = z.object({
   /** The file its next answer is read from. */
-  answers: z.string(),
+  answers: z.string().optional(),
+  /**
+   * Compares the work with this plan instead, relative to the working
+   * directory: every step needs a file named after it.
+   */
+  plan: z.string().optional(),
   /** Waits to answer until this many runs are under way at once. */
   together: z.object({ dir: z.string(), runs: z.number() }).optional(),
 });
+
+async function compared(plan: string, dir: string): Promise<string> {
+  const text = await Deno.readTextFile(`${dir}/${plan}`);
+  const done = [...Deno.readDirSync(dir)].map(({ name }) => name);
+  const findings = [...text.matchAll(/^\d+\. \*\*(.+?)\*\*/gm)]
+    .filter(([, id]) => !done.includes(`${id}.txt`))
+    .map(([, id]) => ({
+      rule: "plan-step",
+      severity: "high",
+      title: `The step ${id} was not done`,
+      detail: "",
+      file: null,
+      line: null,
+    }));
+  const verdict = findings.length > 0 ? "fail" : "pass";
+  return JSON.stringify({ verdict, reason: null, findings });
+}
 
 /**
  * Stands in for `@swamp/agent-runner`, so no test calls a live model. The
@@ -50,7 +72,7 @@ export const model = {
         model: z.string().optional(),
       }),
       execute: async (
-        args: { model?: string },
+        args: { model?: string; workingDir: string },
         context: {
           globalArgs: Record<string, unknown>;
           writeResource(
@@ -60,7 +82,7 @@ export const model = {
           ): Promise<unknown>;
         },
       ) => {
-        const { answers, together } = Settings.parse(context.globalArgs);
+        const { answers, plan, together } = Settings.parse(context.globalArgs);
         if (together) {
           await Deno.writeTextFile(
             `${together.dir}/${crypto.randomUUID()}`,
@@ -76,7 +98,9 @@ export const model = {
           "runResult",
           `run-${crypto.randomUUID()}`,
           {
-            output: await Deno.readTextFile(answers),
+            output: plan
+              ? await compared(plan, args.workingDir)
+              : await Deno.readTextFile(answers!),
             exitCode: 0,
             usage: { model: args.model ?? "default" },
           },

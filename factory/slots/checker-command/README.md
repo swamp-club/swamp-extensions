@@ -41,20 +41,40 @@ of its checks. A kind it leaves out always counts as missing.
 
 ## Settings
 
-| Setting       | Means                                                                                                  | Without it                    |
-| ------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------- |
-| `verifier`    | The name your ledgers' settings know it by.                                                            | Refused                       |
-| `command`     | The program and its arguments, as a list. There is no shell; use `["sh", "-c", "..."]` if you need it. | Refused                       |
-| `workingDir`  | Where to run it.                                                                                       | The swamp repository          |
-| `timeout`     | Seconds.                                                                                               | `600`                         |
-| `passCodes`   | Exit codes that pass.                                                                                  | `[0]`                         |
-| `skipCodes`   | Exit codes that mean there was nothing to check. A required checker that skips counts as missing.      | None                          |
-| `severity`    | For a finding whose severity the output does not give.                                                 | `high`                        |
-| `pattern`     | A regular expression that finds a problem in a line of output.                                         | See below                     |
-| `severityMap` | Your severity for each one the command prints: `{ warning: low }`.                                     | `severity` for all            |
-| `severities`  | Your findings ledger's scale, worst first.                                                             | `critical, high, medium, low` |
-| `env`         | Names of environment variables to pass on.                                                             | None                          |
-| `bind`        | `git` makes sure the working directory is at the subject's digest. Always so for a commit.             | `none`                        |
+| Setting         | Means                                                                                                               | Without it                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `verifier`      | The name your ledgers' settings know it by.                                                                         | Refused                       |
+| `command`       | The program and its arguments, as a list. There is no shell; use `["sh", "-c", "..."]` if you need it.              | Refused                       |
+| `workingDir`    | Where to run it.                                                                                                    | The swamp repository          |
+| `timeout`       | Seconds.                                                                                                            | `600`                         |
+| `passCodes`     | Exit codes that pass.                                                                                               | `[0]`                         |
+| `skipCodes`     | Exit codes that mean there was nothing to check. A required checker that skips counts as missing.                   | None                          |
+| `severity`      | For a finding whose severity the output does not give.                                                              | `high`                        |
+| `pattern`       | A regular expression that finds a problem in a line of output.                                                      | See below                     |
+| `severityMap`   | Your severity for each one the command prints: `{ warning: low }`.                                                  | `severity` for all            |
+| `severities`    | Your findings ledger's scale, worst first.                                                                          | `critical, high, medium, low` |
+| `env`           | Names of environment variables to pass on.                                                                          | None                          |
+| `bind`          | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                          | `none`                        |
+| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-42.md`. See below. | No file is compared           |
+
+### Files nobody may have changed
+
+A check that compares the work with a plan is worth nothing if the worker can
+edit the plan. Name the plan in `expectedFiles`, relative to `workingDir`:
+
+```yaml
+expectedFiles: { plan: ../../plans/acme-42.md }
+```
+
+Before its work and after it, the checker asks the item for its current `plan`
+and compares that version's digest with the file's SHA-256. When they differ, or
+the file or the version is not there, the check ends as an error, leaves no
+evidence and your gate stays shut. It works for any kind whose digest is
+`sha256:` and the SHA-256 of the file, as with the
+[plan ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/plan/README.md#have-it-reviewed).
+Check only when the worker has stopped, since a file that is changed and put
+back during the check goes unseen. The setting does not hand the file to your
+command. Name it there too.
 
 ## Methods
 
@@ -104,7 +124,8 @@ either.
 - **With `--steps-require-explicit-grant`** on the server, they also need `run`
   for `record` on `acme-42-findings` and `acme-42-evidence`, and for `note` on
   `acme-42`. Someone who can `record` can also make claims there, so keep `type`
-  and `checker` in the ledgers' settings.
+  and `checker` in the ledgers' settings. With `expectedFiles` they need `run`
+  for `summary` on `acme-42` as well.
 
 ## What counts as what
 

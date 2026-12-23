@@ -21,6 +21,7 @@ import {
   checkerResources,
   CheckerSettings,
   checkerSettings,
+  requireExpected,
   runCheck,
 } from "../slot_lib/checker.ts";
 import { attributionFrom } from "../lib/by.ts";
@@ -48,7 +49,8 @@ export type Flaw =
   | "does not say who"
   | "names findings anew"
   | "accepts any subject"
-  | "skips without a trace";
+  | "skips without a trace"
+  | "judges a changed file";
 
 const Settings = z.object({
   ...CheckerSettings,
@@ -91,6 +93,9 @@ async function rough(
   const bind = async () => {
     if (kind === "commit" && flaw !== "checks the wrong commit") {
       await requireCommit(dir, digest);
+    }
+    if (flaw !== "judges a changed file") {
+      await requireExpected(context, id, dir, settings.expectedFiles);
     }
   };
   let answer: Answer;

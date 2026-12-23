@@ -38,7 +38,7 @@ import {
   type Subject,
   subjectKey,
 } from "../lib/subject.ts";
-import { digestFiles, requireCommit } from "./binding.ts";
+import { digestFiles, type FileDigest, requireCommit } from "./binding.ts";
 
 /** The most findings one answer keeps: every note and `show` reads them. */
 export const MAX_FINDINGS = 200;
@@ -55,6 +55,12 @@ export const CheckerSettings = {
   ),
   bind: z.enum(["git", "none"]).default("none").describe(
     "git: the working directory must be at the subject's digest. Always so for a commit",
+  ),
+  expectedFiles: z.record(
+    z.string().regex(/^[a-z][a-z0-9_]*$/, "a kind of subject, such as plan"),
+    z.string().min(1),
+  ).optional().describe(
+    "By kind, the file that must be the item's current version of it, such as plan: ../plan.md. Relative to the working directory",
   ),
 };
 
@@ -94,7 +100,12 @@ export const RunSchema = z.object({
   bound: z.boolean(),
   /** Files git does not track, which a commit says nothing about. */
   untracked: z.number().int().optional(),
-  files: z.array(z.object({ path: z.string(), sha256: z.string() })).optional(),
+  files: z.array(z.object({
+    path: z.string(),
+    sha256: z.string(),
+    /** The item's current version that it was shown to be. */
+    subject: z.string().optional(),
+  })).optional(),
   /** Always the settings version, and what the checker adds. */
   details: z.record(z.string(), z.unknown()).optional(),
 });
@@ -126,6 +137,7 @@ interface CommonSettings {
   readonly verifier: string;
   readonly workingDir?: string;
   readonly bind: "git" | "none";
+  readonly expectedFiles?: Readonly<Record<string, string>>;
 }
 
 /** One check, by the settings in force. */
@@ -170,17 +182,83 @@ function bounded(answer: Answer, severities: readonly string[]) {
   };
 }
 
+const ItemSummarySchema = z.object({
+  subjects: z.record(z.string(), z.string()),
+});
+
+/** The item's current subjects by kind, from the item and from no caller. */
+async function currentSubjects(
+  context: ItemContext,
+  item: string,
+): Promise<Record<string, string>> {
+  if (!context.runModel) {
+    throw new Error(
+      "A checker with expectedFiles must be able to ask the item",
+    );
+  }
+  const result = await context.runModel({
+    definition: item,
+    method: "summary",
+  });
+  if (!result.ok) throw new Error(result.error.message);
+  const summary = result.resources.find(({ name }) => name === "summary-main");
+  return ItemSummarySchema.parse(summary?.attributes).subjects;
+}
+
+/**
+ * Refuses a file that is not the item's current version of its kind. Whoever
+ * does the work may be able to write the file it is checked against.
+ */
+export async function requireExpected(
+  context: ItemContext,
+  item: string,
+  dir: string,
+  expected: Readonly<Record<string, string>> = {},
+): Promise<(FileDigest & { subject: string })[]> {
+  const kinds = Object.entries(expected);
+  if (kinds.length === 0) return [];
+  const subjects = await currentSubjects(context, item);
+  return await Promise.all(kinds.map(async ([kind, path]) => {
+    if (!Object.hasOwn(subjects, kind)) {
+      throw new Error(`"${path}" cannot be checked: "${item}" has no ${kind}`);
+    }
+    const subject = subjects[kind];
+    const { digest } = parseSubject(subject);
+    if (!/^sha256:[0-9a-f]{64}$/.test(digest)) {
+      throw new Error(
+        `"${path}" cannot be checked: the digest of "${subject}" is not a file's SHA-256`,
+      );
+    }
+    const [file] = await digestFiles(dir, [path]).catch((error) => {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+      throw new Error(`"${path}" is not there, and must be "${subject}"`);
+    });
+    if (`sha256:${file.sha256}` !== digest) {
+      throw new Error(
+        `"${path}" is not "${subject}": somebody changed it, or it is another version`,
+      );
+    }
+    return { ...file, subject };
+  }));
+}
+
 /** Does the work, with the subject held still around it. */
 async function perform(
+  context: ItemContext,
   check: Check,
-  bind: CommonSettings["bind"],
+  { bind, expectedFiles = {} }: CommonSettings,
   subject: Subject,
   dir: string,
 ): Promise<Omit<Run, "subject" | "evidence">> {
   const bound = subject.kind === "commit" || bind === "git";
+  const expected = new Set(Object.values(expectedFiles));
+  const others = (check.files ?? []).filter((path) => !expected.has(path));
   const look = async () => ({
     state: bound ? await requireCommit(dir, subject.digest) : undefined,
-    files: await digestFiles(dir, check.files ?? []),
+    files: [
+      ...await requireExpected(context, subject.id, dir, expectedFiles),
+      ...await digestFiles(dir, others),
+    ],
   });
   const before = await look();
   const answer = await check.work(dir);
@@ -325,7 +403,7 @@ export async function runCheck<S extends CommonSettings>(
   let run: Run;
   try {
     const dir = resolved(settings.workingDir, context.repoDir);
-    const result = await perform(check, settings.bind, subject, dir);
+    const result = await perform(context, check, settings, subject, dir);
     run = {
       ...base,
       ...result,

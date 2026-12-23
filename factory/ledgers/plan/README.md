@@ -15,7 +15,7 @@ Each item has its own ledger, named `<item>-plan`:
 swamp extension pull @swamp/factory/plan
 swamp behavior create @swamp/factory/plan acme-42-plan
 swamp behavior run acme-42-plan open \
-  --input 'settings:json={"requiredSteps":["rollback"],"file":"work/acme-42/plan.md"}'
+  --input 'settings:json={"requiredSteps":["rollback"],"file":"plans/acme-42.md"}'
 swamp behavior run acme-42-plan write \
   --input body="Add a login page, since people cannot sign in." \
   --input 'steps:json=[
@@ -65,45 +65,131 @@ choose where:
   no `..`, `.swamp` or `.git` in it, and ends in `.md`, so a plan is never code
   or a workflow that swamp loads. Anything else is refused, and so is a linked
   folder that leads to such a place.
-- **It never touches a file it did not write.** Only a file with the exact text
-  of one of this ledger's plans is replaced or removed. If anything else is at
-  the path, also a link or a plan somebody changed, `open`, `write`, `export`
-  and `repin` are refused and change nothing. Move that file or choose another
-  path. A write that was killed half way can leave a plan the ledger does not
-  know: write the same plan again, or move the file.
+- **It never touches a file it did not write.** The file starts with a mark: the
+  ledger's name, and a checksum of the plan below it. Only a file with this
+  ledger's name and the right checksum, or with the exact text of a plan it
+  holds, is replaced or removed. If anything else is at the path, `open`,
+  `write` and `export` are refused and change nothing, and so is a `repin` that
+  moves the plan there. That goes for a link, another ledger's plan and a plan
+  somebody changed, also when they left the mark on. The message says which it
+  is. Have a person find out why, then move that file or choose another path.
+- **Give each item a file of its own.** When two ledgers name the same one, the
+  second `open` is refused, or its first `write` is.
 - **A `repin` that names another file moves the plan there at once** and removes
   the old one. Point your checkers at the new place too. If the old file is no
   longer the ledger's, it stays, and `moved-main` says so in `left`. Its
   `written` is false when nothing was put at the new place, as when the item's
-  current plan is not one of this ledger's.
+  current plan is not one of this ledger's. If a `repin` fails, run it again: it
+  writes a file that is missing.
 - **Its folder must exist** when a plan is written.
 - **After a failed write the file is gone.** It is not there either while a new
   plan is being written. A check then ends as an error, and never reviews
   another plan than the current one. Run `write` again, or `export` to put the
   current plan back.
+- **What a killed write left is cleared** by the next `open`, `write`, `export`
+  or `repin`. Until then its folder can hold a hidden file such as
+  `.acme-42-plan.<id>.tmp`.
+
+A plan written by 2026.12.23.1 has no mark. It stays as it is, with its reviews,
+until you write a different one.
 
 ## Have it reviewed
 
-Checkers read files. Give the ledger a `file` and name the same one in the
-checker, such as `files: ["plan.md"]` with the `workingDir` it is in on a
-[`checker-lens`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/checker-lens/README.md).
-A check that compares the work with the plan needs both in one place, so keep
-the item's working directory inside the swamp repository, as `work/acme-42` is.
-Then run `verify` with `kind=plan`, as for anything else.
+Whoever does the work must not be able to change what the work is checked
+against. If they can, dropping a step from the plan makes work that skipped it
+pass. So:
+
+1. **Keep the plan outside the worker's folder.** Here the item is worked on in
+   `work/acme-42`, and its plan is `plans/acme-42.md`. That alone stops nobody
+   who can write elsewhere on the machine.
+2. **Name the plan in the checker's `expectedFiles`.** The checker then asks the
+   item which plan is current, and compares the file with it before and after
+   its work. An edited or missing plan ends the check as an error: there is no
+   evidence, and the gate stays shut.
+
+This is a stage's part for the last check, with `inputs.item` as the item:
+
+```yaml
+- name: open-conformance
+  task:
+    type: behavior
+    behaviorType: "@swamp/factory/checker-lens"
+    behaviorName: ${{ inputs.item }}-conformance
+    methodName: open
+    globalArgs:
+      verifier: conformance
+      prompt: Does the commit do every step of the plan? Report each one it does not.
+      workingDir: work/${{ inputs.item }}
+      expectedFiles: { plan: "../../plans/${{ inputs.item }}.md" }
+      model: claude-opus-5-6
+      runner:
+        settings: { version: "2.1.222", auth: cli, provider: claude }
+- name: conform
+  dependsOn:
+    - { step: open-conformance, condition: { type: succeeded } }
+  task:
+    type: workflow
+    workflowIdOrName: "@swamp/factory/verify"
+    inputs:
+      item: ${{ inputs.item }}
+      kind: commit
+      checkers: ["${{ inputs.item }}-conformance"]
+```
+
+A
+[`checker-lens`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/checker-lens/README.md)
+and a
+[`checker-command`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/checker-command/README.md)
+both have the setting, from 2026.12.23.5 and 2026.12.23.4 on. The review of the
+plan itself is the same with `kind: plan`.
+
+- **An edited plan needs a person.** `export` does not repair it: it is refused
+  when anything but the current plan is there. Somebody changed their own
+  standard, and that should be seen. Move the file away once you know why, then
+  run `export` and check again.
+- **The mark is no signature.** It keeps the ledger from replacing somebody's
+  file by accident. Whoever edits a plan can work out a new checksum, and a
+  later `write` then replaces that file without a word. The check still ends as
+  an error, since it goes by the item and not by the mark.
+- **You need no `export` before each check.** Run it when the file is missing,
+  as in a new copy of the repository. A checker of your own that does not
+  compare the file does need it right before every check, after the worker has
+  stopped, and even then the plan can change while it works.
 
 A plan's subject is `plan:<item>@sha256:<hash>#<round>`, with the SHA-256 of the
-document in `file`. Nothing stops somebody from changing the file after it was
-written, and a checker then reviews something else than the subject names. Its
-run record keeps the SHA-256 of each file it read, so you can compare them. Let
-only the ledger write there.
+whole file, mark and all.
+
+### The two ledgers it needs
+
+The checks record on the item's
+[findings](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/findings/README.md)
+and
+[evidence](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/evidence/README.md)
+ledgers. Open both before the first check, and name `plan` and `commit` in each,
+since a kind they leave out always counts as missing:
+
+```yaml
+# acme-42-findings
+requiredVerifiers:
+  plan:
+    - { name: review, type: "@swamp/factory/checker-lens", checker: review }
+  commit:
+    - {
+        name: conformance,
+        type: "@swamp/factory/checker-lens",
+        checker: conformance,
+      }
+acceptWhen: actor.kind == "person"
+# acme-42-evidence
+requiredEvidence: { plan: [], commit: [] }
+```
 
 ## Did the work follow it?
 
 That is a check like any other, on the commit: have a checker compare the two,
-and record each deviation as a finding. To justify one, a person marks it
-`accepted` with a reason on the
-[findings ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/findings/README.md),
-whose `acceptWhen` says who may.
+as above, and record each deviation as a finding. To justify one, a person marks
+it `accepted` with a reason on the findings ledger, whose `acceptWhen` says who
+may.
 
 ## What a gate reads
 

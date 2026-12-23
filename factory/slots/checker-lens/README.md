@@ -47,20 +47,40 @@ of its checks. A kind it leaves out always counts as missing.
 
 ## Settings
 
-| Setting      | Means                                                                                                                 | Without it                    |
-| ------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `verifier`   | The name your ledgers' settings know it by.                                                                           | Refused                       |
-| `runner`     | `settings` for a runner of its own, or the name of one you made. It chooses the agent and how it signs in. See below. | Refused                       |
-| `prompt`     | What to look for, and what makes something a problem.                                                                 | Refused                       |
-| `files`      | Files to read first, relative to `workingDir`. The record keeps the SHA-256 of each.                                  | The agent finds its way       |
-| `model`      | The model to use. Needed when `runner` is `settings`.                                                                 | The runner's own              |
-| `effort`     | `low`, `medium`, `high`, `xhigh` or `max`.                                                                            | The agent's own               |
-| `severities` | Your findings ledger's scale, worst first.                                                                            | `critical, high, medium, low` |
-| `workingDir` | Where the work is.                                                                                                    | The swamp repository          |
-| `bind`       | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                            | `none`                        |
+| Setting         | Means                                                                                                                      | Without it                    |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `verifier`      | The name your ledgers' settings know it by.                                                                                | Refused                       |
+| `runner`        | `settings` for a runner of its own, or the name of one you made. It chooses the agent and how it signs in. See below.      | Refused                       |
+| `prompt`        | What to look for, and what makes something a problem.                                                                      | Refused                       |
+| `files`         | Files to read first, relative to `workingDir`. The record keeps the SHA-256 of each, which stops nobody from changing one. | The agent finds its way       |
+| `model`         | The model to use. Needed when `runner` is `settings`.                                                                      | The runner's own              |
+| `effort`        | `low`, `medium`, `high`, `xhigh` or `max`.                                                                                 | The agent's own               |
+| `severities`    | Your findings ledger's scale, worst first.                                                                                 | `critical, high, medium, low` |
+| `workingDir`    | Where the work is.                                                                                                         | The swamp repository          |
+| `bind`          | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                                 | `none`                        |
+| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-42.md`. See below.        | No file is compared           |
 
 To try another model or agent, change `model` or `runner`. Nothing else in your
 factory changes, and every answer says which model gave it.
+
+### Files nobody may have changed
+
+A check that compares the work with a plan is worth nothing if the worker can
+edit the plan. Name the plan in `expectedFiles`, relative to `workingDir`:
+
+```yaml
+expectedFiles: { plan: ../../plans/acme-42.md }
+```
+
+Before its work and after it, the checker asks the item for its current `plan`
+and compares that version's digest with the file's SHA-256. When they differ, or
+the file or the version is not there, the check ends as an error, leaves no
+evidence and your gate stays shut. It works for any kind whose digest is
+`sha256:` and the SHA-256 of the file, as with the
+[plan ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/plan/README.md#have-it-reviewed).
+Check only when the worker has stopped, since a file that is changed and put
+back during the check goes unseen. The agent is told to read these files, as it
+is those in `files`.
 
 ### Its runner
 
@@ -145,7 +165,8 @@ either.
   `acme-42`. For a runner of its own they need it for `run` on both
   `acme-42-security-runner` and `model:@swamp/agent-runner`, and the last lets
   them run any agent runner. Someone who can `record` can also make claims
-  there, so keep `type` and `checker` in the ledgers' settings.
+  there, so keep `type` and `checker` in the ledgers' settings. With
+  `expectedFiles` they need `run` for `summary` on `acme-42` as well.
 
 ## What counts as what
 
