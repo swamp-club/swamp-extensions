@@ -11,11 +11,12 @@ one your team actually runs.
 
 **Slots do the work. Ledgers keep the score.** Your process ties them together.
 
-> **Status.** Ready: the **item**, **findings** and **evidence** ledgers; the
-> **checker** slot with a command and an AI reviewer; and the **verify**
-> workflow. So are the `ledger@1`, `checker@1` and `process@1` suites. Every
-> other `@swamp/factory/...` named below is planned, and this page changes as
-> each one lands.
+> **Status.** Ready: the **item**, **findings**, **evidence** and **decision**
+> ledgers; the **checker** slot with a command and an AI reviewer; the
+> **decider** slot with your own rules; and the **verify** workflow. So are the
+> `ledger@1`, `checker@1`, `decider@1` and `process@1` suites. Every other
+> `@swamp/factory/...` named below is planned, and this page changes as each one
+> lands.
 
 ## Contents
 
@@ -72,9 +73,9 @@ and takes **your rules** and **your data** on top.
 | **lease**       | `@swamp/factory/lease`       | Exclusive use of something shared: a worktree, an environment, a deploy slot.                                 |
 | **outcome**     | `@swamp/factory/outcome`     | What happened after the work finished: it held up, was reverted, or came back.                                |
 
-The first three have their own pages: [item](ledgers/item/README.md),
-[findings](ledgers/findings/README.md) and
-[evidence](ledgers/evidence/README.md).
+Those that are ready have their own pages: [item](ledgers/item/README.md),
+[findings](ledgers/findings/README.md), [evidence](ledgers/evidence/README.md)
+and [decision](ledgers/decision/README.md).
 
 Every ledger:
 
@@ -198,6 +199,32 @@ takes a `subject` (`<kind>:<item>@<digest>#<round>`). `check` must:
 `assertCheckerConformance` in `_shared/testing/` (`checker@1`) checks all of it
 against the real ledgers. In this folder, `runCheck` in `_shared/slot_lib/` does
 everything but the work itself.
+
+### Deciders
+
+One is ready: [`decider-rules`](slots/decider-rules/README.md) answers with your
+own CEL rules. An AI decider, Jev, is planned. Both leave the same note, so the
+gate does not know which one answered.
+
+To write your own, give a behavior an `open` method like a checker's, and a
+`decide` method that takes a `question`, a `subject` and optional `inputs`.
+`decide` must:
+
+1. Read the item with its `show`, and use only notes that are current and about
+   this subject.
+2. Save a run record with the `subject`,
+   `evidence: { kind: decision, name: <question> }`, the `outcome`, a `reason`
+   when that is `needs_person`, the `blockers` that stood in the way, `basis`
+   (which notes it could see) and `by`. An AI also saves its model, and its
+   `confidence` from 0 to 1.
+3. Call `record` on `<item>-decision` with the `subject`, the `question` and
+   `receipt: { behavior: <its own name>, name: <the record's name>, version: <the version it saved> }`.
+4. Turn anything that goes wrong into `needs_person`, never a guess. That
+   includes the ledger refusing the answer.
+
+`assertDeciderConformance` in `_shared/testing/` (`decider@1`) checks all of it
+against the real ledger. In this folder, `runDecide` in `_shared/slot_lib/` does
+everything but the deciding.
 
 ## Workflows
 
@@ -412,8 +439,9 @@ these conditions for you are planned.
 - **List your own ledgers.** An item takes notes only from its ledgers: the
   kit's, and the types in the `noteSources` you create it with, such as
   `["@local/approval"]`. A ledger writes only its own note, so it must be named
-  `<item>-<ledger>`, and `findings` and `evidence` are names only the kit's own
-  ledgers can use. A note from a person, an agent or a workflow step is refused.
+  `<item>-<ledger>`, and `findings`, `evidence` and `decision` are names only
+  the kit's own ledgers can use. A note from a person, an agent or a workflow
+  step is refused.
 - **Limit who can run the parts directly.** Anyone who can run a ledger's
   `record` can make a claim there, under any checker's name. Under
   `swamp serve`, grant people `run` on your workflows and not on the item or its
@@ -450,6 +478,11 @@ these conditions for you are planned.
   the time above, and let the last gate ask for everything. Leave `errored` out:
   an old error from the later check would hold this stage up. What the later
   check found still blocks.
+- **Name the decision you need.** Test for the outcome with `==`, as in
+  `"safe" in D.outcomes && D.outcomes["safe"] == "yes"`, where `D` is
+  `self.data["note-decision-plan"].attributes.summary`. Never ask what it is
+  not: `needs_person` is not `"no"` either, so `!= "no"` would open the gate
+  when nobody could decide.
 - **An empty list has nothing to judge.** For a kind whose settings require
   nothing, `judgedAt` stays null until something is recorded, so leave the
   freshness condition out of its gate. Run the ledger's `summary` once so that
@@ -602,13 +635,14 @@ factory/
 - `FACTORY_STALE_READ_MINUTES=5 deno task test stale_read_test.ts` in
   `integration/` checks that notes and ledgers agree under load. It is off by
   default because it takes minutes.
-- A new ledger passes `ledger@1`, a checker `checker@1` and a factory's process
-  `process@1`. They are in `_shared/testing/` and will move to
-  `@swamp-club/swamp-testing`, so you can run them on your own extensions too.
+- A new ledger passes `ledger@1`, a checker `checker@1`, a decider `decider@1`
+  and a factory's process `process@1`. They are in `_shared/testing/` and will
+  move to `@swamp-club/swamp-testing`, so you can run them on your own
+  extensions too.
 - Never change a ledger's fixed core or a slot's contract in place. A breaking
   change is a new contract version.
-- Shared code lives in `_shared/lib/` and is copied into each extension, as
-  `_shared/slot_lib/` is into each slot filler. Don't edit the copies: change
-  the source and run `deno task generate` in `_shared/`.
+- Shared code lives in `_shared/lib/` and is copied into each extension, as each
+  slot's files in `_shared/slot_lib/` are into its fillers. Don't edit the
+  copies: change the source and run `deno task generate` in `_shared/`.
   `deno task generate:check` fails when a copy differs, and runs before every
   pull request.

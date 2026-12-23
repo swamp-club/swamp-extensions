@@ -43,6 +43,14 @@ const testsRan = [
   `size(${evidence}.summary.missing) == 0`,
 ].join(" && ");
 
+const decision = 'self.data["note-decision-plan"].attributes';
+
+const mayAutomate = [
+  usable("note-decision-plan"),
+  `"safe_to_automate" in ${decision}.summary.outcomes`,
+  `${decision}.summary.outcomes["safe_to_automate"] == "yes"`,
+].join(" && ");
+
 export const extension = {
   type: "@swamp/factory/item",
   select: { name: "demo-*" },
@@ -58,6 +66,14 @@ export const extension = {
         requires: {
           when: "${{ " + planIsClean + " }}",
           message: "The plan needs clean checks.",
+        },
+      },
+      demo_automate: {
+        from: ["planning"],
+        to: "building",
+        requires: {
+          when: "${{ " + mayAutomate + " }}",
+          message: "Nobody decided that this is safe to automate.",
         },
       },
       demo_rework: { from: ["building"], to: "planning" },

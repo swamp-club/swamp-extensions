@@ -47,7 +47,11 @@ import {
 import { TeamData, TeamSchemaSchema } from "./_lib/factory/team_data.ts";
 
 /** The kit's own ledgers, whose notes every item takes. */
-const KIT_LEDGERS = ["@swamp/factory/findings", "@swamp/factory/evidence"];
+const KIT_LEDGERS = [
+  "@swamp/factory/findings",
+  "@swamp/factory/evidence",
+  "@swamp/factory/decision",
+];
 
 /** As swamp writes a type, so an entry in another form cannot go unnoticed. */
 const TypeName = z.string().regex(
@@ -251,10 +255,15 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.23.2",
+  version: "2026.12.23.3",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.23.3",
+    description:
+      "Takes notes from @swamp/factory/decision, which reserves the name decision; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

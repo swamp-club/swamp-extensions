@@ -1,0 +1,26 @@
+manifestVersion: 1
+name: "@swamp/factory/decider-rules"
+version: "2026.12.23.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Answers questions about a plan, a commit or anything else with your own CEL
+  rules: is this safe to automate, which lane, how urgent.
+
+  The first rule that holds decides, and what stopped the others is kept with
+  its value. When no rule holds, or one cannot be evaluated, a person decides.
+
+  Fills the decider slot (`decider@1`) of a factory you build on swamp. See the
+  README for its settings and an example.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - decider_rules.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - decider
+platforms: []
+dependencies:
+  - "@swamp/factory/item"
+  - "@swamp/factory/decision"

@@ -61,7 +61,7 @@ const HAS_ON_INDEX = /\bhas\(\s*self\s*\.\s*data\s*\[/;
 
 /** Whether a condition that asks for fresh work misses a case that throws. */
 function freshnessGap(when: string): string | undefined {
-  if (!/\b(judgedAt|verifiedAt)\b/.test(when)) return;
+  if (!/\b(judgedAt|verifiedAt|decidedAt)\b/.test(when)) return;
   if (!/\blifecycle\.since\b/.test(when)) return;
   // One quote style, so a gate may read with one and guard with the other.
   const text = when.replaceAll(/\s+/g, "").replaceAll("'", '"');
@@ -70,12 +70,15 @@ function freshnessGap(when: string): string | undefined {
     if (!text.includes(`${read}!=null`)) return "judgedAt != null";
   }
   const verified = new RegExp(
-    String.raw`(${note}\.summary\.verifiedAt)(?:\["([^"]*)"\]|\.(\w+))`,
+    String
+      .raw`(${note}\.summary\.(?:verifiedAt|decidedAt))(?:\["([^"]*)"\]|\.(\w+))`,
     "g",
   );
   for (const [, map, quoted, plain] of text.matchAll(verified)) {
     const name = quoted ?? plain;
-    if (!text.includes(`"${name}"in${map}`)) return `"${name}" in verifiedAt`;
+    if (!text.includes(`"${name}"in${map}`)) {
+      return `"${name}" in ${map.split(".").at(-1)}`;
+    }
   }
   if (!text.includes("lifecycle.since==null")) return "lifecycle.since == null";
 }
@@ -98,6 +101,19 @@ function requiresNamedPass(when: string, note: string): boolean {
     .replaceAll(/[^\w]/g, "\\$&");
   return new RegExp(`${read}(\\["[^"]+"\\]|\\.\\w+)=="pass"`).test(text);
 }
+
+/**
+ * How a condition asks what a decision is not. `needs_person` is not "no"
+ * either, so such a gate opens when nobody could decide.
+ */
+const NOT_AN_OUTCOME = (() => {
+  const text = String.raw`(?:"[^"]*"|\w+)`;
+  const read = String
+    .raw`self\.data\["note-decision-[^"]*"\]\.attributes\.summary\.outcomes(?:\["[^"]*"\]|\.\w+)`;
+  return new RegExp(
+    `${read}!=|${text}!=${read}|!\\(*${read}|!\\(+${text}==${read}`,
+  );
+})();
 
 /**
  * Runs `process@1` on a factory's process. `prefix` is the factory's own: stage
@@ -156,6 +172,12 @@ export function assertProcessConformance(
     assert(
       !gap,
       `gates: "${method}" compares with lifecycle.since without ${gap}`,
+    );
+    assert(
+      !NOT_AN_OUTCOME.test(
+        when.replaceAll(/\s+/g, "").replaceAll("'", '"'),
+      ),
+      `gates: "${method}" asks what a decision is not, which needs_person also is not; name the outcome with ==`,
     );
     const notes = new Set([...when.matchAll(NOTE_READ)].map((m) => m[1]));
     for (const note of notes) {

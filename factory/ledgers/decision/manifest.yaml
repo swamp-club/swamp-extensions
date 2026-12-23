@@ -1,0 +1,26 @@
+manifestVersion: 1
+name: "@swamp/factory/decision"
+version: "2026.12.23.1"
+license: "AGPL-3.0-or-later"
+description: |
+  What was decided about something, by which rule, AI or person, and why.
+
+  You ask questions with fixed answers, such as whether a plan is safe to
+  automate. The ledger reads each answer from the decider's own run, applies
+  your threshold, and writes the outcome onto the item for a gate to read.
+  When nobody can decide, the outcome is `needs_person`. People can override,
+  and what they replaced is kept.
+
+  One of the parts for building your own factory on swamp. See the README for
+  its methods, settings and an example.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - decision.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - decision
+platforms: []
+dependencies: []

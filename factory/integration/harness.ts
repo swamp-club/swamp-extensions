@@ -68,6 +68,7 @@ export async function demo(): Promise<Record<string, string>> {
     "worker.ts",
     "crash.ts",
     "approval.ts",
+    "oracle.ts",
   );
   // Another behavior type that saves the same record.
   const echo = files["tests.ts"].replace("@demo/tests", "@demo/echo");
@@ -103,7 +104,8 @@ export class Repo {
     for (const [name, source] of Object.entries(files)) {
       await Deno.writeTextFile(
         join(models, name),
-        source.replaceAll("../../_shared/lib/", "./_lib/factory/"),
+        source.replaceAll("../../_shared/lib/", "./_lib/factory/")
+          .replaceAll("../../_shared/slot_lib/", "./_lib/factory_slot/"),
       );
     }
     const shared = join(FACTORY, "_shared/lib");
@@ -111,13 +113,22 @@ export class Repo {
       if (name.endsWith("_test.ts")) continue;
       await Deno.copyFile(join(shared, name), join(lib, name));
     }
+    // As a filler gets it, importing the shared code from its own copy.
+    const slot = "extensions/models/_lib/factory_slot";
+    await Deno.mkdir(join(this.dir, slot), { recursive: true });
+    await Deno.copyFile(
+      join(FACTORY, "slots/decider-rules", slot, "decider.ts"),
+      join(this.dir, slot, "decider.ts"),
+    );
     for (
       const extension of [
         "ledgers/item",
         "ledgers/findings",
         "ledgers/evidence",
+        "ledgers/decision",
         "slots/checker-command",
         "slots/checker-lens",
+        "slots/decider-rules",
         "workflows",
       ]
     ) {

@@ -137,6 +137,21 @@ Deno.test("process@1: a gate on fresh work and signals for its stages pass", () 
   assertProcessConformance({ ...mirrored, nonWorkingStages: ["done"] }, "demo");
 });
 
+const decisions = 'self.data["note-decision-plan"].attributes.summary';
+const decided = `${decisions}.outcomes["safe"]`;
+const freshDecision = `"safe" in ${decisions}.decidedAt && ` +
+  `(lifecycle.since == null || ${decisions}.decidedAt["safe"] > lifecycle.since)`;
+
+Deno.test("process@1: a gate that names the decision it needs passes", () => {
+  assertProcessConformance(
+    gate(
+      `${note} != null && "safe" in ${decisions}.outcomes && ` +
+        `${decided} == "yes" && ${freshDecision}`,
+    ),
+    "demo",
+  );
+});
+
 Deno.test("process@1: new and a watching state with its own timer are not working states", () => {
   const all = [...states, "watching"];
   const watched = process({
@@ -231,6 +246,26 @@ const BROKEN: Record<string, [Process, string]> = {
   "forgets an item that has not moved": [
     gate(`${note}.judgedAt != null && ${note}.judgedAt > lifecycle.since`),
     "without lifecycle.since == null",
+  ],
+  "asks what a decision is not": [
+    gate(`${decided} != "no"`),
+    "asks what a decision is not",
+  ],
+  "asks what a decision is not, the other way round": [
+    gate(`"no" != ${decided.replaceAll('"', "'")}`),
+    "asks what a decision is not",
+  ],
+  "negates a decision": [
+    gate(`!(${decided} == "no")`),
+    "asks what a decision is not",
+  ],
+  "negates a decision from the other side": [
+    gate(`!("no" == ${decided})`),
+    "asks what a decision is not",
+  ],
+  "compares a decidedAt that may not be there": [
+    gate(freshDecision.replace(/^.*?&& /, "")),
+    'without "safe" in decidedAt',
   ],
   "ignores missing verifiers": [
     gate(`${summary}.blocking == 0 && ${summary}.errored == 0`),

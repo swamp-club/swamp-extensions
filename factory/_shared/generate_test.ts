@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { dirname, fromFileUrl, join } from "@std/path";
 import {
   COPY_DIR,
@@ -89,28 +89,46 @@ Deno.test("generate: slot code goes to slots only, and imports the copied lib", 
       await Deno.writeTextFile(join(dir, path), text);
     };
     await write(
-      "_shared/slot_lib/run.ts",
+      "_shared/slot_lib/checker.ts",
       'export { one } from "../lib/one.ts";\n',
     );
-    await write("slots/tool/manifest.yaml", "");
-    await write("slots/tool/extensions/models/tool.ts", "");
-    await write(`ledgers/demo/${SLOT_COPY_DIR}/run.ts`, "");
+    await write("_shared/slot_lib/decider.ts", "");
+    for (const slot of ["checker", "decider"]) {
+      await write(`slots/${slot}-demo/manifest.yaml`, "");
+      await write(`slots/${slot}-demo/extensions/models/demo.ts`, "");
+    }
+    await write(`ledgers/demo/${SLOT_COPY_DIR}/checker.ts`, "");
     const drift = await generate(dir);
     assertEquals(
-      drift.filter(({ path }) => path.endsWith("/run.ts")),
+      drift.filter(({ path }) => path.includes(SLOT_COPY_DIR)),
       [
         {
-          path: `ledgers/demo/${SLOT_COPY_DIR}/run.ts`,
+          path: `ledgers/demo/${SLOT_COPY_DIR}/checker.ts`,
           problem: "unexpected",
         },
-        { path: `slots/tool/${SLOT_COPY_DIR}/run.ts`, problem: "missing" },
+        {
+          path: `slots/checker-demo/${SLOT_COPY_DIR}/checker.ts`,
+          problem: "missing",
+        },
+        {
+          path: `slots/decider-demo/${SLOT_COPY_DIR}/decider.ts`,
+          problem: "missing",
+        },
       ],
     );
     assertEquals(await findDrift(dir), []);
     const copy = await Deno.readTextFile(
-      join(dir, "slots/tool", SLOT_COPY_DIR, "run.ts"),
+      join(dir, "slots/checker-demo", SLOT_COPY_DIR, "checker.ts"),
     );
     assertEquals(copy.includes('from "../factory/one.ts"'), true);
+
+    // A file or a filler nobody planned for is a mistake, not a silent gap.
+    await write("_shared/slot_lib/stray.ts", "");
+    await assertRejects(() => findDrift(dir), Error, "stray.ts to no slot");
+    await Deno.remove(join(dir, "_shared/slot_lib/stray.ts"));
+    await write("slots/tool/manifest.yaml", "");
+    await write("slots/tool/extensions/models/tool.ts", "");
+    await assertRejects(() => findDrift(dir), Error, 'has no "tool"');
   }));
 
 Deno.test("generate: every copy in this repository matches the source", async () => {

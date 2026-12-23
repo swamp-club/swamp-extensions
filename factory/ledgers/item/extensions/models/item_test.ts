@@ -254,11 +254,13 @@ Deno.test("item: only its own ledgers may write a note", async () => {
     from("@local/approval", "wi-1-findings"),
     from("@swamp/factory/evidence", "wi-1-findings"),
     from(kit, "wi-2-findings"),
+    from("@local/approval", "wi-1-decision", "decision"),
   ];
   for (const run of refusals) await refused(run, "note_source_refused");
   assertEquals(item.noteOf("findings", "plan"), undefined);
   await from(kit, "wi-1-findings");
   await from("@swamp/factory/evidence", "wi-1-evidence", "evidence");
+  await from("@swamp/factory/decision", "wi-1-decision", "decision");
   await from("@local/approval", "wi-1-approval", "approval");
 });
 
@@ -285,6 +287,7 @@ Deno.test("item: a run cannot bring its own note sources", async () => {
   assertEquals(item.data.get("view-main")?.noteSources, [
     "@swamp/factory/findings",
     "@swamp/factory/evidence",
+    "@swamp/factory/decision",
     "@local/mine",
   ]);
 

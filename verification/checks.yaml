@@ -89,6 +89,18 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
+      - dir: factory/ledgers/decision
+        triggers: [factory/ledgers/decision/, factory/_shared/, factory/ledgers/item/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
+      - dir: factory/slots/decider-rules
+        triggers: [factory/slots/decider-rules/, factory/_shared/, factory/ledgers/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
       # Its tests run small local programs through the checker, so --allow-run
       # cannot name them all.
       - dir: factory/slots/checker-command

@@ -33,6 +33,7 @@ export const extension = {
   type: "@swamp/factory/item",
   methods: [{
     demo_approve: stage("The plan is good"),
+    demo_automate: stage("No person needs to approve the plan"),
     demo_rework: stage("Back to the plan"),
     demo_ship: stage("It is out"),
     demo_stalled: stage("A stage failed or went quiet"),

@@ -15,9 +15,10 @@
 
 /**
  * Copies `factory/_shared/lib/` into every factory extension, so each one can
- * be published alone, and `factory/_shared/slot_lib/` into the slots' fillers,
- * so a change to checkers never touches a ledger. With `--check` it writes nothing and fails when a copy
- * was edited, is missing or should not be there.
+ * be published alone, and from `factory/_shared/slot_lib/` into each slot's
+ * fillers the files of that slot, so a change to one slot touches no other
+ * extension. With `--check` it writes nothing and fails when a copy was edited,
+ * is missing or should not be there.
  *
  *   deno task generate
  *   deno task generate:check
@@ -34,6 +35,12 @@ const header = (source: string) =>
 /** Where the copies live inside an extension. The generator owns all of it. */
 export const COPY_DIR = "extensions/models/_lib/factory";
 export const SLOT_COPY_DIR = "extensions/models/_lib/factory_slot";
+
+/** The files each slot's fillers get; `slots/<slot>-<name>` fills `<slot>`. */
+const SLOT_FILES: Readonly<Record<string, readonly string[]>> = {
+  checker: ["binding.ts", "checker.ts"],
+  decider: ["decider.ts"],
+};
 
 /** The folders whose children are extensions; `workflows` is one itself. */
 const GROUPS = ["ledgers", "slots", "reference"];
@@ -102,18 +109,45 @@ async function sources(
   return copies;
 }
 
+/** The shared files one filler gets. */
+function slotFiles(
+  extension: string,
+  all: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const slot = extension.slice("slots/".length).split("-")[0];
+  if (!Object.hasOwn(SLOT_FILES, slot)) {
+    throw new Error(`SLOT_FILES has no "${slot}", which ${extension} fills`);
+  }
+  return new Map(
+    SLOT_FILES[slot].flatMap((name) => {
+      const text = all.get(name);
+      return text === undefined ? [] : [[name, text] as const];
+    }),
+  );
+}
+
 /** What each folder of copies should hold, by its path under `factory/`. */
 async function expected(
   factoryDir: string,
 ): Promise<Map<string, Map<string, string>>> {
   const lib = await sources(factoryDir, "lib");
+  const extensions = await factoryExtensions(factoryDir);
+  const slotLib = extensions.some((extension) => extension.startsWith("slots/"))
+    ? await sources(factoryDir, "slot_lib")
+    : new Map<string, string>();
+  const claimed = Object.values(SLOT_FILES).flat();
+  for (const name of slotLib.keys()) {
+    if (!claimed.includes(name)) {
+      throw new Error(`SLOT_FILES gives ${name} to no slot`);
+    }
+  }
   const folders = new Map<string, Map<string, string>>();
-  for (const extension of await factoryExtensions(factoryDir)) {
+  for (const extension of extensions) {
     folders.set(`${extension}/${COPY_DIR}`, lib);
     folders.set(
       `${extension}/${SLOT_COPY_DIR}`,
       extension.startsWith("slots/")
-        ? await sources(factoryDir, "slot_lib")
+        ? slotFiles(extension, slotLib)
         : new Map(),
     );
   }

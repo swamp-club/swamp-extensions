@@ -61,8 +61,9 @@ globalArguments:
 ### Your own ledgers
 
 Gates believe what notes say, so the item takes them only from its ledgers. The
-kit's `@swamp/factory/findings` and `@swamp/factory/evidence` always count. List
-your own ledger types in `noteSources`, in lowercase, as swamp shows them:
+kit's `@swamp/factory/findings`, `@swamp/factory/evidence` and
+`@swamp/factory/decision` always count. List your own ledger types in
+`noteSources`, in lowercase, as swamp shows them:
 
 ```yaml
 globalArguments:
@@ -74,9 +75,9 @@ named `acme-42-approval`. Anything else is refused with `note_source_refused`: a
 person, an agent, a workflow step, a type you did not list, or a ledger writing
 as another.
 
-The names `findings` and `evidence` belong to the kit, so another type cannot
-write under them even if you list it. To use a ledger of your own in place of
-one of them, give it another name and have your gates read that note.
+The names `findings`, `evidence` and `decision` belong to the kit, so another
+type cannot write under them even if you list it. To use a ledger of your own in
+place of one of them, give it another name and have your gates read that note.
 
 The item saves the list when it is opened, or at its next `advance` if it has
 none yet. Changing its settings afterwards does nothing until `repin` runs,

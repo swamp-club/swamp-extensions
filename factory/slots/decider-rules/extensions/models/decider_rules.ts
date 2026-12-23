@@ -1,0 +1,190 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+import { z } from "npm:zod@4.6.7";
+import type { CelContext } from "./_lib/factory/context.ts";
+import { RuleSet, type RuleSpec } from "./_lib/factory/rules.ts";
+import { settingsCheck } from "./_lib/factory/settings.ts";
+import {
+  DecideArguments,
+  type DeciderContext,
+  type Decision,
+  type Facts,
+  NEEDS_PERSON,
+  openDecider,
+  QuestionName,
+  runDecide,
+  runResource,
+} from "./_lib/factory_slot/decider.ts";
+
+const VERSION = "2026.12.23.1";
+
+/** The longest value kept with a blocker, as JSON. */
+const MAX_VALUE = 200;
+
+const Name = z.string().regex(
+  /^[a-z][a-z0-9_-]*$/,
+  "lowercase letters, digits, underscores and hyphens",
+);
+
+const ConditionSchema = z.object({
+  check: z.string().min(1).describe(
+    "A CEL expression that must be true. It reads subject, item, notes and inputs",
+  ),
+  value: z.string().regex(
+    /^(subject|item|notes|inputs)(\.[A-Za-z0-9_-]+)+$/,
+    "a path such as inputs.lines_changed",
+  ).optional().describe("Where to find the value that shows why it was false"),
+}).strict();
+
+const RuleSchema = z.object({
+  name: Name,
+  outcome: z.string().min(1),
+  when: z.record(Name, ConditionSchema).optional().describe(
+    "What must all hold. Without it the rule always holds",
+  ),
+}).strict();
+type Rule = z.infer<typeof RuleSchema>;
+
+const SettingsSchema = z.object({
+  questions: z.record(
+    QuestionName,
+    z.array(RuleSchema).min(1).refine(
+      (rules) => new Set(rules.map(({ name }) => name)).size === rules.length,
+      "gives two rules the same name",
+    ),
+  ).describe("The rules for each question, tried in order"),
+}).strict();
+type Settings = z.infer<typeof SettingsSchema>;
+
+/** A condition that is false or cannot be evaluated never holds. */
+const CONDITION: RuleSpec = {
+  variables: ["subject", "item", "notes", "inputs"],
+  failsAs: false,
+};
+
+const conditionKey = (question: string, rule: string, condition: string) =>
+  `${question}.${rule}.${condition}`;
+
+function compile(context: CelContext, { questions }: Settings): RuleSet {
+  const checks = Object.fromEntries(
+    Object.entries(questions).flatMap(([question, rules]) =>
+      rules.flatMap(({ name, when = {} }) =>
+        Object.entries(when).map(([condition, { check }]) => [
+          conditionKey(question, name, condition),
+          check,
+        ])
+      )
+    ),
+  );
+  return RuleSet.compile(
+    context,
+    Object.fromEntries(Object.keys(checks).map((key) => [key, CONDITION])),
+    checks,
+  );
+}
+
+/** The value at a path, or null; a long one is cut short. */
+function valueAt(facts: Facts, path: string): unknown {
+  let value: unknown = facts;
+  for (const key of path.split(".")) {
+    if (
+      typeof value !== "object" || value === null || !Object.hasOwn(value, key)
+    ) return null;
+    value = (value as Record<string, unknown>)[key];
+  }
+  const text = JSON.stringify(value) ?? "null";
+  return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}...` : value;
+}
+
+/** The first rule that holds decides; what stopped earlier ones is kept. */
+function decide(
+  rules: readonly Rule[] | undefined,
+  question: string,
+  compiled: RuleSet,
+  facts: Facts,
+): Decision {
+  if (!rules) throw new Error(`There are no rules for "${question}"`);
+  const blockers: { rule: string; name: string; value: unknown }[] = [];
+  for (const { name: rule, outcome, when = {} } of rules) {
+    const failed: typeof blockers = [];
+    for (const [name, { value }] of Object.entries(when)) {
+      const held = compiled.evaluate(
+        conditionKey(question, rule, name),
+        { ...facts },
+      );
+      // A later rule must not answer for one that might have held.
+      if (!held || held.failure) {
+        return {
+          outcome: NEEDS_PERSON,
+          reason: held?.failure ?? `"${name}" was not compiled`,
+          blockers: [...blockers, { rule, name, value: null }],
+        };
+      }
+      if (!held.value) {
+        failed.push({
+          rule,
+          name,
+          value: value ? valueAt(facts, value) : null,
+        });
+      }
+    }
+    if (failed.length === 0) {
+      const reason = outcome === NEEDS_PERSON
+        ? { reason: `the rule "${rule}" asks for a person` }
+        : {};
+      return { outcome, rule, blockers, ...reason };
+    }
+    blockers.push(...failed);
+  }
+  return { outcome: NEEDS_PERSON, reason: "no rule holds", blockers };
+}
+
+/** Answers questions with a team's own rules: the same facts, the same answer. */
+export const model = {
+  type: "@swamp/factory/decider-rules",
+  // A literal, for the registry to read. The test keeps it equal to VERSION.
+  version: "2026.12.23.1",
+  globalArguments: SettingsSchema,
+  resources: { run: runResource },
+  checks: { settings: settingsCheck(SettingsSchema, compile) },
+  methods: {
+    open: openDecider(SettingsSchema),
+    decide: {
+      description:
+        "Answer a question about a subject and record it on the item's decision ledger",
+      arguments: DecideArguments,
+      execute: (
+        args: DecideArguments,
+        context: DeciderContext & CelContext,
+      ) =>
+        runDecide(context, {
+          ...args,
+          by: { kind: "rule", version: VERSION },
+          work: (facts) => {
+            const settings = SettingsSchema.parse(context.globalArgs);
+            const { questions } = settings;
+            return decide(
+              Object.hasOwn(questions, args.question)
+                ? questions[args.question]
+                : undefined,
+              args.question,
+              compile(context, settings),
+              facts,
+            );
+          },
+        }),
+    },
+  },
+};

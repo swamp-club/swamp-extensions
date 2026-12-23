@@ -12,9 +12,9 @@ to a swamp workflow: a declarative YAML DAG of model-method steps authored via
 default meaning here. Do NOT interpret workflow requests as agent orchestration
 tasks (task lists, worktrees, cron/scheduled agents, subagents, etc.). Only use
 your agent harness's native task or orchestration tools when the user explicitly
-names that mechanism (e.g. "task list", "subagent", "worktree", "cron",
-"remote agent") or explicitly asks you to do the work yourself step by step
-rather than author a swamp workflow.
+names that mechanism (e.g. "task list", "subagent", "worktree", "cron", "remote
+agent") or explicitly asks you to do the work yourself step by step rather than
+author a swamp workflow.
 
 ## Rules
 
@@ -55,8 +55,8 @@ deno install --frozen
 ### App extensions (run from extension directory)
 
 Swamp apps (`serve-hub/`) are Bun and Vite projects, not Deno code, so
-`deno test` does not apply. Their `deno.json` tasks wrap the Bun toolchain,
-and `verification/checks.yaml` calls the same tasks:
+`deno test` does not apply. Their `deno.json` tasks wrap the Bun toolchain, and
+`verification/checks.yaml` calls the same tasks:
 
 ```bash
 cd serve-hub
@@ -74,7 +74,8 @@ Extensions sit one level deeper than elsewhere: `factory/ledgers/<name>` and
 `factory/slots/<name>`. Read `factory/README.md` first. They share code by copy:
 edit `factory/_shared/lib/`, never an extension's `_lib/factory/`, then
 regenerate. `factory/_shared/slot_lib/` is the same for slot fillers only
-(`_lib/factory_slot/`):
+(`_lib/factory_slot/`); `SLOT_FILES` in `generate.ts` says which slot gets which
+file:
 
 ```bash
 cd factory/_shared
@@ -89,8 +90,8 @@ deno task test
 
 A new factory extension's target in `verification/checks.yaml` also triggers on
 `factory/_shared/lib/`. A ledger passes `assertLedgerConformance`, a checker
-`assertCheckerConformance` and a factory's process `assertProcessConformance`,
-all in `factory/_shared/testing/`.
+`assertCheckerConformance`, a decider `assertDeciderConformance` and a factory's
+process `assertProcessConformance`, all in `factory/_shared/testing/`.
 
 ### Code generation (run from codegen/)
 
@@ -119,15 +120,15 @@ deno task generate:aws-credentials
 
 Generates shared AWS credential utilities (IMDS skip, error classification,
 preflight check) into hand-written extension directories from the canonical
-source at `codegen/shared/awsCredentials.ts`. Generated files are
-auto-generated — do not hand-edit.
+source at `codegen/shared/awsCredentials.ts`. Generated files are auto-generated
+— do not hand-edit.
 
 **Note:** AWS and GCP models live under `model/aws/<service>/` and
-`model/gcp/<service>/` (one directory per service, ~249 AWS / ~260 GCP).
-Azure models are generated under `model/azure/<namespace>/`, one directory per
-ARM namespace (`Microsoft.Compute` → `compute`).
-Hetzner, DigitalOcean and Tailscale each have a single directory. Each service
-directory has its own `deno.json`, `deno.lock`, and `manifest.yaml`.
+`model/gcp/<service>/` (one directory per service, ~249 AWS / ~260 GCP). Azure
+models are generated under `model/azure/<namespace>/`, one directory per ARM
+namespace (`Microsoft.Compute` → `compute`). Hetzner, DigitalOcean and Tailscale
+each have a single directory. Each service directory has its own `deno.json`,
+`deno.lock`, and `manifest.yaml`.
 
 ### Benchmarks (run from datastore/benchmarks/)
 
@@ -181,15 +182,16 @@ Design documents explain each provider's schema-to-model mapping decisions:
   → ARM models
 - [GCP](codegen/designs/gcp.md) — Cloud Asset Inventory schema → GCP models
 - [Hetzner Cloud](codegen/designs/hetzner.md) — OpenAPI → Hetzner models
-- [DigitalOcean](codegen/designs/digitalocean.md) — OpenAPI → DigitalOcean models
+- [DigitalOcean](codegen/designs/digitalocean.md) — OpenAPI → DigitalOcean
+  models
 - [Tailscale](codegen/designs/tailscale.md) — OpenAPI → Tailscale models
 
 **Read the relevant design doc before modifying a provider's codegen pipeline.**
 
 ## Pull Requests
 
-This repo is hosted on Forgejo at `git.swamp-club.com`. Use the `fgj` CLI
-(not `gh`) for all PR operations:
+This repo is hosted on Forgejo at `git.swamp-club.com`. Use the `fgj` CLI (not
+`gh`) for all PR operations:
 
 ```bash
 fgj pr create -R swamp-club/swamp-extensions -B main -H <branch> -t "title" -b "body"
@@ -197,11 +199,11 @@ fgj pr create -R swamp-club/swamp-extensions -B main -H <branch> -t "title" -b "
 
 Do not use `gh` — it targets GitHub, which is not the upstream for this repo.
 
-Pull-request CI does not build or review code. Before a PR opens, run the
-pre-PR verification loop — the `verify-build` and `verify-reviews` swamp
-workflows in `verification/` — and post its attestation; CI only validates
-that attestation. Build checks for every directory live in
-`verification/checks.yaml`. See `agent-constraints/verification-conventions.md`.
+Pull-request CI does not build or review code. Before a PR opens, run the pre-PR
+verification loop — the `verify-build` and `verify-reviews` swamp workflows in
+`verification/` — and post its attestation; CI only validates that attestation.
+Build checks for every directory live in `verification/checks.yaml`. See
+`agent-constraints/verification-conventions.md`.
 
 ## Publishing
 

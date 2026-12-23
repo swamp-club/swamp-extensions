@@ -1,0 +1,163 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { createModelTestContext } from "@swamp-club/swamp-testing";
+import type { CelContext, DataRecord, RunModelResult } from "../lib/context.ts";
+import { RealItem } from "../../ledgers/item/testing/suite_item.ts";
+import type { LedgerHost, LedgerModel } from "./ledger_host.ts";
+
+/** Another behavior a filler calls, such as an agent runner. */
+export type Behavior = (
+  method: string,
+  args: Record<string, unknown>,
+) => Promise<Omit<DataRecord, "version" | "createdAt">[]>;
+
+export interface SlotHostOptions {
+  readonly model: LedgerModel;
+  readonly settings: Record<string, unknown>;
+  readonly repoDir?: string;
+  readonly behaviors?: Record<string, Behavior>;
+}
+
+/**
+ * Runs a slot's filler in memory against the real item and ledgers. What it
+ * writes can be read at once, as swamp allows, because a ledger reads the run
+ * record while the filler is still going.
+ */
+export class SlotHost {
+  readonly item = new RealItem("wi-1");
+  /** The filler's own records, newest version of each. */
+  readonly records = new Map<string, DataRecord>();
+  /** Every call the filler made, as `definition.method`. */
+  readonly called: string[] = [];
+  /** Calls to refuse once each, as `definition.method`. */
+  readonly refuseOnce = new Set<string>();
+  /** The ledgers it may record on. */
+  protected ledgers: readonly LedgerHost[] = [];
+
+  constructor(
+    readonly name: string,
+    private readonly filler: SlotHostOptions,
+    /** What another run saves over each record before a ledger reads it. */
+    private readonly overtakenBy?: Record<string, unknown>,
+  ) {}
+
+  async run(name: string, args: Record<string, unknown> = {}): Promise<void> {
+    const { model, settings, repoDir } = this.filler;
+    const method = model.methods[name];
+    if (!method) throw new Error(`The filler has no method ${name}`);
+    const { context } = createModelTestContext({});
+    await method.execute(
+      method.arguments.parse(args) as never,
+      {
+        globalArgs: model.globalArguments.parse(settings),
+        definition: { name: this.name },
+        createCelEnvironment: () =>
+          (context as unknown as CelContext).createCelEnvironment(),
+        repoDir,
+        initiatedBy: "user:tester",
+        signal: new AbortController().signal,
+        logger: { info() {}, warning() {}, error() {}, debug() {} },
+        writeResource: (
+          spec: string,
+          name: string,
+          data: Record<string, unknown>,
+        ) => this.#write(spec, name, data),
+        readModelData: (behavior: string) =>
+          Promise.resolve(this.#others.get(behavior) ?? []),
+        // Called by type, a behavior is known by the name it is given.
+        runModel: (
+          { definition, name, ...call }: {
+            definition?: string;
+            name?: string;
+            method: string;
+            arguments?: Record<string, unknown>;
+          },
+        ) => this.call({ definition: definition ?? name ?? "", ...call }),
+      } as never,
+    );
+  }
+
+  /** Every version it wrote, oldest first. */
+  readonly #history: DataRecord[] = [];
+  readonly #others = new Map<string, DataRecord[]>();
+
+  #write(spec: string, name: string, data: Record<string, unknown>) {
+    const { model } = this.filler;
+    const resource = model.resources[spec];
+    if (!resource) throw new Error(`No resource spec "${spec}"`);
+    const record = {
+      name,
+      version: this.#history.filter((r) => r.name === name).length + 1,
+      modelType: model.type,
+      createdAt: new Date(),
+      attributes: resource.schema.parse(data) as Record<string, unknown>,
+    };
+    this.records.set(name, record);
+    this.#history.push(record);
+    const seen = [...this.#history];
+    if (this.overtakenBy) {
+      seen.push({
+        ...record,
+        version: record.version + 1,
+        attributes: { ...record.attributes, ...this.overtakenBy },
+      });
+    }
+    for (const ledger of this.ledgers) ledger.records.set(this.name, seen);
+    return Promise.resolve({ name, version: record.version });
+  }
+
+  protected async call(
+    { definition, method, arguments: args = {} }: {
+      definition: string;
+      method: string;
+      arguments?: Record<string, unknown>;
+    },
+  ): Promise<RunModelResult> {
+    const call = `${definition}.${method}`;
+    this.called.push(call);
+    try {
+      if (this.refuseOnce.delete(call)) throw new Error("lock timeout");
+      const other = this.filler.behaviors?.[definition];
+      if (other) {
+        const records = (await other(method, args)).map((record) => ({
+          ...record,
+          version: 1,
+          createdAt: new Date(),
+        }));
+        this.#others.set(definition, [
+          ...this.#others.get(definition) ?? [],
+          ...records,
+        ]);
+        return {
+          ok: true,
+          resources: records.map(({ name, attributes }) => ({
+            name,
+            attributes,
+          })),
+        };
+      }
+      if (definition === this.item.name) {
+        return await this.item.call({ definition, method, arguments: args });
+      }
+      const ledger = this.ledgers.find(({ name }) => name === definition);
+      if (!ledger) throw new Error(`There is no behavior "${definition}"`);
+      await ledger.run({ method, arguments: args });
+      return { ok: true, resources: [] };
+    } catch (error) {
+      return { ok: false, error: { message: (error as Error).message } };
+    }
+  }
+}
