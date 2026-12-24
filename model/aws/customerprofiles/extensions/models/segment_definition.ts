@@ -104,6 +104,8 @@ const AttributeDimensionSchema = z.object({
     "GREATER_THAN_OR_EQUAL",
     "LESS_THAN_OR_EQUAL",
     "EQUAL",
+    "LIST_CONTAINS",
+    "LIST_CONTAINS_ALL",
   ]).describe("The type of segment dimension to use."),
   Values: z.array(z.string().min(1).max(255)),
 });
@@ -217,6 +219,8 @@ const CalculatedAttributeDimensionSchema = z.object({
     "GREATER_THAN_OR_EQUAL",
     "LESS_THAN_OR_EQUAL",
     "EQUAL",
+    "LIST_CONTAINS",
+    "LIST_CONTAINS_ALL",
   ]).describe("The type of segment dimension to use."),
   Values: z.array(z.string().min(1).max(255)),
   ConditionOverrides: ConditionOverridesSchema.describe(
@@ -487,7 +491,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CustomerProfiles SegmentDefinition. Registered at `@swamp/aws/customerprofiles/segment-definition`. */
 export const model = {
   type: "@swamp/aws/customerprofiles/segment-definition",
-  version: "2026.11.08.2",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -561,6 +565,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

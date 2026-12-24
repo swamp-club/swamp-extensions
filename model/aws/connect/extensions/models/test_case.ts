@@ -49,9 +49,104 @@ const TagSchema = z.object({
   ),
 });
 
+const SyntheticCustomerPersonaSchema = z.object({
+  Name: z.string().min(1).max(64).describe("The name of the persona.")
+    .optional(),
+  CommunicationStyle: z.enum(["STANDARD", "VERBOSE", "CONCISE", "TERSE"])
+    .describe("How the synthetic customer speaks.").optional(),
+  Language: z.string().max(256).describe(
+    "The language the synthetic customer uses, for example en-US.",
+  ).optional(),
+  Voice: z.string().max(256).describe(
+    "The Amazon Polly voice used for the synthetic customer, for example Joanna.",
+  ).optional(),
+  VoiceEngine: z.enum(["STANDARD", "NEURAL", "GENERATIVE"]).describe(
+    "The Amazon Polly engine used to synthesize the synthetic customer's speech. It must be an engine that the selected Voice supports.",
+  ).optional(),
+  DomainKnowledge: z.string().max(1024).describe(
+    "The background knowledge the synthetic customer brings to the conversation.",
+  ).optional(),
+  EmotionalState: z.enum([
+    "NEUTRAL",
+    "FRUSTRATED",
+    "ANGRY",
+    "ANXIOUS",
+    "HAPPY",
+    "CONFUSED",
+  ]).describe("How the synthetic customer feels.").optional(),
+  Cooperativeness: z.enum([
+    "NEUTRAL",
+    "COOPERATIVE",
+    "UNCOOPERATIVE",
+    "EVASIVE",
+  ]).describe("How cooperative the synthetic customer is.").optional(),
+});
+
+const ScenarioStopConditionsSchema = z.object({
+  MaxTurns: z.number().int().min(1).max(50).describe(
+    "The maximum number of customer and agent exchanges.",
+  ).optional(),
+});
+
+const ScenarioKnownInputSchema = z.object({
+  InputName: z.string().min(1).max(32).describe(
+    "The name of the input, for example ReservationId.",
+  ),
+  InputValue: z.string().min(1).max(256).describe("The value of the input."),
+});
+
+const SyntheticCustomerScenarioSchema = z.object({
+  Name: z.string().min(1).max(256).describe("The name of the scenario.")
+    .optional(),
+  Goal: z.string().min(1).max(512).describe(
+    "What the synthetic customer is trying to accomplish.",
+  ).optional(),
+  ExpectedOutcome: z.string().min(1).max(512).describe(
+    "The result that counts as success for the scenario.",
+  ).optional(),
+  InitialQuery: z.string().max(512).describe(
+    "The synthetic customer's opening message.",
+  ).optional(),
+  StopConditions: ScenarioStopConditionsSchema.describe(
+    "Limits that end the simulation if the expected outcome has not been reached.",
+  ).optional(),
+  KnownInputs: z.array(ScenarioKnownInputSchema).describe(
+    "The inputs the synthetic customer knows and provides when asked.",
+  ).optional(),
+});
+
 const TagStateSchema = z.object({
   Key: z.string(),
   Value: z.string(),
+}).partial();
+
+const SyntheticCustomerPersonaStateSchema = z.object({
+  Name: z.string(),
+  CommunicationStyle: z.string(),
+  Language: z.string(),
+  Voice: z.string(),
+  VoiceEngine: z.string(),
+  DomainKnowledge: z.string(),
+  EmotionalState: z.string(),
+  Cooperativeness: z.string(),
+}).partial();
+
+const ScenarioStopConditionsStateSchema = z.object({
+  MaxTurns: z.number(),
+}).partial();
+
+const ScenarioKnownInputStateSchema = z.object({
+  InputName: z.string(),
+  InputValue: z.string(),
+}).partial();
+
+const SyntheticCustomerScenarioStateSchema = z.object({
+  Name: z.string(),
+  Goal: z.string(),
+  ExpectedOutcome: z.string(),
+  InitialQuery: z.string(),
+  StopConditions: ScenarioStopConditionsStateSchema,
+  KnownInputs: z.array(ScenarioKnownInputStateSchema),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -103,6 +198,11 @@ const GlobalArgsSchema = z.object({
       SourcePhoneNumber: z.string().describe(
         "The source phonenumber of the EntryPoint",
       ).optional(),
+      TranscriptionLanguageCodes: z.array(
+        z.string().min(1).max(20).regex(new RegExp("^[a-z]{2,3}-[A-Z]{2}$")),
+      ).describe(
+        "Amazon Transcribe streaming language codes (for example en-US, zh-CN) used for transcription in the voice simulation. Multiple codes enable automatic language identification.",
+      ).optional(),
     }).describe("The voice call entry point parameters for the test case")
       .optional(),
     ChatEntryPointParameters: z.object({
@@ -111,6 +211,19 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     }).describe("The chat entry point parameters for the test case").optional(),
   }).describe("Entry point for Testcase.").optional(),
+  SyntheticCustomerConfiguration: z.object({
+    Enabled: z.boolean().describe(
+      "Whether the test case runs as an AI-driven synthetic customer simulation. When true, a published test case requires a Persona with a Name and a Scenario with a Name, Goal and ExpectedOutcome. When false, the test case runs from its observations.",
+    ),
+    Persona: SyntheticCustomerPersonaSchema.describe(
+      "Defines who the synthetic customer is.",
+    ).optional(),
+    Scenario: SyntheticCustomerScenarioSchema.describe(
+      "Defines the situation and goal of the synthetic customer.",
+    ).optional(),
+  }).describe(
+    "The configuration for an AI-driven synthetic customer simulation.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -130,10 +243,16 @@ const StateSchema = z.object({
       DestinationPhoneNumber: z.string(),
       FlowId: z.string(),
       SourcePhoneNumber: z.string(),
+      TranscriptionLanguageCodes: z.array(z.string()),
     }).partial(),
     ChatEntryPointParameters: z.object({
       FlowId: z.string(),
     }).partial(),
+  }).partial().optional(),
+  SyntheticCustomerConfiguration: z.object({
+    Enabled: z.boolean(),
+    Persona: SyntheticCustomerPersonaStateSchema,
+    Scenario: SyntheticCustomerScenarioStateSchema,
   }).partial().optional(),
 }).passthrough();
 
@@ -178,6 +297,11 @@ const InputsSchema = z.object({
       SourcePhoneNumber: z.string().describe(
         "The source phonenumber of the EntryPoint",
       ).optional(),
+      TranscriptionLanguageCodes: z.array(
+        z.string().min(1).max(20).regex(new RegExp("^[a-z]{2,3}-[A-Z]{2}$")),
+      ).describe(
+        "Amazon Transcribe streaming language codes (for example en-US, zh-CN) used for transcription in the voice simulation. Multiple codes enable automatic language identification.",
+      ).optional(),
     }).describe("The voice call entry point parameters for the test case")
       .optional(),
     ChatEntryPointParameters: z.object({
@@ -186,6 +310,19 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe("The chat entry point parameters for the test case").optional(),
   }).describe("Entry point for Testcase.").optional(),
+  SyntheticCustomerConfiguration: z.object({
+    Enabled: z.boolean().describe(
+      "Whether the test case runs as an AI-driven synthetic customer simulation. When true, a published test case requires a Persona with a Name and a Scenario with a Name, Goal and ExpectedOutcome. When false, the test case runs from its observations.",
+    ).optional(),
+    Persona: SyntheticCustomerPersonaSchema.describe(
+      "Defines who the synthetic customer is.",
+    ).optional(),
+    Scenario: SyntheticCustomerScenarioSchema.describe(
+      "Defines the situation and goal of the synthetic customer.",
+    ).optional(),
+  }).describe(
+    "The configuration for an AI-driven synthetic customer simulation.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -207,7 +344,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect TestCase. Registered at `@swamp/aws/connect/test-case`. */
 export const model = {
   type: "@swamp/aws/connect/test-case",
-  version: "2026.11.08.2",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -237,6 +374,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
+      description: "Added: SyntheticCustomerConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

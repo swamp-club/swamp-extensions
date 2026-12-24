@@ -105,6 +105,7 @@ const GlobalArgsSchema = z.object({
     "CONCURRENT_EXECUTOR",
     "SEQUENTIAL_EXECUTOR",
     "VAST_REQUEST",
+    "HLS_TAG_PROCESSOR",
   ]).describe(
     "The type of the function. Determines which configuration object is used.",
   ).optional(),
@@ -233,6 +234,22 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "The configuration for a VAST_REQUEST function. Specifies the HTTP method, URL, headers, body, timeout, and output expressions for a request to a VAST endpoint. MediaTailor parses the response as VAST and resolves wrapper redirects, then makes the parsed ads available to the function's output expressions. For more information, see Function types and composition (https://docs.aws.amazon.com/mediatailor/latest/ug/monetization-functions-types.html) in the MediaTailor User Guide.",
   ).optional(),
+  HlsTagProcessorConfiguration: z.object({
+    Runtime: z.enum(["JSONATA"]).describe(
+      "The expression language used to evaluate expressions in the function configuration. Set this to JSONATA.",
+    ),
+    Output: z.record(z.string(), z.string()).describe(
+      "A map of output bindings. The tag binding must return exactly one tag action: $updateTag, $removeTag, or $passthroughTag.",
+    ).optional(),
+    TagFilter: z.array(z.enum(["EXT-X-DATERANGE"])).describe(
+      "The HLS tag names that trigger function evaluation.",
+    ),
+    RunCondition: z.string().describe(
+      "An optional JSONata expression that must evaluate to true for the processor to run.",
+    ).optional(),
+  }).describe(
+    "The configuration for an HLS_TAG_PROCESSOR function. Required when FunctionType is HLS_TAG_PROCESSOR.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags to assign to the function resource.",
   ).optional(),
@@ -292,6 +309,12 @@ const StateSchema = z.object({
     Headers: z.record(z.string(), z.unknown()),
     Cache: HttpRequestCacheConfigurationStateSchema,
   }).partial().optional(),
+  HlsTagProcessorConfiguration: z.object({
+    Runtime: z.string(),
+    Output: z.record(z.string(), z.unknown()),
+    TagFilter: z.array(z.string()),
+    RunCondition: z.string(),
+  }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
@@ -311,6 +334,7 @@ const InputsSchema = z.object({
     "CONCURRENT_EXECUTOR",
     "SEQUENTIAL_EXECUTOR",
     "VAST_REQUEST",
+    "HLS_TAG_PROCESSOR",
   ]).describe(
     "The type of the function. Determines which configuration object is used.",
   ).optional(),
@@ -440,6 +464,22 @@ const InputsSchema = z.object({
   }).describe(
     "The configuration for a VAST_REQUEST function. Specifies the HTTP method, URL, headers, body, timeout, and output expressions for a request to a VAST endpoint. MediaTailor parses the response as VAST and resolves wrapper redirects, then makes the parsed ads available to the function's output expressions. For more information, see Function types and composition (https://docs.aws.amazon.com/mediatailor/latest/ug/monetization-functions-types.html) in the MediaTailor User Guide.",
   ).optional(),
+  HlsTagProcessorConfiguration: z.object({
+    Runtime: z.enum(["JSONATA"]).describe(
+      "The expression language used to evaluate expressions in the function configuration. Set this to JSONATA.",
+    ).optional(),
+    Output: z.record(z.string(), z.string()).describe(
+      "A map of output bindings. The tag binding must return exactly one tag action: $updateTag, $removeTag, or $passthroughTag.",
+    ).optional(),
+    TagFilter: z.array(z.enum(["EXT-X-DATERANGE"])).describe(
+      "The HLS tag names that trigger function evaluation.",
+    ).optional(),
+    RunCondition: z.string().describe(
+      "An optional JSONata expression that must evaluate to true for the processor to run.",
+    ).optional(),
+  }).describe(
+    "The configuration for an HLS_TAG_PROCESSOR function. Required when FunctionType is HLS_TAG_PROCESSOR.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags to assign to the function resource.",
   ).optional(),
@@ -464,7 +504,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MediaTailor Function. Registered at `@swamp/aws/mediatailor/function`. */
 export const model = {
   type: "@swamp/aws/mediatailor/function",
-  version: "2026.11.08.2",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -510,6 +550,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
+      description: "Added: HlsTagProcessorConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

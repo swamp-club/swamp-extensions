@@ -88,6 +88,7 @@ const HttpMatchSchema = z.object({
     "GET",
     "HEAD",
     "OPTIONS",
+    "PATCH",
     "POST",
     "PUT",
     "TRACE",
@@ -255,7 +256,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for VpcLattice Rule. Registered at `@swamp/aws/vpclattice/rule`. */
 export const model = {
   type: "@swamp/aws/vpclattice/rule",
-  version: "2026.11.08.2",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -334,6 +335,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -176,6 +176,7 @@ const MCPGatewayConfigurationSchema = z.object({
   SessionConfiguration: SessionConfigurationSchema.optional(),
   StreamingConfiguration: StreamingConfigurationSchema.optional(),
   DisableMcpListToolsPagination: z.boolean().optional(),
+  ListingFailureMode: z.enum(["FAIL_FAST", "SKIP_FAILED"]).optional(),
 });
 
 const AuthorizingClaimMatchValueTypeStateSchema = z.object({
@@ -277,6 +278,7 @@ const MCPGatewayConfigurationStateSchema = z.object({
   SessionConfiguration: SessionConfigurationStateSchema,
   StreamingConfiguration: StreamingConfigurationStateSchema,
   DisableMcpListToolsPagination: z.boolean(),
+  ListingFailureMode: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -486,7 +488,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Gateway. Registered at `@swamp/aws/bedrockagentcore/gateway`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/gateway",
-  version: "2026.12.09.1",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -626,6 +628,11 @@ export const model = {
     {
       toVersion: "2026.12.09.1",
       description: "Added: WorkloadIdentityTemplateArn",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

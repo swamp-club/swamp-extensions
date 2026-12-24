@@ -45,22 +45,22 @@ const IdentityCenterSchema = z.object({
 });
 
 const TagSchema = z.object({
-  Key: z.string().min(1).max(127).describe(
-    "The key name of the tag. You can specify a value that is 1 to 127 Unicode characters in length and cannot be prefixed with aws:.",
-  ),
   Value: z.string().min(0).max(255).describe(
     "The value for the tag. You can specify a value that is 0 to 255 Unicode characters in length and cannot be prefixed with aws:.",
+  ),
+  Key: z.string().min(1).max(127).describe(
+    "The key name of the tag. You can specify a value that is 1 to 127 Unicode characters in length and cannot be prefixed with aws:.",
   ),
 });
 
 const IdentityCenterStateSchema = z.object({
-  InstanceArn: z.string(),
   ApplicationArn: z.string(),
+  InstanceArn: z.string(),
 }).partial();
 
 const TagStateSchema = z.object({
-  Key: z.string(),
   Value: z.string(),
+  Key: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -88,13 +88,13 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
+  Status: z.string().optional(),
+  TenantId: z.string().optional(),
+  ApplicationArn: z.string(),
+  CreatedAt: z.string().optional(),
   IdentitySource: z.object({
     IdentityCenter: IdentityCenterStateSchema,
   }).partial().optional(),
-  ApplicationArn: z.string(),
-  Status: z.string().optional(),
-  TenantId: z.string().optional(),
-  CreatedAt: z.string().optional(),
   UpdatedAt: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
@@ -134,7 +134,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AccountAccess Application. Registered at `@swamp/aws/accountaccess/application`. */
 export const model = {
   type: "@swamp/aws/accountaccess/application",
-  version: "2026.11.08.2",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -163,6 +163,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

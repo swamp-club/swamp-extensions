@@ -239,11 +239,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Carbon operations. Registered at `@swamp/azure/carbon/provider`. */
 export const model = {
   type: "@swamp/azure/carbon/provider",
-  version: "2026.12.21.2",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
+      description:
+        "Descriptions or types updated from the specs; stored attributes need no change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -283,7 +289,7 @@ export const model = {
           "List of resource types for carbon emissions data. Optional. Each resource type should be specified in lowercase, following the format 'microsoft.{service}/{resourceType}', e.g., 'microsoft.storage/storageaccounts'.",
         ).nullish(),
         "locationList": z.array(z.string()).describe(
-          "List of locations(Azure Region Display Name) for carbon emissions data, with each location specified in lowercase (e.g., 'east us'). Optional. You can use the command 'az account list-locations -o table' to find Azure Region Display Names.",
+          "List of Azure regions for carbon emissions data, such as 'eastus'. Lowercase display names such as 'east us' are also accepted. Optional.",
         ).nullish(),
         "carbonScopeList": z.array(z.string()).describe(
           "List of carbon emission scopes. Required. Accepts one or more values from EmissionScopeEnum (e.g., Scope1, Scope2, Scope3) in list form. The output will include the total emissions for the specified scopes.",
@@ -301,7 +307,7 @@ export const model = {
           "Pagination token for fetching the next page of data. Optional.",
         ).nullish(),
         "orderBy": z.string().describe(
-          "The column name to order the results by. See supported values in BillingAccountOrderByColumnEnum. Known values: ItemName, LatestMonthEmissions, PreviousMonthEmissions, MonthOverMonthEmissionsChangeRatio, MonthlyEmissionsChangeValue.",
+          "The column name to order the results by. Select a supported billing account column. Known values: ItemName, LatestMonthEmissions, PreviousMonthEmissions, MonthOverMonthEmissionsChangeRatio, MonthlyEmissionsChangeValue.",
         ).nullish(),
         "sortDirection": z.string().describe(
           "Sort direction. Known values: Desc, Asc.",
@@ -343,7 +349,7 @@ export const model = {
           "List of resource types for carbon emissions data. Optional. Each resource type should be specified in lowercase, following the format 'microsoft.{service}/{resourceType}', e.g., 'microsoft.storage/storageaccounts'.",
         ).nullish(),
         "locationList": z.array(z.string()).describe(
-          "List of locations(Azure Region Display Name) for carbon emissions data, with each location specified in lowercase (e.g., 'east us'). Optional. You can use the command 'az account list-locations -o table' to find Azure Region Display Names.",
+          "List of Azure regions for carbon emissions data, such as 'eastus'. Lowercase display names such as 'east us' are also accepted. Optional.",
         ).nullish(),
         "carbonScopeList": z.array(z.string()).describe(
           "List of carbon emission scopes. Required. Accepts one or more values from EmissionScopeEnum (e.g., Scope1, Scope2, Scope3) in list form. The output will include the total emissions for the specified scopes.",

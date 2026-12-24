@@ -51,6 +51,7 @@ const GlobalArgsSchema = z.object({
   name: z.string().describe("Name of the subscription").optional(),
   source: z.object({
     type: z.enum([
+      "browserRun",
       "images",
       "kv",
       "r2",
@@ -60,7 +61,7 @@ const GlobalArgsSchema = z.object({
       "workersBuilds.worker",
       "workers.script",
       "workflows.workflow",
-    ]).optional(),
+    ]),
     model_name: z.string().optional(),
     worker_name: z.string().optional(),
     script_tag: z.string().optional(),
@@ -110,6 +111,7 @@ const InputsSchema = z.object({
   name: z.string().optional(),
   source: z.object({
     type: z.enum([
+      "browserRun",
       "images",
       "kv",
       "r2",
@@ -119,7 +121,7 @@ const InputsSchema = z.object({
       "workersBuilds.worker",
       "workers.script",
       "workflows.workflow",
-    ]).optional(),
+    ]),
     model_name: z.string().optional(),
     worker_name: z.string().optional(),
     script_tag: z.string().optional(),
@@ -133,7 +135,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Subscriptions. Registered at `@swamp/cloudflare/event-subscriptions/subscriptions`. */
 export const model = {
   type: "@swamp/cloudflare/event-subscriptions/subscriptions",
-  version: "2026.10.23.1",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -187,6 +189,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

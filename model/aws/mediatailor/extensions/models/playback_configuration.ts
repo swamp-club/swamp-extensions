@@ -77,7 +77,56 @@ const AdsInteractionLogSchema = z.object({
 });
 
 const ManifestServiceInteractionLogSchema = z.object({
-  ExcludeEventTypes: z.array(z.string()).describe(
+  PublishOptInEventTypes: z.array(
+    z.enum([
+      "PRE_SESSION_INIT_HOOK_SUMMARY",
+      "PRE_SESSION_INIT_FUNCTION_COMPLETED",
+      "POST_ORIGIN_RESPONSE_HOOK_SUMMARY",
+      "POST_ORIGIN_RESPONSE_FUNCTION_COMPLETED",
+    ]),
+  ).describe(
+    "The event types that MediaTailor emits only when explicitly enabled.",
+  ).optional(),
+  ExcludeEventTypes: z.array(
+    z.enum([
+      "GENERATED_MANIFEST",
+      "ORIGIN_MANIFEST",
+      "SESSION_INITIALIZED",
+      "TRACKING_RESPONSE",
+      "CONFIG_SYNTAX_ERROR",
+      "CONFIG_SECURITY_ERROR",
+      "UNKNOWN_HOST",
+      "TIMEOUT_ERROR",
+      "CONNECTION_ERROR",
+      "IO_ERROR",
+      "UNKNOWN_ERROR",
+      "HOST_DISALLOWED",
+      "PARSING_ERROR",
+      "MANIFEST_ERROR",
+      "NO_MASTER_OR_MEDIA_PLAYLIST",
+      "NO_MASTER_PLAYLIST",
+      "NO_MEDIA_PLAYLIST",
+      "INCOMPATIBLE_HLS_VERSION",
+      "SCTE35_PARSING_ERROR",
+      "INVALID_SINGLE_PERIOD_DASH_MANIFEST",
+      "UNSUPPORTED_SINGLE_PERIOD_DASH_MANIFEST",
+      "LAST_PERIOD_MISSING_AUDIO",
+      "LAST_PERIOD_MISSING_AUDIO_WARNING",
+      "ERROR_ORIGIN_PREFIX_INTERPOLATION",
+      "ERROR_ADS_INTERPOLATION",
+      "ERROR_LIVE_PRE_ROLL_ADS_INTERPOLATION",
+      "ERROR_CDN_AD_SEGMENT_INTERPOLATION",
+      "ERROR_CDN_CONTENT_SEGMENT_INTERPOLATION",
+      "ERROR_SLATE_AD_URL_INTERPOLATION",
+      "ERROR_PROFILE_NAME_INTERPOLATION",
+      "ERROR_BUMPER_START_INTERPOLATION",
+      "ERROR_BUMPER_END_INTERPOLATION",
+      "PRE_SESSION_INIT_HOOK_ERROR",
+      "PRE_SESSION_INIT_FUNCTION_ERROR",
+      "POST_ORIGIN_RESPONSE_HOOK_ERROR",
+      "POST_ORIGIN_RESPONSE_FUNCTION_ERROR",
+    ]),
+  ).describe(
     "Indicates that MediaTailor won't emit the selected events in the logs for playback sessions that are initialized with this configuration.",
   ).optional(),
 });
@@ -136,6 +185,7 @@ const AdsInteractionLogStateSchema = z.object({
 }).partial();
 
 const ManifestServiceInteractionLogStateSchema = z.object({
+  PublishOptInEventTypes: z.array(z.string()),
   ExcludeEventTypes: z.array(z.string()),
 }).partial();
 
@@ -581,7 +631,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MediaTailor PlaybackConfiguration. Registered at `@swamp/aws/mediatailor/playback-configuration`. */
 export const model = {
   type: "@swamp/aws/mediatailor/playback-configuration",
-  version: "2026.11.08.2",
+  version: "2026.12.24.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -671,6 +721,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
