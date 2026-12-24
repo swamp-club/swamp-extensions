@@ -12,12 +12,13 @@ one your team actually runs.
 **Slots do the work. Ledgers keep the score.** Your process ties them together.
 
 > **Status.** Ready: the **item**, **signals**, **plan**, **findings**,
-> **evidence**, **decision** and **lease** ledgers; the **source** slot for any
-> webhook; the **checker** slot with a command and an AI reviewer; the
-> **decider** slot with your own rules or any behavior you have; and the
-> **verify** workflow. So are the `ledger@1`, `source@1`, `checker@1`,
-> `decider@1` and `process@1` suites. Every other `@swamp/factory/...` named
-> below is planned, and this page changes as each one lands.
+> **evidence**, **decision**, **lease** and **outputs** ledgers; the **source**
+> slot for any webhook; the **checker** slot with a command and an AI reviewer;
+> the **decider** slot with your own rules or any behavior you have; the
+> **output** slot for any HTTP API; and the **verify** workflow. So are the
+> `ledger@1`, `source@1`, `checker@1`, `decider@1`, `output@1` and `process@1`
+> suites. Every other `@swamp/factory/...` named below is planned, and this page
+> changes as each one lands.
 
 ## Contents
 
@@ -53,7 +54,7 @@ Codex, a linter for your own tests), nothing else has to change.
 | checker: check it             | →           | findings, evidence |
 | decider: choose automatically | →           | decision           |
 | messenger: ask a person       | →           | approval           |
-| output: act on the world      | →           | evidence           |
+| output: act on the world      | →           | outputs, evidence  |
 | signer: sign the proof        | →           | attestation        |
 | learner: learn from results   | ← reads     | outcome            |
 
@@ -73,13 +74,15 @@ and takes **your rules** and **your data** on top.
 | **approval**    | `@swamp/factory/approval`    | Who said yes or no, to exactly what. Goes stale when what was approved changes.                               |
 | **attestation** | `@swamp/factory/attestation` | Signed proof of what was verified, by whom, under which version of your process.                              |
 | **lease**       | `@swamp/factory/lease`       | Exclusive use of something shared: a workspace, an environment, a deploy slot.                                |
+| **outputs**     | `@swamp/factory/outputs`     | What an item should show outside, such as a chat message or a ticket, and whether it does.                    |
 | **outcome**     | `@swamp/factory/outcome`     | What happened after the work finished: it held up, was reverted, or came back.                                |
 
 Those that are ready have their own pages: [item](ledgers/item/README.md),
 [plan](ledgers/plan/README.md), with a process to copy,
 [signals](ledgers/signals/README.md), [findings](ledgers/findings/README.md),
-[evidence](ledgers/evidence/README.md), [decision](ledgers/decision/README.md)
-and [lease](ledgers/lease/README.md), with a stage to copy.
+[evidence](ledgers/evidence/README.md), [decision](ledgers/decision/README.md),
+[lease](ledgers/lease/README.md), with a stage to copy, and
+[outputs](ledgers/outputs/README.md).
 
 Every ledger:
 
@@ -177,7 +180,7 @@ the method and passes the slot's conformance suite can fill it.
 | **checker**   | `checker@1`   | command (tests, lint), LLM lens reviewer | scanners, policy checks, community review lenses |
 | **decider**   | `decider@1`   | CEL rules, any behavior's method         | Jev, any classifier, both through a method       |
 | **messenger** | `messenger@1` | Slack, CLI and dashboard                 | Telegram, email, paging                          |
-| **output**    | `output@1`    | GitHub PRs, merges, labels, comments     | GitLab, deploys, ticket updates                  |
+| **output**    | `output@1`    | any HTTP API, such as Discord messages   | GitHub, GitLab, deploys, ticket updates          |
 | **signer**    | `signer@1`    | swamp-club attestation                   | in-toto, cosign                                  |
 | **learner**   | `learner@1`   | rule and threshold tuner                 | your own                                         |
 
@@ -285,6 +288,32 @@ takes a `question`, a `subject` and optional `inputs`. `decide` must:
 `assertDeciderConformance` in `_shared/testing/` (`decider@1`) checks all of it
 against the real ledger. In this folder, `runDecide` in `_shared/slot_lib/` does
 everything but the deciding.
+
+### Outputs
+
+One is ready: [`output-http`](slots/output-http/README.md) makes one object in
+any system with an HTTP API show what your factory wants shown, with settings to
+copy for a Discord webhook and a Discord bot.
+
+What was decided comes first and delivery follows, so a chat that is down never
+holds up an item. The [outputs ledger](ledgers/outputs/README.md) works out what
+to show and keeps the score.
+
+To write your own, give a behavior an `open` method that saves its settings, a
+`repin` method that changes them, and a `deliver` method that takes an `item`
+and a `purpose`. `deliver` must:
+
+1. Ask the ledger's `begin` what to show, and send nothing unless it says so.
+   The attempt is then on record before anything is sent.
+2. Create the object, update it in place, or make another when it is gone.
+3. Tell the ledger's `record` how it went, with the object's id. A failed
+   delivery is a result; the method fails only when it can't record.
+4. When an earlier attempt was cut off, find out whether it made an object, or
+   do what the settings say. Never make another in silence.
+
+`assertOutputConformance` in `_shared/testing/` (`output@1`) checks all of it,
+also with the output killed after each of its steps. In this folder,
+`runDeliver` in `_shared/slot_lib/` does everything but talk to the target.
 
 ## Workflows
 

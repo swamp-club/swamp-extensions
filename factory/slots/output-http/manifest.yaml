@@ -1,0 +1,28 @@
+manifestVersion: 1
+name: "@swamp/factory/output-http"
+version: "2026.12.24.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Makes one object in another system, such as a chat message or a ticket, show
+  what your factory wants shown: it creates it, updates it when that changes,
+  and makes it again when somebody deleted it.
+
+  Its settings describe the requests in CEL, so another HTTP API needs no code.
+  Text from outside is made harmless, secrets stay in your vault, and it sends
+  only to the hosts and with the secrets it was opened with.
+
+  Fills the output slot (`output@1`) of a factory you build on swamp. See the
+  README for settings for Discord and workflows to copy.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - output_http.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - output
+platforms: []
+dependencies:
+  - "@swamp/factory/item"
+  - "@swamp/factory/outputs"

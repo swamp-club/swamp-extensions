@@ -1,0 +1,414 @@
+# @swamp/factory/output-http
+
+Makes one object in another system, such as a chat message or a ticket, show
+what your factory wants shown. It is one of the parts for
+[building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+on swamp, and fills the `output@1` slot.
+
+It is configured, not coded: its settings describe the requests in CEL. What to
+show is not its business. It asks the item's
+[outputs ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md).
+
+## What it does
+
+`deliver` takes an `item` and a `purpose`, and:
+
+| What it finds                     | What it does                                    |
+| --------------------------------- | ----------------------------------------------- |
+| the object shows what it should   | nothing                                         |
+| it shows something else           | updates it                                      |
+| there is none yet                 | creates it, and records its id                  |
+| it is gone                        | creates another, and records the new id         |
+| the target fails, or says to wait | records that, and it is tried again later       |
+| the target refuses                | records that, and a person has to look          |
+| an attempt was cut off            | [finds out first](#when-an-attempt-was-cut-off) |
+
+A delivery that failed is a result like any other: the method succeeds, and the
+item's note says `behind` or `stuck`. The method fails only when it could not
+record the result.
+
+## Settings
+
+| Setting          | What it is                                                                                                                                                                                                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hosts`          | The only hosts it sends to.                                                                                                                                                                                                                                                      |
+| `secrets`        | [Vault references](#secrets), by name. For URLs and headers only.                                                                                                                                                                                                                |
+| `create`         | The request that makes an object: `method`, `url`, `headers` and `body`.                                                                                                                                                                                                         |
+| `update`         | The request that changes it. Its expressions can also read `id`.                                                                                                                                                                                                                 |
+| `find`           | Optional: a request that looks for an object by its marker, and `found`, which gives its id or null.                                                                                                                                                                             |
+| `whenUnsure`     | Needed without `find`: `resend` or `person`. See [below](#when-an-attempt-was-cut-off).                                                                                                                                                                                          |
+| `id`             | Where a reply to `create` has the object's id.                                                                                                                                                                                                                                   |
+| `gone`           | Whether a refused update means that the object is gone. True makes another, so be exact.                                                                                                                                                                                         |
+| `retryAfter`     | Optional: where a 429 says how many seconds to wait, if it has no `Retry-After` header.                                                                                                                                                                                          |
+| `reason`         | Optional: the target's own word for what went wrong. It is saved.                                                                                                                                                                                                                |
+| `text`           | What is done to every text of the content: `escape`, the characters that get a backslash, as one in the text then does too, and `longest`, where it is cut. In names inside it, all but letters, digits and `_` becomes `_`; of two names that end up the same, the last counts. |
+| `timeoutSeconds` | For each request, 10 at most.                                                                                                                                                                                                                                                    |
+| `allowHttp`      | Allows `http`, and only to this machine.                                                                                                                                                                                                                                         |
+
+`url`, `headers` and `body` are CEL over `content` and `marker`. `id`, `gone`,
+`retryAfter`, `reason` and `found` are CEL over the reply's `status`, `headers`
+and `body`, which is data when the reply is JSON. A `body` is data too: it is
+sent as JSON, so no text in it can break out.
+
+There are no defaults for where to send or what counts as gone.
+
+### Text from outside
+
+An incident's title may come from anybody. Every text in the content is cut,
+escaped and freed of characters that disguise text, before any expression sees
+it. Your settings can't skip that. Write what you do want as markup in the
+settings themselves, as `**` is below.
+
+### Discord, with a webhook
+
+```yaml
+# discord-webhook
+hosts: [discord.com]
+secrets:
+  webhook: ${{ vault.get(ops, discord-webhook) }}
+create:
+  method: POST
+  url: secrets.webhook + "?wait=true"
+  body: |
+    {
+      "content": "**" + content.title + "**\n" + content.state,
+      "allowed_mentions": {"parse": []},
+      "flags": 4
+    }
+update:
+  method: PATCH
+  url: secrets.webhook + "/messages/" + id
+  body: |
+    {
+      "content": "**" + content.title + "**\n" + content.state,
+      "allowed_mentions": {"parse": []},
+      "flags": 4
+    }
+id: body.id
+gone: status == 404 && body.code == 10008
+retryAfter: body.retry_after
+reason: string(body.code) + " " + body.message
+whenUnsure: resend
+text: { escape: '\*_~`|<>[]()#-@:', longest: 500 }
+```
+
+- `allowed_mentions` with an empty `parse` means that nobody is notified,
+  whatever a text says. Keep it in `update` as well: Discord goes back to its
+  own rules for an edit that lacks it.
+- `flags: 4` turns off link previews.
+- `gone` is only true for Discord's "unknown message" (10008). A webhook that
+  was deleted (10015) and a permission that was taken away (403) end up with a
+  person instead.
+- To notify people on purpose, name them in the settings:
+  `{"parse": [], "roles": ["<role id>"]}`, and write `<@&<role id>>` in
+  `content`.
+
+### Discord, with a bot
+
+A bot can look for its own messages, so an attempt that was cut off is settled
+without a duplicate or a person. It needs permission to send messages and to
+read the channel's history. Put in your channel's id and your bot's user id:
+
+```yaml
+# discord-bot
+hosts: [discord.com]
+secrets:
+  bot: ${{ vault.get(ops, discord-bot) }}
+create:
+  method: POST
+  url: '"https://discord.com/api/v10/channels/CHANNEL/messages"'
+  headers: { Authorization: '"Bot " + secrets.bot' }
+  body: |
+    {
+      "content": "**" + content.title + "**\n" + content.state + "\n-# " + marker,
+      "allowed_mentions": {"parse": []},
+      "flags": 4,
+      "nonce": marker,
+      "enforce_nonce": true
+    }
+update:
+  method: PATCH
+  url: '"https://discord.com/api/v10/channels/CHANNEL/messages/" + id'
+  headers: { Authorization: '"Bot " + secrets.bot' }
+  body: |
+    {
+      "content": "**" + content.title + "**\n" + content.state + "\n-# " + marker,
+      "allowed_mentions": {"parse": []},
+      "flags": 4
+    }
+find:
+  method: GET
+  url: '"https://discord.com/api/v10/channels/CHANNEL/messages?limit=100"'
+  headers: { Authorization: '"Bot " + secrets.bot' }
+  found: |
+    body.exists(m, m.author.id == "BOT" && m.content.contains(marker))
+      ? body.filter(m, m.author.id == "BOT" && m.content.contains(marker))[0].id
+      : null
+id: body.id
+gone: status == 404 && body.code == 10008
+retryAfter: body.retry_after
+reason: string(body.code) + " " + body.message
+text: { escape: '\*_~`|<>[]()#-@:', longest: 500 }
+```
+
+The small last line of each message is its marker, which `find` looks for. It
+checks the author, since anybody could copy the line.
+
+## When an attempt was cut off
+
+A process can be killed, or a connection can break, after the target made the
+object and before its id was recorded. The attempt itself is on record before
+anything is sent, so the next one knows. It first waits until nothing can still
+be on its way, up to 45 seconds. Then:
+
+- **The id is known:** the update is sent again, which changes nothing twice.
+- **With `find`:** it looks for the marker and takes over what it finds. If
+  looking fails, nothing is made.
+- **With `whenUnsure: resend`:** it makes another. This is _at least once_:
+  **there may be two objects.** Choose it when a message twice is better than
+  none.
+- **With `whenUnsure: person`:** it stops, the note says `stuck`, and somebody
+  [looks and says](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md#when-it-is-stuck)
+  what is there.
+
+A Discord webhook can't look anything up, so it is one of the last two. With a
+bot, Discord's own check of the `nonce` covers the first few minutes, and `find`
+the channel's newest 100 messages. If more than that came in between, a second
+message is possible.
+
+A target that couldn't be reached at all got nothing, and neither did one that
+answered 429 or another 4xx. A reply of 5xx, or none in time, may mean that the
+object was made.
+
+## Secrets
+
+Keep them in a vault, and refer to them in `secrets`. Only `url` and `headers`
+can read them. They are never saved: not in a record, a note or an error. A
+secret goes into a URL as it is, since it can be a whole URL. One with
+characters such as `/`, `?` or `#` in it belongs in a header.
+
+The secret may decide where a message goes, as a webhook's URL does. So `open`
+keeps a digest of each, and a run that brings another **sends nothing**. After
+you changed one on purpose, its owner says so with the settings as they are:
+
+```sh
+swamp vault put ops discord-webhook
+swamp data get discord settings-main --json   # content.settings
+swamp behavior run discord repin --input 'settings:json={...}'
+```
+
+Then `retry` what got stuck meanwhile, on the outputs ledger of each item.
+
+Whoever can `repin` decides where your messages go, so keep it for the owner.
+
+## Set it up
+
+```sh
+swamp extension pull @swamp/factory/output-http
+swamp vault put ops discord-webhook
+swamp behavior create @swamp/factory/output-http discord --global-arg ...
+swamp behavior run discord open
+```
+
+`open` saves the settings and sends nothing. Nothing is delivered before it, and
+the output goes only by those settings until somebody calls `repin`.
+
+### The workflows
+
+The first shows what one item should. Your process starts it when the item
+[enters a state](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md#your-process).
+By then the item has moved, so nothing here can hold it up. `swamp serve` looks
+for such changes about every 30 seconds.
+
+```yaml
+# outputs
+trigger:
+  signal:
+    key: item-changed
+    scope: item
+    inputs:
+      item: ${{ signal.payload.item }}
+inputs:
+  type: object
+  properties:
+    item: { type: string }
+  required: [item]
+jobs:
+  - name: prepare
+    steps:
+      - name: prepare
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/outputs"
+          behaviorName: ${{ inputs.item }}-outputs
+          methodName: prepare
+  - name: render
+    dependsOn:
+      - job: prepare
+        condition: { type: completed }
+    steps:
+      - name: open
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/outputs"
+          behaviorName: ${{ inputs.item }}-outputs
+          methodName: open
+          inputs:
+            settings:
+              purposes:
+                incident_message:
+                  output: { type: "@swamp/factory/output-http", name: discord }
+                  content: { title: item.title, state: item.state }
+      - name: render
+        dependsOn:
+          - step: open
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-outputs
+          methodName: render
+  - name: deliver
+    dependsOn:
+      - job: render
+        condition: { type: succeeded }
+    steps:
+      - name: deliver-${{ self.note.attributes.summary.purpose }}
+        forEach:
+          item: note
+          in: >-
+            ${{ data.query('modelName == "' + inputs.item + '"
+            && name.startsWith("note-outputs-")
+            && "summary" in attributes
+            && attributes.summary.state == "behind"') }}
+        task:
+          type: behavior
+          behavior: ${{ self.note.attributes.summary.output }}
+          methodName: deliver
+          inputs:
+            item: ${{ inputs.item }}
+            purpose: ${{ self.note.attributes.summary.purpose }}
+```
+
+The second runs on a schedule. It looks again at every item that moved in the
+last hour, in case a kill or a lost signal kept the first from running, and then
+delivers whatever is behind and due:
+
+```yaml
+# outputs-again
+trigger:
+  schedule: "*/5 * * * *"
+jobs:
+  - name: prepare
+    steps:
+      - name: prepare-${{ self.moved.modelName }}
+        forEach:
+          item: moved
+          in: >-
+            ${{ data.query('modelType == "@swamp/factory/item"
+            && modelName.startsWith("incident-") && name == "_lifecycle"
+            && timestamp(createdAt) > timestamp("' + run.startedAt + '")
+            - duration("1h")') }}
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/outputs"
+          behaviorName: ${{ self.moved.modelName }}-outputs
+          methodName: prepare
+  - name: open
+    dependsOn:
+      - job: prepare
+        condition: { type: completed }
+    steps:
+      - name: open-${{ self.moved.modelName }}
+        forEach:
+          item: moved
+          in: >-
+            ${{ data.query('modelType == "@swamp/factory/item"
+            && modelName.startsWith("incident-") && name == "_lifecycle"
+            && timestamp(createdAt) > timestamp("' + run.startedAt + '")
+            - duration("1h")') }}
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/outputs"
+          behaviorName: ${{ self.moved.modelName }}-outputs
+          methodName: open
+          inputs:
+            settings:
+              purposes:
+                incident_message:
+                  output: { type: "@swamp/factory/output-http", name: discord }
+                  content: { title: item.title, state: item.state }
+  - name: render
+    dependsOn:
+      - job: open
+        condition: { type: completed }
+    steps:
+      - name: render-${{ self.moved.modelName }}
+        forEach:
+          item: moved
+          in: >-
+            ${{ data.query('modelType == "@swamp/factory/item"
+            && modelName.startsWith("incident-") && name == "_lifecycle"
+            && timestamp(createdAt) > timestamp("' + run.startedAt + '")
+            - duration("1h")') }}
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/outputs"
+          behaviorName: ${{ self.moved.modelName }}-outputs
+          methodName: render
+  - name: deliver
+    dependsOn:
+      - job: render
+        condition: { type: completed }
+    steps:
+      - name: deliver-${{ self.note.modelName }}-${{ self.note.attributes.summary.purpose }}
+        forEach:
+          item: note
+          in: >-
+            ${{ data.query('modelType == "@swamp/factory/item"
+            && name.startsWith("note-outputs-")
+            && "summary" in attributes
+            && attributes.summary.state == "behind"
+            && (attributes.summary.nextAt == null
+            || attributes.summary.nextAt < "' + run.startedAt + '")') }}
+        task:
+          type: behavior
+          behavior: ${{ self.note.attributes.summary.output }}
+          methodName: deliver
+          inputs:
+            item: ${{ self.note.modelName }}
+            purpose: ${{ self.note.attributes.summary.purpose }}
+```
+
+Both may run at once, and as often as you like: an output does one thing at a
+time, and what is delivered is not sent again.
+
+Give both the same settings for `open`. Where they differ, whichever comes
+second is refused.
+
+## Who may run it
+
+Whoever may run `open` or `repin` on the output decides where it sends, and
+whoever may do so on an outputs ledger decides what it says. Keep both for the
+owner. Give people `retry` on the ledgers at most.
+
+When sign-in is on under `swamp serve`, `service:lifecycle-trigger` needs
+`signal` on the workflow, or nothing is sent until the schedule finds it:
+
+```sh
+swamp access grant create --subject service:lifecycle-trigger --allow signal --on workflow:outputs
+```
+
+With `--steps-require-explicit-grant` the workflows' steps need grants too. A
+run that a signal started acts as `service:signal-trigger`, not as the trigger
+that sent it, and a scheduled one as `service:scheduler`:
+
+```sh
+# grants
+swamp access grant create --subject service:lifecycle-trigger --allow signal --on workflow:outputs
+swamp access grant create --subject service:signal-trigger --allow run --on behavior:discord --methods deliver
+swamp access grant create --subject service:signal-trigger --allow run --on 'behavior:incident-*' --methods prepare,open,render,begin,record,show,advance,note
+swamp access grant create --subject service:signal-trigger --allow run --on 'behavior:@swamp/factory/outputs' --methods prepare,open
+swamp access grant create --subject service:scheduler --allow run --on behavior:discord --methods deliver
+swamp access grant create --subject service:scheduler --allow run --on 'behavior:incident-*' --methods prepare,open,render,begin,record,show,advance,note
+swamp access grant create --subject service:scheduler --allow run --on 'behavior:@swamp/factory/outputs' --methods prepare,open
+```

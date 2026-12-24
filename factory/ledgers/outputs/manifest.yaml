@@ -1,0 +1,26 @@
+manifestVersion: 1
+name: "@swamp/factory/outputs"
+version: "2026.12.24.1"
+license: "AGPL-3.0-or-later"
+description: |
+  What an item shows outside, such as a message in a chat or a ticket, and
+  whether it does: delivered, behind, or stuck until somebody looks.
+
+  It works out what to show itself, from rules in its settings, and has every
+  attempt on record before anything is sent. The item never waits for a
+  delivery, and a failed one is tried again.
+
+  One of the parts for building your own factory on swamp. See the README for
+  its methods and settings.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - outputs.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - output
+platforms: []
+dependencies:
+  - "@swamp/factory/item"

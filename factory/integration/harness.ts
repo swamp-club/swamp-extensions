@@ -36,6 +36,16 @@ function environment(): Record<string, string> {
   };
 }
 
+/** A datastore that clones of a repo share, as `swamp datastore setup` takes it. */
+export type Shared =
+  | { readonly type: "filesystem"; readonly path: string }
+  | {
+    readonly type: string;
+    /** The extension's folder in this repository. */
+    readonly source: string;
+    readonly config: Readonly<Record<string, unknown>>;
+  };
+
 export interface Result {
   readonly ok: boolean;
   readonly stdout: string;
@@ -110,18 +120,60 @@ export class Repo {
   static async with(
     test: (repo: Repo) => Promise<void>,
     files?: Record<string, string>,
+    datastore?: Shared,
   ): Promise<void> {
     const repo = new Repo(await Deno.makeTempDir({ prefix: "factory-it-" }));
     try {
-      await repo.#setUp(files ?? await demo());
+      await repo.#setUp(files ?? await demo(), datastore);
       await test(repo);
     } finally {
       await Deno.remove(repo.dir, { recursive: true });
     }
   }
 
-  async #setUp(files: Record<string, string>): Promise<void> {
+  /**
+   * Runs `test` in another checkout of this repo, as `git clone` makes it. Only
+   * the vault's key and secrets come along besides, which a team hands on.
+   */
+  async clone(test: (repo: Repo) => Promise<void>): Promise<void> {
+    // So a behavior that a workflow makes later is known in every clone.
+    await this.must("datastore", "config", "migrate");
+    const clone = new Repo(await Deno.makeTempDir({ prefix: "factory-it-" }));
+    try {
+      await this.sh(
+        `tar -cf - --exclude ./.swamp . | tar -xf - -C '${clone.dir}'
+         mkdir -p '${clone.dir}/.swamp'
+         cp -R .swamp/secrets '${clone.dir}/.swamp/secrets'`,
+      );
+      await test(clone);
+    } finally {
+      await Deno.remove(clone.dir, { recursive: true });
+    }
+  }
+
+  async #share(shared: Shared): Promise<void> {
+    const setup = ["datastore", "setup"];
+    if ("path" in shared) {
+      await this.must(
+        ...[...setup, "filesystem", "--path", shared.path, "--format", "3"],
+      );
+    } else {
+      await this.must(
+        ...["extension", "source", "add", join(FACTORY, "..", shared.source)],
+      );
+      await this.must(
+        ...[...setup, "extension", shared.type, "--format", "3"],
+        ...["--config", JSON.stringify(shared.config)],
+      );
+    }
+  }
+
+  async #setUp(
+    files: Record<string, string>,
+    datastore?: Shared,
+  ): Promise<void> {
     await this.must("init", "--tool", "none");
+    if (datastore) await this.#share(datastore);
     const models = join(this.dir, "extensions/models");
     const lib = join(models, "_lib/factory");
     await Deno.mkdir(lib, { recursive: true });
@@ -153,11 +205,13 @@ export class Repo {
         "ledgers/plan",
         "ledgers/lease",
         "ledgers/signals",
+        "ledgers/outputs",
         "slots/checker-command",
         "slots/checker-lens",
         "slots/decider-rules",
         "slots/decider-method",
         "slots/source-payload",
+        "slots/output-http",
         "workflows",
       ]
     ) {

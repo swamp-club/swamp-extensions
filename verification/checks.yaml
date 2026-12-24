@@ -113,6 +113,19 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
+      - dir: factory/ledgers/outputs
+        triggers: [factory/ledgers/outputs/, factory/_shared/, factory/ledgers/item/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
+      # Its tests answer it from a server on this machine.
+      - dir: factory/slots/output-http
+        triggers: [factory/slots/output-http/, factory/_shared/, factory/ledgers/item/, factory/ledgers/outputs/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env --allow-net=127.0.0.1
       - dir: factory/slots/source-payload
         triggers: [factory/slots/source-payload/, factory/_shared/, factory/ledgers/item/]
         vars:

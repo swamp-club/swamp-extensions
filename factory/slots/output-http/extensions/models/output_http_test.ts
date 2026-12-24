@@ -1,0 +1,531 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+import { assert, assertEquals, assertRejects } from "@std/assert";
+import {
+  assertOutputConformance,
+  OutputHost,
+  Outside,
+} from "../../../../_shared/testing/output_conformance.ts";
+import type { LedgerModel } from "../../../../_shared/testing/ledger_host.ts";
+import { errorCodeOf } from "./_lib/factory/errors.ts";
+import { model as typed } from "./output_http.ts";
+
+const model = typed as unknown as LedgerModel;
+
+type Handler = (request: Request) => Response | Promise<Response>;
+
+/** Serves on a free port while `test` runs. */
+async function serving(
+  handler: Handler,
+  test: (host: string) => Promise<void>,
+): Promise<void> {
+  const server = Deno.serve(
+    {
+      port: 0,
+      hostname: "127.0.0.1",
+      onListen() {},
+      // A reply that breaks off on purpose is no news.
+      onError: () => new Response(null, { status: 500 }),
+    },
+    handler,
+  );
+  try {
+    await test(`127.0.0.1:${server.addr.port}`);
+  } finally {
+    await server.shutdown();
+  }
+}
+
+/** A reply that breaks off before it is complete. */
+const brokenOff = () =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"id":'));
+      },
+      pull(controller) {
+        controller.error(new Error("broken off"));
+      },
+    }),
+  );
+
+const SETTINGS = {
+  allowHttp: true,
+  create: {
+    method: "POST",
+    url: 'secrets.hook + "?wait=true"',
+    body: '{"text": content.text, "marker": marker}',
+  },
+  update: {
+    method: "PATCH",
+    url: 'secrets.hook + "/" + id',
+    body: '{"text": content.text}',
+  },
+  id: "body.id",
+  gone: "status == 404",
+  whenUnsure: "resend",
+  text: { escape: "*@<`", longest: 100 },
+};
+const FIND = {
+  method: "GET",
+  url: 'secrets.hook + "?marker=" + marker',
+  found: "body.found",
+};
+const to = (host: string, more: Record<string, unknown> = {}) => ({
+  ...SETTINGS,
+  hosts: [host],
+  secrets: { hook: `http://${host}/hook-SECRET` },
+  ...more,
+});
+
+/** An output about to deliver, to a server that answers like this. */
+async function ready(
+  settings: Record<string, unknown>,
+  title = "one",
+  content?: Record<string, string>,
+): Promise<OutputHost> {
+  const host = new OutputHost(
+    model,
+    settings,
+    content && {
+      message: { output: { type: typed.type, name: "chat" }, content },
+    },
+  );
+  await host.run("open");
+  await host.openItem(title);
+  await host.want(title);
+  return host;
+}
+
+Deno.test("output-http: passes output@1", async () => {
+  const outsides = new Map<string, Outside>();
+  await serving(async (request) => {
+    const url = new URL(request.url);
+    const [, key, id] = url.pathname.split("/");
+    const outside = outsides.get(key)!;
+    const asked = ({ POST: "create", PATCH: "update", GET: "find" } as const)[
+      request.method as "POST" | "PATCH" | "GET"
+    ];
+    const given = asked === "find"
+      ? { marker: url.searchParams.get("marker")! }
+      : await request.json();
+    const reply = await outside.handle(asked, { ...given, id });
+    if (reply.isLost) return brokenOff();
+    return Response.json(
+      asked === "find" ? { found: reply.id ?? null } : { id: reply.id },
+      {
+        status: reply.status,
+        headers: reply.seconds ? { "retry-after": String(reply.seconds) } : {},
+      },
+    );
+  }, async (host) => {
+    const own = (outside: Outside, more: Record<string, unknown>) => {
+      const key = crypto.randomUUID();
+      outsides.set(key, outside);
+      return to(host, { secrets: { hook: `http://${host}/${key}` }, ...more });
+    };
+    // The first settings bring the first outside; the same case, other secret.
+    await assertOutputConformance({
+      model,
+      settings: (outside, whenUnsure) =>
+        whenUnsure === "find"
+          ? own(outside, { whenUnsure: undefined, find: FIND })
+          : own(outside, { whenUnsure }),
+      otherSettings: (outside) => own(outside, { timeoutSeconds: 3 }),
+      badSettings: [
+        {},
+        to(host, { hosts: [] }),
+        to(host, { whenUnsure: undefined }),
+        to(host, { id: "body." }),
+        to(host, { id: "nothing.id" }),
+        to(host, { create: { ...SETTINGS.create, body: "secrets.hook" } }),
+        to(host, { create: { ...SETTINGS.create, url: "id" } }),
+        to(host, { timeoutSeconds: 60 }),
+        to(host, { token: "abc" }),
+      ],
+    });
+  });
+});
+
+Deno.test("output-http: other secrets send nothing, until its owner repins", async () => {
+  const asked: string[] = [];
+  await serving((request) => {
+    asked.push(new URL(request.url).pathname);
+    return Response.json({ id: "1" });
+  }, async (server) => {
+    const own = to(server);
+    const host = await ready(own);
+    for (
+      const secrets of [
+        { hook: `http://${server}/hook-THEIRS` },
+        { hook: own.secrets.hook, extra: "x" },
+        {},
+      ]
+    ) {
+      host.settings = { ...own, secrets };
+      const { result, reason } = await host.deliver();
+      assertEquals([result, asked], ["refused", []]);
+      assert(reason?.includes("not the ones it was opened with"), reason);
+      assertEquals(host.note().state, "stuck");
+      const error = await assertRejects(() => host.run("open"), Error);
+      assertEquals(errorCodeOf(error.message), "already_open");
+      await host.outputs.run({
+        method: "retry",
+        arguments: { purpose: "message" },
+      });
+    }
+    // Changed on purpose, so the owner says so.
+    host.settings = { ...own, secrets: { hook: `http://${server}/rotated` } };
+    const { secrets: _, ...settings } = own;
+    await host.run("repin", { settings });
+    assertEquals((await host.deliver()).result, "created");
+    assertEquals(asked, ["/rotated"]);
+    // The last secret does not work any more either.
+    await host.want("two");
+    host.settings = own;
+    assertEquals((await host.deliver()).result, "refused");
+    assertEquals(asked, ["/rotated"]);
+    const saved = JSON.stringify([...host.records, ...host.outputs.data]);
+    assert(!/SECRET|THEIRS|rotated/.test(saved), "a secret was saved");
+  });
+});
+
+Deno.test("output-http: a kill while opening leaves no way in for other secrets", async () => {
+  await serving(() => Response.json({ id: "1" }), async (server) => {
+    for (let after = 1; after <= 2; after++) {
+      const host = new OutputHost(model, to(server));
+      host.killAfter = after;
+      await assertRejects(() => host.run("open"));
+      host.killAfter = Infinity;
+      host.isDead = false;
+      host.settings = to(server, { secrets: { hook: `http://${server}/x` } });
+      await assertRejects(() => host.run("open"), Error, "other secrets");
+      host.settings = to(server);
+      await host.run("open");
+    }
+  });
+});
+
+Deno.test("output-http: a repin that is cut off sends nothing", async () => {
+  let asked = 0;
+  await serving(() => {
+    asked++;
+    return Response.json({ id: "1" });
+  }, async (server) => {
+    const own = to(server);
+    const changed = { ...own, secrets: { hook: `http://${server}/new` } };
+    const { secrets: _, ...settings } = own;
+    for (let after = 1; after <= 2; after++) {
+      const host = await ready(own);
+      host.settings = changed;
+      host.killAfter = after;
+      await assertRejects(() => host.run("repin", { settings }));
+      host.killAfter = Infinity;
+      host.isDead = false;
+      for (const either of [own, changed]) {
+        host.settings = either;
+        assertEquals((await host.deliver()).result !== "created", true);
+      }
+      assertEquals(asked, 0);
+      host.settings = changed;
+      await host.run("repin", { settings });
+      await host.outputs.run({
+        method: "retry",
+        arguments: { purpose: "message" },
+      });
+      assertEquals((await host.deliver()).result, "created");
+      asked = 0;
+    }
+  });
+});
+
+Deno.test("output-http: text from outside is never markup, wherever it stands", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const paths: string[] = [];
+  await serving(async (request) => {
+    bodies.push(await request.json());
+    paths.push(new URL(request.url).pathname);
+    return Response.json({ id: "1" });
+  }, async (server) => {
+    const title = "@everyone *hi* <@1> \u202egnp.exe \u0000end";
+    const host = await ready(
+      to(server, {
+        create: {
+          method: "POST",
+          url: 'secrets.hook + "/" + content.text',
+          body:
+            '{"text": "**" + content.text + "**", "deep": content.deep, "keys": content.deep.map(k, k)}',
+        },
+      }),
+      title,
+      { text: "item.title", deep: '{"a @b": ["*x*", 1, true, null]}' },
+    );
+    assertEquals((await host.deliver()).result, "created");
+    const safe = "\\@everyone \\*hi\\* \\<\\@1> gnp.exe end";
+    assertEquals(bodies, [{
+      text: `**${safe}**`,
+      deep: { a__b: ["\\*x\\*", 1, true, null] },
+      keys: ["a__b"],
+    }]);
+    assertEquals(paths, [`/hook-SECRET/${encodeURIComponent(safe)}`]);
+  });
+});
+
+Deno.test("output-http: a long text is cut, and never inside an escape", async () => {
+  const texts: string[] = [];
+  await serving(async (request) => {
+    texts.push((await request.json()).text);
+    return Response.json({ id: "1" });
+  }, async (server) => {
+    for (
+      const title of [
+        "\\*x",
+        "*".repeat(80),
+        `a${"*".repeat(80)}`,
+        "😀".repeat(80),
+      ]
+    ) {
+      const host = await ready(
+        to(server, { text: { escape: "*", longest: 20 } }),
+        title,
+      );
+      assertEquals((await host.deliver()).result, "created");
+    }
+    assertEquals(texts, [
+      // Its own backslash cannot free the star.
+      "\\\\\\*x",
+      `${"\\*".repeat(9)}…`,
+      `a${"\\*".repeat(9)}…`,
+      `${"😀".repeat(9)}…`,
+    ]);
+  });
+});
+
+Deno.test("output-http: it sends only where the settings allow", async () => {
+  let asked = 0;
+  await serving(() => {
+    asked++;
+    return Response.json({ id: "1" });
+  }, async (server) => {
+    const refused = async (more: Record<string, unknown>, reason: string) => {
+      const host = await ready(to(server, more));
+      const delivery = await host.deliver();
+      assertEquals(delivery.result, "refused");
+      assert(delivery.reason?.includes(reason), delivery.reason);
+    };
+    await refused({ hosts: ["discord.com"] }, "not in hosts");
+    await refused({ allowHttp: false }, "must be https");
+    const url = (url: string) => ({
+      create: { ...SETTINGS.create, url: JSON.stringify(url) },
+    });
+    await refused({
+      hosts: ["example.com"],
+      ...url("http://example.com/"),
+    }, "must be https");
+    await refused(url(`http://a:b@${server}/`), "must not hold a login");
+    // The usual port may be named. These tests may not reach this host, so it
+    // fails after the hosts were compared, and sends nothing.
+    const usual = await ready(
+      to(server, { hosts: ["localhost:80"], ...url("http://localhost/") }),
+    );
+    const { reason } = await usual.deliver();
+    assert(reason && !reason.includes("not in hosts"), reason);
+    await refused(url("nowhere"), "gives no URL");
+    await refused(url("file:///etc/passwd"), "must be https");
+    assertEquals(asked, 0);
+  });
+});
+
+Deno.test("output-http: a redirect is not followed", async () => {
+  const paths: string[] = [];
+  await serving((request) => {
+    const { pathname } = new URL(request.url);
+    paths.push(pathname);
+    return pathname === "/elsewhere"
+      ? Response.json({ id: "1" })
+      : new Response(null, {
+        status: 307,
+        headers: { location: "/elsewhere" },
+      });
+  }, async (server) => {
+    const host = await ready(to(server));
+    const { result, reason } = await host.deliver();
+    assertEquals([result, reason], ["refused", "create: status 307"]);
+    assertEquals(paths, ["/hook-SECRET"]);
+  });
+});
+
+Deno.test("output-http: how each reply is taken", async () => {
+  let reply: Handler = () => Response.json({ id: "1" });
+  await serving((request) => reply(request), async (server) => {
+    const first = async (
+      answer: Handler,
+      more = {},
+    ): Promise<Record<string, unknown>> => {
+      reply = answer;
+      const host = await ready(to(server, { timeoutSeconds: 0.3, ...more }));
+      const { result, reason } = await host.deliver();
+      const { state, unsure, nextAt } = host.note();
+      const wait = nextAt
+        ? Math.round((+new Date(String(nextAt)) - Date.now()) / 1000)
+        : null;
+      return { result, reason, state, unsure, wait };
+    };
+    const later = { result: "failed", state: "behind" };
+    const over = { result: "refused", state: "stuck", wait: null };
+    const status = (status: number, headers = {}, body: unknown = {}) => () =>
+      Response.json(body, { status, headers });
+
+    assertEquals(await first(status(500)), {
+      ...later,
+      reason: "create: status 500",
+      unsure: true,
+      wait: 60,
+    });
+    assertEquals(await first(status(401, {}, { message: "bad" })), {
+      ...over,
+      reason: "create: status 401",
+      unsure: false,
+    });
+    assertEquals(
+      await first(status(400, {}, { message: "too long" }), {
+        reason: "body.message",
+      }),
+      { ...over, reason: "create: status 400, too long", unsure: false },
+    );
+    // A bad reply where the settings expect more says no less.
+    assertEquals(
+      (await first(status(400), { reason: "body.message" })).reason,
+      "create: status 400",
+    );
+    const limited = { ...later, reason: "create: status 429", unsure: false };
+    assertEquals(await first(status(429, { "retry-after": "90" })), {
+      ...limited,
+      wait: 90,
+    });
+    assertEquals(
+      await first(status(429, {}, { retry_after: 64.6 }), {
+        retryAfter: "body.retry_after",
+      }),
+      { ...limited, wait: 65 },
+    );
+    assertEquals(
+      (await first(
+        status(429, {
+          "retry-after": new Date(Date.now() + 120_000).toUTCString(),
+        }),
+      )).wait as number > 110,
+      true,
+    );
+    for (const bad of ["-5", "soon", ""]) {
+      assertEquals(await first(status(429, { "retry-after": bad })), {
+        ...limited,
+        wait: 60,
+      });
+    }
+    assertEquals(await first(status(429, { "retry-after": "99999999" })), {
+      ...limited,
+      wait: 86_400,
+    });
+    assertEquals(
+      await first(() => new Response("<html>made</html>")),
+      {
+        ...over,
+        reason: "the target made an object and its answer has no id",
+        unsure: true,
+      },
+    );
+    assertEquals(await first(brokenOff), {
+      ...later,
+      reason: "create: the reply was cut off",
+      unsure: true,
+      wait: 60,
+    });
+    assertEquals(
+      await first(() => new Response("x".repeat(1_100_000))),
+      {
+        ...later,
+        reason: "create: the reply was cut off",
+        unsure: true,
+        wait: 60,
+      },
+    );
+    assertEquals(
+      await first(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return Response.json({ id: "1" });
+      }),
+      {
+        ...later,
+        reason: "create: no reply within 0.3 seconds",
+        unsure: true,
+        wait: 60,
+      },
+    );
+  });
+});
+
+Deno.test("output-http: a target that cannot be reached got nothing", async () => {
+  const free = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+  const { port } = free.addr;
+  free.close();
+  const host = await ready(
+    to(`127.0.0.1:${port}`, { whenUnsure: "person" }),
+  );
+  const { result, reason } = await host.deliver();
+  assertEquals([result, reason], [
+    "failed",
+    "create: the target cannot be reached",
+  ]);
+  assertEquals([host.note().state, host.note().unsure], ["behind", false]);
+  // So nobody is asked when it comes back.
+  host.wait();
+  assertEquals((await host.deliver()).result, "failed");
+});
+
+Deno.test("output-http: an answer to find that cannot be read makes nothing", async () => {
+  const asked: string[] = [];
+  let found: unknown = { found: null };
+  await serving((request) => {
+    asked.push(request.method);
+    return request.method === "GET" ? Response.json(found) : brokenOff();
+  }, async (server) => {
+    for (const bad of [{}, { found: "" }, { found: ["1"] }, "text"]) {
+      found = bad;
+      asked.length = 0;
+      const host = await ready(
+        to(server, { whenUnsure: undefined, find: FIND }),
+      );
+      await host.deliver();
+      host.wait();
+      assertEquals((await host.deliver()).result, "refused");
+      assertEquals([asked, host.note().unsure], [["POST", "GET"], true]);
+    }
+  });
+});
+
+Deno.test("output-http: one limit holds back every item for a while", async () => {
+  let asked = 0;
+  await serving(() => {
+    asked++;
+    return Response.json({}, { status: 429, headers: { "retry-after": "60" } });
+  }, async (server) => {
+    const host = await ready(to(server), "one", { text: "item.title" });
+    await host.deliver();
+    const { result, reason } = await host.deliver("message");
+    assertEquals([result, asked], ["nothing", 1]);
+    assert(reason?.includes("not asked before"), reason);
+  });
+});
