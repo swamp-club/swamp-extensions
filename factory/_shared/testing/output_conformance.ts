@@ -128,7 +128,6 @@ export class OutputHost extends SlotHost {
     purposes?: Record<string, unknown>,
   ) {
     super(NAME, { model: mortal(model, () => this), settings });
-    this.item.settings = { noteSources: [outputs.type] };
     this.type = model.type;
     const { type } = this;
     this.outputs = new LedgerHost(

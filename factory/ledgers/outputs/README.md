@@ -156,7 +156,8 @@ export const extension = {
 };
 ```
 
-The item takes notes from this ledger only if it is created with
+This needs `@swamp/factory/item` 2026.12.24.1 or later, which takes notes from
+this ledger by itself. An older item takes them only if it is created with
 `noteSources: ["@swamp/factory/outputs"]`.
 
 If content depends on a ledger's note, such as how many alerts are firing, run

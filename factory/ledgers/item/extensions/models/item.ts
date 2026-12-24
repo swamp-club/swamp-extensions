@@ -52,6 +52,8 @@ const KIT_LEDGERS = [
   "@swamp/factory/evidence",
   "@swamp/factory/decision",
   "@swamp/factory/plan",
+  "@swamp/factory/signals",
+  "@swamp/factory/outputs",
 ];
 
 /** The kit's one ledger per resource, not per item: named `lease-<resource>`. */
@@ -160,7 +162,8 @@ async function sourcesOf(
   // Not the creation settings: a run by type can bring its own.
   const team = stored ? SourcesSchema.parse(stored) : undefined;
   return {
-    noteSources: [...KIT_LEDGERS, ...(team?.noteSources ?? [])],
+    // Once each: an item may have saved a type before it was the kit's.
+    noteSources: [...new Set([...KIT_LEDGERS, ...(team?.noteSources ?? [])])],
     leases: team?.leases ?? [],
   };
 }
@@ -287,7 +290,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.23.6",
+  version: "2026.12.24.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -310,6 +313,11 @@ export const model = {
     toVersion: "2026.12.23.6",
     description:
       "leases lists the leases it takes notes from, none by default, which reserves names that start with lease-",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.1",
+    description:
+      "Takes notes from @swamp/factory/signals and @swamp/factory/outputs, which reserves the names signals and outputs: a ledger of your own with either name must get another. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

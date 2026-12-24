@@ -566,9 +566,10 @@ these conditions for you are planned.
 - **List your own ledgers.** An item takes notes only from its ledgers: the
   kit's, and the types in the `noteSources` you create it with, such as
   `["@local/approval"]`. A ledger writes only its own note, so it must be named
-  `<item>-<ledger>`, and `findings`, `evidence` and `decision` are names only
-  the kit's own ledgers can use. A note from a person, an agent or a workflow
-  step is refused.
+  `<item>-<ledger>`. Only the kit's own ledgers can use the names `findings`,
+  `evidence`, `decision`, `plan`, `signals`, `outputs`, `lease` and any that
+  start with `lease-`. A note from a person, an agent or a workflow step is
+  refused.
 - **Limit who can run the parts directly.** Anyone who can run a ledger's
   `record` can make a claim there, under any checker's name. Under
   `swamp serve`, grant people `run` on your workflows and not on the item or its

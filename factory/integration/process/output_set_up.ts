@@ -252,9 +252,7 @@ export class Incidents {
   }
 
   create(item: string): Promise<void> {
-    return this.repo.create("@swamp/factory/item", item, {
-      noteSources: ["@swamp/factory/outputs"],
-    });
+    return this.repo.create("@swamp/factory/item", item);
   }
 
   /** An open incident. Nothing is shown yet. */

@@ -277,6 +277,10 @@ Deno.test("item: only its own ledgers may write a note", async () => {
     from(kit, "wi-2-findings"),
     from("@local/approval", "wi-1-decision", "decision"),
     from("@local/approval", "wi-1-plan", "plan"),
+    from("@local/approval", "wi-1-signals", "signals"),
+    from("@local/approval", "wi-1-outputs", "outputs"),
+    from("@swamp/factory/signals", "wi-2-signals", "signals"),
+    from("@swamp/factory/outputs", "wi-1-signals", "signals"),
   ];
   for (const run of refusals) await refused(run, "note_source_refused");
   assertEquals(item.noteOf("findings", "plan"), undefined);
@@ -284,6 +288,8 @@ Deno.test("item: only its own ledgers may write a note", async () => {
   await from("@swamp/factory/evidence", "wi-1-evidence", "evidence");
   await from("@swamp/factory/decision", "wi-1-decision", "decision");
   await from("@swamp/factory/plan", "wi-1-plan", "plan");
+  await from("@swamp/factory/signals", "wi-1-signals", "signals");
+  await from("@swamp/factory/outputs", "wi-1-outputs", "outputs");
   await from("@local/approval", "wi-1-approval", "approval");
 });
 
@@ -312,6 +318,8 @@ Deno.test("item: a run cannot bring its own note sources", async () => {
     "@swamp/factory/evidence",
     "@swamp/factory/decision",
     "@swamp/factory/plan",
+    "@swamp/factory/signals",
+    "@swamp/factory/outputs",
     "@local/mine",
   ]);
 
@@ -323,6 +331,32 @@ Deno.test("item: a run cannot bring its own note sources", async () => {
   assertEquals(await allowed(old, "@local/mine", "mine"), false);
   assertEquals(old.data.has("settings-main"), false);
   assertEquals(await allowed(old, "@swamp/factory/findings", "findings"), true);
+});
+
+Deno.test("item: one opened before the kit had a ledger takes its notes too", async () => {
+  // The signals ledger names its own type when it opens an item.
+  const signals = "@swamp/factory/signals";
+  const item = new RealItem("wi-1", {
+    noteSources: ["@local/approval", signals],
+  });
+  await item.run("open", { title: "t" });
+  assertEquals(item.data.get("settings-main")?.noteSources, [
+    "@local/approval",
+    signals,
+  ]);
+  const subject = await item.advance("event", "v1");
+  for (
+    const [type, source] of [
+      [signals, "signals"],
+      ["@swamp/factory/outputs", "outputs"],
+      ["@local/approval", "approval"],
+    ]
+  ) {
+    await leave(item, { source, subject }, type);
+  }
+  await item.run("show");
+  const sources = item.data.get("view-main")?.noteSources as string[];
+  assertEquals(sources.filter((type) => type === signals), [signals]);
 });
 
 Deno.test("item: a note source is written as swamp writes a type", () => {

@@ -31,7 +31,7 @@ const purpose = (more: Record<string, unknown> = {}) => ({
 const SETTINGS = { purposes: { message: purpose() } };
 
 function openedItem(name = "wi-1", title = "version 0"): RealItem {
-  const item = new RealItem(name, { noteSources: [model.type] });
+  const item = new RealItem(name);
   item.data.set("item-main", {
     title,
     fields: {},

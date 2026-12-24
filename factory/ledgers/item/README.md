@@ -20,6 +20,10 @@ swamp behavior run acme-42 open --input title="Fix the login page"
 
 `acme-42` needs a process that selects it. The factory README has one to copy.
 
+Use swamp 20261224.003533.0 or later. Before the fix for
+[swamp-club#6370](https://swamp-club.com/lab/6370), a run killed while it used
+an item for the first time could leave a name that no run accepts.
+
 ## Methods
 
 | Method      | What it does                                                                                                                                    |
@@ -64,8 +68,9 @@ globalArguments:
 
 Gates believe what notes say, so the item takes them only from its ledgers. The
 kit's `@swamp/factory/findings`, `@swamp/factory/evidence`,
-`@swamp/factory/decision` and `@swamp/factory/plan` always count. List your own
-ledger types in `noteSources`, in lowercase, as swamp shows them:
+`@swamp/factory/decision`, `@swamp/factory/plan`, `@swamp/factory/signals` and
+`@swamp/factory/outputs` always count. List your own ledger types in
+`noteSources`, in lowercase, as swamp shows them:
 
 ```yaml
 globalArguments:
@@ -87,10 +92,12 @@ globalArguments:
 
 It takes their notes only from `@swamp/factory/lease`, and from no other lease.
 
-The names `findings`, `evidence`, `decision`, `plan`, `lease` and any that start
-with `lease-` belong to the kit, so another type cannot write under them even if
-you list it. To use a ledger of your own in place of one of them, give it
-another name and have your gates read that note.
+The names `findings`, `evidence`, `decision`, `plan`, `signals`, `outputs`,
+`lease` and any that start with `lease-` belong to the kit, so another type
+cannot write under them even if you list it. To use a ledger of your own in
+place of one of them, give it another name and have your gates read that note.
+`signals` and `outputs` became the kit's in 2026.12.24.1: from then on, a ledger
+of your own with either name is refused until you rename it.
 
 The item saves both lists when it is opened, or at its next `advance` if it has
 none yet. Changing its settings afterwards does nothing until `repin` runs,

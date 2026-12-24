@@ -192,13 +192,15 @@ Deno.test("a process that lists repin can take new note sources", async () => {
     await repo.run(ledger, "decide", decide);
 
     // A listed type still cannot write as one of the kit's ledgers.
-    await repo.create("@demo/approval", `${item}-findings`);
-    await repo.refused(
-      `${item}-findings`,
-      "decide",
-      { ...decide, source: "findings" },
-      "is the name of the kit's own ledger",
-    );
-    assertEquals(await hasNote(repo, item, "note-findings-plan"), false);
+    for (const source of ["findings", "signals", "outputs"]) {
+      await repo.create("@demo/approval", `${item}-${source}`);
+      await repo.refused(
+        `${item}-${source}`,
+        "decide",
+        { ...decide, source },
+        "is the name of the kit's own ledger",
+      );
+      assertEquals(await hasNote(repo, item, `note-${source}-plan`), false);
+    }
   }, { ...files, "process.ts": listed });
 });

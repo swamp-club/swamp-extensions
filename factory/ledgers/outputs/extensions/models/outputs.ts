@@ -487,7 +487,13 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
+  upgrades: [{
+    toVersion: "2026.12.24.2",
+    description:
+      "Nothing changes here; the README says which item takes its notes by itself",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     state: kept("What each purpose should show, and does", StateSchema),
