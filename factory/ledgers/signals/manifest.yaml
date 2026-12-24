@@ -1,0 +1,26 @@
+manifestVersion: 1
+name: "@swamp/factory/signals"
+version: "2026.12.23.1"
+license: "AGPL-3.0-or-later"
+description: |
+  What came in for an item from outside: its events, each signal they are about,
+  and whether it is firing or resolved.
+
+  It opens the item for the first event, and writes a note that says whether
+  anything is still firing, for your gates and deciders to read. The same event
+  again changes nothing, so nothing is decided twice.
+
+  One of the parts for building your own factory on swamp. See the README for
+  its methods and settings.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - signals.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - signals
+platforms: []
+dependencies:
+  - "@swamp/factory/item"

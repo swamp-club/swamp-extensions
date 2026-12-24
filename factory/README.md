@@ -11,12 +11,13 @@ one your team actually runs.
 
 **Slots do the work. Ledgers keep the score.** Your process ties them together.
 
-> **Status.** Ready: the **item**, **findings**, **evidence** and **decision**
-> ledgers; the **checker** slot with a command and an AI reviewer; the
+> **Status.** Ready: the **item**, **signals**, **plan**, **findings**,
+> **evidence**, **decision** and **lease** ledgers; the **source** slot for any
+> webhook; the **checker** slot with a command and an AI reviewer; the
 > **decider** slot with your own rules or any behavior you have; and the
-> **verify** workflow. So are the `ledger@1`, `checker@1`, `decider@1` and
-> `process@1` suites. Every other `@swamp/factory/...` named below is planned,
-> and this page changes as each one lands.
+> **verify** workflow. So are the `ledger@1`, `source@1`, `checker@1`,
+> `decider@1` and `process@1` suites. Every other `@swamp/factory/...` named
+> below is planned, and this page changes as each one lands.
 
 ## Contents
 
@@ -47,7 +48,7 @@ Codex, a linter for your own tests), nothing else has to change.
 
 | Slot (the job)                | writes into | Ledger (the score) |
 | ----------------------------- | ----------- | ------------------ |
-| source: bring work in         | →           | item               |
+| source: bring work in         | →           | signals, item      |
 | worker: do the work           | →           | plan, evidence     |
 | checker: check it             | →           | findings, evidence |
 | decider: choose automatically | →           | decision           |
@@ -64,6 +65,7 @@ and takes **your rules** and **your data** on top.
 | Ledger          | Extension                    | Keeps                                                                                                         |
 | --------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | **item**        | `@swamp/factory/item`        | The thing being worked on: an issue, an incident, a request. Carries the notes other ledgers write for gates. |
+| **signals**     | `@swamp/factory/signals`     | What came in for an item from outside, such as alerts, and whether anything is still firing.                  |
 | **plan**        | `@swamp/factory/plan`        | How the work will be done, version by version. A changed plan voids the reviews of the last one.              |
 | **findings**    | `@swamp/factory/findings`    | Problems found about something, with severity, who found them, and what was done about each.                  |
 | **evidence**    | `@swamp/factory/evidence`    | Facts about what happened: a check ran and passed, a PR was opened, a deploy succeeded.                       |
@@ -75,9 +77,9 @@ and takes **your rules** and **your data** on top.
 
 Those that are ready have their own pages: [item](ledgers/item/README.md),
 [plan](ledgers/plan/README.md), with a process to copy,
-[findings](ledgers/findings/README.md), [evidence](ledgers/evidence/README.md),
-[decision](ledgers/decision/README.md) and [lease](ledgers/lease/README.md),
-with a stage to copy.
+[signals](ledgers/signals/README.md), [findings](ledgers/findings/README.md),
+[evidence](ledgers/evidence/README.md), [decision](ledgers/decision/README.md)
+and [lease](ledgers/lease/README.md), with a stage to copy.
 
 Every ledger:
 
@@ -170,7 +172,7 @@ the method and passes the slot's conformance suite can fill it.
 
 | Slot          | Contract      | Fillers in this folder                   | Other fillers that fit                           |
 | ------------- | ------------- | ---------------------------------------- | ------------------------------------------------ |
-| **source**    | `source@1`    | GitHub issues, swamp-club Lab            | Linear, Jira, alerts, schedules                  |
+| **source**    | `source@1`    | any webhook's payload, by settings       | GitHub issues, Linear, Jira, schedules           |
 | **worker**    | `worker@1`    | coding agent (Claude Code, Codex)        | scripts, HTTP calls, runbooks                    |
 | **checker**   | `checker@1`   | command (tests, lint), LLM lens reviewer | scanners, policy checks, community review lenses |
 | **decider**   | `decider@1`   | CEL rules, any behavior's method         | Jev, any classifier, both through a method       |
@@ -192,6 +194,32 @@ Every filler:
 
 Anything else a step needs to do, such as deploying, granting access or paging,
 is just a behavior method. It doesn't need a slot.
+
+### Sources
+
+One is ready: [`source-payload`](slots/source-payload/README.md) turns any
+webhook's payload into events on items, with settings to copy for Grafana, Axiom
+and Google Cloud alerts.
+
+To write your own, give a behavior an `open` method that saves its settings, a
+`repin` method that changes them, and these:
+
+1. `receive` takes a `payload` that was already verified, marked as data
+   (`.meta({ data: true })`), and a `delivery` to save the result under. It
+   refuses a payload it can't read all of, and saves nothing of it. It calls
+   nothing, so accepted always means saved.
+2. Each event has an id, a signal, a status (`firing` or `resolved`) and a time.
+   The same id again adds nothing, but its item is listed all the same, since a
+   run that was killed may have told nobody.
+3. A signal keeps its item until the window after it resolved is over. Items are
+   named after the signal, never by a lookup.
+4. `resolve` marks an `item` as resolved because your process closed it, and
+   `undelivered` lists the items whose
+   [signals ledger](ledgers/signals/README.md) is behind.
+
+`assertSourceConformance` in `_shared/testing/` (`source@1`) checks all of it,
+also with the source killed before each of its writes. In this folder, `takeIn`
+in `_shared/slot_lib/` does everything but read the payload.
 
 ### Checkers
 
@@ -746,10 +774,10 @@ factory/
 - `FACTORY_STALE_READ_MINUTES=5 deno task test stale_read_test.ts` in
   `integration/` checks that notes and ledgers agree under load. It is off by
   default because it takes minutes.
-- A new ledger passes `ledger@1`, a checker `checker@1`, a decider `decider@1`
-  and a factory's process `process@1`. They are in `_shared/testing/` and will
-  move to `@swamp-club/swamp-testing`, so you can run them on your own
-  extensions too.
+- A new ledger passes `ledger@1`, a checker `checker@1`, a decider `decider@1`,
+  a source `source@1` and a factory's process `process@1`. They are in
+  `_shared/testing/` and will move to `@swamp-club/swamp-testing`, so you can
+  run them on your own extensions too.
 - Never change a ledger's fixed core or a slot's contract in place. A breaking
   change is a new contract version.
 - Shared code lives in `_shared/lib/` and is copied into each extension, as each

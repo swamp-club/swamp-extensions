@@ -40,6 +40,7 @@ export const SLOT_COPY_DIR = "extensions/models/_lib/factory_slot";
 const SLOT_FILES: Readonly<Record<string, readonly string[]>> = {
   checker: ["binding.ts", "checker.ts"],
   decider: ["decider.ts"],
+  source: ["expressions.ts", "source.ts"],
 };
 
 /** The folders whose children are extensions; `workflows` is one itself. */

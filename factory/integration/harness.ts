@@ -152,10 +152,12 @@ export class Repo {
         "ledgers/decision",
         "ledgers/plan",
         "ledgers/lease",
+        "ledgers/signals",
         "slots/checker-command",
         "slots/checker-lens",
         "slots/decider-rules",
         "slots/decider-method",
+        "slots/source-payload",
         "workflows",
       ]
     ) {

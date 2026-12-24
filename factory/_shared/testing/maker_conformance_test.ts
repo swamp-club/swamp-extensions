@@ -158,3 +158,27 @@ for (const [flaw, [model, rule]] of Object.entries(FLAWS)) {
     );
   });
 }
+
+Deno.test("ledger@1 of a maker: a repeat may change nothing, if it says so", async () => {
+  await assertRejects(
+    () =>
+      assertMakerConformance({
+        ...plans(plan as unknown as LedgerModel),
+        repeats: true,
+      }),
+    Error,
+    "repeat: an old version again changed something",
+  );
+});
+
+Deno.test("ledger@1 of a maker: the method it names must be there", async () => {
+  await assertRejects(
+    () =>
+      assertMakerConformance({
+        ...plans(plan as unknown as LedgerModel),
+        method: "record",
+      }),
+    Error,
+    'methods: there is no "record"',
+  );
+});

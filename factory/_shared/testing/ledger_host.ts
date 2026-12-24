@@ -114,11 +114,14 @@ export class LedgerHost {
     let die: (error: Error) => void = () => {};
     const killed = new Promise<never>((_, reject) => die = reject);
     let lost = false;
-    const runModel = async (options: {
-      definition: string;
+    const runModel = async ({ definition, name, ...call }: {
+      definition?: string;
+      name?: string;
       method: string;
       arguments?: Record<string, unknown>;
     }): Promise<RunModelResult> => {
+      // Called by type, a behavior is known by the name it is given.
+      const options = { definition: definition ?? name ?? "", ...call };
       this.called.push(`${options.definition}.${options.method}`);
       const result = await this.item.call(options, {
         modelType: this.model.type,

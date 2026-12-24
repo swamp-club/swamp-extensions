@@ -1,0 +1,28 @@
+manifestVersion: 1
+name: "@swamp/factory/source-payload"
+version: "2026.12.23.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Turns the payloads of any system, such as alerts from Grafana, Axiom or Google
+  Cloud, into events on items: the same event once, and the events of one alert
+  on one item.
+
+  Its settings say in CEL how to read a payload, so another sender needs no
+  code. It takes all of a payload or nothing, saves it before anything slow
+  runs, and never decides what to do about it.
+
+  Fills the source slot (`source@1`) of a factory you build on swamp. See the
+  README for settings and a workflow to copy.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - source_payload.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - source
+platforms: []
+dependencies:
+  - "@swamp/factory/item"
+  - "@swamp/factory/signals"

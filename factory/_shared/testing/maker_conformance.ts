@@ -41,6 +41,19 @@ export interface MakerCase {
   isBlocked(summary: Record<string, unknown>): boolean;
   /** The item to run against; an in-memory one when left out. */
   item?(name: string): SuiteItem;
+  /** The method that makes a version, when it is not `write`. */
+  method?: string;
+  /** Gives a new host what the ledger reads, such as another's records. */
+  prepare?(host: LedgerHost): void;
+  /**
+   * Set it when a version is something that happened, so an old one again is a
+   * repeat: it changes nothing, where a plan gone back to is a new round. The
+   * settings then say nothing about what opens a gate, so `stricterSettings`
+   * are only other ones.
+   */
+  repeats?: true;
+  /** Methods of the item it calls besides `note` and `advance`. */
+  calls?: readonly string[];
 }
 
 const ITEM = "wi-1";
@@ -72,6 +85,7 @@ export async function assertMakerConformance(test: MakerCase): Promise<void> {
     const item: SuiteItem = test.item?.(ITEM) ?? new FakeItem(ITEM);
     const name = ledgerInstanceName(ITEM, ledger);
     const host = new LedgerHost(model, name, settings, item);
+    test.prepare?.(host);
     const call = (method: string, args: Record<string, unknown> = {}) =>
       host.run({ method, arguments: args });
     const note = () => item.noteOf(ledger, kind);
@@ -92,7 +106,8 @@ export async function assertMakerConformance(test: MakerCase): Promise<void> {
   };
 
   // methods: the ones every caller can count on.
-  for (const name of ["open", "write", "show", "summary", "repin"]) {
+  const write = test.method ?? "write";
+  for (const name of ["open", write, "show", "summary", "repin"]) {
     assert(model.methods[name], `methods: there is no "${name}"`);
   }
   assertEquals(model.methods.show.kind, "read", "methods: show is not a read");
@@ -176,12 +191,22 @@ export async function assertMakerConformance(test: MakerCase): Promise<void> {
       "subject_not_current",
       "stale: the note about an old version was written again",
     );
+    assert((await judge(second)).ok);
+    const before = JSON.stringify([...host.data, note()]);
     await host.run(test.write(1));
-    assertEquals(
-      [parseSubject(note()?.subject ?? "").round, reviewed()],
-      [3, false],
-      "stale: going back to an old version brought its reviews back",
-    );
+    if (test.repeats) {
+      assertEquals(
+        [note()?.subject, reviewed(), JSON.stringify([...host.data, note()])],
+        [second, true, before],
+        "repeat: an old version again changed something",
+      );
+    } else {
+      assertEquals(
+        [parseSubject(note()?.subject ?? "").round, reviewed()],
+        [3, false],
+        "stale: going back to an old version brought its reviews back",
+      );
+    }
   }
 
   // lost: a crash can remove what a write saved and leave the item as it was.
@@ -280,7 +305,7 @@ export async function assertMakerConformance(test: MakerCase): Promise<void> {
     await tick();
     await call("repin", { settings: test.stricterSettings });
     assert(
-      test.isBlocked(summary("repin")),
+      test.repeats || test.isBlocked(summary("repin")),
       "repin: the note still follows the old rules",
     );
     assertEquals(
@@ -303,14 +328,16 @@ export async function assertMakerConformance(test: MakerCase): Promise<void> {
     assert(!test.isBlocked(summary("repin")), "repin: could not be undone");
     for (const called of host.called) {
       assert(
-        [`${ITEM}.note`, `${ITEM}.advance`].includes(called),
+        ["note", "advance", ...test.calls ?? []].some((method) =>
+          called === `${ITEM}.${method}`
+        ),
         `lock order: the ledger called ${called}`,
       );
     }
   }
 
   // note failure: the method fails too, and leaves no summary for a gate.
-  for (const method of ["write", "repin"]) {
+  for (const method of test.repeats ? ["write"] : ["write", "repin"]) {
     for (const nth of [1, 2]) {
       const { item, host, call, note, summary } = await written();
       item.failNoteIn = nth;
