@@ -43,9 +43,9 @@ async function importCredentialLib(): Promise<CredentialLib> {
 const lib = await importCredentialLib();
 
 // Error messages copied verbatim from the SDK versions locked by the
-// extensions (@aws-sdk/credential-provider-sso 3.974.0,
-// @aws-sdk/token-providers 3.1190.0, @aws-sdk/credential-provider-node
-// 3.973.0). A rewording in a later SDK fails here instead of silently
+// extensions (@aws-sdk/credential-provider-sso 3.974.2,
+// @aws-sdk/token-providers 3.1197.0, @aws-sdk/credential-provider-node
+// 3.973.2). A rewording in a later SDK fails here instead of silently
 // changing which hint users see.
 const SSO_REFRESH =
   "To refresh this SSO session run aws sso login with the corresponding profile.";

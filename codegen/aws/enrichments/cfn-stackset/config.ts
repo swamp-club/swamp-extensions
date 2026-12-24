@@ -6,7 +6,7 @@ export const enrichment: AwsEnrichment = {
   requiredGlobalArgs: ["StackSetName"],
   npmImports: {
     "@aws-sdk/client-cloudformation":
-      "npm:@aws-sdk/client-cloudformation@3.1190.0",
+      "npm:@aws-sdk/client-cloudformation@3.1197.0",
   },
   customMethods: {
     sourceFile: new URL("./methods.ts", import.meta.url).pathname,

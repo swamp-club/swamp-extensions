@@ -30,7 +30,7 @@ import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import {
   GetObjectCommand,
   S3Client as AwsS3Client,
-} from "npm:@aws-sdk/client-s3@3.1190.0";
+} from "npm:@aws-sdk/client-s3@3.1197.0";
 import {
   DEFAULT_CREDENTIAL_MAX_RETRIES,
   DEFAULT_CREDENTIAL_TIMEOUT_MS,
