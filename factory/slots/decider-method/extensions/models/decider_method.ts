@@ -275,7 +275,7 @@ async function ask(
 /** Answers questions by calling any behavior's method, as its settings say. */
 export const model = {
   type: "@swamp/factory/decider-method",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -289,6 +289,10 @@ export const model = {
   }, {
     toVersion: "2026.12.24.1",
     description: "decide works on a remote worker; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.2",
+    description: "Only the README changes; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

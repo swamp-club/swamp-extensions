@@ -449,6 +449,13 @@ export async function assertRepairConformance(test: WorkerCase): Promise<void> {
 
   // state: verify asks this before any check runs.
   assert(test.model.methods.state, 'state: there is no "state"');
+  const stateOf = async ({ host }: It, subject: string) => {
+    await host.run("state", { subject });
+    const { repairs, stop, exhausted } =
+      host.records.get("state-main")!.attributes;
+    assertEquals(repairs, true, "state: it must say that it repairs");
+    return { stop, exhausted };
+  };
 
   // repair: a failed check leads to a new commit, by the plan or the commit.
   for (const by of ["plan", "commit"]) {
@@ -512,6 +519,21 @@ export async function assertRepairConformance(test: WorkerCase): Promise<void> {
         [await it.starts(), await it.head()],
         [2, digest],
         "budget: a repair beyond budget.attempts must start nothing",
+      );
+      const { stop, exhausted } = await stateOf(it, next);
+      assert(
+        exhausted && stop === "",
+        "exhausted: state must say why no attempt is left, and not to wait",
+      );
+      await host.run("repin", {
+        settings: test.settings({ ...COMMON, ...budget(9).common }),
+      });
+      await host.release(it.subject);
+      assert(await it.tries("work"), "lease: work without it must be refused");
+      assertEquals(
+        (await stateOf(it, next)).exhausted,
+        "",
+        "raised: once the budget was raised, state must not say it is used up",
       );
     });
   }
@@ -600,13 +622,12 @@ export async function assertRepairConformance(test: WorkerCase): Promise<void> {
       const { host, made } = it;
       await host.check({ tests: [BROKEN] });
       await it.ends(ends);
-      const stop = async () => {
-        await host.run("state", { subject: made });
-        const { repairs, stop } = host.records.get("state-main")!.attributes;
-        assertEquals(repairs, true, "state: it must say that it repairs");
-        return stop;
-      };
-      assertEquals(await stop(), "", "state: nothing has stopped it yet");
+      const nothing = { stop: "", exhausted: "" };
+      assertEquals(
+        await stateOf(it, made),
+        nothing,
+        "state: nothing has stopped it yet",
+      );
       assert(
         await it.tries("work", { subject: made }),
         "failed: a repair that failed must throw",
@@ -627,10 +648,28 @@ export async function assertRepairConformance(test: WorkerCase): Promise<void> {
         "failed: there must be evidence of the repair, and of what it cost",
       );
       assert(data?.reason, "failed: it must say why");
+      const after = await stateOf(it, made);
       assertEquals(
-        await stop() !== "",
-        ends === "limited",
+        [after.stop !== "", after.exhausted],
+        [ends === "limited", ""],
         "limit: state must say so after a usage limit, and only then",
+      );
+
+      // kept: only an agent that ran shows that the limit is gone.
+      await host.release(it.subject);
+      assert(await it.tries("work"), "lease: work without it must be refused");
+      assertEquals(
+        await stateOf(it, made),
+        after,
+        "kept: a refused call must not clear the usage limit",
+      );
+      await host.acquire(it.subject);
+      await it.ends("works");
+      assertEquals(await it.tries("work"), undefined);
+      assertEquals(
+        await stateOf(it, made),
+        nothing,
+        "kept: an agent that ran must clear the usage limit",
       );
     });
   }

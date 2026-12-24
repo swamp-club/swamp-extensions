@@ -12,8 +12,14 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { parse } from "@std/yaml";
+import type { z } from "zod";
 import { assertDeciderConformance } from "../../../../_shared/testing/decider_conformance.ts";
 import { DeciderHost } from "../../../../_shared/testing/decider_host.ts";
 import { FakeItem } from "../../../../_shared/testing/fake_item.ts";
@@ -26,6 +32,11 @@ import {
   ChoiceArgsSchema,
   ChoiceResultSchema,
 } from "../../../../../typesafe-ai/extensions/models/typesafe_ai.ts";
+import {
+  GlobalArgsSchema,
+  RunArgsSchema,
+  RunResultSchema,
+} from "../../../../../agent-runner/extensions/models/_lib/schemas.ts";
 import { errorCodeOf } from "./_lib/factory/errors.ts";
 import { model } from "./decider_method.ts";
 
@@ -184,6 +195,60 @@ Deno.test("decider-method: passes decider@1 with the README's settings for Jev",
       unsure: { settings: JEV, behaviors: jev("yes", 0.6) },
     },
   });
+});
+
+Deno.test("decider-method: the README's settings have an agent answer in one line", async () => {
+  const settings = await readmeSettings("@swamp/agent-runner");
+  let sent: z.infer<typeof RunArgsSchema> | undefined;
+  /** What comes of it when the agent says this. */
+  const says = async (output: string, exitCode = 0) => {
+    const host = hostFor(settings, {
+      [CALLED]: (method, { provider, version, auth, ...args }) => {
+        assertEquals(method, "run");
+        GlobalArgsSchema.parse({ provider, version, auth });
+        sent = RunArgsSchema.parse(args);
+        return Promise.resolve([{
+          name: "run-1",
+          specName: "runResult",
+          modelType: "@swamp/agent-runner",
+          attributes: RunResultSchema.parse({
+            output,
+            exitCode,
+            usage: { model: "claude-haiku-5-5", costUsd: 0.01 },
+          }),
+        }]);
+      },
+    });
+    await host.item.run("open", { title: "Fix it" });
+    await host.decide(await host.item.advance("plan", "v1"), {
+      body: "It is broken",
+    });
+    const { outcome, confidence, by } = runOf(host);
+    return [outcome, confidence, by.model];
+  };
+  assertEquals(await says("yes 0.93\n"), ["yes", 0.93, "claude-haiku-5-5"]);
+  assertEquals((await says("no 1")).slice(0, 2), ["no", 1]);
+  for (const part of ["Fix it\nIt is broken", "\nno: It is risky", " 0.7"]) {
+    assertStringIncludes(sent!.prompt, part);
+  }
+  assertEquals(
+    [sent!.readOnly, sent!.sandbox, sent!.persistSession],
+    [true, "required", false],
+  );
+  assert(sent!.timeLimitMinutes! * 60 < Number(settings.timeoutSeconds));
+  for (
+    const [output, exitCode] of [
+      ["Sure: yes 0.93", 0],
+      ["yes 0.93 because", 0],
+      ["yes", 0],
+      ["yes 7", 0],
+      ["maybe 0.9", 0],
+      ["", 0],
+      ["yes 0.93", 1],
+    ] as const
+  ) {
+    assertEquals((await says(output, exitCode))[0], "needs_person", output);
+  }
 });
 
 Deno.test("decider-method: sends what the settings say and keeps where the answer is", async () => {

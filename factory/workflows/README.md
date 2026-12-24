@@ -101,9 +101,11 @@ by removing it.
   only whether the run succeeded.
 - **A usage limit ends the repairs.** `result` is `attention`, and `why` has the
   agent's message.
+- **So does a used-up budget, and the third round.** `result` stays `fail`, and
+  `why` says which of them it was.
 - **A `repairWith` that cannot repair stops everything before a checker runs.**
   `result` is `attention`, and `why` says
-  `repairWith names no worker: <the name>`.
+  `repairWith names no worker: <the name>; nothing was checked`.
 - **On a remote worker,** give the step that runs `verify` its labels and
   `writes: true`. The checks and repairs then run there.
 
@@ -115,6 +117,9 @@ For anything else, give a behavior two methods:
   the same version is checked again.
 - `state` takes an optional `subject`, and answers with `repairs: true` and
   `stop`: why no other attempt should start just now for that subject, or `""`.
+  It may add `exhausted`: why there cannot be another one at all, or `""`. Both
+  end the rounds. `stop` makes the result `attention`, and `exhausted` leaves it
+  `fail`.
 
 A worker of your own passes `assertRepairConformance` (`repair@1`) in
 `_shared/testing/`.

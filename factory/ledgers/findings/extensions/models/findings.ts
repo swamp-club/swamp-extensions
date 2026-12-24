@@ -657,7 +657,7 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
@@ -691,6 +691,11 @@ export const model = {
     toVersion: "2026.12.24.2",
     description:
       "Only the README and the shared code change; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description:
+      "outcome takes because, which adds to why when the checkers come to fail; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -897,12 +902,16 @@ export const model = {
         attention: z.string().default("").describe(
           "Why a person should look, whatever the checkers say",
         ),
+        because: z.string().default("").describe(
+          "What else to say when they come to fail",
+        ),
       }),
       execute: async (
-        { attention, ...args }: {
+        { attention, because, ...args }: {
           subject: string;
           checkers: string[];
           attention: string;
+          because: string;
         },
         context: LedgerContext,
       ) => {
@@ -912,7 +921,11 @@ export const model = {
         const found = outcomeOf(rules, subject, answers, args.checkers);
         const together = await askedAbout(context, subject);
         const checkers = [...new Set(args.checkers)].sort();
-        if (!together.some((one) => one.join("\n") === checkers.join("\n"))) {
+        // None at all says nothing about what there is to repair.
+        if (
+          checkers.length > 0 &&
+          !together.some((one) => one.join("\n") === checkers.join("\n"))
+        ) {
           await context.writeResource("asked", await askedName(subject), {
             subject: args.subject,
             together: [...together, checkers],
@@ -922,6 +935,8 @@ export const model = {
           ...args,
           ...(attention
             ? { result: "attention", why: `${attention}; ${found.why}` }
+            : because && found.result === "fail"
+            ? { ...found, why: `${found.why}; ${because}` }
             : found),
         });
         return { dataHandles: [handle] };

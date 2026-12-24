@@ -355,8 +355,12 @@ export async function perform(
   let ran = false;
   let limited = false;
   let output: AgentOutput | undefined;
+  let durationMs: number | undefined;
   const used = () => {
-    const usage: Usage | undefined = output?.usage && { ...output.usage };
+    // Measured here, since Codex does not say how long it took.
+    const usage: Usage | undefined = durationMs === undefined
+      ? undefined
+      : { ...output?.usage, durationMs };
     const model = output?.usage?.model ?? settings.model;
     return { ran, ...(usage ? { usage } : {}), ...(model ? { model } : {}) };
   };
@@ -379,7 +383,12 @@ export async function perform(
     const limit = left();
     await checkout.start(name, job.attempt);
     ran = true;
-    output = await runTheAgent(job, cli, work, limit, context);
+    const from = performance.now();
+    try {
+      output = await runTheAgent(job, cli, work, limit, context);
+    } finally {
+      durationMs = Math.round(performance.now() - from);
+    }
     signalOf(context).throwIfAborted();
     limited = output.capacityStop === true;
     const problem = problemWith(output);

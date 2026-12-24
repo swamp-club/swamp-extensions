@@ -22,6 +22,8 @@ const Settings = z.object({
   file: z.string().optional(),
   /** Why it stops, as after a usage limit. It fails each time with it. */
   stop: z.string().default(""),
+  /** Why nothing is left. It fails each time with it. */
+  exhausted: z.string().optional(),
 });
 
 /** Stands in for a worker: it changes a file and makes a new version. */
@@ -32,7 +34,11 @@ export const model = {
   resources: {
     state: {
       description: "Whether it can repair",
-      schema: z.object({ repairs: z.boolean(), stop: z.string() }),
+      schema: z.object({
+        repairs: z.boolean(),
+        stop: z.string(),
+        exhausted: z.string().optional(),
+      }),
       lifetime: "infinite" as const,
       garbageCollection: 5,
     },
@@ -46,8 +52,12 @@ export const model = {
         _args: unknown,
         context: WriteContext & { globalArgs: Record<string, unknown> },
       ) => {
-        const { stop } = Settings.parse(context.globalArgs);
-        const state = { repairs: true, stop };
+        const { stop, exhausted } = Settings.parse(context.globalArgs);
+        const state = {
+          repairs: true,
+          stop,
+          ...(exhausted ? { exhausted } : {}),
+        };
         return {
           dataHandles: [
             await context.writeResource("state", "state-main", state),
@@ -62,10 +72,11 @@ export const model = {
         args: { subject: string },
         context: ItemContext & { globalArgs: Record<string, unknown> },
       ) => {
-        const { file, stop } = Settings.parse(context.globalArgs);
-        if (stop && file) {
+        const { file, stop, exhausted } = Settings.parse(context.globalArgs);
+        const refusal = stop || exhausted;
+        if (refusal && file) {
           await Deno.writeTextFile(file, "tried\n", { append: true });
-          throw new Error(stop);
+          throw new Error(refusal);
         }
         if (file) {
           const { kind, id, round } = parseSubject(args.subject);

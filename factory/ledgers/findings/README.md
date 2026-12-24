@@ -99,7 +99,9 @@ Other verifiers play no part, so a check that belongs to a later stage does not
 change it. For the same reason a `pass` does not promise that a gate opens.
 
 With `attention: "<reason>"` it says `attention` for that reason, whatever the
-checkers came to. A workflow uses it for what no checker can know.
+checkers came to. A workflow uses it for what no checker can know. With
+`because: "<text>"` a `fail` says that too in its `why`, such as that no repair
+is left. It never changes the result.
 
 `blockers` is for whoever repairs the subject. It looks at every list of
 `checkers` that `outcome` was asked about for it. Once all of one list have

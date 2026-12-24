@@ -25,6 +25,7 @@ import {
   assertWorkerConformance,
   type WorkerCase,
 } from "../../../../_shared/testing/worker_conformance.ts";
+import type { Usage } from "../../../../_shared/slot_lib/worker.ts";
 import { LEASE, WorkerHost } from "../../../../_shared/testing/worker_host.ts";
 import {
   argumentsOf,
@@ -183,6 +184,21 @@ Deno.test("work: a plan carried out in another checkout is not paid for twice", 
     assertEquals([await it.head(), await startsOf(it.repoDir)], [first, 1]);
   }));
 
+Deno.test("work: how long the agent took is known, also when a later run finishes it", () =>
+  withWorker(`sleep 0.3; ${CHANGE}`, async (it) => {
+    it.host.refuseOnce.add("wi-1.advance");
+    assert(await it.work());
+    for (const name of [...it.host.records.keys()]) {
+      if (name.startsWith("attempt-")) it.host.records.delete(name);
+    }
+    assertEquals(await it.work(), undefined);
+    const { data } = (await it.host.work(it.host.current("commit")!))!;
+    const [first] = data.tries as { usage: Usage }[];
+    assertEquals([first.usage.costUsd, first.usage.inputTokens], [COST, 10]);
+    // By the worker's own clock: the stand-in does not say.
+    assert(first.usage.durationMs! >= 300, `${first.usage.durationMs}`);
+  }));
+
 Deno.test("work: an agent that never started uses up no attempt", () =>
   withWorker(CHANGE, async (it) => {
     await Deno.writeTextFile(`${it.checkout}/mine`, "");
@@ -265,6 +281,9 @@ Deno.test("work: says why the agent did not finish", () =>
     const { data } = (await it.host.work(it.subject))!;
     // The one that was cut off could not say what it had cost.
     assertEquals(data.spent, { costUsd: COST, unknown: 1 });
+    const [dear, long] = data.tries as { usage: Usage }[];
+    assert(dear.usage.durationMs !== undefined && dear.usage.inputTokens);
+    assertEquals(Object.keys(long.usage), ["durationMs"]);
     await placeAgent(it.repoDir, DONE);
     assertStringIncludes((await it.work())!, "changed nothing");
   }));

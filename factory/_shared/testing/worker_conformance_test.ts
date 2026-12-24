@@ -85,6 +85,9 @@ const REPAIR_FLAWS: Record<RepairFlaw, string> = {
   "repairs what somebody else made": "foreign:",
   "hides a failed repair": "failed:",
   "goes on after a limit": "limit:",
+  "forgets a limit when it is refused": "kept: a refused call",
+  "hides that no attempt is left": "exhausted:",
+  "holds on to an old budget": "raised:",
 };
 
 for (const [flaw, message] of Object.entries(REPAIR_FLAWS)) {

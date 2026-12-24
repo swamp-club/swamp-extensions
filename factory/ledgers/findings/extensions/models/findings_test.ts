@@ -864,8 +864,38 @@ Deno.test("findings: blockers lists what to repair, once all that were asked hav
   await askLater();
   assertEquals(await blockers(), ["fail", [nit.title]]);
 
+  // Verify asks about none when it could not check anything.
+  await host.run({ method: "outcome", arguments: { subject, checkers: [] } });
   await ranBy(host, subject, tests, { verdict: "pass" });
   assertEquals(await blockers(), ["pass", []]);
+});
+
+Deno.test("findings: because adds to a fail, and changes no result", async () => {
+  const { item, host } = setUp({
+    requiredVerifiers: { plan: [{ name: "tests", type: CHECKER }] },
+  });
+  const tests = "wi-1-tests";
+  const subject = await item.advance("plan", "a");
+  const ask = async (attention = "") => {
+    await host.run({
+      method: "outcome",
+      arguments: {
+        subject,
+        checkers: [tests],
+        attention,
+        because: "no attempt is left",
+      },
+    });
+    const { result, why } = host.data.get("outcome-main")!;
+    return [result, why];
+  };
+  const found = `${tests} found 1 blocking`;
+  assertEquals(await ask(), ["attention", `${tests} left no answer`]);
+  await ranBy(host, subject, tests, { verdict: "fail", findings: [bug] });
+  assertEquals(await ask(), ["fail", `${found}; no attempt is left`]);
+  assertEquals(await ask("a limit"), ["attention", `a limit; ${found}`]);
+  await ranBy(host, subject, tests, { verdict: "pass" });
+  assertEquals(await ask(), ["pass", "1 passed"]);
 });
 
 Deno.test("findings: outcome takes the ledger's lock, since it keeps what blockers goes by", () => {

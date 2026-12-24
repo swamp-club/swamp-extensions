@@ -264,13 +264,24 @@ There are two ways to ask for it, and one stage can have both:
   worker renews it for each repair.
 
 **When repair gives up,** `verify` says `fail`, or `attention` after a usage
-limit. The commit stays as it is, with evidence of kind `repair` beside that of
-the work: the `reason` and all that was `spent`. A finding that is wrong, or
+limit, and `why` says what ended it: no attempt is left, a usage limit, or the
+limit of three rounds. The commit stays as it is. A repair that was tried and
+failed, or was refused for the budget, leaves evidence of kind `repair` beside
+that of the work: the `reason` and all that was `spent`. At the round limit no
+repair of the last commit was tried, so it has none. A finding that is wrong, or
 that goes against the plan, costs attempts, which often end with "It changed
 nothing". Dispose of the finding then, or change the plan.
 
+**A usage limit is remembered until an agent runs again.** So if a later repair
+is refused for another reason, such as a lost lease, `verify` can still say
+`attention` with the old limit.
+
 It needs `@swamp/factory/findings` and `@swamp/factory/workflows` 2026.12.24.1
-or later.
+or later. An item whose checks failed with an older findings ledger takes one
+extra lap: nobody noted then which checkers belong together, so `work` leaves
+the commit as it is until `verify` has looked at it again. To have `why` say
+what ended a repair, update all three together, to findings 2026.12.24.3 and
+workflows 2026.12.24.2.
 
 ## What it records
 
@@ -285,6 +296,9 @@ spent: { costUsd: 3.4, unknown: 0 }
 `unknown` counts attempts whose cost nobody knows: those killed before they
 reported it, and all of Codex, which reports only tokens. They are never counted
 as free.
+
+Each of the `tries` also has `usage.durationMs`: how long the agent worked, by
+the worker's clock, without setup and downloads. One that was killed has none.
 
 `tries` and `spent` are the totals of the plan so far, repairs included. Read
 them from the item's current commit, and do not add them up over its commits. A

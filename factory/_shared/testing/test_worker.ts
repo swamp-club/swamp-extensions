@@ -56,7 +56,10 @@ export type RepairFlaw =
   | "repairs on half an answer"
   | "repairs what somebody else made"
   | "hides a failed repair"
-  | "goes on after a limit";
+  | "goes on after a limit"
+  | "forgets a limit when it is refused"
+  | "hides that no attempt is left"
+  | "holds on to an old budget";
 
 const Settings = z.object({
   ...WorkerSettings,
@@ -220,6 +223,37 @@ export function testWorker(flaw?: Flaw): LedgerModel {
   switch (flaw) {
     case "does not say that it can repair":
       delete model.methods.state;
+      break;
+    case "forgets a limit when it is refused":
+      wrap(["work"], (context) => ({
+        ...context,
+        readResource: async (name) => {
+          const found = await context.readResource(name);
+          if (name !== "last-main" || !found) return found;
+          const { stopped: _, ...rest } = found;
+          await context.writeResource("last", name, rest);
+          return rest;
+        },
+      }));
+      break;
+    case "hides that no attempt is left":
+      wrap(["state"], (context) => ({
+        ...context,
+        writeResource: (spec, name, data) =>
+          context.writeResource(spec, name, { ...data, exhausted: "" }),
+      }));
+      break;
+    case "holds on to an old budget":
+      // Nothing is cleared before it is refused for another reason.
+      wrap(["work"], (context) => ({
+        ...context,
+        readResource: async (name) => {
+          const found = await context.readResource(name);
+          if (name !== "last-main" || !found) return found;
+          const { exhausted: _, ...rest } = found;
+          return rest;
+        },
+      }));
       break;
     case "pays for a repair twice":
       // It takes the commit back when the item does not hear of it.

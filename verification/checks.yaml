@@ -141,7 +141,7 @@ groups:
           testFlags: --allow-read --allow-env
       # Its stand-in for an AI is held to typesafe-ai's own schemas.
       - dir: factory/slots/decider-method
-        triggers: [factory/slots/decider-method/, factory/_shared/, factory/ledgers/, typesafe-ai/]
+        triggers: [factory/slots/decider-method/, factory/_shared/, factory/ledgers/, typesafe-ai/, agent-runner/]
         vars:
           check: .
           paths: .

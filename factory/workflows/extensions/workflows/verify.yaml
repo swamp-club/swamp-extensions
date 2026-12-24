@@ -37,6 +37,8 @@ inputs:
 # `repairWith` that does not say it can repair, which stops everything before a
 # checker runs, and a repairer that ran into a usage limit, since another start
 # would as well.
+# A repairer with no attempt left ends the rounds too, and the result stays
+# `fail`. Its `why` says that, or that the last round was used.
 #
 # `guard: ${{ false }}` never skips. It says that the step is safe to run again,
 # so a run a crash cut off can be recovered, and `swamp serve` continues it.
@@ -103,7 +105,7 @@ jobs:
             condition: { type: succeeded }
         allowFailure: true
         # A guard says when to skip: with nobody to repair, unless these
-        # checkers all ran and one of them failed, or after a usage limit.
+        # checkers all ran and one of them failed, or once another try is no use.
         guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-1'].outputs.result != 'fail' }}
         task:
           type: behavior
@@ -177,8 +179,8 @@ jobs:
             condition: { type: succeeded }
         allowFailure: true
         # A guard says when to skip: with nobody to repair, unless these
-        # checkers all ran and one of them failed, or after a usage limit.
-        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-2'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' }}
+        # checkers all ran and one of them failed, or once another try is no use.
+        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-2'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-1'].outputs.exhausted.orValue('') != '' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
@@ -251,8 +253,8 @@ jobs:
             condition: { type: succeeded }
         allowFailure: true
         # A guard says when to skip: with nobody to repair, unless these
-        # checkers all ran and one of them failed, or after a usage limit.
-        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-3'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-2'].outputs.stop.orValue('') != '' }}
+        # checkers all ran and one of them failed, or once another try is no use.
+        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-3'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-1'].outputs.exhausted.orValue('') != '' || steps[?'stopped-2'].outputs.stop.orValue('') != '' || steps[?'stopped-2'].outputs.exhausted.orValue('') != '' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
@@ -359,7 +361,10 @@ jobs:
           methodName: outcome
           inputs:
             subject: ${{ steps['look'].outputs.subjects[?inputs.kind].orValue('') }}
-            checkers: ${{ inputs.checkers }}
+            checkers: >-
+              ${{ inputs.repairWith != '' && !steps[?'repairer'].outputs.repairs.orValue(false) ? [] : inputs.checkers }}
             attention: >-
               ${{ inputs.repairWith != '' && !steps[?'repairer'].outputs.repairs.orValue(false) ? 'repairWith names no worker: ' + inputs.repairWith : steps[?'stopped-1'].outputs.stop.orValue('') + steps[?'stopped-2'].outputs.stop.orValue('') + steps[?'stopped-3'].outputs.stop.orValue('') }}
+            because: >-
+              ${{ steps[?'stopped-1'].outputs.exhausted.orValue('') + steps[?'stopped-2'].outputs.exhausted.orValue('') + steps[?'stopped-3'].outputs.exhausted.orValue('') != '' ? steps[?'stopped-1'].outputs.exhausted.orValue('') + steps[?'stopped-2'].outputs.exhausted.orValue('') + steps[?'stopped-3'].outputs.exhausted.orValue('') : steps[?'repairer'].outputs.repairs.orValue(false) && steps[?'outcome-3'].outputs.result.orValue('') == 'fail' ? 'the limit of three repair rounds was reached, and they did not fix it' : '' }}
 version: 1

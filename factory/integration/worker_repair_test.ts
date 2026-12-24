@@ -121,12 +121,18 @@ Deno.test("a repair ends at the budget or a usage limit, and verify says so", as
     });
   const parts: Record<string, () => Promise<void>> = {
     "at the third round": () =>
-      ends("", 9, async (repo, { result }) => {
+      ends("", 9, async (repo, { result, why }) => {
         assertEquals([result, await startsOf(repo.dir)], ["fail", 4]);
+        assertStringIncludes(why, "limit of three repair rounds");
       }),
     "at budget.attempts": () =>
-      ends(FAILED, 2, async (repo, { result }) => {
+      ends(FAILED, 2, async (repo, { result, why }) => {
         assertEquals([result, await startsOf(repo.dir)], ["fail", 2]);
+        assertStringIncludes(why, "All 2 attempts");
+        // It was refused once, and not again in a third round.
+        const { tries } = await workOn(repo, ITEM, "commit", "repair") ?? {};
+        const refused = (tries as { ran: boolean }[]).filter((t) => !t.ran);
+        assertEquals(refused.length, 1);
         // The work is still proven, and the repair says why it failed.
         assertEquals(
           (await workOn(repo, ITEM, "commit"))?.outcome,

@@ -135,8 +135,10 @@ export const RepairedSchema = z.object({
 const LastSchema = z.object({
   /** Where the last one was begun, for `tidy`, which gets no subject. */
   workspace: WorkspaceSchema,
-  /** Why no other should start for this subject just now. */
+  /** The usage limit that the last agent ran into. It stays until one runs. */
   stopped: z.object({ subject: z.string(), reason: z.string() }).optional(),
+  /** What the last call was told when no attempt was left. */
+  exhausted: z.object({ subject: z.string(), reason: z.string() }).optional(),
 });
 
 /** What was used, as far as whoever did the work said it. */
@@ -144,6 +146,8 @@ export const UsageSchema = z.looseObject({
   costUsd: z.number().min(0).optional(),
   inputTokens: z.number().min(0).optional(),
   outputTokens: z.number().min(0).optional(),
+  /** How long whoever did the work was at it, in real time. */
+  durationMs: z.number().min(0).optional(),
 });
 export type Usage = z.infer<typeof UsageSchema>;
 
@@ -202,7 +206,13 @@ export const RunSchema = z.object({
 type Run = z.infer<typeof RunSchema>;
 
 /** What `verify` asks of whatever it is given as `repairWith`. */
-const StateSchema = z.object({ repairs: z.literal(true), stop: z.string() });
+const StateSchema = z.object({
+  repairs: z.literal(true),
+  /** Why to wait before another attempt. */
+  stop: z.string(),
+  /** Why there cannot be another one. */
+  exhausted: z.string(),
+});
 
 /** What every worker saves. */
 export const workerResources = {
@@ -652,7 +662,8 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         } minutes left, and this needs ${needed}: budget.minutes and ${TO_START} more. Give it a longer term`,
       );
     }
-    await context.writeResource("last", "last-main", { workspace });
+    const last = await stored(LastSchema, context, "last-main");
+    await context.writeResource("last", "last-main", { ...last, workspace });
     const place = placeOf(workspace, context);
     const repair = await repairFor(given, text, place, item, context);
     return {
@@ -720,6 +731,7 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
       }
     }
     tries.sort((a, b) => a.attempt - b.attempt);
+    let exhausted: string | undefined;
     let outcome: Outcome;
     try {
       outcome = await filler.perform({
@@ -741,12 +753,12 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
           // Work that only has to be finished costs nothing, so it always may be.
           if (begun.attempt > attempts) {
             const why = tries.findLast(({ ran }) => ran)?.reason;
-            throw new FactoryError(
-              "not_allowed",
+            exhausted = shortened(
               `All ${attempts} attempts that budget.attempts allows for this plan were made${
                 why ? `. The last one: ${why}` : ""
               }`,
             );
+            throw new FactoryError("not_allowed", exhausted);
           }
           await requireLease(begun, context, minutes + TO_SAVE);
         },
@@ -756,6 +768,23 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
       outcome = { ran: false, failed: messageOf(error) || "It failed" };
     }
     const { ran, usage, model } = outcome;
+    const limit = "failed" in outcome && outcome.limited
+      ? shortened(outcome.failed)
+      : undefined;
+    // Whatever ends without an agent says nothing about an earlier limit.
+    if (ran || limit || exhausted) {
+      const before = await stored(LastSchema, context, "last-main");
+      const about = (reason: string) => ({ subject: askedFor(begun), reason });
+      await context.writeResource("last", "last-main", {
+        workspace: begun.workspace,
+        ...(limit
+          ? { stopped: about(limit) }
+          : before?.stopped && !ran
+          ? { stopped: before.stopped }
+          : {}),
+        ...(exhausted ? { exhausted: about(exhausted) } : {}),
+      });
+    }
     const mine = { attempt: begun.attempt, ran, ...(usage ? { usage } : {}) };
     const common = {
       subject,
@@ -772,12 +801,6 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         reason,
         tries: [...tries, { ...mine, outcome: "failed", reason }],
       };
-      if (outcome.limited) {
-        await context.writeResource("last", "last-main", {
-          workspace: begun.workspace,
-          stopped: { subject: askedFor(begun), reason },
-        });
-      }
     } else {
       const { done, earlier } = outcome;
       ended = {
@@ -915,10 +938,10 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         "Carry out an approved plan as one commit in the leased workspace, or repair that commit once its checks failed, and record it",
       arguments: About,
       execute: async ({ subject }: About, context: WorkerContext) => {
-        // Why an earlier one stopped says nothing about this one.
+        // Before anything can refuse: a repin may have raised the budget.
         const last = await stored(LastSchema, context, "last-main");
-        if (last?.stopped) {
-          const { stopped: _, ...rest } = last;
+        if (last?.exhausted) {
+          const { exhausted: _, ...rest } = last;
           await context.writeResource("last", "last-main", rest);
         }
         const begun = await begin(subject, context);
@@ -928,7 +951,7 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     },
     state: {
       description:
-        "Say that it can repair, and why no other attempt should start just now for a subject",
+        "Say that it can repair, and why no other attempt should start for a subject, just now or at all",
       kind: "read" as const,
       arguments: z.object({ subject: z.string().default("") }),
       execute: async (
@@ -936,11 +959,15 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         context: WorkerContext,
       ) => {
         const last = await stored(LastSchema, context, "last-main");
-        const { stopped } = last ?? {};
+        const reason = (one?: { subject: string; reason: string }) =>
+          one?.subject === subject ? one.reason : "";
+        const exhausted = reason(last?.exhausted);
         return done([
           await context.writeResource("state", "state-main", {
             repairs: true,
-            stop: stopped?.subject === subject ? stopped.reason : "",
+            // To wait does not help where nothing is left.
+            stop: exhausted ? "" : reason(last?.stopped),
+            exhausted,
           }),
         ]);
       },

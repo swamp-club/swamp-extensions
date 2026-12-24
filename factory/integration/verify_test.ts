@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { Repo } from "./harness.ts";
 
@@ -33,7 +33,13 @@ interface Case {
   /** How many repairs `two` needs before it passes. */
   readonly needs?: number;
   readonly checkers?: string[];
-  readonly worker?: "works" | "idle" | "missing" | "limited" | "a checker";
+  readonly worker?:
+    | "works"
+    | "idle"
+    | "missing"
+    | "limited"
+    | "exhausted"
+    | "a checker";
 }
 
 /** Runs verify on a plan of its own and says how it ended. */
@@ -73,6 +79,7 @@ async function verify(repo: Repo, item: string, options: Case) {
     await repo.create("@demo/worker", `${item}-worker`, {
       ...(worker === "works" ? { file: work } : {}),
       ...(worker === "limited" ? { file: tried, stop: "no more today" } : {}),
+      ...(worker === "exhausted" ? { file: tried, exhausted: "all used" } : {}),
     });
   }
   const { ok, output } = await repo.verify(
@@ -131,11 +138,23 @@ const NOBODY = {
   runs: 0,
 };
 
-/** What `why` must say, by the kind of worker. */
-const WHY: Record<string, string> = {
-  missing: "repairWith names no worker: ",
-  "a checker": "repairWith names no worker: ",
-  limited: "no more today",
+/** The whole `why`, where it says more than what the checkers came to. */
+const nobody = (item: string) =>
+  `repairWith names no worker: ${item}-worker; nothing was checked`;
+const found = (item: string) => `${item}-two found 1 blocking`;
+const ROUNDS =
+  "the limit of three repair rounds was reached, and they did not fix it";
+const WHY: Record<string, (item: string) => string> = {
+  "repairs nothing unless asked": found,
+  "stops after three repairs": (item) => `${found(item)}; ${ROUNDS}`,
+  "stops when the worker changes nothing": (item) =>
+    `${found(item)}; ${ROUNDS}`,
+  "a repairer that does not exist stops it before any check": nobody,
+  "so does one that cannot repair": nobody,
+  "a usage limit stops it after one try": (item) =>
+    `no more today; ${found(item)}`,
+  "with no attempt left it stops after one try": (item) =>
+    `${found(item)}; all used`,
 };
 
 const CASES: Record<string, [Case, typeof CLEAN]> = {
@@ -191,6 +210,10 @@ const CASES: Record<string, [Case, typeof CLEAN]> = {
     { needs: 1, worker: "limited" },
     { ...CLEAN, blocking: 1, result: "attention" },
   ],
+  "with no attempt left it stops after one try": [
+    { needs: 1, worker: "exhausted" },
+    { ...CLEAN, blocking: 1, result: "fail" },
+  ],
 };
 
 Deno.test("verify on real swamp", async (t) => {
@@ -209,8 +232,11 @@ Deno.test("verify on real swamp", async (t) => {
         if (outcome.status === "rejected") throw outcome.reason;
         const { result, why, tried, output } = outcome.value;
         assertEquals(result, expected, output);
-        assertStringIncludes(why, WHY[options.worker ?? ""] ?? "");
-        assertEquals(tried, options.worker === "limited" ? 1 : 0);
+        if (WHY[name]) assertEquals(why, WHY[name](`demo-v${i}`));
+        const isRefused = ["limited", "exhausted"].includes(
+          options.worker ?? "",
+        );
+        assertEquals(tried, isRefused ? 1 : 0);
       });
     }
   });
