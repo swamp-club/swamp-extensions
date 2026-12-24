@@ -27,6 +27,66 @@ export const ClaudeConfigSchema = z.object({
     .describe("Tools the agent is forbidden from using (e.g. Write, Edit)"),
 });
 
+/**
+ * Before 2.1.223 a sandbox that denies the working directory could fail on
+ * Linux, and before 2.1.217 a cost limit missed background agents.
+ */
+const SANDBOX_VERSION = "2.1.223";
+
+function olderThan(version: string, minimum: string): boolean {
+  const parts = version.split(".").map(Number);
+  for (const [i, least] of minimum.split(".").map(Number).entries()) {
+    const part = parts[i];
+    if (part !== least) return !(part > least);
+  }
+  return false;
+}
+
+/**
+ * Settings of the user and the project are left out, since they could open the
+ * sandbox. A path in a permission rule is absolute when it starts with //.
+ */
+function sandboxArgs(request: AgentRunRequest): string[] {
+  const git = request.gitDirs ?? [];
+  const settings = {
+    sandbox: {
+      enabled: true,
+      failIfUnavailable: true,
+      allowUnsandboxedCommands: false,
+      autoAllowBashIfSandboxed: true,
+      filesystem: {
+        denyWrite: request.readOnly
+          ? [request.workingDir, ...request.additionalDirs, ...git]
+          : git,
+      },
+    },
+    permissions: {
+      allow: ["Bash"],
+      deny: request.readOnly
+        ? ["Edit", "Write", "NotebookEdit"]
+        : git.flatMap((path) => [`Edit(/${path})`, `Edit(/${path}/**)`]),
+    },
+  };
+  return [
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--permission-mode",
+    request.readOnly ? "default" : "acceptEdits",
+    "--settings",
+    JSON.stringify(settings),
+  ];
+}
+
+function isResultEnvelope(stdout: string): boolean {
+  try {
+    const envelope: unknown = JSON.parse(stdout);
+    return isObject(envelope) && envelope.type === "result";
+  } catch {
+    return false;
+  }
+}
+
 function downloadUrl(version: string, platform: Platform): string {
   return `${DOWNLOAD_BASE}/${version}/${platform}/${
     binaryFileName("claude", platform)
@@ -107,6 +167,37 @@ export const claudeProvider: AgentProvider = {
   supportsResume: true,
   writesFinalMessage: false,
   configSchema: ClaudeConfigSchema,
+  supportsCostLimit: true,
+
+  requireSandboxSupport(
+    _request: AgentRunRequest,
+    providerConfig: Record<string, unknown>,
+    version: string,
+  ): void {
+    if (olderThan(version, SANDBOX_VERSION)) {
+      throw new Error(
+        `sandbox 'required' needs Claude Code ${SANDBOX_VERSION} or later, not ${version}`,
+      );
+    }
+    const { allowedTools } = ClaudeConfigSchema.parse(providerConfig);
+    // The sandbox holds commands. Claude's own editing tools are held to the
+    // folder by its permissions, which such a rule would widen.
+    const editing = allowedTools?.flatMap((tool) => tool.split(/[,\s]+/))
+      .find((tool) => /^(Edit|MultiEdit|Write|NotebookEdit)\b/.test(tool));
+    if (editing) {
+      throw new Error(
+        `sandbox 'required' cannot be combined with allowedTools "${editing}", ` +
+          `which could write anywhere. Without it the agent can edit files in its folder`,
+      );
+    }
+  },
+
+  refusedWithoutSandbox(stdout: string, stderr: string): boolean {
+    // With a result the agent did start, and may just be quoting the message.
+    if (isResultEnvelope(stdout)) return false;
+    return /sandbox required but unavailable|refusing to start without a working sandbox/i
+      .test(`${stdout}\n${stderr}`);
+  },
 
   async ensureBinary(
     version: string,
@@ -203,6 +294,14 @@ export const claudeProvider: AgentProvider = {
       args.push("--no-session-persistence");
     }
 
+    if (request.maxCostUsd !== undefined) {
+      args.push("--max-budget-usd", String(request.maxCostUsd));
+    }
+
+    if (request.sandbox) {
+      args.push(...sandboxArgs(request));
+    }
+
     if (config.allowedTools && config.allowedTools.length > 0) {
       args.push("--allowedTools", config.allowedTools.join(","));
     }
@@ -270,6 +369,7 @@ export function parseClaudeOutput(stdout: string): ParsedAgentOutput {
     ...(isClaudeCapacityStop(envelope, resultText)
       ? { capacityStop: true }
       : {}),
+    ...(envelope.subtype === "error_max_budget_usd" ? { costStop: true } : {}),
   };
 }
 

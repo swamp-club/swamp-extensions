@@ -18,6 +18,24 @@ export interface AgentProvider {
   /** Writes its final reply to the request's outputPath (codex -o). */
   readonly writesFinalMessage: boolean;
   readonly configSchema: z.ZodType;
+  /** Can stop a run at a cost (claude --max-budget-usd). */
+  readonly supportsCostLimit: boolean;
+
+  /**
+   * Refuses a request with sandbox "required" that this provider cannot
+   * promise, before anything is downloaded.
+   */
+  requireSandboxSupport(
+    request: AgentRunRequest,
+    providerConfig: Record<string, unknown>,
+    version: string,
+  ): void;
+
+  /** Throws unless the sandbox works here, when the CLI does not say so. */
+  checkSandbox?(check: SandboxCheck): Promise<void>;
+
+  /** Whether the CLI says it would not start without its sandbox. */
+  refusedWithoutSandbox?(stdout: string, stderr: string): boolean;
 
   ensureBinary(
     version: string,
@@ -42,6 +60,15 @@ export interface AgentProvider {
   parseOutput(stdout: string, request: AgentRunRequest): ParsedAgentOutput;
 }
 
+export interface SandboxCheck {
+  readonly binaryPath: string;
+  readonly cacheDir: string;
+  readonly request: AgentRunRequest;
+  readonly providerConfig: Record<string, unknown>;
+  readonly env: Record<string, string>;
+  readonly signal: AbortSignal;
+}
+
 export interface ParsedAgentOutput {
   readonly text: string;
   /** The CLI's session id, when it reported one. */
@@ -49,6 +76,8 @@ export interface ParsedAgentOutput {
   readonly usage?: AgentUsage;
   /** The run errored because of a usage limit, rate limit or overload. */
   readonly capacityStop?: boolean;
+  /** The run reached its cost limit. */
+  readonly costStop?: boolean;
 }
 
 export interface AgentRunRequest {
@@ -69,6 +98,11 @@ export interface AgentRunRequest {
   readonly outputSchemaPath?: string;
   /** false: keep no session file; absent means the CLI's default. */
   readonly persistSession?: boolean;
+  /** The agent may only run in its CLI's sandbox. */
+  readonly sandbox?: "required";
+  /** With a sandbox: the git folders nothing may write to. */
+  readonly gitDirs?: readonly string[];
+  readonly maxCostUsd?: number;
 }
 
 export interface ReviewResult {

@@ -1,12 +1,14 @@
 import type { AgentRunnerLogger, AgentRunRequest } from "./types.ts";
-import { detectPlatform } from "./platform.ts";
+import { detectPlatform, isWindows } from "./platform.ts";
 import { resolveAuthKey } from "./auth.ts";
 import { Attr, getTracer } from "./tracing.ts";
 import { type Span, SpanStatusCode } from "npm:@opentelemetry/api@1.9.0";
-import type { AgentUsage, Effort, GlobalArgs } from "./schemas.ts";
+import type { AgentUsage, Effort, GlobalArgs, StoppedBy } from "./schemas.ts";
 import { getProvider } from "./providers/registry.ts";
 import { resolveDir, resolveDirs } from "./dirs.ts";
 import { isCapacityMessage } from "./capacity.ts";
+import { gitDirs } from "./git_dirs.ts";
+import { runSupervised } from "./supervise.ts";
 
 const CACHE_DIR_NAME = ".swamp/agent-runner/bin";
 
@@ -29,6 +31,9 @@ export interface RunAgentOptions {
   readonly outputSchema?: Record<string, unknown>;
   readonly outputSchemaPath?: string;
   readonly persistSession?: boolean;
+  readonly sandbox?: "required";
+  readonly maxCostUsd?: number;
+  readonly timeLimitMinutes?: number;
   readonly providerConfig: Record<string, unknown>;
   readonly logger: AgentRunnerLogger;
   readonly signal: AbortSignal;
@@ -45,6 +50,8 @@ export interface AgentOutput {
   readonly workingDir: string;
   /** The run errored because of a usage limit, rate limit or overload. */
   readonly capacityStop?: boolean;
+  /** The limit that ended the run. */
+  readonly stoppedBy?: StoppedBy;
 }
 
 export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
@@ -72,6 +79,12 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
             `with --ephemeral and keeps no session. Omit resumeSessionId.`,
         );
       }
+      if (opts.maxCostUsd !== undefined && !provider.supportsCostLimit) {
+        throw new Error(
+          `Provider '${provider.name}' has no cost limit. Omit maxCostUsd, ` +
+            `and use timeLimitMinutes instead.`,
+        );
+      }
       const workingDir = await resolveDir(
         opts.workingDir,
         opts.repoDir,
@@ -83,7 +96,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
         "additionalDirs entry",
       );
 
-      const request: AgentRunRequest = {
+      let request: AgentRunRequest = {
         prompt: opts.prompt,
         model: opts.model,
         effort: opts.effort,
@@ -100,6 +113,10 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
           ? { outputSchemaPath: opts.outputSchemaPath }
           : {}),
         ...(opts.persistSession === false ? { persistSession: false } : {}),
+        ...(opts.maxCostUsd !== undefined
+          ? { maxCostUsd: opts.maxCostUsd }
+          : {}),
+        ...(opts.sandbox ? { sandbox: opts.sandbox } : {}),
       };
 
       // Arguments are built first so a bad provider config fails before the
@@ -108,6 +125,20 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
         provider.name,
         opts.providerConfig,
       );
+      if (request.sandbox) {
+        if (isWindows(platform)) {
+          throw new Error("sandbox 'required' is not supported on Windows");
+        }
+        provider.requireSandboxSupport(
+          request,
+          providerSpecificConfig,
+          opts.globalArgs.version,
+        );
+        request = {
+          ...request,
+          gitDirs: await protectedDirs([workingDir, ...additionalDirs]),
+        };
+      }
       const args = provider.buildArgs(request, providerSpecificConfig);
       const apiKey = resolveAuthKey(provider, opts.globalArgs);
 
@@ -122,6 +153,18 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
       );
 
       const envVarName = provider.apiKeyEnvName(providerSpecificConfig);
+      const env = buildSubprocessEnv(envVarName, apiKey, opts.readOnly);
+
+      if (request.sandbox) {
+        await provider.checkSandbox?.({
+          binaryPath,
+          cacheDir,
+          request,
+          providerConfig: providerSpecificConfig,
+          env,
+          signal: opts.signal,
+        });
+      }
 
       opts.logger.info(
         `Running ${provider.name} agent${
@@ -129,26 +172,38 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
         }${opts.effort ? ` (effort: ${opts.effort})` : ""}`,
       );
 
-      const command = new Deno.Command(binaryPath, {
+      const { timeLimitMinutes } = opts;
+      const output = await runSupervised(binaryPath, {
         args,
         cwd: workingDir,
-        clearEnv: true,
-        env: buildSubprocessEnv(envVarName, apiKey, opts.readOnly),
-        stdout: "piped",
-        stderr: "piped",
+        env,
+        platform,
         signal: opts.signal,
+        ...(timeLimitMinutes !== undefined
+          ? { timeLimitMs: timeLimitMinutes * 60_000 }
+          : {}),
+        endLeftovers: request.sandbox !== undefined ||
+          timeLimitMinutes !== undefined,
       });
 
-      const output = await command.output();
-
-      const parsed = provider.parseOutput(
-        new TextDecoder().decode(output.stdout),
-        request,
-      );
-      const stderr = new TextDecoder().decode(output.stderr);
-      const exitCode = output.code;
-      const capacityStop = parsed.capacityStop === true ||
-        (exitCode !== 0 && isCapacityMessage(stderr));
+      const { stderr, code: exitCode } = output;
+      if (
+        request.sandbox && exitCode !== 0 &&
+        provider.refusedWithoutSandbox?.(output.stdout, stderr)
+      ) {
+        throw new Error(
+          `The ${provider.name} CLI has no working sandbox here, and the run ` +
+            `requires one: ${(stderr.trim() || output.stdout.trim())}`,
+        );
+      }
+      const parsed = provider.parseOutput(output.stdout, request);
+      const stoppedBy: StoppedBy | undefined = output.timedOut
+        ? "time"
+        : parsed.costStop
+        ? "cost"
+        : undefined;
+      const capacityStop = !stoppedBy && (parsed.capacityStop === true ||
+        (exitCode !== 0 && isCapacityMessage(stderr)));
 
       span.setAttribute(Attr.EXIT_CODE, exitCode);
       if (parsed.sessionId) {
@@ -165,6 +220,10 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
         }
       }
 
+      if (stoppedBy) {
+        opts.logger.warn(`Agent stopped at its ${stoppedBy} limit`);
+      }
+
       if (capacityStop) {
         opts.logger.warn(
           "Agent stopped on a usage limit, rate limit or overloaded API",
@@ -179,6 +238,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
         ...(parsed.sessionId ? { sessionId: parsed.sessionId } : {}),
         ...(parsed.usage ? { usage: parsed.usage } : {}),
         ...(capacityStop ? { capacityStop: true } : {}),
+        ...(stoppedBy ? { stoppedBy } : {}),
       };
     } catch (error) {
       span.setStatus({
@@ -190,6 +250,10 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
       span.end();
     }
   });
+}
+
+async function protectedDirs(dirs: readonly string[]): Promise<string[]> {
+  return [...new Set((await Promise.all(dirs.map(gitDirs))).flat())];
 }
 
 function setUsageAttributes(span: Span, usage: AgentUsage): void {

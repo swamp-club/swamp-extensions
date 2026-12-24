@@ -192,9 +192,31 @@ export const RunArgsSchema = z.object({
         "the run leaves no transcript behind. Absent or true keeps it. " +
         "codex runs --ephemeral already and keeps none either way",
     ),
+  sandbox: z.enum(["required"]).optional()
+    .describe(
+      "required: run the agent only inside its CLI's sandbox, and refuse " +
+        "the run where there is none. It can then write only in workingDir, " +
+        "additionalDirs and temporary folders, and never in git's folder. " +
+        "Not on Windows; claude needs 2.1.223 or later",
+    ),
+  maxCostUsd: z.number().min(0.01).optional()
+    .describe(
+      "claude only: stop the run at this cost in USD (--max-budget-usd). " +
+        "It can be passed by a little. codex has no such limit and refuses it",
+    ),
+  timeLimitMinutes: z.number().positive().max(10_080).optional()
+    .describe("Stop the agent, and all it started, after this many minutes"),
 });
 
 export type RunArgs = z.infer<typeof RunArgsSchema>;
+
+export const StoppedBySchema = z.enum(["cost", "time"])
+  .describe(
+    "The limit that ended the run: maxCostUsd or timeLimitMinutes. Absent " +
+      "when neither did",
+  );
+
+export type StoppedBy = z.infer<typeof StoppedBySchema>;
 
 export const RunResultSchema = z.object({
   output: z.string(),
@@ -210,4 +232,7 @@ export const RunResultSchema = z.object({
         "directory",
     ),
   capacityStop: CapacityStopSchema,
+  stoppedBy: StoppedBySchema.optional(),
+  sandboxed: z.boolean().optional()
+    .describe("true when the run required its sandbox; absent otherwise"),
 });

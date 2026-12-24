@@ -24,7 +24,7 @@ import type { AgentRunnerContext } from "./_lib/types.ts";
 /** Agent runner model — providers, review profiles, and execution methods. */
 export const model = {
   type: "@swamp/agent-runner",
-  version: "2026.12.11.1",
+  version: "2026.12.24.1",
 
   globalArguments: GlobalArgsSchema,
 
@@ -75,6 +75,12 @@ export const model = {
       toVersion: "2026.12.11.1",
       description:
         "Forward CLAUDE_CONFIG_DIR and CODEX_HOME to the agent when set, so a run uses that configuration directory (settings, stored login, transcripts) instead of the default (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.1",
+      description:
+        "On macOS and Linux every agent now ends when the process that started it does. run takes optional sandbox (required), maxCostUsd and timeLimitMinutes, and records stoppedBy and sandboxed (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -164,6 +170,9 @@ export const model = {
               ...(args.outputSchema ? { outputSchema: args.outputSchema } : {}),
               ...(outputSchemaPath ? { outputSchemaPath } : {}),
               persistSession: args.persistSession,
+              sandbox: args.sandbox,
+              maxCostUsd: args.maxCostUsd,
+              timeLimitMinutes: args.timeLimitMinutes,
               providerConfig,
               logger: ctx.logger,
               signal: ctx.signal,
@@ -186,6 +195,8 @@ export const model = {
                 ...(output.usage ? { usage: output.usage } : {}),
                 workingDir: output.workingDir,
                 ...(output.capacityStop ? { capacityStop: true } : {}),
+                ...(output.stoppedBy ? { stoppedBy: output.stoppedBy } : {}),
+                ...(args.sandbox ? { sandboxed: true } : {}),
               },
               {
                 tags: {
@@ -194,6 +205,7 @@ export const model = {
                   ...(resolvedModel ? { model: resolvedModel } : {}),
                   ...(args.effort ? { effort: args.effort } : {}),
                   ...(output.capacityStop ? { capacityStop: "true" } : {}),
+                  ...(output.stoppedBy ? { stoppedBy: output.stoppedBy } : {}),
                 },
               },
             );

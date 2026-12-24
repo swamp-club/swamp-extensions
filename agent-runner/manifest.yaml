@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-runner"
-version: "2026.12.21.1"
+version: "2026.12.24.1"
 license: "AGPL-3.0-or-later"
 description: |
   Run AI coding agents (Claude, Codex) with structured output for CI
@@ -32,6 +32,11 @@ description: |
   (codex keeps none anyway). A run stopped by a usage limit,
   rate limit or overloaded API is marked with `capacityStop` and a
   `capacityStop` tag, so a workflow can retry it later.
+
+  For unattended work `run` takes `sandbox: required`, which refuses to run
+  an agent without its CLI's sandbox, `maxCostUsd` (claude) and
+  `timeLimitMinutes`. On macOS and Linux an agent ends together with the
+  process that runs it, even when that is killed.
 
   Both results carry a `usage` object with the token counts (and, for
   claude, the cost in USD) that the agent CLI reported, per model and in

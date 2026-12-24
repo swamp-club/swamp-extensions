@@ -1,11 +1,13 @@
 import { z } from "npm:zod@4.6.7";
 import { fetchGuarded } from "../download.ts";
+import { dirname, join, relative } from "jsr:@std/path@1.1.4";
 import { UntarStream } from "jsr:@std/tar@0.1.10/untar-stream";
 import type {
   AgentProvider,
   AgentRunRequest,
   ParsedAgentOutput,
   Platform,
+  SandboxCheck,
 } from "../types.ts";
 import type { ModelUsage } from "../schemas.ts";
 import { binaryFileName, isWindows } from "../platform.ts";
@@ -79,6 +81,147 @@ export const CodexConfigSchema = z.object({
     ),
 });
 
+function sandboxPolicy(
+  request: AgentRunRequest,
+  config: z.infer<typeof CodexConfigSchema>,
+) {
+  return config.sandbox ??
+    (request.readOnly ? "read-only" : "workspace-write");
+}
+
+const SANDBOX_CHECK_MS = 30_000;
+
+async function realPaths(paths: (string | undefined)[]): Promise<string[]> {
+  const real: string[] = [];
+  for (const path of paths) {
+    try {
+      if (path) real.push(await Deno.realPath(path));
+    } catch {
+      // Not there
+    }
+  }
+  return real;
+}
+
+function isWithin(path: string, dir: string): boolean {
+  const from = relative(dir, path);
+  return from === "" || (from !== ".." && !from.startsWith("../"));
+}
+
+/**
+ * Makes a file that this process can write and the sandbox must not: outside
+ * every folder the sandbox leaves open.
+ */
+async function forbiddenFile(
+  { request, cacheDir, env }: SandboxCheck,
+): Promise<string> {
+  const open = await realPaths([
+    request.workingDir,
+    ...request.additionalDirs,
+    "/tmp",
+    env.TMPDIR,
+  ]);
+  const places = await realPaths([
+    cacheDir,
+    env.HOME,
+    dirname(request.workingDir),
+  ]);
+  for (const place of places) {
+    if (open.some((dir) => isWithin(place, dir))) continue;
+    const path = join(place, `.agent-runner-check-${crypto.randomUUID()}`);
+    try {
+      await Deno.writeTextFile(path, "", { createNew: true });
+      return path;
+    } catch {
+      // Not writable for us either, so it would prove nothing
+    }
+  }
+  throw new Error(
+    "Cannot check codex's sandbox: there is no folder outside the agent's " +
+      "own and the temporary ones that this process can write to",
+  );
+}
+
+/** A file to try in each git folder; a worktree's .git is a file itself. */
+async function gitFiles(gitDirs: readonly string[]): Promise<string[]> {
+  return await Promise.all(
+    gitDirs.map(async (path) =>
+      (await Deno.stat(path)).isDirectory
+        ? join(path, `agent-runner-check-${crypto.randomUUID()}`)
+        : path
+    ),
+  );
+}
+
+/**
+ * Codex starts without a word when its sandbox cannot work, and only its
+ * commands fail. So a harmless command goes first, without a model: it must
+ * run, and must not be able to write outside the agent's folder or to git's.
+ */
+async function checkCodexSandbox(check: SandboxCheck): Promise<void> {
+  const { binaryPath, request, providerConfig, env, signal } = check;
+  const policy = sandboxPolicy(
+    request,
+    CodexConfigSchema.parse(providerConfig),
+  );
+  const gitDirs = request.gitDirs ?? [];
+  const inGit = await gitFiles(gitDirs);
+  const outside = await forbiddenFile(check);
+  let home: string | undefined;
+  try {
+    // Without the user's settings, which the run ignores as well.
+    home = await Deno.makeTempDir({ prefix: "agent-runner-codex-" });
+    const { stdout, stderr } = await new Deno.Command(binaryPath, {
+      args: [
+        "sandbox",
+        "-c",
+        `sandbox_mode=${policy}`,
+        "--",
+        "/bin/sh",
+        "-c",
+        // Opening a file to add to it changes nothing that is there.
+        'echo sandbox-ran; for f; do (: >>"$f") && echo "wrote $f"; done',
+        "check",
+        outside,
+        ...inGit,
+      ],
+      cwd: request.workingDir,
+      clearEnv: true,
+      env: { ...env, CODEX_HOME: home },
+      stdin: "null",
+      signal: AbortSignal.any([
+        signal,
+        AbortSignal.timeout(SANDBOX_CHECK_MS),
+      ]),
+    }).output();
+    signal.throwIfAborted();
+    const text = new TextDecoder();
+    const lines = text.decode(stdout).split("\n");
+    const ran = lines.includes("sandbox-ran");
+    const wrote = [outside, ...inGit].find((f) => lines.includes(`wrote ${f}`));
+    const said = text.decode(stderr).split("\n")
+      .filter((line) => !line.startsWith("WARNING:")).join("\n").trim();
+    if (!ran || wrote) {
+      throw new Error(
+        `The codex CLI has no working sandbox here, and the run requires one: ${
+          wrote === outside
+            ? "a command could write outside the agent's folder"
+            : wrote
+            ? `a command could write to git's folder (${wrote})`
+            : said || "a command did not run in it"
+        }`,
+      );
+    }
+  } finally {
+    // Cleaning up must not hide why the check failed.
+    const made = inGit.filter((path) => !gitDirs.includes(path));
+    for (const path of [outside, ...made]) {
+      await Deno.remove(path).catch(() => {});
+    }
+    if (home) await Deno.remove(home, { recursive: true }).catch(() => {});
+  }
+}
+
 // The platform builds are published as versions of @openai/codex itself
 // (e.g. 0.163.0-linux-x64), not as separate @openai/codex-<platform> packages.
 function npmTarballUrl(platform: Platform, version: string): string {
@@ -93,6 +236,22 @@ export const codexProvider: AgentProvider = {
   supportsResume: false,
   writesFinalMessage: true,
   configSchema: CodexConfigSchema,
+  supportsCostLimit: false,
+
+  requireSandboxSupport(
+    _request: AgentRunRequest,
+    providerConfig: Record<string, unknown>,
+  ): void {
+    if (
+      CodexConfigSchema.parse(providerConfig).sandbox === "danger-full-access"
+    ) {
+      throw new Error(
+        "sandbox 'required' cannot be combined with codex sandbox 'danger-full-access'",
+      );
+    }
+  },
+
+  checkSandbox: checkCodexSandbox,
 
   async ensureBinary(
     version: string,
@@ -176,8 +335,7 @@ export const codexProvider: AgentProvider = {
   ): string[] {
     const config = CodexConfigSchema.parse(providerConfig);
 
-    const sandbox = config.sandbox ??
-      (request.readOnly ? "read-only" : "workspace-write");
+    const sandbox = sandboxPolicy(request, config);
     const approval = config.approvalPolicy ?? "never";
 
     const args = [

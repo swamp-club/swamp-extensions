@@ -1399,3 +1399,57 @@ Deno.test("run args: persistSession and outputSchema are optional", () => {
   assertEquals(args.persistSession, undefined);
   assertEquals(args.outputSchema, undefined);
 });
+
+stubTest(
+  "run saves which limit ended it, and that it was sandboxed",
+  async () => {
+    await withStubAgent(
+      "claude/2.1.300/claude",
+      catScript(JSON.stringify({
+        type: "result",
+        subtype: "error_max_budget_usd",
+        is_error: true,
+        total_cost_usd: 0.2,
+      })) + "exit 1\n",
+      async () => {
+        for (
+          const [limits, expected] of [
+            [{ sandbox: "required", maxCostUsd: 0.1 }, true],
+            [{ maxCostUsd: 0.1 }, undefined],
+          ] as const
+        ) {
+          const h = makeHarness({
+            provider: "claude",
+            version: "2.1.300",
+            auth: "cli",
+          });
+          await model.methods.run.execute(
+            model.methods.run.arguments.parse({ prompt: "work", ...limits }),
+            h.ctx,
+          );
+          assertEquals(h.writes[0].data.stoppedBy, "cost");
+          assertEquals(h.writes[0].data.sandboxed, expected);
+          assertEquals(h.writes[0].tags?.stoppedBy, "cost");
+          model.resources.runResult.schema.parse(h.writes[0].data);
+        }
+      },
+    );
+  },
+);
+
+Deno.test("run args: limits and sandbox are optional and checked", () => {
+  const parse = (more: Record<string, unknown>) =>
+    model.methods.run.arguments.safeParse({ prompt: "x", ...more }).success;
+  assertEquals(parse({}), true);
+  assertEquals(
+    parse({ sandbox: "required", maxCostUsd: 1, timeLimitMinutes: 30 }),
+    true,
+  );
+  for (
+    const bad of [
+      { sandbox: "optional" },
+      { maxCostUsd: 0 },
+      { timeLimitMinutes: -1 },
+    ]
+  ) assertEquals(parse(bad), false);
+});

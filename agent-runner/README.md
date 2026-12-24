@@ -252,6 +252,71 @@ swamp model method run reader run \
   --input-file reading.yaml   # outputSchema: {...}, persistSession: false
 ```
 
+### Run Unattended: Sandbox and Limits
+
+An agent that changes files with nobody watching needs a sandbox and a limit.
+`run` takes three optional arguments for that:
+
+```bash
+swamp model method run coder run \
+  --input prompt="Implement the plan in PLAN.md" \
+  --input workingDir=/srv/work/item-42 \
+  --input readOnly=false \
+  --input sandbox=required \
+  --input maxCostUsd:json=5 \
+  --input timeLimitMinutes:json=30 \
+  --json
+```
+
+| Argument           | claude                                      | codex                             |
+| ------------------ | ------------------------------------------- | --------------------------------- |
+| `sandbox=required` | Its sandbox, which it must be able to start | Its sandbox, checked before a run |
+| `maxCostUsd`       | `--max-budget-usd`                          | Refused: codex has no such limit  |
+| `timeLimitMinutes` | Yes                                         | Yes                               |
+
+**`sandbox=required`** refuses the run, and saves no result, when the sandbox
+does not work on this machine. In it the agent can write only in `workingDir`,
+`additionalDirs` and temporary folders, or in none of those folders with
+`readOnly`. Git's own folder is closed as well, so the agent cannot commit, move
+a branch or plant a hook. In a linked worktree that includes the repository's
+shared git folder. Commands have no network access.
+
+- claude needs Claude Code 2.1.223 or later. It runs without the settings and
+  MCP servers of the user and the project, and `allowedTools` cannot name its
+  editing tools, since such a rule would let them write anywhere.
+- For codex a harmless command runs in the sandbox first, without a model. It
+  must not be able to write outside the folder or to git's folder.
+  `danger-full-access` is refused.
+- On Linux claude needs `bubblewrap` and `socat`, and codex needs the kernel to
+  allow user namespaces, which many containers do not. Windows is not supported.
+
+**A run that reached a limit** is saved with `stoppedBy`, `cost` or `time`, and
+a tag of the same name. It is never a `capacityStop`. claude checks its cost
+between calls, so a run can pass `maxCostUsd` by a little. After a time limit
+the result usually has no `usage`, since the CLIs report it at the end; that
+cost is unknown, not zero. The time does not include downloading the CLI.
+
+What it does not do:
+
+- **It does not limit reading.** An agent can read what its user can.
+- **It does not protect a repository inside the workspace.** The git folders
+  that are closed are those `workingDir` and `additionalDirs` belong to, not
+  that of another repository in a subfolder.
+- **Temporary folders stay writable.** Do not put a workspace in one: another
+  agent's run could write to it.
+
+### When the Parent Ends, so Does the Agent
+
+On macOS and Linux an agent ends, with everything it started, when the process
+that runs it does: after Ctrl-C, and also when the command, `swamp serve` or a
+remote worker is killed. A small shell script around the agent sees to that, for
+every `run` and `review`. With `sandbox=required` or `timeLimitMinutes`, what
+the agent left running is ended when it finishes, too.
+
+Two things can still outlive it: a process that detached itself completely from
+the agent, and anything at all when that script is killed at the same moment as
+its parent. A sandbox still holds for those.
+
 ### Use in CI (Forgejo / GitHub Actions)
 
 Set `ANTHROPIC_API_KEY` (or `CODEX_API_KEY`) as a CI secret. The extension reads
@@ -383,6 +448,10 @@ none.
 
 `workingDir` is the absolute directory the agent ran in (the swamp repo unless
 `workingDir` was passed). Use it to [resume a session](#resume-a-session).
+
+`stoppedBy` (`cost` or `time`) and `sandboxed` are there only when a limit ended
+the run, and when it required its sandbox. See
+[Run Unattended](#run-unattended-sandbox-and-limits).
 
 The JSON output needs Claude Code 1.0.37 or later (the oldest release the
 extension can download) and Codex 0.122.0 or later (the oldest that accepts the
