@@ -29,6 +29,13 @@ import { digestFiles } from "./binding.ts";
 
 const Settings = z.object(CheckerSettings);
 
+const REPOSITORY = await Deno.makeTempDir();
+await Deno.writeTextFile(`${REPOSITORY}/.swamp.yaml`, "");
+globalThis.addEventListener(
+  "unload",
+  () => Deno.removeSync(REPOSITORY, { recursive: true }),
+);
+
 /** Runs a check with ledgers that take anything, and returns its record. */
 async function recorded(
   work: (dir: string) => Answer | Promise<Answer>,
@@ -36,7 +43,7 @@ async function recorded(
     workingDir?: string;
     expectedFiles?: Record<string, string>;
   } = {},
-  repoDir = "/work",
+  repoDir = REPOSITORY,
   subjects: () => Record<string, string> = () => ({}),
 ) {
   const runs: Record<string, unknown>[] = [];
@@ -89,6 +96,7 @@ Deno.test("runCheck: keeps the worst findings and says how many it left out", as
 
 Deno.test("runCheck: a file it was told to read must hold still", async () => {
   const dir = await Deno.makeTempDir();
+  await Deno.writeTextFile(`${dir}/.swamp.yaml`, "");
   try {
     await Deno.writeTextFile(`${dir}/plan.md`, "one");
     const files = ["plan.md"];
@@ -114,6 +122,7 @@ Deno.test("runCheck: a file it was told to read must hold still", async () => {
 
 Deno.test("runCheck: an expected file is the item's current version throughout", async () => {
   const dir = await Deno.makeTempDir();
+  await Deno.writeTextFile(`${dir}/.swamp.yaml`, "");
   try {
     await Deno.mkdir(`${dir}/plans`);
     await Deno.mkdir(`${dir}/work`);
@@ -163,8 +172,8 @@ Deno.test("runCheck: an expected file is the item's current version throughout",
 Deno.test("runCheck: a working directory is relative to the swamp repository", async () => {
   for (
     const [workingDir, expected] of [
-      [undefined, "/work"],
-      ["app", "/work/app"],
+      [undefined, REPOSITORY],
+      ["app", `${REPOSITORY}/app`],
       ["/else", "/else"],
     ]
   ) {
@@ -174,6 +183,42 @@ Deno.test("runCheck: a working directory is relative to the swamp repository", a
       return { verdict: "pass" };
     }, { workingDir });
     assertEquals(seen, expected);
+  }
+});
+
+Deno.test("runCheck: away from the repository it needs an absolute working directory", async () => {
+  const away = await Deno.makeTempDir();
+  try {
+    let looked = 0;
+    const look = (how: Parameters<typeof recorded>[1], repoDir = away) =>
+      recorded(
+        () => {
+          looked++;
+          return { verdict: "pass" };
+        },
+        how,
+        repoDir,
+      );
+    for (const workingDir of [undefined, ".", "work"]) {
+      const { verdict, reason } = await look({ workingDir });
+      assertEquals([verdict, looked], ["error", 0]);
+      assert(reason?.includes("absolute workingDir"), reason);
+    }
+    assertEquals((await look({ workingDir: away })).verdict, "pass");
+    // A checker that cannot work there says why, wherever it was to look.
+    const onlyAtRepository = "It asks another machine.";
+    const { verdict, reason } = await look({
+      workingDir: away,
+      onlyAtRepository,
+    });
+    assertEquals([verdict, looked], ["error", 1]);
+    assert(reason?.includes(onlyAtRepository), reason);
+    // Not being able to tell is no reason to go on.
+    await Deno.writeTextFile(`${away}/file`, "");
+    const unclear = await look({}, `${away}/file`);
+    assertEquals([unclear.verdict, looked], ["error", 1]);
+  } finally {
+    await Deno.remove(away, { recursive: true });
   }
 });
 

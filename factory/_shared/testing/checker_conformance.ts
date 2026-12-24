@@ -89,6 +89,7 @@ export async function assertCheckerConformance(
   try {
     const repoDir = `${dir}/repo`;
     await Deno.mkdir(repoDir);
+    await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
     await assertIn(checker, repoDir, await newRepository(repoDir), dir);
   } finally {
     await Deno.remove(dir, { recursive: true });
@@ -102,12 +103,17 @@ async function assertIn(
   outside: string,
 ): Promise<void> {
   const { model, verifier } = checker;
-  const host = (setUp: CheckerSetUp, overtaken = false) =>
-    new CheckerHost({ model, verifier, repoDir, overtaken, ...setUp });
+  const host = (setUp: CheckerSetUp, overtaken = false, at = repoDir) =>
+    new CheckerHost({ model, verifier, repoDir: at, overtaken, ...setUp });
 
   /** Checks a new subject and says what the notes hold afterwards. */
-  const run = async (setUp: CheckerSetUp, kind = "plan", digest = "v1") => {
-    const h = host(setUp);
+  const run = async (
+    setUp: CheckerSetUp,
+    kind = "plan",
+    digest = "v1",
+    at = repoDir,
+  ) => {
+    const h = host(setUp, false, at);
     const subject = await h.item.advance(kind, digest);
     await h.check(subject);
     await h.summarize(subject);
@@ -208,6 +214,27 @@ async function assertIn(
   assert(!skipped.proven, "skip: a skipped check is not evidence");
 
   requireError(await run(checker.error), "error: a check that cannot run");
+
+  // place: a remote worker gives it an empty folder in place of the repository,
+  // where there is nothing to find fault with.
+  const scratch = `${outside}/scratch`;
+  await Deno.mkdir(`${scratch}/work`, { recursive: true });
+  requireError(
+    await run(checker.pass, "plan", "v1", scratch),
+    "place: a check without a workingDir, away from the repository,",
+  );
+  const relative = { ...checker.pass.settings, workingDir: "work" };
+  if (model.globalArguments.safeParse(relative).success) {
+    requireError(
+      await run(
+        { ...checker.pass, settings: relative },
+        "plan",
+        "v1",
+        scratch,
+      ),
+      "place: a check with a relative workingDir, away from the repository,",
+    );
+  }
 
   // repeat: another run on the same version changes nothing that was decided.
   const before = await failed.h.answers(failed.subject);

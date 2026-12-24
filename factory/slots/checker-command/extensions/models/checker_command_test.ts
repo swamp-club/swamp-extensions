@@ -28,6 +28,7 @@ const sh = (script: string) => ["sh", "-c", script];
 async function run(settings: Record<string, unknown>) {
   const repoDir = await Deno.makeTempDir();
   try {
+    await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
     const host = new CheckerHost({
       model: model as unknown as CheckerHostOptions["model"],
       verifier: "tests",

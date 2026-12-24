@@ -54,7 +54,7 @@ export const CheckerSettings = {
     "lowercase letters, digits, underscores and hyphens",
   ).describe("The name the findings ledger's requiredVerifiers knows it by"),
   workingDir: z.string().min(1).optional().describe(
-    "Where the work under review is. The swamp repository without it",
+    "Where the work under review is. The swamp repository without it; a remote worker has none, so it needs an absolute path",
   ),
   bind: z.enum(["git", "none"]).default("none").describe(
     "git: the working directory must be at the subject's digest. Always so for a commit",
@@ -151,6 +151,8 @@ export interface Check {
   readonly files?: readonly string[];
   /** Worst first, to keep the worst when there are too many findings. */
   readonly severities?: readonly string[];
+  /** Why it cannot check away from the swamp repository, when it cannot. */
+  readonly onlyAtRepository?: string;
   work(workingDir: string): Promise<Answer>;
 }
 
@@ -162,9 +164,40 @@ function shortened(text: string): string {
   return text.length <= MAX_REASON ? text : `${text.slice(0, MAX_REASON)}...`;
 }
 
-function resolved(workingDir: string | undefined, repoDir = Deno.cwd()) {
+/** Whether this is a swamp repository, by the file swamp puts in each. */
+async function isRepository(dir: string): Promise<boolean> {
+  try {
+    await Deno.stat(`${dir}/.swamp.yaml`);
+    return true;
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  }
+}
+
+/**
+ * Where to look. A remote worker gives each step an empty folder in place of
+ * the repository. A check that looked there would pass whatever it cannot find
+ * fault with, so it is refused.
+ */
+async function placeOf(
+  workingDir: string | undefined,
+  repoDir = Deno.cwd(),
+  onlyAtRepository?: string,
+): Promise<string> {
+  const isAbsolute = workingDir?.startsWith("/") ?? false;
+  if (
+    (!isAbsolute || onlyAtRepository) && !await isRepository(repoDir)
+  ) {
+    throw new Error(
+      `The swamp repository is not here, as on a remote worker. ${
+        onlyAtRepository ??
+          "Give an absolute workingDir on this machine, or run this where the repository is"
+      }`,
+    );
+  }
   if (!workingDir) return repoDir;
-  return workingDir.startsWith("/") ? workingDir : `${repoDir}/${workingDir}`;
+  return isAbsolute ? workingDir : `${repoDir}/${workingDir}`;
 }
 
 /** Keeps the worst findings, and says how many it left out. */
@@ -405,7 +438,11 @@ export async function runCheck<S extends CommonSettings>(
   });
   let run: Run;
   try {
-    const dir = resolved(settings.workingDir, context.repoDir);
+    const dir = await placeOf(
+      settings.workingDir,
+      context.repoDir,
+      check.onlyAtRepository,
+    );
     const result = await perform(context, check, settings, subject, dir);
     run = {
       ...base,

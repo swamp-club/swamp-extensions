@@ -142,6 +142,13 @@ next pins it anew. Have the stage run `open` before the first check.
   work there. With a new path for each attempt, a stage's `open` is refused.
 - **Secrets:** the settings are saved in the clear.
 
+### On a remote worker
+
+A lens does not run on a `swamp worker`: the check ends as an error, before the
+agent starts. Swamp runs the agent where the repository is, so it would read
+that machine's files and not the worker's. Leave the worker's labels off the
+step that reviews, and have the work on the machine with the repository.
+
 ### Who may run it
 
 With sign-in on under `swamp serve`, give whoever only asks a grant for `check`

@@ -42,12 +42,20 @@ const BUG = {
 };
 const FAIL = { ...PASS, verdict: "fail", findings: [BUG] };
 
+const REPOSITORY = await Deno.makeTempDir();
+await Deno.writeTextFile(`${REPOSITORY}/.swamp.yaml`, "");
+globalThis.addEventListener(
+  "unload",
+  () => Deno.removeSync(REPOSITORY, { recursive: true }),
+);
+
 async function review(
   runner: Behavior,
   settings: Record<string, unknown> = {},
 ) {
   const repoDir = await Deno.makeTempDir();
   try {
+    await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
     await Deno.writeTextFile(`${repoDir}/plan.md`, "The plan");
     const host = new CheckerHost({
       model: lens,
@@ -103,10 +111,33 @@ Deno.test("checker-lens: passes checker@1", async () => {
   });
 });
 
+Deno.test("checker-lens: on a remote worker the agent is not even started", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const away = await Deno.makeTempDir();
+  try {
+    for (const workingDir of [undefined, REPOSITORY]) {
+      const host = new CheckerHost({
+        model: lens,
+        verifier: "security",
+        repoDir: away,
+        settings: { ...SETTINGS, ...(workingDir ? { workingDir } : {}) },
+        behaviors: { reviewer: fakeRunner({ output: PASS }, seen) },
+      });
+      await host.check(await host.item.advance("plan", "v1"));
+      const { verdict, reason } = host.lastRun as Record<string, string>;
+      assertEquals([verdict, seen.length], ["error", 0]);
+      assert(reason.includes("remote worker"), reason);
+    }
+  } finally {
+    await Deno.remove(away, { recursive: true });
+  }
+});
+
 Deno.test("checker-lens: has the agent read the expected files too", async () => {
   const seen: Record<string, unknown>[] = [];
   const repoDir = await Deno.makeTempDir();
   try {
+    await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
     const host = new CheckerHost({
       model: lens,
       verifier: "security",
@@ -223,7 +254,7 @@ Deno.test("checker-lens: a runner of its own is made from its settings", async (
   const host = new CheckerHost({
     model: lens,
     verifier: "security",
-    repoDir: Deno.cwd(),
+    repoDir: REPOSITORY,
     settings: { ...SETTINGS, model: "model-a", runner: { settings } },
     behaviors: {
       // Swamp gives these to the runner as its settings, not to its method.
@@ -247,7 +278,7 @@ function ownRunner(runner: unknown = { settings: { version: "2.1.150" } }) {
   const host = new CheckerHost({
     model: lens,
     verifier: "security",
-    repoDir: Deno.cwd(),
+    repoDir: REPOSITORY,
     settings: { ...SETTINGS, model: "model-a", runner },
     behaviors: {
       "wi-1-security-runner": (method, args) => {
@@ -401,7 +432,7 @@ Deno.test("checker-lens: a runner it made stays its own when the agent fails", a
   const host = new CheckerHost({
     model: lens,
     verifier: "security",
-    repoDir: Deno.cwd(),
+    repoDir: REPOSITORY,
     settings: {
       ...SETTINGS,
       model: "model-a",

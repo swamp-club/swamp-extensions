@@ -45,7 +45,7 @@ of its checks. A kind it leaves out always counts as missing.
 | --------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | `verifier`      | The name your ledgers' settings know it by.                                                                         | Refused                       |
 | `command`       | The program and its arguments, as a list. There is no shell; use `["sh", "-c", "..."]` if you need it.              | Refused                       |
-| `workingDir`    | Where to run it.                                                                                                    | The swamp repository          |
+| `workingDir`    | Where to run it. On a remote worker it must be an absolute path.                                                    | The swamp repository          |
 | `timeout`       | Seconds.                                                                                                            | `600`                         |
 | `passCodes`     | Exit codes that pass.                                                                                               | `[0]`                         |
 | `skipCodes`     | Exit codes that mean there was nothing to check. A required checker that skips counts as missing.                   | None                          |
@@ -102,6 +102,17 @@ the first `check` saves them, so open it before anything else can run it.
   work there. With a new path for each attempt, a stage's `open` is refused.
 - **Secrets:** the settings are saved in the clear, so keep them out of
   `command`. Name the variable that holds one in `env`.
+
+### On a remote worker
+
+A step that runs on a `swamp worker` has no swamp repository, only an empty
+folder. So `workingDir` must be an absolute path on the worker's machine.
+Without one the check ends as an error, before the command starts.
+
+Before version 2026.12.24.1 the command ran in that empty folder, and could pass
+because there was nothing to find. Those answers stay on the ledgers: **run such
+checks again after you update.** `expectedFiles` does not work on a remote
+worker yet; the check then ends as an error.
 
 ### Who may run it
 

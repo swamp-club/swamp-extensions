@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.23.5";
+const VERSION = "2026.12.24.1";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -367,7 +367,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.23.5",
+  version: "2026.12.24.1",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -392,6 +392,11 @@ export const model = {
     toVersion: "2026.12.23.5",
     description:
       "expectedFiles names the file that must be the item's current version of a kind; none by default, and settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.1",
+    description:
+      "On a remote worker a review ends as an error before the agent starts, since the agent would read another machine's files. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -446,6 +451,9 @@ export const model = {
             },
             files: settings.files,
             severities: settings.severities,
+            // Swamp runs what a method calls where the repository is.
+            onlyAtRepository:
+              "The agent would read the files of the machine that has it, so run this review there",
             work: (dir) => review(context, settings, args.subject, dir),
           }),
         );

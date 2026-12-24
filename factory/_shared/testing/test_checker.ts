@@ -50,7 +50,8 @@ export type Flaw =
   | "names findings anew"
   | "accepts any subject"
   | "skips without a trace"
-  | "judges a changed file";
+  | "judges a changed file"
+  | "checks an empty folder";
 
 const Settings = z.object({
   ...CheckerSettings,
@@ -86,11 +87,20 @@ async function rough(
   flaw?: Flaw,
 ): Promise<void> {
   const { kind, id, digest } = parseSubject(subject);
-  const dir = context.repoDir!;
+  const repoDir = context.repoDir!;
+  const { workingDir } = settings;
+  const dir = workingDir?.startsWith("/")
+    ? workingDir
+    : workingDir
+    ? `${repoDir}/${workingDir}`
+    : repoDir;
   const name = settings.verifier;
   const evidence = { kind: "check_run", name };
   const by = { kind: "rule", id: context.definition.name };
   const bind = async () => {
+    if (
+      flaw !== "checks an empty folder" && !workingDir?.startsWith("/")
+    ) await Deno.stat(`${repoDir}/.swamp.yaml`);
     if (kind === "commit" && flaw !== "checks the wrong commit") {
       await requireCommit(dir, digest);
     }
