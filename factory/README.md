@@ -621,8 +621,10 @@ these conditions for you are planned.
   to [change its settings](slots/checker-command/README.md#who-may-run-it), and
   covers what the slot calls. For all your items at once, grant it on
   `behavior:acme-*` with
-  `--when 'modelType == "@swamp/factory/checker-command"'`. Someone using the
-  repository locally has no such limit.
+  `--when 'modelType == "@swamp/factory/checker-command"'`. Without that
+  condition, a pattern such as `acme-*` also covers each item's ledgers, worker
+  and checkers, since their names start with the item's. So grant by exact name
+  or with a `modelType`. Someone using the repository locally has no such limit.
 - **Ask for proof where it matters.** A gate that needs to know a check really
   ran reads both findings and evidence, and both ledgers' settings name the
   `type` and the `checker` that must have run it. Open that checker first: it
@@ -722,6 +724,18 @@ these conditions for you are planned.
 - **On an S3 or GCS datastore, run long methods through `swamp serve`,** such as
   a worker's. Without a server every other write waits until the method ends, in
   every clone and for every item.
+- **On an S3 or GCS datastore, let one `swamp serve` take in events and deliver
+  outputs.** With more than one clone doing so, two can open the same item apart
+  from each other ([swamp-club#6381](https://swamp-club.com/lab/6381)), and
+  after a crash an output can be delivered twice
+  ([swamp-club#6382](https://swamp-club.com/lab/6382)).
+- **Read a verdict, not a step's success.** A checker's step succeeds when it
+  could record its answer, also when that is `fail` or `error`. Go by `verify`'s
+  `result`, or leave it to the gate.
+- **Ask a decision about something that a repeated event does not replace.** An
+  edited event is a new version of `event`, and the answers about the last one
+  stop counting. If triage must survive that, ask about the plan, or start
+  triage again on each new event.
 - **A crash inside a transition needs a person.** Swamp cannot know what the
   method did, so it refuses every later one with `lifecycle_transition_lost`.
   Find out what happened, then say where the item is:

@@ -31,7 +31,7 @@ record the result.
 
 | Setting          | What it is                                                                                                                                                                                                                                                                       |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hosts`          | The only hosts it sends to.                                                                                                                                                                                                                                                      |
+| `hosts`          | The only hosts it sends to, with the port when it is not the usual one: `chat.example.com:8443`. `open` refuses one that cannot match, and URLs that lead elsewhere, where it can tell without content.                                                                          |
 | `secrets`        | [Vault references](#secrets), by name. For URLs and headers only.                                                                                                                                                                                                                |
 | `create`         | The request that makes an object: `method`, `url`, `headers` and `body`.                                                                                                                                                                                                         |
 | `update`         | The request that changes it. Its expressions can also read `id`.                                                                                                                                                                                                                 |
@@ -167,7 +167,8 @@ be on its way, up to 45 seconds. Then:
 - **With `whenUnsure: resend`:** it makes another. This is _at least once_:
   **there may be two objects.** Choose it when a message twice is better than
   none.
-- **With `whenUnsure: person`:** it stops, the note says `stuck`, and somebody
+- **With `whenUnsure: person`:** it stops, the note says `stuck` and how the
+  attempt ended, and somebody
   [looks and says](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md#when-it-is-stuck)
   what is there.
 
@@ -177,8 +178,22 @@ the channel's newest 100 messages. If more than that came in between, a second
 message is possible.
 
 A target that couldn't be reached at all got nothing, and neither did one that
-answered 429 or another 4xx. A reply of 5xx, or none in time, may mean that the
-object was made.
+answered 429 or another 4xx. No reply in time, or a broken one, may mean that
+the object was made. What a reply of 5xx means depends on your settings:
+
+- **With `find` or `resend`** it may mean that too, and the next attempt settles
+  it as above.
+- **With `person`** the target's own answer, such as 500 or 503, is a failure
+  like any other and is tried again. If the target did make the object before it
+  failed, there are then two.
+- **With `person`, a gateway's answer** needs a person: 502, 504, 520 and 524
+  mean that the gateway does not know what the target did. Discord sits behind
+  Cloudflare, so an outage there can send your items to a person.
+
+**On an S3 or GCS datastore, let one `swamp serve` deliver.** Until
+[swamp-club#6382](https://swamp-club.com/lab/6382) is fixed, another clone does
+not see there that an attempt was cut off. It sends again, also with `person`,
+and there are two objects.
 
 ## Secrets
 

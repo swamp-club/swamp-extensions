@@ -13,7 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { RealItem } from "../../testing/suite_item.ts";
 import { errorCodeOf } from "./_lib/factory/errors.ts";
 import { model } from "./item.ts";
@@ -409,4 +414,104 @@ Deno.test("item: hears only from the leases it names", async () => {
     ["lease-acme-42", "lease-", "lease", "acme-42", "lease-A"].map(parses),
     [true, false, false, false, false],
   );
+});
+
+const APPROVAL = "@local/approval";
+const APPROVED = { summary: { approved: true }, judgedAt: null };
+
+/** An item whose team ledger approved the plan, then lost its place. */
+async function dropped(change: (item: RealItem) => void) {
+  const item = new RealItem("wi-1", { noteSources: [APPROVAL] });
+  await item.run("open", { title: "t" });
+  const subject = await item.advance("plan", "v1");
+  await leave(item, { source: "approval", subject, ...APPROVED }, APPROVAL);
+  await leave(item, { source: "findings", subject, ...JUDGEMENT });
+  assertEquals(await item.check("ship"), []);
+  change(item);
+  return { item, subject };
+}
+
+Deno.test("item: a note stops counting once its source is refused, and any write voids it", async () => {
+  const writes: Record<string, (i: RealItem, s: string) => Promise<unknown>> = {
+    note: (item, subject) =>
+      leave(item, { source: "findings", subject, ...JUDGEMENT }),
+    link: (item) => item.run("link", { rel: "pr", to: "1" }),
+    set_field: (item) => item.run("set_field", { name: "a", value: 1 }),
+    repin: (item) => item.run("repin"),
+    advance: (item) => item.advance("plan", "v1"),
+    "advance of another kind": (item) => item.advance("commit", "c"),
+  };
+  for (const [name, write] of Object.entries(writes)) {
+    // As if a new version of the item had stopped taking it.
+    const { item, subject } = await dropped((item) => {
+      item.settings = {};
+      item.data.get("settings-main")!.noteSources = [];
+    });
+    const [error, help] = await item.check("ship");
+    assertStringIncludes(error, '"note-approval-plan" does not count');
+    assertStringIncludes(help, "Run summary on one of the ledgers");
+    // What moves the item is held up, and what repairs it is not.
+    assertEquals((await item.check("open")).length, 2);
+    assertEquals(await item.check(name.split(" ")[0]), []);
+    // Reads tell the same and save nothing.
+    await item.run("show");
+    const { notes } = item.data.get("view-main") as {
+      notes: Record<string, { current: boolean; summary?: unknown }>;
+    };
+    assertEquals(notes["note-approval-plan"].current, false);
+    assertEquals(item.noteOf("approval", "plan")?.current, true);
+
+    await write(item, subject);
+    const { current, summary } = item.noteOf("approval", "plan")!;
+    assertEquals([current, summary], [false, undefined], name);
+    assertEquals(item.noteOf("findings", "plan")?.current, true, name);
+    assertEquals(await item.check("ship"), []);
+  }
+});
+
+Deno.test("item: repin voids the notes of a type or a lease that it drops", async () => {
+  const lease = "lease-main";
+  const item = new RealItem("wi-1", { leases: [lease] });
+  await item.run("open", { title: "t" });
+  const subject = await item.advance("plan", "v1");
+  await item.run("note", { source: lease, subject, ...APPROVED }, {
+    modelType: "@swamp/factory/lease",
+    modelName: lease,
+  });
+  item.settings = {};
+  assertEquals(await item.check("ship"), []);
+  await item.run("repin");
+  assertEquals(item.noteOf(lease, "plan")?.current, false);
+});
+
+Deno.test("item: an older note counts only when its ledger is one the item takes", async () => {
+  const kit = "@swamp/factory/signals";
+  const [before, after] = [new Date(0), new Date(Date.now() + 60_000)];
+  const cases: [
+    string,
+    { type: string; openedAt?: Date } | undefined,
+    number,
+  ][] = [
+    ["the kit's own", { type: kit, openedAt: before }, 0],
+    ["one that keeps no settings", { type: kit }, 0],
+    ["a team's under the kit's name", { type: APPROVAL }, 2],
+    ["the kit's, made after the note", { type: kit, openedAt: after }, 2],
+    ["one that is gone", undefined, 2],
+  ];
+  for (const [name, ledger, errors] of cases) {
+    const item = new RealItem("wi-1", { noteSources: [APPROVAL] });
+    await item.run("open", { title: "t" });
+    const subject = await item.advance("plan", "v1");
+    await leave(item, { source: "signals", subject, ...APPROVED }, kit);
+    // Before 2026.12.24.3 the item did not keep who wrote it.
+    const index = item.data.get("index-main")!;
+    delete index.writers;
+    if (ledger) item.behaviors.set("wi-1-signals", ledger);
+    assertEquals((await item.check("ship")).length, errors, name);
+    await item.run("link", { rel: "pr", to: "1" });
+    assertEquals(item.noteOf("signals", "plan")?.current, errors === 0, name);
+    // From then on it is known, whatever becomes of the ledger.
+    item.behaviors.clear();
+    assertEquals(await item.check("ship"), [], name);
+  }
 });

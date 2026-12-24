@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { fromFileUrl, join } from "@std/path";
 import { demo, FINDINGS, Repo } from "./harness.ts";
 
 const ITEM = "@swamp/factory/item";
@@ -204,3 +204,80 @@ Deno.test("a process that lists repin can take new note sources", async () => {
     }
   }, { ...files, "process.ts": listed });
 });
+
+const HERE = fromFileUrl(new URL("../ledgers/item", import.meta.url));
+
+/** The item as it was before `signals` was the kit's and writers were kept. */
+async function olderItem(): Promise<string> {
+  const dir = await Deno.makeTempDir({ prefix: "factory-older-item-" });
+  const { success } = await new Deno.Command("sh", {
+    args: ["-c", 'cp -R "$0/." "$1"', HERE, dir],
+  }).output();
+  assert(success);
+  const file = join(dir, "extensions/models/item.ts");
+  let text = await Deno.readTextFile(file);
+  for (
+    const [now, then] of [
+      ['  "@swamp/factory/signals",\n', ""],
+      ["writers: { ...writers, [name]: writer }", "writers"],
+    ]
+  ) {
+    assert(text.includes(now), now);
+    text = text.replace(now, then);
+  }
+  await Deno.writeTextFile(file, text);
+  return dir;
+}
+
+Deno.test("an approval from a ledger that an update refuses opens no gate", async () => {
+  const files = await demo();
+  const gate = `self.data["note-signals-plan"] != null && ` +
+    `self.data["note-signals-plan"].attributes.current`;
+  const process = files["process.ts"].replace(
+    'when: "${{ " + planIsClean + " }}"',
+    () => "when: " + JSON.stringify("${{ " + gate + " }}"),
+  );
+  assert(process !== files["process.ts"]);
+  const older = await olderItem();
+  try {
+    await Repo.with(async (repo) => {
+      const source = (method: string, path: string) =>
+        repo.must("extension", "source", method, path);
+      await source("rm", HERE);
+      await source("add", older);
+      const item = "demo-1";
+      const ledger = `${item}-signals`;
+      await repo.create(ITEM, item, { noteSources: ["@demo/approval"] });
+      await repo.run(item, "open", { title: "Fix it" });
+      const subject = await repo.advance(item, "plan", "v1");
+      await repo.create("@demo/approval", ledger);
+      await repo.run(ledger, "decide", {
+        item,
+        subject,
+        source: "signals",
+        summary: { approved: true },
+      });
+      const { state } = await stateOf(repo, item);
+
+      await source("rm", older);
+      await source("add", HERE);
+      // The first thing to run after the update.
+      await repo.refused(item, "demo_approve", {}, "does not count any more");
+      assertEquals((await stateOf(repo, item)).state, state);
+      const current = async () =>
+        (await repo.data(item, "note-signals-plan")).current;
+      assertEquals(await current(), true);
+      await repo.create(FINDINGS_TYPE, `${item}-findings`);
+      await repo.run(`${item}-findings`, "open", { settings: FINDINGS });
+      await repo.run(`${item}-findings`, "summary", { subject });
+      assertEquals(await current(), false);
+      const { ok, output } = await repo.try(item, "demo_approve");
+      assert(!ok && !output.includes("does not count any more"), output);
+    }, { ...files, "process.ts": process });
+  } finally {
+    await Deno.remove(older, { recursive: true });
+  }
+});
+
+const stateOf = async (repo: Repo, item: string) =>
+  JSON.parse(await repo.must("behavior", "get", item, "--json")).lifecycle;

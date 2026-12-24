@@ -31,6 +31,7 @@ import type {
 import { FactoryError } from "./_lib/factory/errors.ts";
 import { kept } from "./_lib/factory/ledger.ts";
 import { requireProcess } from "./_lib/factory/lifecycle.ts";
+import { SETTINGS_NAME } from "./_lib/factory/settings.ts";
 import {
   currentSubjectName,
   type Note,
@@ -122,8 +123,41 @@ const CurrentSchema = z.object({
 /** Which ledgers have written a note about each kind of subject. */
 const IndexSchema = z.object({
   kinds: z.record(z.string(), z.array(z.string())),
+  /** The type that wrote each note, by the note's name. */
+  writers: z.record(z.string(), z.string()).default({}),
 });
 type Index = z.infer<typeof IndexSchema>;
+
+/** The parts of swamp's repositories that say who wrote an older note. */
+interface Repositories {
+  readonly modelType?: unknown;
+  readonly modelId?: string;
+  readonly definitionRepository?: {
+    findByNameGlobal(
+      name: string,
+    ): Promise<
+      { definition: { id: string }; type: { normalized: string } } | null
+    >;
+  };
+  readonly dataRepository?: {
+    getContent(
+      type: unknown,
+      modelId: string,
+      name: string,
+    ): Promise<Uint8Array | null>;
+    listVersions(
+      type: unknown,
+      modelId: string,
+      name: string,
+    ): Promise<number[]>;
+    findByName(
+      type: unknown,
+      modelId: string,
+      name: string,
+      version?: number,
+    ): Promise<{ createdAt: Date } | null>;
+  };
+}
 
 /** The team's ledger types and leases in force. */
 const SourcesSchema = AttributionSchema.extend({
@@ -139,8 +173,15 @@ interface ItemContext
     InitiatorContext,
     ProcessContext,
     ReadContext,
-    WriteContext {
+    WriteContext,
+    Repositories {
   globalArgs: Settings;
+  definition: { name: string };
+}
+
+/** Pre-flight checks get no way to read or write records but this. */
+interface CheckContext extends Repositories {
+  methodName: string;
   definition: { name: string };
 }
 
@@ -149,15 +190,18 @@ const LINKS = "links-main";
 const INDEX = "index-main";
 const SOURCES = "settings-main";
 
-async function indexOf(context: ReadContext): Promise<Index["kinds"]> {
+async function indexOf(context: ReadContext): Promise<Index> {
   const stored = await context.readResource(INDEX);
-  return stored ? IndexSchema.parse(stored).kinds : {};
+  return stored ? IndexSchema.parse(stored) : { kinds: {}, writers: {} };
+}
+
+interface Sources {
+  readonly noteSources: string[];
+  readonly leases: string[];
 }
 
 /** Every ledger type, and every lease, whose notes the item takes. */
-async function sourcesOf(
-  context: ReadContext,
-): Promise<{ noteSources: string[]; leases: string[] }> {
+async function sourcesOf(context: ReadContext): Promise<Sources> {
   const stored = await context.readResource(SOURCES);
   // Not the creation settings: a run by type can bring its own.
   const team = stored ? SourcesSchema.parse(stored) : undefined;
@@ -182,6 +226,35 @@ async function keepSources(context: ItemContext): Promise<void> {
   if (!await context.readResource(SOURCES)) await saveSources(context);
 }
 
+/** Why a note from this source, written by this behavior, does not count. */
+function refusalOf(
+  { noteSources, leases }: Sources,
+  item: string,
+  source: string,
+  writer: { modelType: string; modelName: string },
+): string | undefined {
+  const { modelType, modelName } = writer;
+  if (isLeaseName(source) || modelType === LEASE) {
+    if (modelType !== LEASE || modelName !== source) {
+      return `a note from "${source}" must come from the "${LEASE}" of that name, not "${modelName}" of "${modelType}"`;
+    }
+    return leases.includes(source)
+      ? undefined
+      : `"${source}" is not in the item's leases`;
+  }
+  if (!noteSources.includes(modelType)) {
+    return `this item takes none from "${modelType}". A team's own ledger type must be in the item's noteSources`;
+  }
+  const kit = `@swamp/factory/${source}`;
+  if (KIT_LEDGERS.includes(kit) && modelType !== kit) {
+    return `"${source}" is the name of the kit's own ledger, "${kit}". Give yours another`;
+  }
+  const name = ledgerInstanceName(item, source);
+  return modelName === name
+    ? undefined
+    : `a note from "${source}" must come from "${name}", not "${modelName}"`;
+}
+
 /**
  * Lets only a ledger write a note, and only its own: gates believe what notes
  * say. Swamp says who calls, and no argument can change that.
@@ -189,44 +262,142 @@ async function keepSources(context: ItemContext): Promise<void> {
 async function requireLedger(
   context: ItemContext,
   source: string,
-): Promise<void> {
-  const refuse = (why: string) =>
-    new FactoryError("note_source_refused", `The note is refused: ${why}`);
+): Promise<string> {
   const caller = context.calledBy;
-  if (!caller) {
-    throw refuse(
-      "only a ledger may write one, by calling the item from its own method. Record it on the ledger instead",
+  const why = caller
+    ? refusalOf(
+      await sourcesOf(context),
+      context.definition.name,
+      source,
+      caller,
+    )
+    : "only a ledger may write one, by calling the item from its own method. Record it on the ledger instead";
+  if (why !== undefined) {
+    throw new FactoryError(
+      "note_source_refused",
+      `The note is refused: ${why}`,
     );
   }
-  const { noteSources, leases } = await sourcesOf(context);
-  if (isLeaseName(source) || caller.modelType === LEASE) {
-    if (caller.modelType !== LEASE || caller.modelName !== source) {
-      throw refuse(
-        `a note from "${source}" must come from the "${LEASE}" of that name, not "${caller.modelName}" of "${caller.modelType}"`,
-      );
+  return caller!.modelType;
+}
+
+/**
+ * The type that must have written a note from before the item kept that: the
+ * one its ledger has now, unless that ledger came after the note. Undefined
+ * when nobody can say, and then the note does not count.
+ */
+async function writerOf(
+  { definitionRepository, dataRepository }: Repositories,
+  ledger: string,
+  note: Note,
+): Promise<string | undefined> {
+  const found = await definitionRepository?.findByNameGlobal(ledger);
+  if (!found || !dataRepository) return undefined;
+  const { type, definition: { id } } = found;
+  const versions = await dataRepository.listVersions(type, id, SETTINGS_NAME);
+  if (versions.length > 0) {
+    const oldest = Math.min(...versions);
+    const opened = await dataRepository
+      .findByName(type, id, SETTINGS_NAME, oldest);
+    if (opened && +opened.createdAt > +new Date(note.createdAt)) {
+      return undefined;
     }
-    if (!leases.includes(source)) {
-      throw refuse(`"${source}" is not in the item's leases`);
+  }
+  return type.normalized;
+}
+
+interface Judged {
+  readonly name: string;
+  readonly note: Note;
+  /** The type that wrote it, when that is known. */
+  readonly writer?: string;
+  /** Set when it must not count: its source is no longer one of the item's. */
+  readonly refusal?: string;
+}
+
+/** Every note, and whether it may still count. */
+async function judgedNotes(
+  context: ReadContext & Repositories,
+  item: string,
+): Promise<Judged[]> {
+  const { kinds, writers } = await indexOf(context);
+  const sources = await sourcesOf(context);
+  const judged: Judged[] = [];
+  for (const [kind, names] of Object.entries(kinds)) {
+    for (const source of names) {
+      const name = noteName(source, kind);
+      const stored = await context.readResource(name);
+      if (!stored) continue;
+      const note = NoteSchema.parse(stored);
+      // One that is void already says nothing.
+      if (!note.current) {
+        judged.push({ name, note });
+        continue;
+      }
+      const ledger = isLeaseName(source)
+        ? source
+        : ledgerInstanceName(item, source);
+      const writer = writers[name] ?? await writerOf(context, ledger, note);
+      const refusal = writer === undefined
+        ? `nobody can say that the "${ledger}" there is now wrote it`
+        : refusalOf(sources, item, source, {
+          modelType: writer,
+          modelName: ledger,
+        });
+      judged.push({ name, note, writer, refusal });
     }
-    return;
   }
-  if (!noteSources.includes(caller.modelType)) {
-    throw refuse(
-      `this item takes none from "${caller.modelType}". A team's own ledger type must be in the item's noteSources`,
-    );
+  return judged;
+}
+
+/**
+ * Voids every note that must not count any more. Each method that writes to
+ * the item does it, so a source that is taken away, or that a new version of
+ * the item refuses, soon says nothing. The check `noteSources` keeps the gates
+ * shut until then.
+ */
+async function voidRefused(context: ItemContext): Promise<ResourceHandle[]> {
+  const handles: ResourceHandle[] = [];
+  const known: Index["writers"] = {};
+  const { kinds, writers } = await indexOf(context);
+  for (
+    const { name, note, writer, refusal } of await judgedNotes(
+      context,
+      context.definition.name,
+    )
+  ) {
+    if (refusal !== undefined) {
+      handles.push(await context.writeResource("note", name, voidNote(note)));
+    } else if (writer !== undefined && writers[name] === undefined) {
+      known[name] = writer;
+    }
   }
-  const kit = `@swamp/factory/${source}`;
-  if (KIT_LEDGERS.includes(kit) && caller.modelType !== kit) {
-    throw refuse(
-      `"${source}" is the name of the kit's own ledger, "${kit}". Give yours another`,
-    );
+  if (Object.keys(known).length > 0) {
+    await context.writeResource("index", INDEX, {
+      kinds,
+      writers: { ...writers, ...known },
+    });
   }
-  const name = ledgerInstanceName(context.definition.name, source);
-  if (caller.modelName !== name) {
-    throw refuse(
-      `a note from "${source}" must come from "${name}", not "${caller.modelName}"`,
-    );
-  }
+  return handles;
+}
+
+/**
+ * The methods that every process lists for its ledgers. They neither move the
+ * item nor have a condition, which `process@1` checks, so they may run while a
+ * refused note is there, and void it. So may `repin`, which can allow it again.
+ */
+const HOUSEKEEPING = ["note", "link", "set_field", "advance", "repin"];
+
+/** Reads records where swamp gives a check no `readResource`. */
+function reading(context: CheckContext): ReadContext & Repositories {
+  const { dataRepository, modelType, modelId } = context;
+  return {
+    ...context,
+    readResource: async (name) => {
+      const bytes = await dataRepository!.getContent(modelType, modelId!, name);
+      return bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null;
+    },
+  };
 }
 
 async function opened(context: ItemContext): Promise<Item> {
@@ -261,14 +432,13 @@ async function view(context: ItemContext) {
   const links = await context.readResource(LINKS);
   const subjects: Record<string, string> = {};
   const notes: Record<string, Note> = {};
-  for (const [kind, sources] of Object.entries(await indexOf(context))) {
+  for (const kind of Object.keys((await indexOf(context)).kinds)) {
     const current = await context.readResource(currentSubjectName(kind));
     if (current) subjects[kind] = CurrentSchema.parse(current).subject;
-    for (const source of sources) {
-      const name = noteName(source, kind);
-      const note = await context.readResource(name);
-      if (note) notes[name] = NoteSchema.parse(note);
-    }
+  }
+  const { name: itself } = context.definition;
+  for (const { name, note, refusal } of await judgedNotes(context, itself)) {
+    notes[name] = refusal === undefined ? note : voidNote(note);
   }
   return {
     item: context.definition.name,
@@ -290,7 +460,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -324,6 +494,11 @@ export const model = {
     description:
       "Nothing changes here; the shared code it comes with is newer. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description:
+      "A note stops counting once the item no longer takes notes from its ledger; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -344,6 +519,27 @@ export const model = {
     },
   },
   checks: {
+    noteSources: {
+      description:
+        "No note counts whose ledger the item no longer takes notes from",
+      execute: async (context: CheckContext) => {
+        if (HOUSEKEEPING.includes(context.methodName)) return { pass: true };
+        const item = context.definition.name;
+        const errors = (await judgedNotes(reading(context), item)).flatMap(
+          ({ name, refusal }) =>
+            refusal === undefined
+              ? []
+              : [`"${name}" does not count any more: ${refusal}`],
+        );
+        return errors.length === 0 ? { pass: true } : {
+          pass: false,
+          errors: [
+            ...errors,
+            `Run summary on one of the ledgers of "${item}", such as "${item}-findings". That voids it, and gates then judge without it`,
+          ],
+        };
+      },
+    },
     settings: {
       description: "The team's schema for the item's fields is valid",
       execute: (context: { globalArgs: Settings }) => {
@@ -417,8 +613,12 @@ export const model = {
         const current = stored ? CurrentSchema.parse(stored) : undefined;
         if (current?.digest === digest && !args.newRound) {
           await keepSources(context);
+          const voided = await voidRefused(context);
           // Written again only so the caller gets the subject back.
-          return done(await context.writeResource("subject", name, current));
+          return done(
+            await context.writeResource("subject", name, current),
+            ...voided,
+          );
         }
         const round = (current?.round ?? 0) + 1;
         const subject = formatSubject({
@@ -430,8 +630,8 @@ export const model = {
         await keepSources(context);
         // The notes go first: if this stops half way, gates are closed rather
         // than open on what was said about the last version.
-        const kinds = await indexOf(context);
-        const handles: ResourceHandle[] = [];
+        const handles = await voidRefused(context);
+        const { kinds, writers } = await indexOf(context);
         for (const source of kinds[kind] ?? []) {
           const note = await context.readResource(noteName(source, kind));
           if (!note) continue;
@@ -446,6 +646,7 @@ export const model = {
         if (!Object.hasOwn(kinds, kind)) {
           await context.writeResource("index", INDEX, {
             kinds: { ...kinds, [kind]: [] },
+            writers,
           });
         }
         const at = new Date().toISOString();
@@ -479,7 +680,7 @@ export const model = {
         requireProcess(context);
         const subject = parseSubject(args.subject);
         const name = noteName(args.source, subject.kind);
-        await requireLedger(context, args.source);
+        const writer = await requireLedger(context, args.source);
         const current = await context.readResource(
           currentSubjectName(subject.kind),
         );
@@ -489,12 +690,17 @@ export const model = {
             `"${args.subject}" is not the current ${subject.kind} of "${context.definition.name}"`,
           );
         }
+        const voided = await voidRefused(context);
         // The index goes first, so no note exists that advance would miss.
-        const kinds = await indexOf(context);
+        const { kinds, writers } = await indexOf(context);
         const sources = kinds[subject.kind] ?? [];
-        if (!sources.includes(args.source)) {
+        if (!sources.includes(args.source) || writers[name] !== writer) {
           await context.writeResource("index", INDEX, {
-            kinds: { ...kinds, [subject.kind]: [...sources, args.source] },
+            kinds: {
+              ...kinds,
+              [subject.kind]: [...new Set([...sources, args.source])],
+            },
+            writers: { ...writers, [name]: writer },
           });
         }
         return done(
@@ -508,6 +714,7 @@ export const model = {
                 { summary: args.summary, judgedAt: args.judgedAt ?? null },
             ),
           ),
+          ...voided,
         );
       },
     },
@@ -538,6 +745,7 @@ export const model = {
           await context.writeResource("links", LINKS, {
             links: [...others, link],
           }),
+          ...await voidRefused(context),
         );
       },
     },
@@ -565,6 +773,7 @@ export const model = {
             ITEM,
             withFields(item, next, context.globalArgs),
           ),
+          ...await voidRefused(context),
         );
       },
     },
@@ -574,7 +783,10 @@ export const model = {
       arguments: z.object({}),
       execute: async (_args: unknown, context: ItemContext) => {
         requireProcess(context);
-        return done(await saveSources(context));
+        return done(
+          await saveSources(context),
+          ...await voidRefused(context),
+        );
       },
     },
     show: {

@@ -151,6 +151,8 @@ const AttemptSchema = z.object({
   marker: z.string().optional(),
   ownMarker: z.string().nullable().optional(),
   unsure: z.boolean().optional(),
+  /** How the attempt went that makes it unsure. */
+  because: z.string().optional(),
 });
 
 /** The parts of the item's `show` the expressions may read. */
@@ -488,7 +490,7 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.24.3",
+  version: "2026.12.24.4",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -498,6 +500,11 @@ export const model = {
     toVersion: "2026.12.24.3",
     description:
       "render, begin and record work on a remote worker; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.4",
+    description:
+      "begin tells an output how an unsure attempt ended; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -665,6 +672,9 @@ export const model = {
           return not("the last attempt was cut off, and may still land");
         }
         const unsure = it.unsure || it.attempt !== null;
+        const because = it.attempt !== null
+          ? "the last run was killed before it could say how it went"
+          : it.reason;
         if (it.tries >= TRIES) {
           const stuck = {
             ...it,
@@ -713,6 +723,7 @@ export const model = {
           marker: await marker(it.made),
           ownMarker: it.id === null ? null : await marker(it.made - 1),
           unsure,
+          ...(unsure && because ? { because } : {}),
         });
       },
     },

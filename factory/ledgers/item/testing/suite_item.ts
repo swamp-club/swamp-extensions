@@ -41,6 +41,11 @@ interface Method {
 export class RealItem implements SuiteItem {
   readonly data = new Map<string, Record<string, unknown>>();
   failNoteIn = 0;
+  /**
+   * The behaviors there are, by name: their type now, and when they first
+   * saved their settings. Only notes without a recorded writer need them.
+   */
+  readonly behaviors = new Map<string, { type: string; openedAt?: Date }>();
 
   constructor(
     readonly name: string,
@@ -71,6 +76,7 @@ export class RealItem implements SuiteItem {
         schema.parse(args) as never,
         {
           ...context,
+          ...this.#repositories,
           initiatedBy: "user:tester",
           ...(calledBy ? { calledBy } : {}),
           ...(this.state === null ? {} : { lifecycle: { state: this.state } }),
@@ -91,6 +97,57 @@ export class RealItem implements SuiteItem {
       name,
       attributes: this.data.get(name)!,
     }));
+  }
+
+  /** What swamp's repositories say, for methods and checks alike. */
+  get #repositories() {
+    const own = "id of the item";
+    return {
+      modelType: "@swamp/factory/item",
+      modelId: own,
+      definitionRepository: {
+        findByNameGlobal: (name: string) => {
+          const found = this.behaviors.get(name);
+          return Promise.resolve(
+            found
+              ? { definition: { id: name }, type: { normalized: found.type } }
+              : null,
+          );
+        },
+      },
+      dataRepository: {
+        namespace: "",
+        getContent: (_type: unknown, id: string, name: string) => {
+          const stored = id === own ? this.data.get(name) : undefined;
+          return Promise.resolve(
+            stored ? new TextEncoder().encode(JSON.stringify(stored)) : null,
+          );
+        },
+        listVersions: (_type: unknown, id: string) =>
+          Promise.resolve(this.behaviors.get(id)?.openedAt ? [4, 3] : []),
+        findByName: (
+          _type: unknown,
+          id: string,
+          _name: string,
+          version?: number,
+        ) => {
+          const createdAt = this.behaviors.get(id)?.openedAt;
+          return Promise.resolve(
+            createdAt && version === 3 ? { createdAt } : null,
+          );
+        },
+      },
+    };
+  }
+
+  /** What the check on the item's notes says before a method runs. */
+  async check(methodName: string): Promise<string[]> {
+    const { errors = [] } = await model.checks.noteSources.execute({
+      ...this.#repositories,
+      methodName,
+      definition: { name: this.name },
+    });
+    return errors;
   }
 
   async advance(

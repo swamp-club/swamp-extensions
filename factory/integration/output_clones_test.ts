@@ -12,9 +12,15 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assert, assertEquals } from "@std/assert";
-import type { Shared } from "./harness.ts";
-import { Incidents, ITEM, killedAt, settled } from "./process/output_set_up.ts";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { type Shared, until } from "./harness.ts";
+import {
+  Incidents,
+  ITEM,
+  killedAt,
+  RUN,
+  settled,
+} from "./process/output_set_up.ts";
 
 /**
  * The datastores two clones share here: a folder, and whatever this variable
@@ -75,18 +81,95 @@ async function crashing(shared: Shared): Promise<void> {
   );
 }
 
-Deno.test("two clones: a kill in one is carried on in the other", async () => {
-  const path = await Deno.makeTempDir({ prefix: "factory-shared-" });
-  try {
-    await crashing({ type: "filesystem", path });
-  } finally {
-    await Deno.remove(path, { recursive: true });
-  }
-});
+/** The README's webhook, which can look nothing up, set to ask a person. */
+const ASKING = { timeoutSeconds: 1, whenUnsure: "person" };
 
-for (const { type, source, config } of datastores) {
-  Deno.test(`two clones on ${type}: a kill in one is carried on in the other`, async () => {
-    const prefix = `outputs-${crypto.randomUUID()}`;
-    await crashing({ type, source, config: { ...config, prefix } });
+/**
+ * A webhook has no nonce, so nothing at Discord's end hides a second message.
+ * On a bucket there is one: swamp-club#6382. A clone does not see there that
+ * another was killed in the middle of an attempt. Once this fails with 1, that
+ * is fixed, and the limit in the READMEs can go.
+ */
+const messagesAfterKill = ({ type }: Shared) => type === "filesystem" ? 1 : 2;
+
+const asking = (shared: Shared) =>
+  Incidents.with(
+    "webhook",
+    async (first) => {
+      await first.open(ITEM, "Disk full");
+      await first.clone(async (second) => {
+        await killedAt(first, "POST webhook");
+        await settled(second);
+        const messages = messagesAfterKill(shared);
+        assertEquals(first.discord.messages.length, messages);
+        const { state, reason } = await second.note(ITEM);
+        assertEquals(state, messages === 1 ? "stuck" : "delivered");
+        if (messages === 1) {
+          assertStringIncludes(
+            String(reason),
+            "the last run was killed before it could say how it went",
+          );
+        }
+      });
+    },
+    ASKING,
+    shared,
+  );
+
+/** What the READMEs ask for on a bucket: one serve delivers. */
+const serving = (shared: Shared) =>
+  Incidents.with(
+    "webhook",
+    async (incidents) => {
+      const { repo, discord } = incidents;
+      await incidents.open(ITEM, "Disk full");
+      await repo.crashing(async ({ client, restart }) => {
+        const sent = Promise.withResolvers<void>();
+        const killed = Promise.withResolvers<void>();
+        discord.onHandled = () => {
+          sent.resolve();
+          return killed.promise;
+        };
+        client(...RUN);
+        await sent.promise;
+        await restart(() => {
+          discord.onHandled = () => {};
+          killed.resolve();
+          return Promise.resolve();
+        });
+        await until("the item is stuck", async () => {
+          await client(...RUN).status;
+          return (await incidents.note(ITEM)).state === "stuck";
+        });
+      });
+      assertEquals(discord.messages.length, 1);
+    },
+    ASKING,
+    shared,
+  );
+
+const CASES = {
+  "two clones: a kill in one is carried on in the other": crashing,
+  "two clones: a webhook's kill in one, then the other": asking,
+  "one serve: a webhook's kill makes no second message": serving,
+};
+
+for (const [name, run] of Object.entries(CASES)) {
+  Deno.test(`${name}, on a folder`, async () => {
+    const path = await Deno.makeTempDir({ prefix: "factory-shared-" });
+    try {
+      await run({ type: "filesystem", path });
+    } finally {
+      await Deno.remove(path, { recursive: true });
+    }
   });
+
+  for (const { type, source, config } of datastores) {
+    Deno.test(`${name}, on ${type}`, () =>
+      run({
+        type,
+        source,
+        config: { ...config, prefix: `outputs-${crypto.randomUUID()}` },
+      }));
+  }
 }

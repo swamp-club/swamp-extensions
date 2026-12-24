@@ -204,6 +204,82 @@ function encoded(value: unknown): unknown {
   );
 }
 
+/** Statuses a gateway gives when it cannot tell what the target did. */
+const FROM_A_GATEWAY = [502, 504, 520, 524];
+
+/** Refuses entries of `hosts` that no URL could ever lead to. */
+function requirePossible(hosts: readonly string[]): void {
+  for (const entry of hosts) {
+    // Naming a protocol's usual port is fine; a URL leaves it out.
+    const host = entry.replace(/:(443|80)$/, "");
+    const url = `https://${host}`;
+    const written = URL.canParse(url) && !/^\.|\.\./.test(host)
+      ? new URL(url).host
+      : undefined;
+    if (written === host) continue;
+    throw new FactoryError(
+      "settings_invalid",
+      `Settings are refused: "${entry}" in hosts can never match, since ${
+        written ? `a URL has it as "${written}"` : "no URL can have it"
+      }`,
+    );
+  }
+}
+
+/** Why a URL may not be asked, for its host; undefined when it may. */
+function hostRefusal(
+  name: string,
+  url: URL,
+  { hosts }: Public,
+  secrets: Readonly<Record<string, string>>,
+): string | undefined {
+  // A URL leaves its protocol's usual port out, so leave it out here too.
+  // Settings from before `open` looked at them can have an impossible one.
+  const allowed = hosts.map((host) => `${url.protocol}//${host}`)
+    .filter((text) => URL.canParse(text)).map((text) => new URL(text).host);
+  if (allowed.includes(url.host)) return undefined;
+  const isSecret = Object.values(secrets).some((secret) =>
+    url.host.includes(secret.toLowerCase())
+  );
+  return `${name}.url leads to ${
+    isSecret ? "a host" : `"${url.host}"`
+  }, which is not in hosts`;
+}
+
+/**
+ * Refuses settings whose URLs lead elsewhere than `hosts`, where that shows
+ * before there is any content. The first delivery finds the others.
+ */
+function requireOwnHosts(
+  context: CelContext,
+  settings: Public,
+  secrets: Readonly<Record<string, string>>,
+): void {
+  requirePossible(settings.hosts);
+  const expressions = compile(context, settings);
+  for (const name of ["create", "update", "find"] as const) {
+    if (!settings[name]) continue;
+    let url: URL;
+    try {
+      const some = { marker: "0", ...(name === "update" ? { id: "0" } : {}) };
+      url = new URL(
+        String(expressions.value(`${name}.url`, { ...some, secrets })),
+      );
+    } catch {
+      continue;
+    }
+    // A delivery says what is wrong with any other kind of URL.
+    if (!["https:", "http:"].includes(url.protocol)) continue;
+    const refusal = hostRefusal(name, url, settings, secrets);
+    if (refusal) {
+      throw new FactoryError(
+        "settings_invalid",
+        `Settings are refused: ${refusal}`,
+      );
+    }
+  }
+}
+
 const isLocal = (hostname: string) =>
   ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 
@@ -325,13 +401,8 @@ class HttpTarget implements Target {
     if (url.username || url.password) {
       return { reason: `${name}.url must not hold a login` };
     }
-    // A URL leaves its protocol's usual port out, so leave it out here too.
-    const hosts = settings.hosts.map((host) =>
-      new URL(`${url.protocol}//${host}`).host
-    );
-    if (!hosts.includes(url.host)) {
-      return { reason: `${name}.url leads to a host that is not in hosts` };
-    }
+    const refusal = hostRefusal(name, url, settings, secrets);
+    if (refusal) return { reason: refusal };
     let body: string | undefined;
     if (request.body !== undefined) {
       try {
@@ -418,7 +489,12 @@ class HttpTarget implements Target {
       return { is: "later", reason, seconds, mayHaveLanded: false };
     }
     if (status === 408 || status >= 500) {
-      return { is: "later", reason, mayHaveLanded: true };
+      // Looking or sending again settles it where the settings allow that. A
+      // person is asked only when nobody can know: not after the target's own
+      // answer.
+      const isAnswered = this.whenUnsure === "person" && !this.find &&
+        !FROM_A_GATEWAY.includes(status);
+      return { is: "later", reason, mayHaveLanded: !isAnswered };
     }
     return { is: "refused", reason };
   }
@@ -499,10 +575,15 @@ async function areSame(
 /** Shows what the factory wants shown, through any HTTP API. */
 export const model = {
   type: "@swamp/factory/output-http",
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "deliver works on a remote worker; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description:
+      "open refuses hosts that cannot match, and with whenUnsure person an answered failure is tried again; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -526,7 +607,11 @@ export const model = {
       arguments: z.object({}),
       execute: async (_args: unknown, context: LedgerContext) => {
         const { secrets, own } = split(context);
-        compile(context, parseSettings(PublicSchema, own.globalArgs));
+        requireOwnHosts(
+          context,
+          parseSettings(PublicSchema, own.globalArgs),
+          secrets,
+        );
         const same = await areSame(context, secrets);
         if (same === false) {
           throw new FactoryError(
@@ -589,7 +674,11 @@ export const model = {
         context: LedgerContext,
       ) => {
         const { secrets, own } = split(context);
-        compile(context, parseSettings(PublicSchema, args.settings));
+        requireOwnHosts(
+          context,
+          parseSettings(PublicSchema, args.settings),
+          secrets,
+        );
         // A kill in between must not send with one side old and the other new,
         // such as a new token to the last host. No secret has an empty name, so
         // until the end none match, and nothing is sent.

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/output-http"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
   Makes one object in another system, such as a chat message or a ticket, show

@@ -91,8 +91,8 @@ Put right what `reason` says, then:
 swamp behavior run alert-1-outputs retry --input purpose=incident_message
 ```
 
-If the reason is that an attempt was cut off and may have made an object, look
-for it first. Give its id with `--input id=...`, or say that there is none with
+If the reason says that there may be an object, look for it first. Give its id
+with `--input id=...`, or say that there is none with
 `--input looked:json=true`.
 
 New content also makes a stuck purpose try again.

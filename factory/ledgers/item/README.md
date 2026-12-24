@@ -99,6 +99,22 @@ place of one of them, give it another name and have your gates read that note.
 `signals` and `outputs` became the kit's in 2026.12.24.1: from then on, a ledger
 of your own with either name is refused until you rename it.
 
+**A note stops counting once the item no longer takes notes from its ledger,**
+because `repin` dropped the type or lease, a new version of the item reserves
+the name, or the ledger is gone and the item does not know who wrote the note.
+The next write to the item of any kind voids it. Until then every transition is
+refused, timers too, with `does not count any more` and the note's name. If an
+item is stuck on that, run `summary` on one of its ledgers:
+
+```sh
+swamp behavior run acme-42-findings summary --input 'subject=plan:acme-42@...#1'
+```
+
+The item's own `summary` only reads, so it does not help. The transition is
+refused by a pre-flight check, so an operator who runs one with `--skip-checks`
+goes without this protection. Swamp does not run transitions on a remote worker,
+where there are no such checks.
+
 The item saves both lists when it is opened, or at its next `advance` if it has
 none yet. Changing its settings afterwards does nothing until `repin` runs,
 which takes them from the settings as they are then. Swamp refuses `repin`
@@ -106,6 +122,11 @@ unless your process has a transition for it. Leave it out to keep them fixed;
 `swamp type describe` then points out that `repin` has no transition, which is
 what you want. If you allow it, whoever can run the item by its type can bring
 lists of their own. `show` returns every type and lease in force.
+
+**Before you change `noteSources` for new items, think of the open ones.** The
+signals ledger brings the item's settings each time it takes in an event, and
+the one of an open item refuses another list with `already_open`. Keep the old
+list until those items are done, or `repin` their signals ledgers.
 
 ## What a gate reads
 

@@ -12,7 +12,12 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import {
   assertOutputConformance,
   OutputHost,
@@ -325,11 +330,27 @@ Deno.test("output-http: it sends only where the settings allow", async () => {
       assertEquals(delivery.result, "refused");
       assert(delivery.reason?.includes(reason), delivery.reason);
     };
-    await refused({ hosts: ["discord.com"] }, "not in hosts");
     await refused({ allowHttp: false }, "must be https");
     const url = (url: string) => ({
       create: { ...SETTINGS.create, url: JSON.stringify(url) },
+      update: { ...SETTINGS.update, url: JSON.stringify(url) },
     });
+    // Only the content tells where this one leads.
+    const late = (url: string) => ({
+      create: { ...SETTINGS.create, url: `content.text != "" ? ${url} : ""` },
+      update: { ...SETTINGS.update, url: `content.text != "" ? ${url} : ""` },
+    });
+    await refused(
+      late('"https://chat.example.com:8443/x"'),
+      'create.url leads to "chat.example.com:8443", which is not in hosts',
+    );
+    await refused(
+      {
+        ...late('"https://" + secrets.team + ".example.com/x"'),
+        secrets: { team: "TEAM-SECRET" },
+      },
+      "create.url leads to a host, which is not in hosts",
+    );
     await refused({
       hosts: ["example.com"],
       ...url("http://example.com/"),
@@ -345,6 +366,95 @@ Deno.test("output-http: it sends only where the settings allow", async () => {
     await refused(url("nowhere"), "gives no URL");
     await refused(url("file:///etc/passwd"), "must be https");
     assertEquals(asked, 0);
+  });
+});
+
+Deno.test("output-http: open and repin refuse hosts that cannot match", async () => {
+  const opened = async (hosts: string[], hook: string) => {
+    const settings = to("example.com", { hosts, secrets: { hook } });
+    const host = new OutputHost(model, settings);
+    const { secrets: _, ...own } = settings;
+    const message = (run: Promise<unknown>) =>
+      run.then(() => "", (error: Error) => error.message);
+    const open = await message(host.run("open"));
+    const repin = await message(host.run("repin", { settings: own }));
+    assertEquals(open, repin);
+    return open;
+  };
+  const hook = "https://example.com/hook";
+  for (
+    const [host, url] of [
+      ["example.com", hook],
+      ["example.com:443", hook],
+      ["example.com", "https://example.com:443/hook"],
+      ["example.com:8443", "https://example.com:8443/hook"],
+    ]
+  ) assertEquals(await opened([host], url), "", host);
+
+  for (
+    const [host, why] of [
+      ["256.1.1.1", "no URL can have it"],
+      ["example.com:99999", "no URL can have it"],
+      ["example..com", "no URL can have it"],
+      [".example.com", "no URL can have it"],
+      ["127.1", 'a URL has it as "127.0.0.1"'],
+    ]
+  ) {
+    assertStringIncludes(
+      await opened(["example.com", host], hook),
+      `"${host}" in hosts can never match, since ${why}`,
+    );
+  }
+  assertStringIncludes(
+    await opened(["example.com"], "https://example.com:8443/hook"),
+    'create.url leads to "example.com:8443", which is not in hosts',
+  );
+});
+
+Deno.test("output-http: with person, only an attempt without the target's answer needs one", async () => {
+  let reply: Handler = () => Response.json({ id: "1" });
+  let asked = 0;
+  await serving((request) => {
+    asked++;
+    return reply(request);
+  }, async (server) => {
+    const twice = async (answer: Handler) => {
+      asked = 0;
+      reply = answer;
+      const host = await ready(
+        to(server, { whenUnsure: "person", timeoutSeconds: 0.3 }),
+      );
+      await host.deliver();
+      assertEquals(host.note().state, "behind");
+      reply = () => Response.json({ id: "1" });
+      host.wait();
+      const { result, reason } = await host.deliver();
+      return { result, reason, asked, state: host.note().state };
+    };
+    const status = (status: number) => () => new Response(null, { status });
+    for (const answered of [500, 503, 408]) {
+      assertEquals(await twice(status(answered)), {
+        result: "created",
+        reason: undefined,
+        asked: 2,
+        state: "delivered",
+      }, String(answered));
+    }
+    const unsure: [Handler, string][] = [
+      ...[502, 504, 520, 524].map((
+        code,
+      ): [Handler, string] => [status(code), `create: status ${code}`]),
+      [brokenOff, "create: the reply was cut off"],
+      [async () => {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return new Response();
+      }, "create: no reply within 0.3 seconds"],
+    ];
+    for (const [answer, why] of unsure) {
+      const { reason, ...rest } = await twice(answer);
+      assertEquals(rest, { result: "refused", asked: 1, state: "stuck" }, why);
+      assertStringIncludes(String(reason), `${why}, so there may be an object`);
+    }
   });
 });
 

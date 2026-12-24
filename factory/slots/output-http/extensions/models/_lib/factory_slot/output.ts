@@ -141,6 +141,8 @@ const AttemptSchema = z.union([
     marker: z.string().min(1),
     ownMarker: z.string().nullable(),
     unsure: z.boolean(),
+    /** How the attempt went that makes it unsure, where the ledger knows. */
+    because: z.string().optional(),
   }),
 ]);
 
@@ -198,6 +200,7 @@ async function reconcile(
   desired: Desired,
   current: { id: string; marker: string } | null,
   wasUnsure: boolean,
+  because = "an attempt was cut off",
 ): Promise<Outcome> {
   /** A failure, and whether an object may be out there unknown. */
   const failed = (
@@ -244,7 +247,7 @@ async function reconcile(
       result: "refused",
       unsure: true,
       reason:
-        "an attempt was cut off and may have made an object. Look for it, then use retry with its id, or with looked if there is none",
+        `${because}, so there may be an object. Look for it, then use retry with its id, or with looked if there is none`,
     };
   }
 
@@ -335,11 +338,12 @@ export async function runDeliver(
   if (!attempt.data.go) {
     return finish({ result: "nothing", reason: attempt.data.why });
   }
-  const { number, content, id, marker, ownMarker, unsure } = attempt.data;
+  const { number, content, id, marker, ownMarker, unsure, because } =
+    attempt.data;
   const own = id === null ? null : { id, marker: ownMarker ?? marker };
   const outcome: Outcome = refusal !== undefined
     ? { result: "refused", unsure, reason: refusal }
-    : await reconcile(target, { content, marker }, own, unsure);
+    : await reconcile(target, { content, marker }, own, unsure, because);
   const reason = outcome.reason === undefined ? {} : {
     reason: cut(outcome.reason),
   };
