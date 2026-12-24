@@ -36,7 +36,7 @@ import {
   runResource,
 } from "./_lib/factory_slot/decider.ts";
 
-const VERSION = "2026.12.23.5";
+const VERSION = "2026.12.24.1";
 
 /** The longest value kept with a blocker, as JSON. */
 const MAX_VALUE = 200;
@@ -241,7 +241,7 @@ function decide(
 export const model = {
   type: "@swamp/factory/decider-rules",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.23.5",
+  version: "2026.12.24.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -261,6 +261,10 @@ export const model = {
     toVersion: "2026.12.23.5",
     description:
       "Settings can have caps, and run records say when no rule holds; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.1",
+    description: "decide works on a remote worker; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

@@ -21,6 +21,7 @@ import {
   runDecide,
   runResource,
 } from "../slot_lib/decider.ts";
+import { valuesOf } from "../lib/answer.ts";
 import { attributionFrom } from "../lib/by.ts";
 import type { LedgerContext } from "../lib/context.ts";
 import { kept } from "../lib/ledger.ts";
@@ -55,7 +56,8 @@ export type Flaw =
   | "accepts any subject"
   | "hides that it did not answer"
   | "drops what it was told"
-  | "takes a secret";
+  | "takes a secret"
+  | "needs its answers in full";
 
 export const MODEL = "demo-model-1";
 
@@ -114,7 +116,10 @@ async function rough(
   let decision: Omit<Decision, "model">;
   try {
     if (flaw !== "decides without the item") {
-      const [{ attributes }] = await call(id, "show", {});
+      const [shown] = await call(id, "show", {});
+      const attributes = flaw === "needs its answers in full"
+        ? shown.attributes
+        : await valuesOf(context, id, shown);
       const { notes } = attributes as {
         notes: Record<string, { current: boolean }>;
       };

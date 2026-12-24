@@ -63,6 +63,7 @@ const FLAWS: Record<Flaw, string> = {
   "skips without a trace": "skip:",
   "judges a changed file": "expected: a file somebody changed",
   "checks an empty folder": "place: a check without a workingDir",
+  "needs its answers in full": "remote: expectedFiles",
 };
 
 for (const [flaw, message] of Object.entries(FLAWS)) {

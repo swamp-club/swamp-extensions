@@ -18,9 +18,9 @@
 
 import { z } from "npm:zod@4.6.7";
 import { attributionFrom, type By, BySchema } from "../factory/by.ts";
+import { valuesNamed } from "../factory/answer.ts";
 import type {
   CelContext,
-  DataRecord,
   LedgerContext,
   RecordsContext,
   ResourceHandle,
@@ -323,38 +323,15 @@ async function call(
   return result.resources;
 }
 
-/**
- * What a call wrote in one record. On a remote worker the answer says only
- * which version that is, so exactly that version is read.
- */
-async function valuesOf(
-  { queryData, dataRepository }: WorkerContext,
-  behavior: string,
-  { name, version, attributes }: ResourceHandle,
-): Promise<unknown> {
-  if (attributes || version === undefined) return attributes;
-  const records = await queryData?.([
-    `modelName == ${JSON.stringify(behavior)}`,
-    `name == ${JSON.stringify(name)}`,
-    `version == ${version}`,
-    `ns == ${JSON.stringify(dataRepository?.namespace ?? "")}`,
-  ].join(" && ")) as DataRecord[] | undefined;
-  // One deleted and created again counts its versions from 1 once more.
-  return records?.toSorted((a, b) =>
-    +new Date(a.createdAt) - +new Date(b.createdAt)
-  ).at(-1)?.attributes;
-}
-
 /** One of the records a call wrote. */
 async function answer<T>(
   schema: z.ZodType<T>,
   name: string,
   ...asked: Parameters<typeof call>
 ): Promise<T> {
-  const found = (await call(...asked)).find((one) => one.name === name);
   const [context, behavior] = asked;
   const parsed = schema.safeParse(
-    found && await valuesOf(context, behavior, found),
+    await valuesNamed(context, behavior, await call(...asked), name),
   );
   if (parsed.success) return parsed.data;
   throw new FactoryError(

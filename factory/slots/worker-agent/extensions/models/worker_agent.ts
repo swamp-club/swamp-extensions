@@ -17,7 +17,7 @@ import { made, perform, started, tidy } from "./_lib/perform.ts";
 import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
 import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
 
-const VERSION = "2026.12.24.2";
+const VERSION = "2026.12.24.3";
 
 const worker = workerMethods({
   schema: SettingsSchema,
@@ -34,11 +34,16 @@ const worker = workerMethods({
 export const model = {
   type: "@swamp/factory/worker-agent",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
       "work repairs a commit whose checks failed, and budget.attempts covers repairs too; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description:
+      "Only the README and the shared code change; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

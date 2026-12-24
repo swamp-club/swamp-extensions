@@ -374,6 +374,32 @@ last two are planned:
 - **stage:** the template for each step of your process, started when an item
   enters that state.
 
+### On a remote worker
+
+A step with `labels` runs on a `swamp worker` that has them, perhaps on another
+machine. The kit's behaviors work there too, but a worker has no swamp
+repository, only an empty folder for each step:
+
+| There                              | Works                                                                                                |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Ledgers, deciders, outputs, source | Yes. A plan ledger whose settings name a `file` refuses `write`, `export` and `repin`.               |
+| `checker-command`                  | With an absolute `workingDir`. It and `expectedFiles` are on the worker's machine.                   |
+| `checker-lens`                     | No. Its agent would run where the repository is and read other files, so it ends as an error.        |
+| `worker-agent`                     | With a workspace on that machine. See its [README](slots/worker-agent/README.md#on-another-machine). |
+
+- **Give each such step `writes: true`.** Without it swamp could run the step
+  again elsewhere after a lost connection.
+- **Update every factory extension first.** Older ones cannot read there what
+  another behavior answered, so their steps fail.
+- **It needs swamp 20261224.003533.0 or later,** and a server that is not
+  `--remote-only`, which refuses what the kit's behaviors ask of each other.
+- **Swamp doesn't tell a worker who started the run.** What a method saves there
+  is by `unknown` and not verified, unless a slot says who it is. A gate that
+  wants a verified person stays shut, so let people act through the server.
+- **What a killed step leaves is safe.** The item may have moved to a new
+  version that has no note yet. Its gates stay shut, and the same step run again
+  finishes it.
+
 ## Build your own factory
 
 1. **Start from the parts.** Add the ledgers you need and pick a filler for each
@@ -557,8 +583,9 @@ swamp behavior run acme-42 acme_planned
 ```
 
 If the last command is refused, `swamp data get acme-42-findings outcome-main`
-says why. Change the plan, then run the last three commands again. In a factory
-that runs by itself, a stage's workflow runs these steps, and
+says why, unless somebody asked about something else since. Change the plan,
+then run the last three commands again. In a factory that runs by itself, a
+stage's workflow runs these steps, and
 [verify's result](workflows/README.md#how-it-ended) tells it what to do next.
 
 ### Know the rules

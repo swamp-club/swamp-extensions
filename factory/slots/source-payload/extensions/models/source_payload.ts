@@ -233,7 +233,13 @@ const Delivery = DeliveryName.describe(
 /** Turns any system's payloads into events on items, as its settings say. */
 export const model = {
   type: "@swamp/factory/source-payload",
-  version: "2026.12.23.1",
+  version: "2026.12.24.1",
+  upgrades: [{
+    toVersion: "2026.12.24.1",
+    description:
+      "Nothing changes here; the shared code it comes with is newer. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     ...sourceResources,

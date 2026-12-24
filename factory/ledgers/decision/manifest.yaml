@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/decision"
-version: "2026.12.23.5"
+version: "2026.12.24.1"
 license: "AGPL-3.0-or-later"
 description: |
   What was decided about something, by which rule, AI or person, and why.

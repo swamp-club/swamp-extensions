@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/lease"
-version: "2026.12.23.1"
+version: "2026.12.24.1"
 license: "AGPL-3.0-or-later"
 description: |
   Exclusive use of something shared, such as the workspace a worker writes in.

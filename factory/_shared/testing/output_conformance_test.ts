@@ -58,7 +58,8 @@ type Mistake =
   | "throws on a failure"
   | "keeps the old id"
   | "ignores the wait"
-  | "takes a denial for gone";
+  | "takes a denial for gone"
+  | "needs its answers in full";
 
 function target(
   { target, whenUnsure }: z.infer<typeof SettingsSchema>,
@@ -159,7 +160,13 @@ function output(mistake?: Mistake): LedgerModel {
           const used = mistake === "follows the run's settings"
             ? SettingsSchema.parse(context.globalArgs)
             : settings;
-          return await runDeliver(context, args, target(used, mistake));
+          return await runDeliver(
+            mistake === "needs its answers in full"
+              ? { ...context, queryData: undefined }
+              : context,
+            args,
+            target(used, mistake),
+          );
         },
       },
       repin: {
@@ -208,6 +215,7 @@ const MISTAKES: Record<Mistake, string> = {
   "keeps the old id": "gone:",
   "ignores the wait": "failure: the wait",
   "takes a denial for gone": "refused:",
+  "needs its answers in full": "cannot be read here",
 };
 for (const [mistake, rule] of Object.entries(MISTAKES)) {
   Deno.test(`output@1: refuses an output that ${mistake}`, async () => {

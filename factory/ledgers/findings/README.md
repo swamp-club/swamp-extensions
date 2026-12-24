@@ -33,7 +33,7 @@ swamp behavior run acme-42-findings record \
 | `dispose`  | Decides about a finding: `accepted`, `wont_fix`, `deferred`, `rejected`, `resolved`, or `open` again. Needs a `reason`.                                             |
 | `summary`  | Writes the note again, after something failed.                                                                                                                      |
 | `repin`    | Changes the settings and judges everything by the new ones.                                                                                                         |
-| `outcome`  | Reads what some `checkers`, by behavior name, came to for a `subject`: `result` and `why`. See below. Saved as `outcome-main`.                                      |
+| `outcome`  | Reads what some `checkers`, by behavior name, came to for a `subject`: `result` and `why`. Read it from your step's outputs. See below.                             |
 | `blockers` | What a repair of a `subject` has to fix. See below. Saved as `blockers-main`.                                                                                       |
 | `show`     | Reads every subject with its answers and findings. Saved as `view-main`.                                                                                            |
 
@@ -108,6 +108,11 @@ blocks the subject, from any verifier: `verifier`, `rule`, `severity`, `title`,
 `detail` and `location`. For a verifier that says `fail` with nothing that
 blocks, it lists all its open findings. Otherwise the list is empty, so nobody
 repairs on half an answer.
+
+Read the answer from the step that asked, as `steps.asked.outputs.result`.
+**Never read it with `data.latest`:** the latest `outcome-main` may be the
+answer another run got, about other checkers or another subject. A method that
+called `outcome` reads the version its call returned.
 
 ## What a gate reads
 

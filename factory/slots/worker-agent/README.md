@@ -354,9 +354,9 @@ where the commit is.
   once.
 - **The commit is on that machine and not on the orchestrator,** so whatever
   checks it must run there too, with that machine's absolute path as
-  `workingDir`. **Not every checker can yet:** one with `expectedFiles` and
-  `checker-lens` do not work on a remote worker, so a stage there has no
-  conformance check of that kind to go with its repairs.
+  `workingDir`. `checker-command` can, also with `expectedFiles`.
+  **`checker-lens` cannot,** so a stage there has no review by an AI to go with
+  its repairs.
 
 ## How the agent is held
 

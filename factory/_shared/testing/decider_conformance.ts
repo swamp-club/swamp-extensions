@@ -125,6 +125,15 @@ export async function assertDeciderConformance(
     "version: the receipt must name the version of the record it saved",
   );
 
+  // remote: on another machine, what a call answers must be read by version.
+  const away = host(decides);
+  away.remote = true;
+  assertEquals(
+    (await ask(decides, away)).outcome,
+    decides.outcome,
+    "remote: it must decide where answers name only a record's version",
+  );
+
   // by: who decided, and for an AI with which model and how surely.
   const [{ by, confidence }] = decided.answers;
   assertEquals(

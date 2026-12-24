@@ -841,7 +841,7 @@ const done = () => ({ dataHandles: [] });
 /** What was decided about a subject, by which rule, AI or person, and why. */
 export const model = {
   type: "@swamp/factory/decision",
-  version: "2026.12.23.5",
+  version: "2026.12.24.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -861,6 +861,11 @@ export const model = {
     toVersion: "2026.12.23.5",
     description:
       "A question can give its deciders an order and let rules cap the others; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.1",
+    description:
+      "Only the README and the shared code change; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

@@ -31,6 +31,7 @@ export type FactoryErrorCode =
   | "by_invalid"
   | "item_not_open"
   | "answer_invalid"
+  | "answer_unreadable"
   | "finding_unknown"
   | "not_allowed"
   | "receipt_invalid";

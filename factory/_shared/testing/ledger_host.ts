@@ -18,6 +18,8 @@ import { createModelTestContext } from "@swamp-club/swamp-testing";
 import type { DataRecord, RunModelResult } from "../lib/context.ts";
 import { parseSettings } from "../lib/settings.ts";
 import type { SuiteItem } from "./fake_item.ts";
+import { heldToKind } from "./held_to_kind.ts";
+import { RemoteAnswers } from "./remote_answers.ts";
 
 /** The parts of a swamp model the suites use. */
 export interface LedgerModel {
@@ -83,6 +85,9 @@ export class LedgerHost {
   dieAfterCall = 0;
   /** Whether swamp still has what a killed run had saved. */
   keepsKilled = true;
+  /** Runs it as on a remote worker, where answers come without their values. */
+  remote = false;
+  readonly #answers = new RemoteAnswers();
 
   constructor(
     readonly model: LedgerModel,
@@ -132,21 +137,28 @@ export class LedgerHost {
         die(new Error("killed"));
         await new Promise(() => {});
       }
-      return result;
+      return this.remote
+        ? this.#answers.withoutValues(options.definition, result)
+        : result;
     };
     let failure: { error: unknown } | undefined;
     try {
       const run = method.execute(
         method.arguments.parse(call.arguments) as never,
         {
-          ...context,
-          initiatedBy,
+          ...heldToKind(method, context),
+          // Swamp does not tell a remote worker who started the run.
+          initiatedBy: this.remote ? undefined : initiatedBy,
           repoDir: this.repoDir,
           runModel,
           readModelData: (behavior: string) =>
             Promise.resolve(latest(this.records.get(behavior) ?? [])),
-          queryData: (query: string) =>
-            Promise.resolve(matching(this.records, query)),
+          queryData: (query: string) => {
+            const answered = this.#answers.read(query);
+            return Promise.resolve(
+              answered.length > 0 ? answered : matching(this.records, query),
+            );
+          },
           dataRepository: { namespace: "" },
         } as never,
       );

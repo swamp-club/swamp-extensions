@@ -14,14 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { createModelTestContext } from "@swamp-club/swamp-testing";
-import type {
-  CelContext,
-  DataRecord,
-  ResourceHandle,
-  RunModelResult,
-} from "../lib/context.ts";
+import type { CelContext, DataRecord, RunModelResult } from "../lib/context.ts";
 import { RealItem } from "../../ledgers/item/testing/suite_item.ts";
 import type { LedgerHost, LedgerModel } from "./ledger_host.ts";
+import { heldToKind } from "./held_to_kind.ts";
+import { RemoteAnswers } from "./remote_answers.ts";
 
 /** Another behavior a filler calls, such as an agent runner. */
 export type Behavior = (
@@ -79,13 +76,14 @@ export class SlotHost {
     const { context } = createModelTestContext({});
     await method.execute(
       method.arguments.parse(args) as never,
-      {
+      heldToKind(method, {
         globalArgs: model.globalArguments.parse(this.settings),
         definition: { name: this.name },
         createCelEnvironment: () =>
           (context as unknown as CelContext).createCelEnvironment(),
         repoDir,
-        initiatedBy: "user:tester",
+        // Swamp does not tell a remote worker who started the run.
+        ...(this.remote ? {} : { initiatedBy: "user:tester" }),
         signal: new AbortController().signal,
         logger: { info() {}, warning() {}, error() {}, debug() {} },
         readResource: (name: string) =>
@@ -108,7 +106,8 @@ export class SlotHost {
             this.#others.get(behavior) ?? [],
           ),
         // Called by type, a behavior is known by the name it is given.
-        queryData: (query: string) => Promise.resolve(this.#asked(query)),
+        queryData: (query: string) =>
+          Promise.resolve(this.#answers.read(query)),
         runModel: async (
           { definition, name, ...call }: {
             definition?: string;
@@ -117,20 +116,13 @@ export class SlotHost {
             arguments?: Record<string, unknown>;
           },
         ) => {
-          const result = await this.call({
-            definition: definition ?? name ?? "",
-            ...call,
-          });
-          if (!this.remote || !result.ok) return result;
-          return {
-            ok: true,
-            resources: result.resources.map(({ attributes, name }) => {
-              const version = this.#answers.push({ name, attributes });
-              return { name, version };
-            }),
-          };
+          const called = definition ?? name ?? "";
+          const result = await this.call({ definition: called, ...call });
+          return this.remote
+            ? this.#answers.withoutValues(called, result)
+            : result;
         },
-      } as never,
+      }) as never,
     );
   }
 
@@ -146,6 +138,7 @@ export class SlotHost {
   /** Every version it wrote, oldest first. */
   readonly #history: DataRecord[] = [];
   readonly #others = new Map<string, DataRecord[]>();
+  readonly #answers = new RemoteAnswers();
 
   #write(spec: string, name: string, data: Record<string, unknown>) {
     const { model } = this.filler;
@@ -170,24 +163,6 @@ export class SlotHost {
     }
     for (const ledger of this.ledgers) ledger.records.set(this.name, seen);
     return Promise.resolve({ name, version: record.version });
-  }
-
-  /** What remote calls were answered; the version is the place in it. */
-  readonly #answers: Pick<ResourceHandle, "name" | "attributes">[] = [];
-
-  #asked(query: string): DataRecord[] {
-    const version = Number(query.match(/version == (\d+)/)?.[1]);
-    const found = this.#answers[version - 1];
-    if (!found || !query.includes(`name == ${JSON.stringify(found.name)}`)) {
-      return [];
-    }
-    return [{
-      name: found.name,
-      version,
-      modelType: "",
-      createdAt: new Date(),
-      attributes: found.attributes ?? {},
-    }];
   }
 
   protected async call(

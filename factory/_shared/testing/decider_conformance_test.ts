@@ -72,6 +72,7 @@ const FLAWS: Record<Flaw, string> = {
   "hides that it did not answer": "cannot: a model that is not there",
   "drops what it was told": "inputs: the run record",
   "takes a secret": "inputs: one named like a secret",
+  "needs its answers in full": "remote:",
 };
 
 for (const [flaw, message] of Object.entries(FLAWS)) {

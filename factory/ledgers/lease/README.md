@@ -165,8 +165,9 @@ jobs:
 - **A stalled or rejected item needs nothing.** Its lease runs out. Releasing
   never fails because the item is final or gone: the lease is freed first, and
   why the item took no note is kept as `noteRefused`.
-- **On a remote worker,** run only `work` there. `acquire` and `renew` need to
-  call the item, which swamp cannot do from a remote worker yet.
+- **On a remote worker,** `work` is the step that belongs there. The lease's own
+  steps can run there as well; see
+  [what works on one](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#on-a-remote-worker).
 
 ### The note
 

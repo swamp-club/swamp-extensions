@@ -390,3 +390,13 @@ Deno.test("outputs: it needs an open item, and its own name", async () => {
     "subject_other_item",
   );
 });
+
+Deno.test("outputs: on a remote worker it works out what to show", async () => {
+  const { host, run, begin, record, note } = setUp();
+  host.remote = true;
+  await run("render");
+  assertEquals(note()?.state, "behind");
+  const { number } = await begin();
+  await record({ number, outcome: "delivered", id: "object-1" });
+  assertEquals(note()?.state, "delivered");
+});

@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { z } from "npm:zod@4.6.7";
 import { attributionFrom } from "./_lib/factory/by.ts";
+import { valuesOf } from "./_lib/factory/answer.ts";
 import type {
   CelContext,
   LedgerContext,
@@ -149,15 +150,20 @@ async function within<T>(seconds: number, call: Promise<T>): Promise<T> {
 }
 
 /** The one record that holds the answer. */
-function answerOf(
+async function answerOf(
+  context: MethodContext,
+  called: string,
   resources: readonly Handle[],
   kind: string | undefined,
-): Handle & { attributes: Record<string, unknown> } {
+): Promise<Handle & { attributes: Record<string, unknown> }> {
   const found = resources.filter(({ specName }) =>
     kind === undefined || specName === kind
   );
   const [handle] = found;
-  if (found.length !== 1 || !handle.attributes) {
+  const attributes = found.length === 1
+    ? await valuesOf(context, called, handle)
+    : undefined;
+  if (!attributes) {
     const saved = resources.map(({ specName, name }) => specName ?? name);
     throw new Error(
       `it must leave one record${kind ? ` of kind "${kind}"` : ""} to read; ` +
@@ -165,7 +171,7 @@ function answerOf(
         (kind || saved.length < 2 ? "" : ". Name one kind in resource"),
     );
   }
-  return { ...handle, attributes: handle.attributes };
+  return { ...handle, attributes };
 }
 
 /** Asks the behavior the settings name, and reads what it left. */
@@ -201,11 +207,14 @@ async function ask(
       ),
     },
   };
-  let answer: ReturnType<typeof answerOf>;
-  try {
-    const result = await within(timeoutSeconds, context.runModel!(options));
+  const asked = async () => {
+    const result = await context.runModel!(options);
     if (!result.ok) throw new Error(result.error.message);
-    answer = answerOf(result.resources, settings.resource);
+    return await answerOf(context, called, result.resources, settings.resource);
+  };
+  let answer: Awaited<ReturnType<typeof asked>>;
+  try {
+    answer = await within(timeoutSeconds, asked());
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`"${called}" ${method}: ${message}`);
@@ -266,7 +275,7 @@ async function ask(
 /** Answers questions by calling any behavior's method, as its settings say. */
 export const model = {
   type: "@swamp/factory/decider-method",
-  version: "2026.12.23.3",
+  version: "2026.12.24.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -276,6 +285,10 @@ export const model = {
     toVersion: "2026.12.23.3",
     description:
       "Run records say whether the decider answered; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.1",
+    description: "decide works on a remote worker; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

@@ -111,8 +111,11 @@ Without one the check ends as an error, before the command starts.
 
 Before version 2026.12.24.1 the command ran in that empty folder, and could pass
 because there was nothing to find. Those answers stay on the ledgers: **run such
-checks again after you update.** `expectedFiles` does not work on a remote
-worker yet; the check then ends as an error.
+checks again after you update.**
+
+A file in `expectedFiles` must be on the worker's machine too. The plan ledger
+writes its `file` where the repository is, so bring a copy along. See
+[what works on a remote worker](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#on-a-remote-worker).
 
 ### Who may run it
 

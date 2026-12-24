@@ -14,9 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
+import { valuesNamed } from "../lib/answer.ts";
 import type {
   ItemContext,
   ReadContext,
+  RecordsContext,
   ResourceHandle,
   WriteContext,
 } from "../lib/context.ts";
@@ -139,7 +141,11 @@ const AttemptSchema = z.union([
   }),
 ]);
 
-export type OutputContext = ItemContext & ReadContext & WriteContext;
+export type OutputContext =
+  & ItemContext
+  & ReadContext
+  & RecordsContext
+  & WriteContext;
 
 async function callLedger(
   context: OutputContext,
@@ -305,11 +311,18 @@ export async function runDeliver(
       });
     }
   }
-  const begun = (await callLedger(context, item, "begin", {
+  const begun = await callLedger(context, item, "begin", {
     purpose,
     budgetSeconds: target.requestSeconds * REQUESTS,
-  })).find(({ name }) => name === `attempt-${purpose}`)?.attributes;
-  const attempt = AttemptSchema.safeParse(begun);
+  });
+  const attempt = AttemptSchema.safeParse(
+    await valuesNamed(
+      context,
+      ledgerInstanceName(item, LEDGER),
+      begun,
+      `attempt-${purpose}`,
+    ),
+  );
   if (!attempt.success) {
     throw new FactoryError(
       "data_invalid",

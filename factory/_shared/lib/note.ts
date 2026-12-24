@@ -14,7 +14,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
-import type { ItemContext, ResourceHandle } from "./context.ts";
+import { valuesNamed } from "./answer.ts";
+import type { ItemContext, RecordsContext, ResourceHandle } from "./context.ts";
 import { errorCodeOf, FactoryError, withoutErrorCode } from "./errors.ts";
 import { formatSubject, parseSubject, type Subject } from "./subject.ts";
 
@@ -123,7 +124,7 @@ async function callItem(
   if (!context.runModel) {
     throw new FactoryError(
       "item_call_failed",
-      `Cannot call ${method} on item "${item}": runModel is not available here (it never is on a remote worker)`,
+      `Cannot call ${method} on item "${item}": runModel is not available here`,
     );
   }
   const result = await context.runModel({
@@ -231,7 +232,7 @@ export async function saveAndNoteAll(
  * notes, unless `newRound` says a stage was entered again.
  */
 export async function advanceSubject(
-  context: ItemContext,
+  context: ItemContext & RecordsContext,
   item: string,
   kind: string,
   digest: string,
@@ -243,7 +244,7 @@ export async function advanceSubject(
     digest,
     ...(options.newRound ? { newRound: true } : {}),
   });
-  const text = resources.find((r) => r.name === name)?.attributes?.subject;
+  const text = (await valuesNamed(context, item, resources, name))?.subject;
   if (typeof text !== "string") {
     throw new FactoryError(
       "item_call_failed",

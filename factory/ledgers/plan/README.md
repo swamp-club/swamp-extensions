@@ -58,6 +58,9 @@ reviewer.
 Writing a file is an effect on the server, so whoever may run `write` cannot
 choose where:
 
+- **Not on a remote worker.** There is no repository to write it in, so `write`,
+  `export` and `repin` are refused there before anything changes. Without a
+  `file` they work.
 - **A ledger with a `file` must be opened first.** Until then `write` and
   `export` are refused. Let your stage open it, and keep `open` and `repin` for
   the factory's owner.

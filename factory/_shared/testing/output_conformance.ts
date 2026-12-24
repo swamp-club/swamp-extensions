@@ -532,6 +532,16 @@ export async function assertOutputConformance(test: OutputCase): Promise<void> {
     }
   }
 
+  // remote: on another machine, what a call answers must be read by version.
+  {
+    const { outside, host } = await fresh();
+    host.remote = true;
+    assertEquals((await host.deliver()).result, "created", "remote: first");
+    await host.want("two");
+    assertEquals((await host.deliver()).result, "updated", "remote: then");
+    assertEquals(outside.texts(), ["two"], "remote: the texts");
+  }
+
   // together: content that changed on the way is delivered next, in place.
   {
     const { outside, host } = await fresh();

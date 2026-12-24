@@ -39,6 +39,8 @@ export interface CheckerCase {
   readonly moves: (dir: string) => CheckerSetUp;
   /** Fails, by its settings alone: other settings than those of `pass`. */
   readonly swapped: CheckerSetUp;
+  /** It cannot check on a remote worker, and must say so with an error. */
+  readonly refusesRemote?: boolean;
   /** The model that must be named, when an AI answers. */
   readonly aiModel?: string;
 }
@@ -341,11 +343,21 @@ async function assertIn(
     accepted.success &&
     (accepted.data as Record<string, unknown>).expectedFiles !== undefined
   ) {
-    const against = async (text: string | null, plan: string | null) => {
+    const against = async (
+      text: string | null,
+      plan: string | null,
+      remote = false,
+    ) => {
       const h = host({
         ...checker.pass,
-        settings: { ...checker.pass.settings, expectedFiles },
+        // On a remote worker there is no repository to start from.
+        settings: {
+          ...checker.pass.settings,
+          expectedFiles,
+          ...remote ? { workingDir: repoDir } : {},
+        },
       });
+      h.remote = remote;
       if (plan !== null) await h.item.advance("plan", plan);
       const subject = await h.item.advance("commit", head);
       if (text !== null) await Deno.writeTextFile(standard, text);
@@ -376,6 +388,17 @@ async function assertIn(
         ["promise\n", "v1", "a digest that is not a SHA-256"],
       ] as const
     ) requireError(await against(text, plan), `expected: ${what}`);
+    assertEquals(
+      (await against("promise\n", digest, true)).verdict,
+      checker.refusesRemote ? "error" : "pass",
+      checker.refusesRemote
+        ? "remote: it must end as an error"
+        : "remote: expectedFiles must work where answers name only a version",
+    );
+    requireError(
+      await against("edited\n", digest, true),
+      "remote: a file somebody changed",
+    );
   }
 
   // pinned: a run by type cannot bring another command, prompt or rule.

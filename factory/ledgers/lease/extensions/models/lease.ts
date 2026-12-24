@@ -331,7 +331,13 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.23.1",
+  version: "2026.12.24.1",
+  upgrades: [{
+    toVersion: "2026.12.24.1",
+    description:
+      "Only the README and the shared code change; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     lease: kept(

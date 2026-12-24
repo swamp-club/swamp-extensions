@@ -24,14 +24,19 @@ swamp behavior run acme-42-evidence record \
 
 ## Methods
 
-| Method    | What it does                                                                                                            |
-| --------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `open`    | Gives the ledger its settings. Safe to run again with the ones it has.                                                  |
-| `record`  | A fact about a subject, in place of the last of its `kind` and `name`, with either `data` or a `receipt`.               |
-| `has`     | Reads whether there is evidence of a `kind`, and optionally a `name`, `ran`, `type` and `checker`. Saved as `has-main`. |
-| `summary` | Writes the note again, after something failed.                                                                          |
-| `repin`   | Changes the settings and judges everything by the new ones.                                                             |
-| `show`    | Reads every subject with its evidence and what it still needs. Saved as `view-main`.                                    |
+| Method    | What it does                                                                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`    | Gives the ledger its settings. Safe to run again with the ones it has.                                                                         |
+| `record`  | A fact about a subject, in place of the last of its `kind` and `name`, with either `data` or a `receipt`.                                      |
+| `has`     | Reads whether there is evidence of a `kind`, and optionally a `name`, `ran`, `type` and `checker`. Read it from your step's outputs, as below. |
+| `summary` | Writes the note again, after something failed.                                                                                                 |
+| `repin`   | Changes the settings and judges everything by the new ones.                                                                                    |
+| `show`    | Reads every subject with its evidence and what it still needs. Saved as `view-main`.                                                           |
+
+A workflow that asks `has` in a step named `asked` goes by
+`steps.asked.outputs.has`. **Never read it with `data.latest`:** the latest
+`has-main` may be the answer another run got, about something else. A method
+that called `has` reads the version its call returned.
 
 ## Settings
 

@@ -15,6 +15,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import { attributionFrom, AttributionSchema } from "./_lib/factory/by.ts";
+import { valuesNamed } from "./_lib/factory/answer.ts";
 import type {
   CelContext,
   DataRecord,
@@ -251,7 +252,7 @@ async function callItem(
   if (!context.runModel) {
     throw new FactoryError(
       "item_call_failed",
-      `Cannot call ${method} on item "${item}": runModel is not available here (it never is on a remote worker)`,
+      `Cannot call ${method} on item "${item}": runModel is not available here`,
     );
   }
   const own = settings.item.noteSources;
@@ -288,8 +289,12 @@ async function ensureOpen(
   source: string,
   event: Event,
 ): Promise<void> {
-  const shown = (await callItem(context, settings, "show"))
-    .find(({ name }) => name === "view-main")?.attributes;
+  const shown = await valuesNamed(
+    context,
+    itemOf(context),
+    await callItem(context, settings, "show"),
+    "view-main",
+  );
   if (shown?.openedAt !== undefined) return;
   const { title, url } = event.untrusted;
   await callItem(context, settings, "open", {
@@ -359,7 +364,12 @@ const done = () => ({ dataHandles: [] });
 /** What came in for an item: its events, and the signals they are about. */
 export const model = {
   type: "@swamp/factory/signals",
-  version: "2026.12.23.1",
+  version: "2026.12.24.1",
+  upgrades: [{
+    toVersion: "2026.12.24.1",
+    description: "record works on a remote worker; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     state: {

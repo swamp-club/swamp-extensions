@@ -42,7 +42,7 @@ but do not count: ask those questions again. Overrides still count.
 | `open`     | Gives the ledger its settings. Safe to run again with the ones it has.                                                      |
 | `record`   | A decider's answer to a `question` about a `subject`. It takes only a `receipt`: the ledger reads the answer from that run. |
 | `override` | Decides a `question` instead of the deciders, with an `outcome` and a `reason`, when `overrideWhen` allows it.              |
-| `outcome`  | Reads where one question stands. See below. Saved as `outcome-main`, for your workflow.                                     |
+| `outcome`  | Reads where one question stands. See below. Read it from your step's outputs, never from the latest `outcome-main`.         |
 | `summary`  | Writes the note again, after something failed.                                                                              |
 | `repin`    | Changes the settings and judges every saved answer by the new ones.                                                         |
 | `show`     | Reads every subject with each answer and override. Saved as `view-main`.                                                    |
@@ -269,8 +269,11 @@ jobs:
             subject: ${{ inputs.subject }}
 ```
 
-Route on `steps.read.outputs.outcome`, and send `needs_person` to a person. The
-gate is the same as without precedence: it names the outcome it needs.
+Route on `steps.read.outputs.outcome`, and send `needs_person` to a person.
+**Never read it with `data.latest`:** the latest `outcome-main` may be the
+answer another run got, about another question or subject. A method that called
+`outcome` reads the version its call returned. The gate is the same as without
+precedence: it names the outcome it needs.
 
 This needs `@swamp/factory/decider-rules` 2026.12.23.5 or later. An older one
 does not say that no rule holds, so its question comes to `needs_person`. The

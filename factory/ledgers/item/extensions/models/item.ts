@@ -290,7 +290,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -318,6 +318,11 @@ export const model = {
     toVersion: "2026.12.24.1",
     description:
       "Takes notes from @swamp/factory/signals and @swamp/factory/outputs, which reserves the names signals and outputs: a ledger of your own with either name must get another. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.2",
+    description:
+      "Nothing changes here; the shared code it comes with is newer. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

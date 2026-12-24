@@ -43,6 +43,17 @@ function setUp(
   return { item, host, open, write, note, shown };
 }
 
+/** A folder with the file by which swamp's repositories are known. */
+async function newRepository(): Promise<string> {
+  const dir = await Deno.makeTempDir();
+  await Deno.writeTextFile(`${dir}/.swamp.yaml`, "");
+  return dir;
+}
+
+/** What is in it besides. */
+const entriesOf = (dir: string) =>
+  [...Deno.readDirSync(dir)].filter(({ name }) => name !== ".swamp.yaml");
+
 async function refused(run: Promise<unknown>, code: string): Promise<string> {
   const error = await assertRejects(() => run, Error);
   assertEquals(errorCodeOf(error.message), code, error.message);
@@ -71,7 +82,7 @@ ${plan}`;
 const withFile = { requiredSteps: [], file: "plan.md" };
 
 async function inTempDir(run: (dir: string) => Promise<void>): Promise<void> {
-  const dir = await Deno.makeTempDir();
+  const dir = await newRepository();
   try {
     await run(dir);
   } finally {
@@ -79,8 +90,7 @@ async function inTempDir(run: (dir: string) => Promise<void>): Promise<void> {
   }
 }
 
-const names = (dir: string) =>
-  [...Deno.readDirSync(dir)].map(({ name }) => name).sort();
+const names = (dir: string) => entriesOf(dir).map(({ name }) => name).sort();
 
 Deno.test("plan: passes ledger@1 against the real item", async () => {
   await assertMakerConformance({
@@ -177,7 +187,7 @@ Deno.test("plan: two plans never make one document", async () => {
 });
 
 Deno.test("plan: the file holds the document its digest names", async () => {
-  const dir = await Deno.makeTempDir();
+  const dir = await newRepository();
   try {
     const file = `${dir}/plan.md`;
     const secret = `${dir}/secret`;
@@ -206,7 +216,7 @@ Deno.test("plan: the file holds the document its digest names", async () => {
     await host.run({ method: "export", arguments: {} });
     assertEquals(await Deno.readTextFile(file), text);
     assertEquals(note().judgedAt, before.judgedAt);
-    assertEquals([...Deno.readDirSync(dir)].length, 2);
+    assertEquals(entriesOf(dir).length, 2);
 
     // Somebody made another plan current without writing it here.
     await item.advance("plan", "v9");
@@ -222,7 +232,7 @@ Deno.test("plan: the file holds the document its digest names", async () => {
 });
 
 Deno.test("plan: the file is the current plan or is not there", async () => {
-  const dir = await Deno.makeTempDir();
+  const dir = await newRepository();
   try {
     const file = `${dir}/plan.md`;
     const { host, item, open, write, note } = setUp({
@@ -234,7 +244,7 @@ Deno.test("plan: the file is the current plan or is not there", async () => {
     const first = note().subject;
     const call = item.call.bind(item);
     const seen: string[][] = [];
-    const listed = () => [...Deno.readDirSync(dir)].map(({ name }) => name);
+    const listed = () => entriesOf(dir).map(({ name }) => name);
     let fails = true;
     item.call = async (options, by) => {
       if (options.method === "advance") {
@@ -268,7 +278,7 @@ Deno.test("plan: the file is the current plan or is not there", async () => {
 });
 
 Deno.test("plan: a file it cannot write changes nothing", async () => {
-  const dir = await Deno.makeTempDir();
+  const dir = await newRepository();
   try {
     await Deno.mkdir(`${dir}/folder.md`);
     const settings = { requiredSteps: [], file: "missing/plan.md" };
@@ -280,7 +290,7 @@ Deno.test("plan: a file it cannot write changes nothing", async () => {
     await refused(folder.open(), "settings_invalid");
     assertEquals(folder.host.data.size, 0);
     assert((await Deno.stat(`${dir}/folder.md`)).isDirectory);
-    assertEquals([...Deno.readDirSync(dir)].length, 1);
+    assertEquals(entriesOf(dir).length, 1);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -356,7 +366,7 @@ Deno.test("plan: no settings name a file outside the repository", async () => {
 });
 
 Deno.test("plan: only an opened ledger writes a file", async () => {
-  const dir = await Deno.makeTempDir();
+  const dir = await newRepository();
   try {
     const settings = { requiredSteps: [], file: "plan.md" };
     const { item, host, open, write } = setUp(settings, dir);
@@ -370,23 +380,23 @@ Deno.test("plan: only an opened ledger writes a file", async () => {
       assert(why.includes("Open the ledger first"), why);
     }
     assertEquals(
-      [host.data.size, item.noteOf("plan", "plan"), [...Deno.readDirSync(dir)]],
+      [host.data.size, item.noteOf("plan", "plan"), entriesOf(dir)],
       [0, undefined, []],
     );
     await open();
     // What a later run brings does not count.
     host.settings = { requiredSteps: [], file: "other.md" };
     await write("One");
-    assertEquals([...Deno.readDirSync(dir)].map((f) => f.name), ["plan.md"]);
+    assertEquals(entriesOf(dir).map((f) => f.name), ["plan.md"]);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
 });
 
 Deno.test("plan: settings never leave another plan in the file", async () => {
-  const dir = await Deno.makeTempDir();
+  const dir = await newRepository();
   try {
-    const names = () => [...Deno.readDirSync(dir)].map((f) => f.name).sort();
+    const names = () => entriesOf(dir).map((f) => f.name).sort();
     const stale = (name: string) => Deno.writeTextFile(`${dir}/${name}`, "Old");
     const settings = { requiredSteps: [], file: "a.md" };
     const { host, item, write, note, shown } = setUp({}, dir);
@@ -500,7 +510,7 @@ Deno.test("plan: settings never leave another plan in the file", async () => {
 });
 
 Deno.test("plan: a write that failed never leaves a file it does not know", async () => {
-  const dir = await Deno.makeTempDir();
+  const dir = await newRepository();
   try {
     const { item, open, write, note } = setUp({
       requiredSteps: [],
@@ -517,7 +527,7 @@ Deno.test("plan: a write that failed never leaves a file it does not know", asyn
         parseSubject(note().subject).digest,
         await sha256(await Deno.readTextFile(`${dir}/plan.md`)),
       );
-      assertEquals([...Deno.readDirSync(dir)].length, 1);
+      assertEquals(entriesOf(dir).length, 1);
     }
     // Somebody puts a file there while the item is called.
     const call = item.call.bind(item);
@@ -536,10 +546,11 @@ Deno.test("plan: a write that failed never leaves a file it does not know", asyn
 });
 
 Deno.test("plan: a linked folder is used only inside the repository", async () => {
-  const dir = await Deno.makeTempDir();
+  const dir = await newRepository();
   try {
     const repo = `${dir}/repo`;
     await Deno.mkdir(`${repo}/work/deep`, { recursive: true });
+    await Deno.writeTextFile(`${repo}/.swamp.yaml`, "");
     await Deno.mkdir(`${dir}/repo-other/deep`, { recursive: true });
     await Deno.symlink(`${dir}/repo-other`, `${repo}/out`);
     await Deno.symlink("work", `${repo}/in`);
@@ -844,3 +855,64 @@ Deno.test("plan: one saved without a mark keeps its reviews", () =>
     assert(text.startsWith("---\n"), text);
     assertEquals(parseSubject(note().subject).round, 3);
   }));
+
+Deno.test("plan: on a remote worker it is written, and its note says so", async () => {
+  const { item, host, open, write, note, shown } = setUp();
+  host.remote = true;
+  await open();
+  await write("One");
+  await write("Two");
+  assertEquals(note().subject, item.data.get("subject-plan")?.subject);
+  assertEquals((await shown()).map(({ version }) => version), [1, 2]);
+});
+
+Deno.test("plan: cut off between the item and its note, the same write finishes it", async () => {
+  const { item, host, open, write, note, shown } = setUp();
+  await open();
+  await write("One");
+  // The item has moved on, and the ledger never heard of it.
+  host.dieAfterCall = 1;
+  await assertRejects(() => write("Two"), Error, "killed");
+  const { subject } = item.data.get("subject-plan") as { subject: string };
+  assert(subject.endsWith("#2"), subject);
+  assertEquals([note().current, note().summary], [false, undefined]);
+  await write("Two");
+  assertEquals([note().subject, note().current], [subject, true]);
+  assert(note().summary);
+  assertEquals((await shown()).length, 2);
+});
+
+Deno.test("plan: a file is refused where the repository is not, before anything changes", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const { item, host, open, write } = setUp(
+      { requiredSteps: [], file: "plan.md" },
+      dir,
+    );
+    host.remote = true;
+    await open();
+    const why = await refused(write("One"), "settings_invalid");
+    assert(why.includes("remote worker"), why);
+    assertEquals(item.data.has("subject-plan"), false);
+    await refused(
+      host.run({ method: "export", arguments: {} }),
+      "settings_invalid",
+    );
+    const pinned = host.data.get("settings");
+    for (const file of ["other.md", undefined]) {
+      await refused(
+        host.run({
+          method: "repin",
+          arguments: {
+            settings: { requiredSteps: [], ...(file ? { file } : {}) },
+          },
+        }),
+        "settings_invalid",
+      );
+    }
+    assertEquals(host.data.get("settings"), pinned);
+    assertEquals(entriesOf(dir), []);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

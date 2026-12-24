@@ -361,3 +361,18 @@ Deno.test("signals: knows when the first came, though it is late itself", async 
   await host.run(record(60));
   assertEquals([summary().missed, summary().firstSeen], [10, time(0)]);
 });
+
+Deno.test("signals: on a remote worker the item is opened once", async () => {
+  const { host, summary } = setUp();
+  host.remote = true;
+  save(host, 1, intake([["disk", "firing"]]));
+  save(host, 2, intake([["disk", "firing"], ["disk", "resolved"]]));
+  await host.run(record(1));
+  assertEquals(summary().firing, 1);
+  await host.run(record(2));
+  assertEquals([summary().firing, summary().count], [0, 2]);
+  assertEquals(
+    host.called.filter((call) => call.endsWith(".open")).length,
+    1,
+  );
+});

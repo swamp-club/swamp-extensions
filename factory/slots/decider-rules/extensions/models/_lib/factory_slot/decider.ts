@@ -17,9 +17,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { z } from "npm:zod@4.6.7";
 import { type By, BySchema } from "../factory/by.ts";
+import { valuesNamed } from "../factory/answer.ts";
 import type {
   InitiatorContext,
   ItemContext,
+  RecordsContext,
   ResourceHandle,
   WriteContext,
 } from "../factory/context.ts";
@@ -144,7 +146,7 @@ export const runResource = {
 };
 
 export interface DeciderContext
-  extends ItemContext, InitiatorContext, WriteContext {
+  extends ItemContext, InitiatorContext, RecordsContext, WriteContext {
   globalArgs: Record<string, unknown>;
   definition: { name: string };
 }
@@ -192,14 +194,15 @@ const ItemViewSchema = z.object({
 
 /** The item as it is now, with only the notes about this very subject. */
 async function factsAbout(
-  context: ItemContext,
+  context: ItemContext & RecordsContext,
   text: string,
   inputs: Record<string, unknown>,
 ): Promise<{ facts: Facts; basis: Run["basis"] }> {
   const subject = parseSubject(text);
-  const shown = (await call(context, subject.id, "show"))
-    .find(({ name }) => name === "view-main");
-  const view = ItemViewSchema.parse(shown?.attributes);
+  const shown = await call(context, subject.id, "show");
+  const view = ItemViewSchema.parse(
+    await valuesNamed(context, subject.id, shown, "view-main"),
+  );
   const about = Object.entries(view.notes).filter((
     entry,
   ): entry is [string, Note & Required<Pick<Note, "summary">>] => {

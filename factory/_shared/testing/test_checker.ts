@@ -51,7 +51,8 @@ export type Flaw =
   | "accepts any subject"
   | "skips without a trace"
   | "judges a changed file"
-  | "checks an empty folder";
+  | "checks an empty folder"
+  | "needs its answers in full";
 
 const Settings = z.object({
   ...CheckerSettings,
@@ -105,7 +106,14 @@ async function rough(
       await requireCommit(dir, digest);
     }
     if (flaw !== "judges a changed file") {
-      await requireExpected(context, id, dir, settings.expectedFiles);
+      await requireExpected(
+        flaw === "needs its answers in full"
+          ? { ...context, queryData: undefined }
+          : context,
+        id,
+        dir,
+        settings.expectedFiles,
+      );
     }
   };
   let answer: Answer;

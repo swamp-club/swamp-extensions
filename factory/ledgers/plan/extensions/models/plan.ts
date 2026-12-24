@@ -29,7 +29,11 @@ import {
   type By,
   BySchema,
 } from "./_lib/factory/by.ts";
-import type { CelContext, LedgerContext } from "./_lib/factory/context.ts";
+import type {
+  CelContext,
+  LedgerContext,
+  RecordsContext,
+} from "./_lib/factory/context.ts";
 import { FactoryError, withoutErrorCode } from "./_lib/factory/errors.ts";
 import { kept, SubjectStore } from "./_lib/factory/ledger.ts";
 import {
@@ -38,6 +42,7 @@ import {
   saveAndNote,
   saveAndNoteAll,
 } from "./_lib/factory/note.ts";
+import { isRepository } from "./_lib/factory/place.ts";
 import {
   effectiveSettings,
   keepSettings,
@@ -122,7 +127,7 @@ const MovedSchema = z.object({
 
 const store = new SubjectStore(EntrySchema);
 
-type PlanContext = LedgerContext & { repoDir?: string };
+type PlanContext = LedgerContext & RecordsContext & { repoDir?: string };
 
 const compile = (_context: CelContext, settings: Settings) => settings;
 
@@ -216,6 +221,21 @@ async function digestOf(document: string | BufferSource): Promise<string> {
   return `sha256:${
     [...hash].map((b) => b.toString(16).padStart(2, "0")).join("")
   }`;
+}
+
+/**
+ * Refuses a file where there is no repository to keep it in. A remote worker
+ * has an empty folder in its place, which is gone after the step.
+ */
+async function requireRepository(
+  { repoDir }: PlanContext,
+  file: string | undefined,
+): Promise<void> {
+  if (!file || !repoDir || await isRepository(repoDir)) return;
+  throw new FactoryError(
+    "settings_invalid",
+    `The plan's file "${file}" is in the swamp repository, which is not here, as on a remote worker. Run this where the repository is`,
+  );
 }
 
 /**
@@ -505,11 +525,16 @@ const done = () => ({ dataHandles: [] });
 /** How the work will be done. It makes each version it writes the current one. */
 export const model = {
   type: "@swamp/factory/plan",
-  version: "2026.12.23.2",
+  version: "2026.12.24.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
       "A plan's document names its ledger; plans already written keep their form, and settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.1",
+    description:
+      "write works on a remote worker. With a file in the settings, write, export and repin are refused there before anything changes; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -591,6 +616,7 @@ export const model = {
           : true;
         const document = await documentOf(context, { body, steps, marked });
         const digest = await digestOf(document);
+        await requireRepository(context, settings.file);
         const ready = await prepareFile(context, settings.file, document);
         try {
           const subject = await advanceSubject(context, item, KIND, digest);
@@ -635,6 +661,7 @@ export const model = {
             "The settings name no file to write the plan to",
           );
         }
+        await requireRepository(context, settings.file);
         const last = lastOf(await store.all(context));
         if (!last) {
           throw new FactoryError("data_invalid", "No plan has been written");
@@ -688,6 +715,8 @@ export const model = {
         ).data?.settings.file;
         const { file } = settings;
         const moves = file !== last;
+        const lastFile = RepositoryFile.safeParse(last).data;
+        await requireRepository(context, file ?? lastFile);
         const place = moves && file ? await placeOf(context, file) : undefined;
         if (moves && file && !place && subjects.length > 0) {
           throw new FactoryError(
@@ -695,7 +724,6 @@ export const model = {
             `"${file}" is refused: its folder does not exist`,
           );
         }
-        const lastFile = RepositoryFile.safeParse(last).data;
         if (file && place) await claim(context, file, place);
         let left: string | undefined;
         let written = false;

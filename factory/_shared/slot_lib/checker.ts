@@ -15,6 +15,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import { attributionFrom, type By, BySchema } from "../lib/by.ts";
+import { valuesNamed } from "../lib/answer.ts";
 import type {
   InitiatorContext,
   ItemContext,
@@ -32,6 +33,7 @@ import {
   PinnedSettingsSchema,
   repinSettings,
 } from "../lib/settings.ts";
+import { isRepository } from "../lib/place.ts";
 import {
   ledgerInstanceName,
   parseSubject,
@@ -161,17 +163,6 @@ function shortened(text: string): string {
   return text.length <= MAX_REASON ? text : `${text.slice(0, MAX_REASON)}...`;
 }
 
-/** Whether this is a swamp repository, by the file swamp puts in each. */
-async function isRepository(dir: string): Promise<boolean> {
-  try {
-    await Deno.stat(`${dir}/.swamp.yaml`);
-    return true;
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return false;
-    throw error;
-  }
-}
-
 /**
  * Where to look. A remote worker gives each step an empty folder in place of
  * the repository. A check that looked there would pass whatever it cannot find
@@ -221,7 +212,7 @@ const ItemSummarySchema = z.object({
 
 /** The item's current subjects by kind, from the item and from no caller. */
 async function currentSubjects(
-  context: ItemContext,
+  context: ItemContext & RecordsContext,
   item: string,
 ): Promise<Record<string, string>> {
   if (!context.runModel) {
@@ -234,8 +225,13 @@ async function currentSubjects(
     method: "summary",
   });
   if (!result.ok) throw new Error(result.error.message);
-  const summary = result.resources.find(({ name }) => name === "summary-main");
-  return ItemSummarySchema.parse(summary?.attributes).subjects;
+  const summary = await valuesNamed(
+    context,
+    item,
+    result.resources,
+    "summary-main",
+  );
+  return ItemSummarySchema.parse(summary).subjects;
 }
 
 /**
@@ -243,7 +239,7 @@ async function currentSubjects(
  * does the work may be able to write the file it is checked against.
  */
 export async function requireExpected(
-  context: ItemContext,
+  context: ItemContext & RecordsContext,
   item: string,
   dir: string,
   expected: Readonly<Record<string, string>> = {},
@@ -277,7 +273,7 @@ export async function requireExpected(
 
 /** Does the work, with the subject held still around it. */
 async function perform(
-  context: ItemContext,
+  context: ItemContext & RecordsContext,
   check: Check,
   { bind, expectedFiles = {} }: CommonSettings,
   subject: Subject,

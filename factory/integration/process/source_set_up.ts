@@ -16,7 +16,7 @@
 import { assert } from "@std/assert";
 import { fromFileUrl } from "@std/path";
 import { parse, stringify } from "@std/yaml";
-import { filesInReadme, Repo, type Result } from "../harness.ts";
+import { filesInReadme, Repo, type Result, type Shared } from "../harness.ts";
 
 const README = "slots/source-payload/README.md";
 
@@ -46,34 +46,39 @@ interface Intake {
 export async function onAlerts(
   sources: readonly string[],
   test: (alerts: Alerts) => Promise<void>,
+  shared?: Shared,
 ): Promise<void> {
   const files = await filesInReadme("ledgers/signals/README.md");
-  await Repo.with(async (repo) => {
-    const intake = await block("intake");
-    const again = parse(await block("intake-again")) as Intake;
-    for (const source of sources) {
-      await repo.create(
-        "@swamp/factory/source-payload",
-        source,
-        parse(await block(source)) as Record<string, unknown>,
-      );
-      await repo.run(source, "open");
-      const own = intake.replaceAll("grafana", source);
-      await repo.workflow(`intake-${source}`, own);
-      // As the README says: the same two jobs, after the look.
-      const later = (parse(own) as Intake).jobs.filter(({ name }) =>
-        name !== "receive"
-      );
-      later[0].dependsOn![0].job = "look";
-      await repo.workflow(
-        `intake-again-${source}`,
-        stringify({ jobs: [...again.jobs, ...later] })
-          .replaceAll("grafana", source)
-          .replaceAll('"delivery-" + run.id', '"delivery-again-" + run.id'),
-      );
-    }
-    await test(new Alerts(repo));
-  }, files);
+  await Repo.with(
+    async (repo) => {
+      const intake = await block("intake");
+      const again = parse(await block("intake-again")) as Intake;
+      for (const source of sources) {
+        await repo.create(
+          "@swamp/factory/source-payload",
+          source,
+          parse(await block(source)) as Record<string, unknown>,
+        );
+        await repo.run(source, "open");
+        const own = intake.replaceAll("grafana", source);
+        await repo.workflow(`intake-${source}`, own);
+        // As the README says: the same two jobs, after the look.
+        const later = (parse(own) as Intake).jobs.filter(({ name }) =>
+          name !== "receive"
+        );
+        later[0].dependsOn![0].job = "look";
+        await repo.workflow(
+          `intake-again-${source}`,
+          stringify({ jobs: [...again.jobs, ...later] })
+            .replaceAll("grafana", source)
+            .replaceAll('"delivery-" + run.id', '"delivery-again-" + run.id'),
+        );
+      }
+      await test(new Alerts(repo));
+    },
+    files,
+    shared,
+  );
 }
 
 export class Alerts {

@@ -311,7 +311,7 @@ const done = () => ({ dataHandles: [] });
 /** Facts about a subject, so "never ran" and "ran clean" never look alike. */
 export const model = {
   type: "@swamp/factory/evidence",
-  version: "2026.12.23.4",
+  version: "2026.12.24.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -326,6 +326,11 @@ export const model = {
     toVersion: "2026.12.23.4",
     description:
       "After a repin, open accepts only the settings in force, and the note leaves out evidence that cannot count; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.1",
+    description:
+      "Only the README and the shared code change; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

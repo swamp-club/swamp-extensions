@@ -15,6 +15,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import { attributionFrom, AttributionSchema } from "./_lib/factory/by.ts";
+import { valuesNamed } from "./_lib/factory/answer.ts";
 import type {
   CallerContext,
   CelContext,
@@ -452,7 +453,7 @@ async function show(context: OutputsContext) {
     throw failed(withoutErrorCode(message), errorCodeOf(message));
   }
   const view = ItemViewSchema.safeParse(
-    result.resources.find(({ name }) => name === "view-main")?.attributes,
+    await valuesNamed(context, item, result.resources, "view-main"),
   );
   if (!view.success) throw failed("it does not show what an item does");
   if (view.data.openedAt === undefined) {
@@ -487,11 +488,16 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
       "Nothing changes here; the README says which item takes its notes by itself",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description:
+      "render, begin and record work on a remote worker; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.24.1";
+const VERSION = "2026.12.24.2";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -367,7 +367,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -397,6 +397,11 @@ export const model = {
     toVersion: "2026.12.24.1",
     description:
       "On a remote worker a review ends as an error before the agent starts, since the agent would read another machine's files. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.2",
+    description:
+      "Nothing changes here; the shared code it comes with is newer. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

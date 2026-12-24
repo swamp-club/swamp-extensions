@@ -108,6 +108,7 @@ Deno.test("checker-lens: passes checker@1", async () => {
         meanwhile: () => Deno.writeTextFile(`${dir}/tracked.txt`, "moved"),
       }),
     aiModel: "runner-default",
+    refusesRemote: true,
   });
 });
 
