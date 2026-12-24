@@ -13,12 +13,13 @@ one your team actually runs.
 
 > **Status.** Ready: the **item**, **signals**, **plan**, **findings**,
 > **evidence**, **decision**, **lease** and **outputs** ledgers; the **source**
-> slot for any webhook; the **checker** slot with a command and an AI reviewer;
-> the **decider** slot with your own rules or any behavior you have; the
-> **output** slot for any HTTP API; and the **verify** workflow. So are the
-> `ledger@1`, `source@1`, `checker@1`, `decider@1`, `output@1` and `process@1`
-> suites. Every other `@swamp/factory/...` named below is planned, and this page
-> changes as each one lands.
+> slot for any webhook; the **worker** slot with a coding agent; the **checker**
+> slot with a command and an AI reviewer; the **decider** slot with your own
+> rules or any behavior you have; the **output** slot for any HTTP API; and the
+> **verify** workflow. So are the `ledger@1`, `source@1`, `worker@1`,
+> `checker@1`, `decider@1`, `output@1` and `process@1` suites. Every other
+> `@swamp/factory/...` named below is planned, and this page changes as each one
+> lands.
 
 ## Contents
 
@@ -191,8 +192,8 @@ Every filler:
 - **says who** on everything it writes;
 - **is idempotent:** repeating a call does nothing new;
 - **reports cost** where it costs money, so your process can cap it;
-- **keeps its settings,** if it checks or decides: it saves the ones it was
-  first used with and follows only those until somebody calls `repin`. Swamp
+- **keeps its settings,** if it works, checks or decides: it saves the ones it
+  was first used with and follows only those until somebody calls `repin`. Swamp
   lets a run by type bring others, and they would change what the answer means.
 
 Anything else a step needs to do, such as deploying, granting access or paging,
@@ -223,6 +224,35 @@ To write your own, give a behavior an `open` method that saves its settings, a
 `assertSourceConformance` in `_shared/testing/` (`source@1`) checks all of it,
 also with the source killed before each of its writes. In this folder, `takeIn`
 in `_shared/slot_lib/` does everything but read the payload.
+
+### Workers
+
+One is ready: [`worker-agent`](slots/worker-agent/README.md) has Claude Code or
+Codex carry out an approved plan as one commit. Its README has a whole stage to
+copy, which takes the workspace, works, checks the commit and gives the
+workspace back.
+
+To write your own, give a behavior an `open` method that saves its settings, a
+`repin` method that changes them, and these:
+
+1. `work` takes the `subject` of the item's current plan, and refuses any other.
+   It refuses a plan that `approvedWhen` does not allow, one whose lease it does
+   not hold, and a workspace with changes nobody committed. A refusal costs
+   nothing.
+2. It makes one commit, only while it still holds the lease, advances the item's
+   `commit` to it, and records evidence of kind `work` on it as a receipt for
+   its own record: the plan, the changed `paths`, who did it, and `spent`.
+3. Work that failed throws, leaves the workspace as it was, and records the same
+   evidence on the plan with a `reason`, since it cost something too.
+4. The same plan again is the same commit. If a run was cut off after its
+   commit, the next one finishes it and pays for nothing, also when
+   `budget.attempts` is used up. It counts attempts in the workspace, since what
+   a killed run saved in swamp can be lost.
+5. `tidy` removes what a failed attempt left.
+
+`assertWorkerConformance` in `_shared/testing/` (`worker@1`) checks all of it,
+also as on a remote worker. In this folder, `workerMethods` in
+`_shared/slot_lib/` does everything but the work itself.
 
 ### Checkers
 
@@ -647,6 +677,9 @@ these conditions for you are planned.
   continues a run only from a guarded step. In a workflow that takes a person's
   answer the guard must never skip, or a crash drops an approval that was
   accepted.
+- **On an S3 or GCS datastore, run long methods through `swamp serve`,** such as
+  a worker's. Without a server every other write waits until the method ends, in
+  every clone and for every item.
 - **A crash inside a transition needs a person.** Swamp cannot know what the
   method did, so it refuses every later one with `lifecycle_transition_lost`.
   Find out what happened, then say where the item is:
@@ -804,9 +837,9 @@ factory/
   `integration/` checks that notes and ledgers agree under load. It is off by
   default because it takes minutes.
 - A new ledger passes `ledger@1`, a checker `checker@1`, a decider `decider@1`,
-  a source `source@1` and a factory's process `process@1`. They are in
-  `_shared/testing/` and will move to `@swamp-club/swamp-testing`, so you can
-  run them on your own extensions too.
+  a source `source@1`, a worker `worker@1` and a factory's process `process@1`.
+  They are in `_shared/testing/` and will move to `@swamp-club/swamp-testing`,
+  so you can run them on your own extensions too.
 - Never change a ledger's fixed core or a slot's contract in place. A breaking
   change is a new contract version.
 - Shared code lives in `_shared/lib/` and is copied into each extension, as each

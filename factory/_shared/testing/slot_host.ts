@@ -14,7 +14,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { createModelTestContext } from "@swamp-club/swamp-testing";
-import type { CelContext, DataRecord, RunModelResult } from "../lib/context.ts";
+import type {
+  CelContext,
+  DataRecord,
+  ResourceHandle,
+  RunModelResult,
+} from "../lib/context.ts";
 import { RealItem } from "../../ledgers/item/testing/suite_item.ts";
 import type { LedgerHost, LedgerModel } from "./ledger_host.ts";
 
@@ -53,6 +58,8 @@ export class SlotHost {
   readonly refuseOnce = new Set<string>();
   /** What it was created with, or what one run by type brings instead. */
   settings: Record<string, unknown>;
+  /** Runs it as on a remote worker, where answers come without their values. */
+  remote = false;
   /** The ledgers it may record on. */
   protected ledgers: readonly LedgerHost[] = [];
 
@@ -97,16 +104,32 @@ export class SlotHost {
           },
         },
         readModelData: (behavior: string) =>
-          Promise.resolve(this.#others.get(behavior) ?? []),
+          Promise.resolve(
+            this.#others.get(behavior) ?? [],
+          ),
         // Called by type, a behavior is known by the name it is given.
-        runModel: (
+        queryData: (query: string) => Promise.resolve(this.#asked(query)),
+        runModel: async (
           { definition, name, ...call }: {
             definition?: string;
             name?: string;
             method: string;
             arguments?: Record<string, unknown>;
           },
-        ) => this.call({ definition: definition ?? name ?? "", ...call }),
+        ) => {
+          const result = await this.call({
+            definition: definition ?? name ?? "",
+            ...call,
+          });
+          if (!this.remote || !result.ok) return result;
+          return {
+            ok: true,
+            resources: result.resources.map(({ attributes, name }) => {
+              const version = this.#answers.push({ name, attributes });
+              return { name, version };
+            }),
+          };
+        },
       } as never,
     );
   }
@@ -147,6 +170,24 @@ export class SlotHost {
     }
     for (const ledger of this.ledgers) ledger.records.set(this.name, seen);
     return Promise.resolve({ name, version: record.version });
+  }
+
+  /** What remote calls were answered; the version is the place in it. */
+  readonly #answers: Pick<ResourceHandle, "name" | "attributes">[] = [];
+
+  #asked(query: string): DataRecord[] {
+    const version = Number(query.match(/version == (\d+)/)?.[1]);
+    const found = this.#answers[version - 1];
+    if (!found || !query.includes(`name == ${JSON.stringify(found.name)}`)) {
+      return [];
+    }
+    return [{
+      name: found.name,
+      version,
+      modelType: "",
+      createdAt: new Date(),
+      attributes: found.attributes ?? {},
+    }];
   }
 
   protected async call(

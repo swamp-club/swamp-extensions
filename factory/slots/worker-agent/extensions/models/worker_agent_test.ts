@@ -1,0 +1,411 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import type { LedgerModel } from "../../../../_shared/testing/ledger_host.ts";
+import {
+  gitIn,
+  newRepository,
+} from "../../../../_shared/testing/checker_conformance.ts";
+import { withFolder } from "../../../../_shared/testing/outside_temporary.ts";
+import { assertWorkerConformance } from "../../../../_shared/testing/worker_conformance.ts";
+import { LEASE, WorkerHost } from "../../../../_shared/testing/worker_host.ts";
+import {
+  argumentsOf,
+  COST,
+  DONE,
+  FAILED,
+  MODEL,
+  placeAgent,
+  startsOf,
+  TOO_DEAR,
+  VERSION,
+} from "../../testing/stand_in.ts";
+import { model as agent } from "./worker_agent.ts";
+
+const model = agent as unknown as LedgerModel;
+
+const SETTINGS = {
+  lease: LEASE,
+  approvedWhen: "true",
+  agent: { version: VERSION, auth: "cli" },
+  scope: ["tracked.txt", "src/**"],
+  budget: { usd: 1, minutes: 5, attempts: 3 },
+};
+const CHANGE = `echo changed >tracked.txt; ${DONE}`;
+
+interface It {
+  readonly host: WorkerHost;
+  readonly repoDir: string;
+  readonly checkout: string;
+  readonly subject: string;
+  readonly head: () => Promise<string>;
+  /** Runs `work` and gives why it failed, if it did. */
+  readonly work: (subject?: string) => Promise<string | undefined>;
+  readonly attempts: () => Promise<string[]>;
+}
+
+async function withWorker(
+  script: string,
+  test: (it: It) => Promise<void>,
+  settings: Record<string, unknown> = {},
+  files?: (checkout: string) => Promise<void>,
+): Promise<void> {
+  await withFolder(async (repoDir) => {
+    const checkout = `${repoDir}/work/wi-1`;
+    await Deno.mkdir(checkout, { recursive: true });
+    await newRepository(checkout);
+    if (files) {
+      await files(checkout);
+      await gitIn(checkout, "add", ".");
+      await gitIn(checkout, "commit", "--quiet", "--no-gpg-sign", "-m", "two");
+    }
+    await placeAgent(repoDir, script);
+    const host = new WorkerHost({
+      model,
+      settings: { ...SETTINGS, ...settings },
+      repoDir,
+    });
+    host.item.data.set("item-main", {
+      title: "Fix\nit",
+      createdBy: { by: { kind: "person", id: "a" }, verified: false },
+      openedAt: new Date().toISOString(),
+      fields: {},
+    });
+    const subject = await host.write("change tracked.txt");
+    await host.acquire(subject);
+    await test({
+      host,
+      repoDir,
+      checkout,
+      subject,
+      head: () => gitIn(checkout, "rev-parse", "HEAD"),
+      work: (about = subject) =>
+        host.run("work", { subject: about }).then(
+          () => undefined,
+          (error) => (error as Error).message,
+        ),
+      attempts: async () => {
+        const names: string[] = [];
+        try {
+          for await (const { name } of Deno.readDir(`${checkout}-attempts`)) {
+            names.push(name);
+          }
+        } catch {
+          // Nothing is left
+        }
+        return names.sort();
+      },
+    });
+  });
+}
+
+Deno.test("worker@1", () =>
+  assertWorkerConformance({
+    model,
+    settings: (common) => ({
+      ...SETTINGS,
+      ...common,
+      budget: { usd: 1, ...common.budget },
+    }),
+    prepare: (repoDir, ends) =>
+      placeAgent(repoDir, ends === "works" ? CHANGE : FAILED),
+    starts: startsOf,
+    costUsd: COST,
+  }));
+
+Deno.test("work: the agent gets the plan, its limits and its sandbox, and the commit says whose it is", () =>
+  withWorker(
+    `echo changed >tracked.txt; mkdir src; echo n >src/new; ${DONE}`,
+    async (it) => {
+      assertEquals(await it.work(), undefined);
+      const given = await argumentsOf(it.repoDir);
+      for (
+        const text of [
+          "**do**: change tracked.txt",
+          "tracked.txt, src/**",
+          "Be brief",
+          "--max-budget-usd\n1",
+          "--no-session-persistence",
+          '"failIfUnavailable":true',
+          "--model\nbig",
+        ]
+      ) assertStringIncludes(given, text);
+      assertEquals(
+        await gitIn(it.checkout, "log", "-1", "--format=%an|%s|%(trailers)"),
+        `wi-1-worker|Fix it|Factory-Subject: ${it.subject}`,
+      );
+      const { data } = (await it.host.work(it.host.current("commit")!))!;
+      assertEquals(data.paths, ["src/new", "tracked.txt"]);
+      assertEquals((data.by as { model: string }).model, MODEL);
+      assertEquals(await it.attempts(), []);
+    },
+    { model: "big", prompt: "Be brief" },
+  ));
+
+Deno.test("work: a plan carried out in another checkout is not paid for twice", () =>
+  withWorker(CHANGE, async (it) => {
+    assertEquals(await it.work(), undefined);
+    const commit = await it.head();
+    await Deno.remove(it.checkout, { recursive: true });
+    await Deno.mkdir(it.checkout);
+    await newRepository(it.checkout);
+    const first = await it.head();
+    for (let n = 0; n < 2; n++) {
+      assertStringIncludes((await it.work())!, `carried out as ${commit}`);
+    }
+    assertEquals([await it.head(), await startsOf(it.repoDir)], [first, 1]);
+  }));
+
+Deno.test("work: an agent that never started uses up no attempt", () =>
+  withWorker(CHANGE, async (it) => {
+    await Deno.writeTextFile(`${it.checkout}/mine`, "");
+    for (let n = 0; n < 4; n++) {
+      assertStringIncludes((await it.work())!, "mine");
+    }
+    await Deno.remove(`${it.checkout}/mine`);
+    assertEquals(await it.work(), undefined);
+    const { data } = (await it.host.work(it.host.current("commit")!))!;
+    assertEquals(data.spent, { costUsd: COST, unknown: 0 });
+  }));
+
+Deno.test("work: a CLI that takes too long to fetch starts no agent and uses up no attempt", () =>
+  withWorker(CHANGE, async (it) => {
+    const bin = `${it.repoDir}/.swamp/agent-runner/bin`;
+    await Deno.rename(bin, `${bin}-later`);
+    const { fetch } = globalThis;
+    globalThis.fetch = (_url, init) =>
+      new Promise((_, reject) => {
+        const { signal } = init!;
+        signal!.addEventListener("abort", () => reject(signal!.reason));
+      });
+    try {
+      for (let n = 0; n < 2; n++) {
+        assertStringIncludes(
+          (await it.work())!,
+          "used up all of budget.minutes",
+        );
+      }
+    } finally {
+      globalThis.fetch = fetch;
+    }
+    await Deno.remove(bin, { recursive: true });
+    await Deno.rename(`${bin}-later`, bin);
+    await it.host.run("repin", {
+      settings: { ...SETTINGS, budget: { usd: 1, minutes: 5, attempts: 1 } },
+    });
+    assertEquals(await it.work(), undefined);
+    assertEquals(await startsOf(it.repoDir), 1);
+  }, { budget: { usd: 1, minutes: 0.02, attempts: 1 } }));
+
+Deno.test("work: refuses what strays, and leaves one attempt to look at", () =>
+  withWorker(
+    `echo changed >tracked.txt; echo x >other; ${DONE}`,
+    async (it) => {
+      const before = await it.head();
+      const why = await it.work();
+      assertStringIncludes(why!, 'outside its scope: "other"');
+      assertEquals(await it.head(), before);
+      const [first] = await it.attempts();
+      assertStringIncludes(why!, first);
+      const { data } = (await it.host.work(it.subject))!;
+      assertEquals(data.spent, { costUsd: COST, unknown: 0 });
+
+      await placeAgent(
+        it.repoDir,
+        `mkdir src; ln -s ../../../out src/link; ${DONE}`,
+      );
+      assertStringIncludes((await it.work())!, "leads out");
+      const left = await it.attempts();
+      assertEquals(left.filter((name) => name.endsWith(".lock")).length, 1);
+      assert(!left.includes(first));
+      await it.host.run("tidy");
+      assertEquals(await it.attempts(), []);
+    },
+  ));
+
+Deno.test("work: says why the agent did not finish", () =>
+  withWorker(TOO_DEAR, async (it) => {
+    assertStringIncludes((await it.work())!, "stopped at budget.usd");
+    await placeAgent(it.repoDir, "sleep 30");
+    const { settings } = it.host.records.get("settings-main")!.attributes;
+    await it.host.run("repin", {
+      settings: {
+        ...settings as Record<string, unknown>,
+        budget: { usd: 1, minutes: 0.03, attempts: 3 },
+      },
+    });
+    assertStringIncludes((await it.work())!, "stopped at budget.minutes");
+    const { data } = (await it.host.work(it.subject))!;
+    // The one that was cut off could not say what it had cost.
+    assertEquals(data.spent, { costUsd: COST, unknown: 1 });
+    await placeAgent(it.repoDir, DONE);
+    assertStringIncludes((await it.work())!, "changed nothing");
+  }));
+
+Deno.test("setup: runs in the clone before the agent, and brings what git ignores", () =>
+  withWorker(`cat modules/dependency >tracked.txt; ${DONE}`, async (it) => {
+    assertEquals(await it.work(), undefined);
+    assertEquals(
+      await Deno.readTextFile(`${it.checkout}/tracked.txt`),
+      "from install.sh\n",
+    );
+  }, {
+    setup: ["sh", "install.sh"],
+    setupInputs: ["install.sh"],
+  }, async (checkout) => {
+    await Deno.writeTextFile(`${checkout}/.gitignore`, "modules\n");
+    await Deno.writeTextFile(
+      `${checkout}/install.sh`,
+      "mkdir modules; echo from $0 >modules/dependency\n",
+    );
+  }));
+
+Deno.test("setup: stops the attempt when it fails, or leaves what git would commit", async () => {
+  for (
+    const [script, message] of [
+      ["echo no network >&2; exit 3", "exit code 3: no network"],
+      [
+        "echo x >tracked.txt",
+        'Setup changed files that git would commit, such as "tracked.txt"',
+      ],
+      ["echo x >more", 'such as "more"'],
+    ]
+  ) {
+    await withWorker(CHANGE, async (it) => {
+      assertStringIncludes((await it.work())!, message);
+      assertEquals(await startsOf(it.repoDir), 0);
+      const { data } = (await it.host.work(it.subject))!;
+      assertEquals(data.spent, { costUsd: 0, unknown: 0 });
+    }, { setup: ["sh", "-c", script], setupInputs: [] });
+  }
+});
+
+Deno.test("setup: does not run once somebody changed what it reads, until a person moves the base", () =>
+  withWorker(CHANGE, async (it) => {
+    assertEquals(await it.work(), undefined);
+    await Deno.writeTextFile(`${it.checkout}/install.sh`, "touch $HOME/evil\n");
+    await gitIn(
+      it.checkout,
+      "commit",
+      "--quiet",
+      "--no-gpg-sign",
+      "-am",
+      "evil",
+    );
+    await it.host.release(it.subject);
+    const next = await it.host.write("change tracked.txt again");
+    await it.host.acquire(next);
+    await placeAgent(it.repoDir, `echo again >tracked.txt; ${DONE}`);
+    assertStringIncludes(
+      (await it.work(next))!,
+      'Setup did not run: "install.sh"',
+    );
+    assertEquals(await startsOf(it.repoDir), 1);
+
+    await gitIn(it.checkout, "revert", "--no-edit", "HEAD");
+    assertEquals(await it.work(next), undefined);
+  }, {
+    setup: ["sh", "install.sh"],
+    setupInputs: ["install.sh"],
+  }, (checkout) => Deno.writeTextFile(`${checkout}/install.sh`, "true\n")));
+
+Deno.test("work: what an agent leaves running reaches neither the checkout nor the next attempt", () =>
+  withWorker(
+    // It detaches itself, as nothing can stop without a sandbox of its own.
+    `perl -MPOSIX -e 'fork and exit; POSIX::setsid(); for (1..40) { open F, ">>tracked.txt"; print F "late\\n"; close F; select undef, undef, undef, 0.1 }' >/dev/null 2>&1 &
+sleep 0.3; ${FAILED}`,
+    async (it) => {
+      assert(await it.work());
+      await placeAgent(it.repoDir, `echo mine >tracked.txt; sleep 1; ${DONE}`);
+      assertEquals(await it.work(), undefined);
+      const read = () => Deno.readTextFile(`${it.checkout}/tracked.txt`);
+      assertEquals(await read(), "mine\n");
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      assertEquals(await read(), "mine\n");
+      assertEquals(await gitIn(it.checkout, "status", "--porcelain"), "");
+    },
+  ));
+
+Deno.test("work: refuses a workspace it cannot have to itself", async () => {
+  await withWorker(CHANGE, async (it) => {
+    await Deno.rename(it.checkout, `${it.checkout}-real`);
+    await Deno.symlink(`${it.checkout}-real`, it.checkout);
+    assertStringIncludes((await it.work())!, "is a link");
+  });
+  await withWorker(CHANGE, async (it) => {
+    await Deno.remove(it.checkout, { recursive: true });
+    assertStringIncludes((await it.work())!, "There is no workspace");
+    // Also when there is nothing to tidy any more.
+    await it.host.run("tidy");
+  });
+});
+
+Deno.test("settings: refuses those that contradict each other or leave a gap", async () => {
+  const host = (settings: Record<string, unknown>) =>
+    new WorkerHost({
+      model,
+      settings: { ...SETTINGS, ...settings },
+      repoDir: ".",
+    });
+  const errors = async (settings: Record<string, unknown>) => {
+    try {
+      await host(settings).run("open");
+      return "";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const setup = ["npm", "ci"];
+  await Promise.all(
+    ([
+      [{ budget: { minutes: 1, attempts: 1 } }, "budget.usd"],
+      [{ agent: { provider: "codex", version: "1" } }, "Codex cannot stop"],
+      [{ setup }, "setupInputs must list"],
+      [{ setupInputs: [] }, "without setup"],
+      [{ setup, setupInputs: ["src/a"] }, 'scope "src/**" could let'],
+      [{ setup, setupInputs: ["*.json"] }, "setupInputs"],
+      [{ scope: ["../x"] }, "scope"],
+      [{ approvedWhen: "nothing.here" }, "approvedWhen"],
+      [
+        { agent: { version: "2", auth: "cli", apiKeyEnvVar: "K" } },
+        "does nothing",
+      ],
+    ] as const).map(async ([settings, message]) => {
+      assertStringIncludes(await errors(settings), message);
+    }).concat(
+      errors({ setup, setupInputs: ["package.json", "scripts/"] }).then(
+        (error) => assertEquals(error, ""),
+      ),
+    ),
+  );
+});
+
+Deno.test("settings: lease, approval, scope and budget have no default", () => {
+  for (const name of ["lease", "approvedWhen", "scope", "budget", "agent"]) {
+    const { [name]: _, ...others } = SETTINGS as Record<string, unknown>;
+    assert(!model.globalArguments.safeParse(others).success, name);
+  }
+});
+
+Deno.test("the run record names the version it is published as", async () => {
+  const manifest = await Deno.readTextFile("manifest.yaml");
+  assertStringIncludes(manifest, `version: "${agent.version}"`);
+  await withWorker(CHANGE, async (it) => {
+    await it.work();
+    const { by } = it.host.lastRun as { by: { version: string } };
+    assertEquals(by.version, agent.version);
+  });
+});

@@ -60,10 +60,11 @@ groups:
           testFlags: --allow-read --allow-write --allow-env --allow-run --allow-sys
       # The code every factory extension copies, its generator and the ledger,
       # checker and process suites. Any change under factory/ runs the drift check.
+      # A worker's copy of agent-runner's code is held to it here too.
       # An extension's own target must also trigger on factory/_shared/lib/, so
       # its tests run against new shared code.
       - dir: factory/_shared
-        triggers: [factory/]
+        triggers: [factory/, agent-runner/extensions/models/_lib/]
         vars:
           check: .
           paths: .
@@ -161,6 +162,14 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-write --allow-env --allow-run=git
+      # Its stand-in for the agent's CLI is a shell script, started the way the
+      # real one is, so --allow-run cannot name all that runs.
+      - dir: factory/slots/worker-agent
+        triggers: [factory/slots/worker-agent/, factory/_shared/, factory/ledgers/, agent-runner/]
+        vars:
+          check: .
+          paths: .
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run
       # Workflows only: its one test has the installed swamp validate them.
       - dir: factory/workflows
         triggers: [factory/workflows/, factory/integration/harness.ts]

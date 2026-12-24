@@ -20,6 +20,7 @@ import {
   factoryExtensions,
   findDrift,
   generate,
+  RUNNER_COPY_DIR,
   SLOT_COPY_DIR,
 } from "./generate.ts";
 
@@ -129,6 +130,55 @@ Deno.test("generate: slot code goes to slots only, and imports the copied lib", 
     await write("slots/tool/manifest.yaml", "");
     await write("slots/tool/extensions/models/tool.ts", "");
     await assertRejects(() => findDrift(dir), Error, 'has no "tool"');
+  }));
+
+Deno.test("generate: a worker, and nothing else, gets agent-runner's code", () =>
+  withFactory(async (dir) => {
+    const factory = join(dir, "factory");
+    for (const part of ["_shared", "ledgers"]) {
+      await Deno.mkdir(factory, { recursive: true });
+      await Deno.rename(join(dir, part), join(factory, part));
+    }
+    const write = async (path: string, text: string) => {
+      await Deno.mkdir(dirname(join(dir, path)), { recursive: true });
+      await Deno.writeTextFile(join(dir, path), text);
+    };
+    const repository = dirname(dirname(dirname(fromFileUrl(import.meta.url))));
+    const runner = "agent-runner/extensions/models/_lib";
+    for (const folder of ["", "/providers"]) {
+      for await (
+        const { name } of Deno.readDir(join(repository, runner + folder))
+      ) {
+        if (name.endsWith(".ts")) {
+          await write(`${runner}${folder}/${name}`, `// ${name}\n`);
+        }
+      }
+    }
+    await write("factory/_shared/slot_lib/worker.ts", "");
+    await write("factory/_shared/slot_lib/decider.ts", "");
+    for (const slot of ["worker-demo", "decider-demo"]) {
+      await write(`factory/slots/${slot}/manifest.yaml`, "");
+      await write(`factory/slots/${slot}/extensions/models/demo.ts`, "");
+    }
+    const copies = (await generate(factory)).map(({ path }) => path)
+      .filter((path) => path.includes(RUNNER_COPY_DIR));
+    const mine = `slots/worker-demo/${RUNNER_COPY_DIR}`;
+    assertEquals(copies.every((path) => path.startsWith(`${mine}/`)), true);
+    assertEquals(copies.includes(`${mine}/runner.ts`), true);
+    assertEquals(copies.includes(`${mine}/providers/claude.ts`), true);
+    assertEquals(copies.some((path) => path.endsWith("_test.ts")), false);
+    assertEquals(await findDrift(factory), []);
+
+    // A change in agent-runner is as much a drift as one in the copy.
+    await write(`${runner}/runner.ts`, "// changed\n");
+    await Deno.remove(join(factory, mine, "providers/codex.ts"));
+    await write(`factory/${mine}/providers/stray.ts`, "");
+    assertEquals(await generate(factory), [
+      { path: `${mine}/runner.ts`, problem: "edited" },
+      { path: `${mine}/providers/codex.ts`, problem: "missing" },
+      { path: `${mine}/providers/stray.ts`, problem: "unexpected" },
+    ]);
+    assertEquals(await findDrift(factory), []);
   }));
 
 Deno.test("generate: every copy in this repository matches the source", async () => {

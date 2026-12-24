@@ -1,0 +1,2 @@
+# Folders of tests that cannot use a temporary one
+.test/

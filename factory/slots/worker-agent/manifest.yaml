@@ -1,0 +1,37 @@
+manifestVersion: 1
+name: "@swamp/factory/worker-agent"
+version: "2026.12.24.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Has a coding agent, Claude Code or Codex, carry out an approved plan as one
+  commit.
+
+  The agent works in a fresh clone, in its CLI's sandbox, and ends with the
+  worker. The worker commits only files in the scope you set, and moves your
+  checkout to the commit. It works only for an approved plan, inside a lease,
+  and within a budget of minutes, attempts and, for Claude, money. A run that
+  was cut off is finished by the next one, which never pays twice for a commit
+  that was made.
+
+  Fills the worker slot (`worker@1`) of a factory you build on swamp. See the
+  README for its settings and an example.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - worker_agent.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - worker
+  - ai
+platforms:
+  - darwin-aarch64
+  - darwin-x86_64
+  - linux-aarch64
+  - linux-x86_64
+dependencies:
+  - "@swamp/factory/item"
+  - "@swamp/factory/plan"
+  - "@swamp/factory/lease"
+  - "@swamp/factory/evidence"

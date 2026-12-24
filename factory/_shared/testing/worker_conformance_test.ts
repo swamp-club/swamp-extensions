@@ -1,0 +1,72 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { assertRejects } from "@std/assert";
+import {
+  COST,
+  endsFile,
+  type Flaw,
+  startsFile,
+  testWorker,
+} from "./test_worker.ts";
+import {
+  assertWorkerConformance,
+  type WorkerCase,
+} from "./worker_conformance.ts";
+
+const worker = (flaw?: Flaw): WorkerCase => ({
+  model: testWorker(flaw),
+  settings: (common) => common,
+  prepare: (repoDir, ends) => Deno.writeTextFile(endsFile(repoDir), ends),
+  starts: (repoDir) =>
+    Deno.readTextFile(startsFile(repoDir)).then(
+      ({ length }) => length,
+      () => 0,
+    ),
+  costUsd: COST,
+});
+
+Deno.test("worker@1: a worker built on the shared code passes", () =>
+  assertWorkerConformance(worker()));
+
+const FLAWS: Record<Flaw, string> = {
+  "has no tidy": 'methods: there is no "tidy"',
+  "works when opened": "open:",
+  "takes any plan": "subject:",
+  "leaves its work uncommitted": "work: the workspace must be at",
+  "hides who did it": "evidence: it must name the worker",
+  "hides what it cost": "evidence: it must say what was spent",
+  "keeps its record to itself": "evidence: there must be evidence",
+  "does it all again": "repeat:",
+  "needs its answers in full": "remote:",
+  "asks nobody for approval": "approved:",
+  "works without a lease": "lease: work without it",
+  "commits after it lost the lease": "lost:",
+  "commits what somebody left": "dirty:",
+  "calls a failure done": "failed: work that failed must throw",
+  "counts no attempts": "attempts: one too many",
+  "forgets what swamp lost": "killed:",
+  "follows the settings of each run": "pinned:",
+};
+
+for (const [flaw, message] of Object.entries(FLAWS)) {
+  Deno.test(`worker@1: refuses a worker that ${flaw}`, async () => {
+    await assertRejects(
+      () => assertWorkerConformance(worker(flaw as Flaw)),
+      Error,
+      message,
+    );
+  });
+}

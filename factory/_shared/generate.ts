@@ -20,6 +20,10 @@
  * extension. With `--check` it writes nothing and fails when a copy was edited,
  * is missing or should not be there.
  *
+ * A worker also gets agent-runner's own code. A behavior that a method on a
+ * remote worker calls runs on the orchestrator, so agent-runner called that way
+ * would start the agent on the wrong machine.
+ *
  *   deno task generate
  *   deno task generate:check
  */
@@ -35,6 +39,27 @@ const header = (source: string) =>
 /** Where the copies live inside an extension. The generator owns all of it. */
 export const COPY_DIR = "extensions/models/_lib/factory";
 export const SLOT_COPY_DIR = "extensions/models/_lib/factory_slot";
+export const RUNNER_COPY_DIR = "extensions/models/_lib/agent_runner";
+
+/** agent-runner's code, from `factory/`, and what a worker needs of it. */
+const RUNNER = "../agent-runner/extensions/models/_lib";
+const RUNNER_FILES: Readonly<Record<string, readonly string[]>> = {
+  ".": [
+    "auth.ts",
+    "capacity.ts",
+    "dirs.ts",
+    "download.ts",
+    "git_dirs.ts",
+    "platform.ts",
+    "runner.ts",
+    "schemas.ts",
+    "supervise.ts",
+    "tracing.ts",
+    "types.ts",
+    "usage.ts",
+  ],
+  providers: ["claude.ts", "codex.ts", "registry.ts"],
+};
 
 /** The files each slot's fillers get; `slots/<slot>-<name>` fills `<slot>`. */
 const SLOT_FILES: Readonly<Record<string, readonly string[]>> = {
@@ -42,6 +67,7 @@ const SLOT_FILES: Readonly<Record<string, readonly string[]>> = {
   decider: ["decider.ts"],
   output: ["expressions.ts", "output.ts"],
   source: ["expressions.ts", "source.ts"],
+  worker: ["worker.ts"],
 };
 
 /** The folders whose children are extensions; `workflows` is one itself. */
@@ -128,6 +154,30 @@ function slotFiles(
   );
 }
 
+/** agent-runner's files, by the folder in it that they are in. */
+async function runnerFiles(
+  factoryDir: string,
+): Promise<Map<string, Map<string, string>>> {
+  const folders = new Map<string, Map<string, string>>();
+  for (const [folder, files] of Object.entries(RUNNER_FILES)) {
+    const copies = new Map<string, string>();
+    for (const name of files) {
+      const text = await Deno.readTextFile(
+        join(factoryDir, RUNNER, folder, name),
+      );
+      copies.set(
+        name,
+        `// Generated from agent-runner/extensions/models/_lib/ - do not edit this copy.
+// Change the source, then run \`deno task generate\` in factory/_shared/.
+
+${text}`,
+      );
+    }
+    folders.set(join(RUNNER_COPY_DIR, folder), copies);
+  }
+  return folders;
+}
+
 /** What each folder of copies should hold, by its path under `factory/`. */
 async function expected(
   factoryDir: string,
@@ -152,6 +202,11 @@ async function expected(
         ? slotFiles(extension, slotLib)
         : new Map(),
     );
+    if (extension.startsWith("slots/worker-")) {
+      for (const [folder, copies] of await runnerFiles(factoryDir)) {
+        folders.set(`${extension}/${folder}`, copies);
+      }
+    }
   }
   return folders;
 }
@@ -159,10 +214,13 @@ async function expected(
 /** Every way the copies differ from the source, in a stable order. */
 export async function findDrift(factoryDir: string): Promise<Drift[]> {
   const drift: Drift[] = [];
-  for (const [folder, copies] of await expected(factoryDir)) {
+  const folders = await expected(factoryDir);
+  for (const [folder, copies] of folders) {
     const dir = join(factoryDir, folder);
     const present = new Set(await names(dir, "file"));
-    const others = await names(dir, "other");
+    const others = (await names(dir, "other")).filter((name) =>
+      !folders.has(`${folder}/${name}`)
+    );
     for (const [name, text] of copies) {
       const path = `${folder}/${name}`;
       if (others.includes(name)) drift.push({ path, problem: "unexpected" });

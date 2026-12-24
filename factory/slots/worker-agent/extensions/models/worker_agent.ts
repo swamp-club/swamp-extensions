@@ -1,0 +1,47 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { perform, started, tidy } from "./_lib/perform.ts";
+import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
+import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
+
+const VERSION = "2026.12.24.1";
+
+const worker = workerMethods({
+  schema: SettingsSchema,
+  version: VERSION,
+  kind: "agent",
+  check: checkSettings,
+  started,
+  perform,
+  tidy,
+});
+
+/** Has a coding agent carry out an approved plan, as one commit. */
+export const model = {
+  type: "@swamp/factory/worker-agent",
+  // A literal, for the registry to read. The test keeps it equal to VERSION.
+  version: "2026.12.24.1",
+  globalArguments: SettingsSchema,
+  resources: workerResources,
+  checks: worker.checks,
+  methods: {
+    // By name, since the registry lists only methods it can read here.
+    open: worker.open,
+    work: worker.work,
+    tidy: worker.tidy,
+    repin: worker.repin,
+  },
+};

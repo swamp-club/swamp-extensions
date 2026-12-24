@@ -122,13 +122,24 @@ export class Repo {
     files?: Record<string, string>,
     datastore?: Shared,
   ): Promise<void> {
-    const repo = new Repo(await Deno.makeTempDir({ prefix: "factory-it-" }));
+    const dir = await Deno.makeTempDir({ prefix: "factory-it-" });
     try {
-      await repo.#setUp(files ?? await demo(), datastore);
-      await test(repo);
+      await Repo.in(dir, test, files, datastore);
     } finally {
-      await Deno.remove(repo.dir, { recursive: true });
+      await Deno.remove(dir, { recursive: true });
     }
+  }
+
+  /** The same in a folder that is there, and stays. */
+  static async in(
+    dir: string,
+    test: (repo: Repo) => Promise<void>,
+    files?: Record<string, string>,
+    datastore?: Shared,
+  ): Promise<void> {
+    const repo = new Repo(dir);
+    await repo.#setUp(files ?? await demo(), datastore);
+    await test(repo);
   }
 
   /**
@@ -212,6 +223,7 @@ export class Repo {
         "slots/decider-method",
         "slots/source-payload",
         "slots/output-http",
+        "slots/worker-agent",
         "workflows",
       ]
     ) {
@@ -555,6 +567,57 @@ export class Repo {
       for (const process of started) {
         try {
           process.kill("SIGKILL");
+        } catch {
+          // It has ended by itself.
+        }
+        await process.status;
+      }
+    }
+  }
+
+  /**
+   * Serves the repo without sign-in and connects a worker with this label to
+   * it, on this machine. `run` runs swamp through the server.
+   */
+  async withRemote(
+    label: string,
+    test: (run: (...args: string[]) => Promise<Result>) => Promise<void>,
+  ): Promise<void> {
+    const free = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+    const { port } = free.addr;
+    free.close();
+    const url = `ws://127.0.0.1:${port}`;
+    const started = [
+      this.start("serve", "--port", String(port), "--auth-mode", "none"),
+    ];
+    const isReady = () =>
+      fetch(`http://127.0.0.1:${port}/ready`).then(async (response) => {
+        await response.body?.cancel();
+        return response.ok;
+      }, () => false);
+    try {
+      await until("serve is ready", isReady);
+      const minted = await this.must(
+        ...["worker", "token", "create", "builder", "--duration", "1h"],
+        ...["--server", url, "--json"],
+      );
+      const token = minted.match(/builder\.[\w-]+/)?.[0];
+      if (!token) throw new Error("No token for the worker");
+      started.push(this.start(
+        ...["worker", "connect", url, "--token", token, "--label", label],
+        ...["--cache-dir", join(this.dir, "remote")],
+      ));
+      await until(
+        "the worker is there",
+        async () =>
+          (await this.must("worker", "list", "--server", url, "--json"))
+            .includes("builder"),
+      );
+      await test((...args) => this.swamp(...args, "--server", url));
+    } finally {
+      for (const process of started.reverse()) {
+        try {
+          process.kill("SIGTERM");
         } catch {
           // It has ended by itself.
         }
