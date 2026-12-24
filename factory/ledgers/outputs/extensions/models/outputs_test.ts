@@ -333,6 +333,182 @@ Deno.test("outputs: retry sends a delivered one again, but never beside another"
   assertEquals((await begin()).id, "7");
 });
 
+Deno.test("outputs: only its output says what reconcile found", async () => {
+  const { host, run, begin, record, stored } = setUp();
+  await run("render");
+  await begin();
+  await record({ number: 1, outcome: "delivered", id: "7" });
+  const { revision } = stored();
+  const gone = { purpose: "message", revision, found: "gone" };
+  const other = { ...CALLER, modelName: "other" };
+  for (const by of [undefined, other]) {
+    await refused(run("inspect", { purpose: "message" }, by), "not_allowed");
+    await refused(run("inspected", gone, by), "not_allowed");
+  }
+  assertEquals([stored().stuck, host.data.has("reconciled-message")], [
+    false,
+    false,
+  ]);
+});
+
+/** An attempt whose time passed before it said anything. */
+async function givenUp() {
+  const set = setUp();
+  await set.run("render");
+  const { marker } = await set.begin();
+  set.pass(60);
+  return { ...set, marker };
+}
+
+/** A person must look: nothing is sent, also with new content. */
+async function isLeftToAPerson(
+  { item, run, begin, note }: ReturnType<typeof setUp>,
+  ids: string[],
+) {
+  for (const title of ["version 0", "another"]) {
+    change(item, { title });
+    await run("render");
+    assertEquals(note()?.state, "stuck");
+    const reason = String(note()?.reason);
+    assertEquals([...reason.matchAll(/"(\w+)"/g)].map(([, id]) => id), ids);
+    assertEquals((await begin()).why, "it is stuck");
+  }
+  await refused(run("retry", { purpose: "message" }), "not_allowed");
+}
+
+Deno.test("outputs: a late report goes to a person, whatever was done since", async () => {
+  const id = { number: 1, outcome: "delivered", id: "7" };
+  const unsure = { number: 1, outcome: "failed", unsure: true };
+  type Set = ReturnType<typeof setUp>;
+  const looked = (set: Set) =>
+    set.run("retry", { purpose: "message", looked: true });
+  const second = async (set: Set, result: Record<string, unknown>) => {
+    await looked(set);
+    await set.begin();
+    await set.record({ number: 2, ...result });
+  };
+  const since: Record<string, [(set: Set) => Promise<unknown>, string[]]> = {
+    "a retry": [(set) => set.run("retry", { purpose: "message" }), []],
+    "a look": [looked, []],
+    "a given id": [
+      (set) => set.run("retry", { purpose: "message", id: "9" }),
+      ["9"],
+    ],
+    "another object": [
+      (set) => second(set, { outcome: "delivered", id: "8" }),
+      ["8"],
+    ],
+    "another that may be there": [
+      (set) => second(set, { outcome: "failed", unsure: true }),
+      [],
+    ],
+    "another that was given up": [async (set) => {
+      await looked(set);
+      await set.begin();
+      set.pass(60);
+      await set.run("retry", { purpose: "message" });
+    }, []],
+  };
+  for (const [what, [act, known]] of Object.entries(since)) {
+    for (const late of [id, unsure]) {
+      const set = await givenUp();
+      await act(set);
+      await set.record(late);
+      const ids = late === id ? [...known, "7"] : known;
+      await isLeftToAPerson(set, ids);
+      // The person's word ends it, and one that stays is edited from then on.
+      await set.run("retry", { purpose: "message", id: "7" });
+      const next = await set.begin();
+      assertEquals([next.go, next.id, next.unsure], [true, "7", false], what);
+      if (late === id) assertEquals(next.ownMarker, set.marker, what);
+      // It reports once.
+      await refused(set.record(late), "receipt_invalid");
+    }
+  }
+});
+
+Deno.test("outputs: a late report waits for the attempt under way", async () => {
+  for (const second of ["says", "is cut off"]) {
+    const set = await givenUp();
+    const { run, begin, record, note, pass } = set;
+    await run("retry", { purpose: "message", looked: true });
+    await begin();
+    await record({ number: 1, outcome: "delivered", id: "7" });
+    assertEquals(note()?.state, "behind");
+    if (second === "says") {
+      await record({ number: 2, outcome: "delivered", id: "8" });
+      await isLeftToAPerson(set, ["8", "7"]);
+    } else {
+      // The next run notices.
+      pass(60);
+      assertEquals((await begin()).go, false);
+      await isLeftToAPerson(set, ["7"]);
+    }
+  }
+});
+
+Deno.test("outputs: a late edit goes to a person too", async () => {
+  for (
+    const late of [
+      { outcome: "delivered", id: "7" },
+      { outcome: "failed" },
+    ]
+  ) {
+    const set = setUp();
+    const { item, run, begin, record, pass } = set;
+    await run("render");
+    await begin();
+    await record({ number: 1, outcome: "delivered", id: "7" });
+    for (const title of ["two", "version 0"]) {
+      change(item, { title });
+      await run("render");
+      await begin();
+      if (title === "two") pass(60);
+    }
+    await record({ number: 3, outcome: "delivered", id: "7" });
+    await record({ number: 2, ...late });
+    await isLeftToAPerson(set, ["7"]);
+  }
+});
+
+Deno.test("outputs: two late reports change nothing", async () => {
+  // It is sure that it made none.
+  const none = await givenUp();
+  await none.run("retry", { purpose: "message", looked: true });
+  await none.record({ number: 1, outcome: "failed", reason: "late" });
+  assertEquals(none.note()?.state, "behind");
+  assertEquals((await none.begin()).go, true);
+  // It made the one a person found.
+  const found = await givenUp();
+  await found.run("retry", { purpose: "message", id: "7" });
+  await found.begin();
+  await found.record({ number: 2, outcome: "delivered", id: "7" });
+  await found.record({ number: 1, outcome: "delivered", id: "7" });
+  assertEquals(found.note()?.state, "delivered");
+  await refused(
+    found.record({ number: 5, outcome: "failed" }),
+    "receipt_invalid",
+  );
+});
+
+Deno.test("outputs: what the last version saved still works", async () => {
+  const { host, run, begin, record, note, pass } = setUp();
+  await run("render");
+  await begin();
+  const state = structuredClone(host.data.get("state-main")) as {
+    purposes: Record<string, Record<string, unknown>>;
+  };
+  for (const name of ["givenUp", "others", "idMade", "isLate"]) {
+    delete state.purposes.message[name];
+  }
+  host.data.set("state-main", state);
+  pass(60);
+  await run("retry", { purpose: "message", looked: true });
+  await record({ number: 1, outcome: "delivered", id: "7" });
+  assertEquals(note()?.state, "stuck");
+  assert(String(note()?.reason).includes('"7"'));
+});
+
 Deno.test("outputs: one purpose that cannot be worked out stops no other", async () => {
   const { item, run, begin, note } = setUp({
     purposes: {

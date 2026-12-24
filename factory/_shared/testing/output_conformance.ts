@@ -146,6 +146,8 @@ export class OutputHost extends SlotHost {
   }
 
   #caller?: CalledBy;
+  /** Called when the ledger answered, before the output goes on. */
+  onAnswered: (method: string) => void = () => {};
 
   /** Counts a step of a run, which can be its last. */
   step(): void {
@@ -175,7 +177,9 @@ export class OutputHost extends SlotHost {
         method: options.method,
         arguments: options.arguments ?? {},
       });
-      const name = `attempt-${options.arguments?.purpose}`;
+      const name = `${
+        options.method === "inspect" ? "inspection" : "attempt"
+      }-${options.arguments?.purpose}`;
       const attributes = structuredClone(this.outputs.data.get(name));
       result = {
         ok: true,
@@ -187,6 +191,7 @@ export class OutputHost extends SlotHost {
       this.#caller = undefined;
     }
     this.step();
+    this.onAnswered(options.method);
     return result;
   }
 
@@ -508,6 +513,89 @@ export async function assertOutputConformance(test: OutputCase): Promise<void> {
       arguments: { purpose: PURPOSE, id },
     });
     assertEquals((await host.deliver()).result, "updated", "unsure: found");
+  }
+
+  // late: a run that wakes up after its time sends nothing more, since by then
+  // a person may have looked and another run may have started.
+  for (const when of ["before the first request", "between two"] as const) {
+    const { outside, host } = await fresh("person");
+    const { now } = Date;
+    const wake = () => {
+      Date.now = () => now() + 600_000;
+    };
+    if (when === "between two") {
+      await host.deliver();
+      outside.objects.clear();
+      await host.want("two");
+      outside.onRequest = wake;
+    } else {
+      host.onAnswered = (method) => {
+        if (method === "begin") wake();
+      };
+    }
+    const asked = outside.asked.length;
+    try {
+      assertEquals((await host.deliver()).result, "failed", `late: ${when}`);
+    } finally {
+      Date.now = now;
+      host.onAnswered = () => {};
+      outside.onRequest = () => {};
+    }
+    assertEquals(outside.objects.size, 0, `late: ${when}, it made an object`);
+    assertEquals(
+      outside.asked.length - asked,
+      when === "between two" ? 1 : 0,
+      `late: ${when}, it went on`,
+    );
+    assertEquals(host.note().unsure, false, `late: ${when}, nothing was made`);
+    host.wait();
+    await host.deliver();
+    assertEquals(outside.objects.size, 1, `late: ${when}, afterwards`);
+  }
+
+  // landing: the last request ends early enough to land before the ledger lets
+  // anybody else act.
+  {
+    const { outside, host } = await fresh("person");
+    const { now } = Date;
+    let until = 0;
+    host.onAnswered = (method) => {
+      if (method !== "begin") return;
+      const { purposes } = host.outputs.data.get("state-main") as {
+        purposes: Record<string, { attempt: { until: string } }>;
+      };
+      until = +new Date(purposes[PURPOSE].attempt.until);
+      // Two seconds are left when a request of one second would start.
+      Date.now = () => until - 2_000;
+    };
+    try {
+      await host.deliver();
+    } finally {
+      Date.now = now;
+    }
+    assertEquals(outside.asked, [], "landing: it left no time to land");
+  }
+
+  // clocks: a remote worker's can be ahead of the ledger's, or behind it.
+  for (const hours of [1, -1]) {
+    const { outside, host } = await fresh("person");
+    const { now } = Date;
+    Date.now = () => now() + hours * 3_600_000;
+    try {
+      const { result } = await host.deliver();
+      assertEquals(result, "created", `clocks: ${hours} hours ahead`);
+      // It still notices that it slept.
+      outside.objects.clear();
+      await host.want("two");
+      outside.onRequest = () => {
+        Date.now = () => now() + hours * 3_600_000 + 600_000;
+      };
+      await host.deliver();
+      assertEquals(outside.objects.size, 0, `clocks: ${hours} hours, late`);
+    } finally {
+      Date.now = now;
+      outside.onRequest = () => {};
+    }
   }
 
   // kills: wherever a run dies, the next ones end with one right object.

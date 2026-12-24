@@ -122,6 +122,12 @@ export class Discord {
       messageId = id;
     }
     if (request.method === "GET") {
+      if (messageId) {
+        const message = this.messages.find(({ id }) => id === messageId);
+        return message
+          ? Response.json(message)
+          : error(404, 10008, "Unknown Message");
+      }
       const limit = Number(search.get("limit") ?? 50);
       return Response.json(this.messages.toReversed().slice(0, limit));
     }
@@ -233,7 +239,9 @@ export class Incidents {
             ...changes,
           });
           await repo.run("discord", "open");
-          for (const name of ["outputs", "outputs-again"]) {
+          for (
+            const name of ["outputs", "outputs-again", "outputs-reconcile"]
+          ) {
             await repo.workflow(name, await block(name));
           }
           await test(incidents);

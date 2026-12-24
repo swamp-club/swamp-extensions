@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { assertEquals } from "@std/assert";
 import { until } from "./harness.ts";
-import { block, Incidents } from "./process/output_set_up.ts";
+import { block, Incidents, PURPOSE } from "./process/output_set_up.ts";
 
 /**
  * Serves the repo, with a grant needed for each step. `run` runs a method as
@@ -68,6 +68,10 @@ Deno.test("serve shows each state by itself, with only the README's grants", asy
     const again = (await block("outputs-again")).replace("*/5 *", "* *");
     await repo.must("workflow", "delete", "outputs-again", "--force");
     await repo.workflow("outputs-again", again);
+    const reconcile = (await block("outputs-reconcile"))
+      .replace("17 * * * *", "* * * * *");
+    await repo.must("workflow", "delete", "outputs-reconcile", "--force");
+    await repo.workflow("outputs-reconcile", reconcile);
     const grants = (await block("grants")).trim().split("\n");
     for (const grant of grants) {
       await repo.must(...grant.replaceAll("'", "").split(" ").slice(1));
@@ -90,6 +94,13 @@ Deno.test("serve shows each state by itself, with only the README's grants", asy
         "the schedule shows the other",
         () => discord.texts().includes("**Before**\nopen"),
       );
+      await until("the schedule compares what is there", async () => {
+        const report = await repo.data(
+          "incident-0-outputs",
+          `reconciled-${PURPOSE}`,
+        ).catch(() => undefined);
+        return report?.found === "same";
+      });
     });
     assertEquals(discord.messages.length, 2);
     assertEquals((await incidents.note("incident-0")).state, "delivered");

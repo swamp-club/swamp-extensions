@@ -36,6 +36,8 @@ const PAUSED = "paused-main";
 const MOST_REASON = 300;
 /** The most requests one delivery makes: update, find, create, update. */
 const REQUESTS = 4;
+/** For the ledger to answer, before the first of them. */
+const ANSWER_SECONDS = 5;
 /** Swamp gives up on a lock after 60 seconds, so a delivery ends before. */
 export const LONGEST_REQUEST_SECONDS = 10;
 const LONGEST_PAUSE_SECONDS = 86_400;
@@ -79,6 +81,15 @@ export type Answer =
   /** Trying again cannot help. Nothing was made. */
   | { readonly is: "refused"; readonly reason: string };
 
+/** What an object at the target shows, next to what it should. */
+export interface Seen {
+  /** Anything that is not certain is unknown. */
+  readonly is: "same" | "different" | "gone" | "unknown";
+  readonly reason?: string;
+  /** The target said to wait. */
+  readonly seconds?: number;
+}
+
 /** What an output does to its target. Each makes one request. */
 export interface Target {
   /** The most seconds one request takes. */
@@ -87,6 +98,8 @@ export interface Target {
   update(desired: Desired, id: string): Promise<Answer>;
   /** Looks for an object by its marker, where the target can. */
   find?(desired: Desired): Promise<Answer>;
+  /** Compares the object with what it should show. Changes nothing. */
+  read?(desired: Desired, id: string): Promise<Seen>;
   /**
    * Without `find`, what to do when an object may have been made and nobody
    * knows: make another, or ask a person.
@@ -143,6 +156,18 @@ const AttemptSchema = z.union([
   }),
 ]);
 
+/** What `inspect` of the outputs ledger answers. */
+const InspectionSchema = z.union([
+  z.object({ go: z.literal(false), why: z.string() }),
+  z.object({
+    go: z.literal(true),
+    revision: z.number().int(),
+    content: z.record(z.string(), z.unknown()),
+    id: z.string(),
+    marker: z.string(),
+  }),
+]);
+
 export type OutputContext =
   & ItemContext
   & ReadContext
@@ -189,6 +214,36 @@ interface Outcome {
   readonly pause?: boolean;
 }
 
+/** What stands in for a request that would end after the attempt's time. */
+const TOO_LATE: Answer = {
+  is: "later",
+  reason:
+    "the time for this attempt was up before it was done, so no more was sent",
+  mayHaveLanded: false,
+};
+
+/**
+ * The same target, which is asked nothing once a request could end too late.
+ * A machine can sleep in the middle of a run. By the time it wakes up, a person
+ * may have looked for the object, and another attempt may be under way. It has
+ * no `read`, which changes nothing and has no attempt.
+ */
+function within(target: Target, until: number): Target {
+  const inTime = (ask: () => Promise<Answer>) =>
+    Date.now() + target.requestSeconds * 1000 > until
+      ? Promise.resolve(TOO_LATE)
+      : ask();
+  return {
+    requestSeconds: target.requestSeconds,
+    whenUnsure: target.whenUnsure,
+    create: (desired) => inTime(() => target.create(desired)),
+    update: (desired, id) => inTime(() => target.update(desired, id)),
+    ...(target.find
+      ? { find: (desired: Desired) => inTime(() => target.find!(desired)) }
+      : {}),
+  };
+}
+
 const UNEXPECTED = "the output gave an answer that means nothing here";
 
 /** Makes the object show what is wanted, with as few requests as it can. */
@@ -211,7 +266,8 @@ async function reconcile(
         unsure,
         reason: answer.reason,
         seconds: answer.seconds,
-        pause: true,
+        // The target is well: it was not asked.
+        pause: answer !== TOO_LATE,
       }
       : {
         result: "refused",
@@ -314,9 +370,14 @@ export async function runDeliver(
       });
     }
   }
+  const budgetSeconds = target.requestSeconds * REQUESTS + ANSWER_SECONDS;
+  // By this machine's own clock, since the ledger's can be another's. Taken
+  // before the ledger takes its own, which ends later: what was sent last must
+  // have landed before anybody else may act.
+  const until = Date.now() + budgetSeconds * 1000;
   const begun = await callLedger(context, item, "begin", {
     purpose,
-    budgetSeconds: target.requestSeconds * REQUESTS,
+    budgetSeconds,
   });
   const attempt = AttemptSchema.safeParse(
     await valuesNamed(
@@ -340,7 +401,13 @@ export async function runDeliver(
   const own = id === null ? null : { id, marker: ownMarker ?? marker };
   const outcome: Outcome = refusal !== undefined
     ? { result: "refused", unsure, reason: refusal }
-    : await reconcile(target, { content, marker }, own, unsure, because);
+    : await reconcile(
+      within(target, until),
+      { content, marker },
+      own,
+      unsure,
+      because,
+    );
   const reason = outcome.reason === undefined ? {} : {
     reason: cut(outcome.reason),
   };
@@ -369,4 +436,64 @@ export async function runDeliver(
     ...(outcome.id === undefined ? {} : { id: outcome.id }),
     ...reason,
   });
+}
+
+/**
+ * Runs `reconcile` for an output: asks the target what a delivered object
+ * shows, and tells the ledger, which keeps the report. It sends nothing that
+ * makes or changes an object. With `restore` the next delivery edits this one.
+ */
+export async function runReconcile(
+  context: OutputContext,
+  { item, purpose }: DeliverArguments,
+  target: Target,
+  { restore, refusal }: { restore: boolean; refusal?: string },
+): Promise<{ dataHandles: ResourceHandle[] }> {
+  const inspection = InspectionSchema.safeParse(
+    await valuesNamed(
+      context,
+      ledgerInstanceName(item, LEDGER),
+      await callLedger(context, item, "inspect", { purpose }),
+      `inspection-${purpose}`,
+    ),
+  );
+  if (!inspection.success) {
+    throw new FactoryError(
+      "data_invalid",
+      `The outputs ledger of "${item}" did not say what to compare`,
+    );
+  }
+  if (!inspection.data.go) return { dataHandles: [] };
+  const { revision, content, id, marker } = inspection.data;
+  const look = async (): Promise<Seen> => {
+    if (refusal !== undefined) return { is: "unknown", reason: refusal };
+    if (!target.read) {
+      return { is: "unknown", reason: "the settings have no read" };
+    }
+    const paused = PausedSchema.safeParse(await context.readResource(PAUSED));
+    if (paused.success && Date.now() < +new Date(paused.data.until)) {
+      const { until } = paused.data;
+      return {
+        is: "unknown",
+        reason: `the target is not asked before ${until}`,
+      };
+    }
+    return await target.read({ content, marker }, id);
+  };
+  const { is: found, reason, seconds } = await look();
+  // First, so it holds also when the ledger cannot be told.
+  if (seconds !== undefined && seconds > 0) {
+    const wait = Math.min(seconds, LONGEST_PAUSE_SECONDS) * 1000;
+    await context.writeResource("paused", PAUSED, {
+      until: new Date(Date.now() + wait).toISOString(),
+    });
+  }
+  await callLedger(context, item, "inspected", {
+    purpose,
+    revision,
+    found,
+    restore,
+    ...(reason === undefined ? {} : { reason: cut(reason) }),
+  });
+  return { dataHandles: [] };
 }

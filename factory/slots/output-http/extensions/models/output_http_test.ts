@@ -639,3 +639,195 @@ Deno.test("output-http: one limit holds back every item for a while", async () =
     assert(reason?.includes("not asked before"), reason);
   });
 });
+
+const READ = {
+  method: "GET",
+  url: 'secrets.hook + "/" + id',
+  same: "body.text == content.text",
+};
+
+/** A chat that shows one message to edit, read, delete and break. */
+async function chat(
+  test: (chat: {
+    host: OutputHost;
+    asked: string[];
+    texts: Map<string, string>;
+    /** Instead of the next replies to a read. */
+    replies: Handler[];
+    /** What reconcile said, after a run that only read. */
+    reconcile(): Promise<Record<string, unknown>>;
+    state(): Record<string, unknown>;
+  }) => Promise<void>,
+  more: Record<string, unknown> = {},
+): Promise<void> {
+  const asked: string[] = [];
+  const texts = new Map<string, string>();
+  const replies: Handler[] = [];
+  await serving(async (request) => {
+    asked.push(request.method);
+    const id = new URL(request.url).pathname.split("/")[2];
+    if (request.method === "GET") {
+      const reply = replies.shift();
+      if (reply) return reply(request);
+    }
+    if (request.method === "POST") {
+      const made = String(texts.size + 1);
+      texts.set(made, (await request.json()).text);
+      return Response.json({ id: made });
+    }
+    if (!texts.has(id)) return Response.json({}, { status: 404 });
+    if (request.method === "PATCH") texts.set(id, (await request.json()).text);
+    return Response.json({ text: texts.get(id) });
+  }, async (server) => {
+    const host = await ready(
+      to(server, { read: READ, timeoutSeconds: 0.3, ...more }),
+    );
+    await host.deliver();
+    const state = () => structuredClone(host.outputs.data.get("state-main")!);
+    await test({
+      host,
+      asked,
+      texts,
+      replies,
+      state,
+      reconcile: async () => {
+        const before = asked.length;
+        await host.run("reconcile", {
+          item: host.item.name,
+          purpose: "message",
+        });
+        for (const method of asked.slice(before)) assertEquals(method, "GET");
+        return host.outputs.data.get("reconciled-message")!;
+      },
+    });
+  });
+}
+
+const RESTORE = { reconcile: { restore: true } };
+
+Deno.test("output-http: reconcile reports what somebody changed, and leaves it", async () => {
+  await chat(async ({ host, texts, reconcile, state }) => {
+    const before = state();
+    const same = await reconcile();
+    assertEquals([same.found, same.did, same.item], [
+      "same",
+      "nothing",
+      host.item.name,
+    ]);
+    texts.set("1", "mine");
+    const { found, did, state: after } = await reconcile();
+    assertEquals([found, did, after], ["different", "nothing", "delivered"]);
+    assertEquals(state(), before);
+    assertEquals((await host.deliver()).result, "nothing");
+    assertEquals([...texts], [["1", "mine"]]);
+  });
+});
+
+Deno.test("output-http: with restore it puts the content back once", async () => {
+  await chat(async ({ host, texts, reconcile }) => {
+    texts.set("1", "mine");
+    assertEquals((await reconcile()).did, "will_edit");
+    assertEquals(host.note().state, "behind");
+    assertEquals((await host.deliver()).result, "updated");
+    assertEquals([...texts], [["1", "one"]]);
+    // Also after a run that found nothing wrong.
+    assertEquals((await reconcile()).found, "same");
+    texts.set("1", "mine again");
+    const again = await reconcile();
+    assertEquals([again.did, again.state], ["needs_person", "stuck"]);
+    assertEquals((await host.deliver()).result, "nothing");
+    assertEquals([...texts], [["1", "mine again"]]);
+    // A person decides, and then it may once more.
+    await host.outputs.run({
+      method: "retry",
+      arguments: { purpose: "message" },
+    });
+    await host.deliver();
+    texts.set("1", "mine");
+    assertEquals((await reconcile()).did, "will_edit");
+  }, RESTORE);
+});
+
+Deno.test("output-http: what is gone goes to a person, with restore too", async () => {
+  for (const more of [{}, RESTORE]) {
+    await chat(async ({ host, texts, reconcile }) => {
+      texts.clear();
+      const { found, did, state } = await reconcile();
+      assertEquals([found, did, state], ["gone", "needs_person", "stuck"]);
+      assertEquals((await host.deliver()).result, "nothing");
+      assertEquals(texts.size, 0);
+      const next = await reconcile();
+      assertEquals([next.found, next.did], ["not_asked", "needs_person"]);
+      await host.outputs.run({
+        method: "retry",
+        arguments: { purpose: "message" },
+      });
+      assertEquals((await host.deliver()).result, "recreated");
+    }, more);
+  }
+});
+
+Deno.test("output-http: what reconcile cannot tell changes nothing", async () => {
+  const unknown: Record<string, Handler> = {
+    "status 503": () => Response.json({}, { status: 503 }),
+    "status 403": () => Response.json({}, { status: 403 }),
+    "neither true nor false": () => Response.json({}),
+    "no reply within": () =>
+      new Promise((done) => setTimeout(() => done(new Response()), 500)),
+    "cut off": brokenOff,
+  };
+  await chat(async ({ host, texts, reconcile, replies, state, asked }) => {
+    texts.set("1", "mine");
+    const before = state();
+    const note = host.note();
+    for (const [why, reply] of Object.entries(unknown)) {
+      replies.push(reply);
+      const { found, did, reason } = await reconcile();
+      assertEquals([found, did], ["unknown", "nothing"], why);
+      assertStringIncludes(String(reason), why);
+    }
+    // After a 429 it is not asked again too soon.
+    replies.push(() =>
+      Response.json({}, { status: 429, headers: { "retry-after": "60" } })
+    );
+    assertStringIncludes(String((await reconcile()).reason), "status 429");
+    const count = asked.length;
+    assertStringIncludes(String((await reconcile()).reason), "is not asked");
+    assertEquals(asked.length, count);
+    assertEquals([state(), host.note()], [before, note]);
+  }, RESTORE);
+  await chat(async ({ reconcile, asked, state }) => {
+    const before = state();
+    assertStringIncludes(String((await reconcile()).reason), "no read");
+    assertEquals([asked, state()], [["POST"], before]);
+  }, { read: undefined });
+});
+
+Deno.test("output-http: reconcile says nothing of what changed meanwhile", async () => {
+  await chat(async ({ host, texts, reconcile, replies }) => {
+    texts.set("1", "mine");
+    replies.push(async () => {
+      await host.want("two");
+      return Response.json({ text: "mine" });
+    });
+    const { found, did } = await reconcile();
+    assertEquals([found, did], ["unknown", "nothing"]);
+    // What is behind is delivered as usual, and not asked about.
+    assertEquals((await reconcile()).found, "not_asked");
+    assertEquals((await host.deliver()).result, "updated");
+    assertEquals([...texts], [["1", "two"]]);
+  }, RESTORE);
+});
+
+Deno.test("output-http: read only reads, and restore needs it", async () => {
+  for (
+    const more of [
+      { read: { ...READ, method: "POST" } },
+      { read: { ...READ, body: "{}" } },
+      { read: undefined, ...RESTORE },
+    ]
+  ) {
+    const host = new OutputHost(model, to("127.0.0.1:1", more));
+    await assertRejects(async () => await host.run("open"));
+  }
+});

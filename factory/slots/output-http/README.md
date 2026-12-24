@@ -37,6 +37,8 @@ record the result.
 | `update`         | The request that changes it. Its expressions can also read `id`.                                                                                                                                                                                                                 |
 | `find`           | Optional: a request that looks for an object by its marker, and `found`, which gives its id or null.                                                                                                                                                                             |
 | `whenUnsure`     | Needed without `find`: `resend` or `person`. See [below](#when-an-attempt-was-cut-off).                                                                                                                                                                                          |
+| `read`           | Optional: a GET that looks at an object by its `id`, and `same`, which says whether it shows the content. For [`reconcile`](#does-it-still-show-that).                                                                                                                           |
+| `reconcile`      | Optional: `restore: true` puts back, once, what somebody changed. Without it that is only reported.                                                                                                                                                                              |
 | `id`             | Where a reply to `create` has the object's id.                                                                                                                                                                                                                                   |
 | `gone`           | Whether a refused update means that the object is gone. True makes another, so be exact.                                                                                                                                                                                         |
 | `retryAfter`     | Optional: where a 429 says how many seconds to wait, if it has no `Retry-After` header.                                                                                                                                                                                          |
@@ -84,6 +86,10 @@ update:
       "allowed_mentions": {"parse": []},
       "flags": 4
     }
+read:
+  method: GET
+  url: secrets.webhook + "/messages/" + id
+  same: body.content == "**" + content.title + "**\n" + content.state
 id: body.id
 gone: status == 404 && body.code == 10008
 retryAfter: body.retry_after
@@ -144,6 +150,11 @@ find:
     body.exists(m, m.author.id == "BOT" && m.content.contains(marker))
       ? body.filter(m, m.author.id == "BOT" && m.content.contains(marker))[0].id
       : null
+read:
+  method: GET
+  url: '"https://discord.com/api/v10/channels/CHANNEL/messages/" + id'
+  headers: { Authorization: '"Bot " + secrets.bot' }
+  same: body.content == "**" + content.title + "**\n" + content.state + "\n-# " + marker
 id: body.id
 gone: status == 404 && body.code == 10008
 retryAfter: body.retry_after
@@ -159,7 +170,7 @@ checks the author, since anybody could copy the line.
 A process can be killed, or a connection can break, after the target made the
 object and before its id was recorded. The attempt itself is on record before
 anything is sent, so the next one knows. It first waits until nothing can still
-be on its way, up to 45 seconds. Then:
+be on its way, up to 50 seconds. Then:
 
 - **The id is known:** the update is sent again, which changes nothing twice.
 - **With `find`:** it looks for the marker and takes over what it finds. If
@@ -194,6 +205,39 @@ the object was made. What a reply of 5xx means depends on your settings:
 [swamp-club#6382](https://swamp-club.com/lab/6382) is fixed, another clone does
 not see there that an attempt was cut off. It sends again, also with `person`,
 and there are two objects.
+
+**A run that wakes up late sends nothing more,** such as after the machine was
+asleep. If it had already made an object,
+[a person looks](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md#two-objects).
+
+## Does it still show that
+
+Somebody can edit or delete a message by hand, and nothing tells the factory.
+`reconcile` asks the target, for one item and purpose, what `read` says. It
+never makes an object and changes none itself. The outputs ledger saves the
+report:
+
+| `found`     | Means                                                  | What it does                                               |
+| ----------- | ------------------------------------------------------ | ---------------------------------------------------------- |
+| `same`      | The object shows what it should.                       | Nothing.                                                   |
+| `different` | It shows something else.                               | Nothing, or with `restore` the next delivery edits it.     |
+| `gone`      | `gone` says that it was deleted.                       | The purpose is `stuck`: a person decides, and may `retry`. |
+| `unknown`   | No `read`, no clear reply, or it changed meanwhile.    | Nothing.                                                   |
+| `not_asked` | It is behind or stuck, so there is nothing to compare. | Nothing.                                                   |
+
+`did` says which: `nothing`, `will_edit` or `needs_person`.
+
+```yaml
+reconcile: { restore: true }
+```
+
+`restore` overwrites what a person wrote, so turn it on only if you want that.
+It puts the same content back once. If the object differs again, a person
+decides. Without it an edit by hand stays until the content changes. New content
+always replaces it, and after `gone` new content makes a new object.
+
+`same` compares with what the target gives back. If yours changes the text it
+stores, allow for that, or every run says `different`.
 
 ## Secrets
 
@@ -397,8 +441,44 @@ jobs:
 Both may run at once, and as often as you like: an output does one thing at a
 time, and what is delivered is not sent again.
 
-Give both the same settings for `open`. Where they differ, whichever comes
-second is refused.
+The third [compares](#does-it-still-show-that) what was delivered in the last
+week with what is there now, once an hour. It makes one request for each object:
+
+```yaml
+# outputs-reconcile
+trigger:
+  schedule: "17 * * * *"
+jobs:
+  - name: reconcile
+    steps:
+      - name: reconcile-${{ self.note.modelName }}-${{ self.note.attributes.summary.purpose }}
+        forEach:
+          item: note
+          in: >-
+            ${{ data.query('modelType == "@swamp/factory/item"
+            && name.startsWith("note-outputs-")
+            && "summary" in attributes
+            && attributes.summary.output != null
+            && (attributes.summary.deliveredAt == null
+            || timestamp(attributes.summary.deliveredAt)
+            > timestamp("' + run.startedAt + '") - duration("168h"))') }}
+        task:
+          type: behavior
+          behavior: ${{ self.note.attributes.summary.output }}
+          methodName: reconcile
+          inputs:
+            item: ${{ self.note.modelName }}
+            purpose: ${{ self.note.attributes.summary.purpose }}
+```
+
+What did not match, for each item:
+
+```sh
+swamp data query 'modelType == "@swamp/factory/outputs" && name.startsWith("reconciled-") && attributes.found != "same"'
+```
+
+Give the first two the same settings for `open`. Where they differ, whichever
+comes second is refused.
 
 ## Who may run it
 
@@ -423,7 +503,7 @@ swamp access grant create --subject service:lifecycle-trigger --allow signal --o
 swamp access grant create --subject service:signal-trigger --allow run --on behavior:discord --methods deliver
 swamp access grant create --subject service:signal-trigger --allow run --on 'behavior:incident-*' --methods prepare,open,render,begin,record,show,advance,note
 swamp access grant create --subject service:signal-trigger --allow run --on 'behavior:@swamp/factory/outputs' --methods prepare,open
-swamp access grant create --subject service:scheduler --allow run --on behavior:discord --methods deliver
-swamp access grant create --subject service:scheduler --allow run --on 'behavior:incident-*' --methods prepare,open,render,begin,record,show,advance,note
+swamp access grant create --subject service:scheduler --allow run --on behavior:discord --methods deliver,reconcile
+swamp access grant create --subject service:scheduler --allow run --on 'behavior:incident-*' --methods prepare,open,render,begin,record,inspect,inspected,show,advance,note
 swamp access grant create --subject service:scheduler --allow run --on 'behavior:@swamp/factory/outputs' --methods prepare,open
 ```

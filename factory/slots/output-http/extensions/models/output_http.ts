@@ -38,6 +38,8 @@ import {
   LONGEST_REQUEST_SECONDS,
   outputResources,
   runDeliver,
+  runReconcile,
+  type Seen,
   type Target,
 } from "./_lib/factory_slot/output.ts";
 
@@ -74,6 +76,19 @@ const PublicSchema = z.object({
   }).strict().optional().describe(
     "How to look for an object by its marker, where the target can",
   ),
+  read: RequestSchema.omit({ body: true }).extend({
+    method: z.literal("GET"),
+    same: Cel.describe(
+      "CEL over status, headers, body, content, id and marker: whether the object shows the content. True or false; anything else is unknown",
+    ),
+  }).strict().optional().describe(
+    "How to look at the object by its id, for reconcile. Changes nothing",
+  ),
+  reconcile: z.object({
+    restore: z.boolean().default(false).describe(
+      "Put the content back, once, when somebody changed the object. Otherwise that is only reported",
+    ),
+  }).strict().optional(),
   id: Cel.describe("CEL over status, headers and body: the new object's id"),
   gone: Cel.describe(
     "CEL over the same: whether a refused update means that the object is gone",
@@ -117,7 +132,13 @@ const SENDING = ["content", "id", "marker"];
 const REPLY = ["status", "headers", "body"];
 
 function compile(context: CelContext, settings: Public): Expressions {
-  const { create, update, find, id, gone, retryAfter, reason } = settings;
+  const { create, update, find, read, id, gone, retryAfter, reason } = settings;
+  if (settings.reconcile?.restore && !read) {
+    throw new FactoryError(
+      "settings_invalid",
+      "Settings are refused: reconcile.restore needs read, to see what was changed",
+    );
+  }
   if (!find && !settings.whenUnsure) {
     throw new FactoryError(
       "settings_invalid",
@@ -125,10 +146,12 @@ function compile(context: CelContext, settings: Public): Expressions {
     );
   }
   const all: Record<string, Expression> = {};
-  for (const [name, request] of Object.entries({ create, update, find })) {
+  for (
+    const [name, request] of Object.entries({ create, update, find, read })
+  ) {
     if (!request) continue;
     const known = SENDING.filter((variable) =>
-      variable !== "id" || name === "update"
+      variable !== "id" || ["update", "read"].includes(name)
     );
     all[`${name}.url`] = {
       cel: request.url,
@@ -140,12 +163,15 @@ function compile(context: CelContext, settings: Public): Expressions {
         variables: [...known, "secrets"],
       };
     }
-    if (request.body !== undefined) {
+    if ("body" in request && request.body !== undefined) {
       all[`${name}.body`] = { cel: request.body, variables: known };
     }
   }
   if (find) {
     all["find.found"] = { cel: find.found, variables: [...REPLY, "marker"] };
+  }
+  if (read) {
+    all["read.same"] = { cel: read.same, variables: [...REPLY, ...SENDING] };
   }
   for (const [name, cel] of Object.entries({ id, gone, retryAfter, reason })) {
     if (cel !== undefined) all[name] = { cel, variables: REPLY };
@@ -257,11 +283,14 @@ function requireOwnHosts(
 ): void {
   requirePossible(settings.hosts);
   const expressions = compile(context, settings);
-  for (const name of ["create", "update", "find"] as const) {
+  for (const name of ["create", "update", "find", "read"] as const) {
     if (!settings[name]) continue;
     let url: URL;
     try {
-      const some = { marker: "0", ...(name === "update" ? { id: "0" } : {}) };
+      const some = {
+        marker: "0",
+        ...(["update", "read"].includes(name) ? { id: "0" } : {}),
+      };
       url = new URL(
         String(expressions.value(`${name}.url`, { ...some, secrets })),
       );
@@ -312,11 +341,14 @@ async function replyFrom(response: Response): Promise<Reply> {
   };
 }
 
+type Name = "create" | "update" | "find" | "read";
+
 /** Makes the requests the settings describe. */
 class HttpTarget implements Target {
   readonly requestSeconds: number;
   readonly whenUnsure?: "resend" | "person";
   readonly find?: (desired: Desired) => Promise<Answer>;
+  readonly read?: (desired: Desired, id: string) => Promise<Seen>;
 
   constructor(
     private readonly settings: Public,
@@ -327,6 +359,7 @@ class HttpTarget implements Target {
     this.requestSeconds = settings.timeoutSeconds;
     this.whenUnsure = settings.whenUnsure;
     if (settings.find) this.find = (desired) => this.#find(desired);
+    if (settings.read) this.read = (desired, id) => this.#read(desired, id);
   }
 
   create(desired: Desired): Promise<Answer> {
@@ -357,6 +390,33 @@ class HttpTarget implements Target {
     });
   }
 
+  async #read(desired: Desired, id: string): Promise<Seen> {
+    let same: unknown;
+    const answer = await this.#send("read", desired, id, (reply) => {
+      same = this.#try("read.same", {
+        ...reply,
+        content: harmless(desired.content, this.settings.text),
+        id,
+        marker: desired.marker,
+      });
+      return { is: "done" };
+    });
+    switch (answer.is) {
+      case "gone":
+        return { is: "gone" };
+      case "later":
+        return {
+          is: "unknown",
+          reason: answer.reason,
+          seconds: answer.seconds,
+        };
+      case "refused":
+        return { is: "unknown", reason: answer.reason };
+    }
+    if (typeof same === "boolean") return { is: same ? "same" : "different" };
+    return { is: "unknown", reason: "read.same gives neither true nor false" };
+  }
+
   #id(name: string, variables: object): string | undefined {
     const id = this.#try(name, variables);
     const text = typeof id === "number" ? String(id) : id;
@@ -376,8 +436,8 @@ class HttpTarget implements Target {
 
   /** The request, or why there can be none. No reason quotes a secret. */
   #request(
-    name: "create" | "update" | "find",
-    request: Request,
+    name: Name,
+    request: Omit<Request, "body"> & { body?: string },
     { content, marker }: Desired,
     id: string | undefined,
   ): { url: URL; init: RequestInit } | { reason: string } {
@@ -431,7 +491,7 @@ class HttpTarget implements Target {
   }
 
   async #send(
-    name: "create" | "update" | "find",
+    name: Name,
     desired: Desired,
     id: string | undefined,
     done: (reply: Reply) => Answer,
@@ -481,7 +541,9 @@ class HttpTarget implements Target {
         }`
         : ""
     }`;
-    if (name === "update" && this.#try("gone", reply) === true) {
+    if (
+      ["update", "read"].includes(name) && this.#try("gone", reply) === true
+    ) {
       return { is: "gone" };
     }
     if (status === 429) {
@@ -572,10 +634,33 @@ async function areSame(
     );
 }
 
+/** The target as `open` or `repin` saved it, and why it may not be asked. */
+async function opened(context: LedgerContext & { signal?: AbortSignal }) {
+  const { secrets, own } = split(context);
+  const same = await areSame(context, secrets);
+  if (same === undefined || !await context.readResource(SETTINGS_NAME)) {
+    throw new FactoryError(
+      "settings_invalid",
+      `Open "${context.definition.name}" first: an output goes only by the settings "open" saved`,
+    );
+  }
+  const { settings } = await effectiveSettings(own, PublicSchema);
+  const target = new HttpTarget(
+    settings,
+    compile(context, settings),
+    secrets,
+    context.signal,
+  );
+  const refusal = same
+    ? undefined
+    : "its secrets are not the ones it was opened with, so nothing was sent. If they were changed on purpose, its owner runs repin, then retry";
+  return { settings, target, refusal };
+}
+
 /** Shows what the factory wants shown, through any HTTP API. */
 export const model = {
   type: "@swamp/factory/output-http",
-  version: "2026.12.24.3",
+  version: "2026.12.24.4",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "deliver works on a remote worker; settings stay as they are",
@@ -584,6 +669,11 @@ export const model = {
     toVersion: "2026.12.24.3",
     description:
       "open refuses hosts that cannot match, and with whenUnsure person an answered failure is tried again; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.4",
+    description:
+      "deliver sends nothing after its time, and reconcile reports what an object shows, with the new optional settings read and reconcile; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -641,28 +731,23 @@ export const model = {
         args: DeliverArguments,
         context: LedgerContext & { signal?: AbortSignal },
       ) => {
-        const { secrets, own } = split(context);
-        const same = await areSame(context, secrets);
-        if (same === undefined || !await context.readResource(SETTINGS_NAME)) {
-          throw new FactoryError(
-            "settings_invalid",
-            `Open "${context.definition.name}" first: an output goes only by the settings "open" saved`,
-          );
-        }
-        const { settings } = await effectiveSettings(own, PublicSchema);
-        return await runDeliver(
-          context,
-          args,
-          new HttpTarget(
-            settings,
-            compile(context, settings),
-            secrets,
-            context.signal,
-          ),
-          same
-            ? undefined
-            : "its secrets are not the ones it was opened with, so nothing was sent. If they were changed on purpose, its owner runs repin, then retry",
-        );
+        const { target, refusal } = await opened(context);
+        return await runDeliver(context, args, target, refusal);
+      },
+    },
+    reconcile: {
+      description:
+        "Look at what a delivered object shows, and report whether it is what the item's outputs ledger wants. Never makes one",
+      arguments: DeliverArguments,
+      execute: async (
+        args: DeliverArguments,
+        context: LedgerContext & { signal?: AbortSignal },
+      ) => {
+        const { target, refusal, settings } = await opened(context);
+        return await runReconcile(context, args, target, {
+          restore: settings.reconcile?.restore ?? false,
+          refusal,
+        });
       },
     },
     repin: {

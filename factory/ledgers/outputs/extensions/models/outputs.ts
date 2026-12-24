@@ -63,6 +63,7 @@ const LONGEST_WAIT_MINUTES = 60;
 const SLACK_SECONDS = 5;
 const MOST_CONTENT = 100_000;
 const REPLACED = 20;
+const GIVEN_UP = 20;
 
 const Purpose = z.string().regex(
   /^[a-z][a-z0-9_]*$/,
@@ -109,6 +110,24 @@ const PurposeState = z.object({
   replaced: z.array(z.string()),
   /** How many objects were made for it, which the marker is made from. */
   made: z.number().int(),
+  /** The count that this object's own marker is made from. */
+  idMade: z.number().int().optional(),
+  /**
+   * An attempt reported after it was given up, so a person must look: nobody
+   * can tell what else was done since. Only `retry` ends this.
+   */
+  isLate: z.boolean().default(false),
+  /** The objects that such reports named. */
+  others: z.array(z.object({ id: z.string(), made: z.number().int() }))
+    .default([]),
+  /** Attempts that never said how they went, and still may. */
+  givenUp: z.array(z.object({
+    number: z.number().int(),
+    /** The count its marker was made from. */
+    made: z.number().int(),
+    /** The object it was to edit, or null when it was to make one. */
+    id: z.string().nullable(),
+  })).default([]),
   /** The digest the object is known to show. Unknown once a send begins. */
   shown: z.string().nullable(),
   deliveredAt: z.string().nullable(),
@@ -129,6 +148,8 @@ const PurposeState = z.object({
   reason: z.string().nullable(),
   /** It will not be tried again until somebody does something. */
   stuck: z.boolean(),
+  /** What reconcile last put back, which it does once for each content. */
+  restored: z.string().optional(),
 });
 type PurposeState = z.infer<typeof PurposeState>;
 
@@ -153,6 +174,30 @@ const AttemptSchema = z.object({
   unsure: z.boolean().optional(),
   /** How the attempt went that makes it unsure. */
   because: z.string().optional(),
+});
+
+/** What `inspect` answers. `output.ts` of the output slot reads it. */
+const InspectionSchema = z.object({
+  purpose: z.string(),
+  go: z.boolean(),
+  why: z.string().optional(),
+  revision: z.number().int().optional(),
+  content: z.record(z.string(), z.unknown()).optional(),
+  id: z.string().optional(),
+  marker: z.string().optional(),
+});
+
+/** What reconcile found of a purpose, and what it did about it. */
+const ReconciledSchema = z.object({
+  item: z.string(),
+  purpose: z.string(),
+  found: z.enum(["same", "different", "gone", "unknown", "not_asked"]),
+  did: z.enum(["nothing", "will_edit", "needs_person"]),
+  reason: z.string().nullable(),
+  /** The purpose's state afterwards, as its note says it. */
+  state: z.enum(["delivered", "behind", "stuck"]),
+  id: z.string().nullable(),
+  at: z.string(),
 });
 
 /** The parts of the item's `show` the expressions may read. */
@@ -351,10 +396,67 @@ async function render(
 
 const isDelivered = (it: PurposeState) => it.shown === it.digest;
 
+/** Whether a person must first look, once nothing is under way. */
+const needsLook = (it: PurposeState) => it.isLate && it.attempt === null;
+
+/** The same purpose, with the attempt under way given up. */
+const giveUp = (it: PurposeState): PurposeState => ({
+  ...it,
+  attempt: null,
+  givenUp: it.attempt
+    ? [...it.givenUp, {
+      number: it.attempt.number,
+      made: it.made,
+      id: it.id,
+    }].slice(-GIVEN_UP)
+    : it.givenUp,
+});
+
+/**
+ * What the report of an attempt changes that was given up before. Others may
+ * have made or edited objects since, and people may have acted on what they
+ * saw, so this takes over no object and sends nothing: a person looks. Two
+ * reports are certain to change nothing. An attempt that was to make an object
+ * is sure that it made none, or it made the one that is known already.
+ */
+function withLate(
+  before: PurposeState,
+  { number, id, unsure }: z.infer<typeof ResultSchema>,
+): PurposeState {
+  const late = before.givenUp.find((one) => one.number === number)!;
+  const it: PurposeState = {
+    ...before,
+    revision: before.revision + 1,
+    givenUp: before.givenUp.filter((one) => one !== late),
+  };
+  const isSettled = late.id === null &&
+    (id === undefined ? !unsure : id === it.id);
+  if (isSettled) return it;
+  const isKnown = id === undefined || id === it.id ||
+    it.others.some((other) => other.id === id);
+  return {
+    ...it,
+    isLate: true,
+    others: isKnown ? it.others : [...it.others, { id, made: late.made }],
+  };
+}
+
+/** What a person has to look for. */
+function lateReason(it: PurposeState): string {
+  const ids = [
+    ...(it.id === null ? [] : [it.id]),
+    ...it.others.map((o) => o.id),
+  ]
+    .map((id) => `"${id}"`).join(", ");
+  return `an attempt reported after it was given up, so there may be an old text or more than one object. ${
+    ids ? `Known: ${ids}` : "None is known"
+  }. Look, keep one at most, then use retry with its id, or with looked if there is none`;
+}
+
 /** What a purpose's note says, for the watcher and for people. */
 function judge(settings: Settings, purpose: string, it: PurposeState) {
   const named = Object.hasOwn(settings.purposes, purpose);
-  const state = !named || (it.stuck && !isDelivered(it))
+  const state = !named || needsLook(it) || (it.stuck && !isDelivered(it))
     ? "stuck"
     : isDelivered(it)
     ? "delivered"
@@ -369,7 +471,11 @@ function judge(settings: Settings, purpose: string, it: PurposeState) {
       behindSince: it.behindSince,
       attempts: it.attempts,
       nextAt: state === "behind" ? it.nextAt : null,
-      reason: named ? it.reason : "the settings no longer name it",
+      reason: !named
+        ? "the settings no longer name it"
+        : needsLook(it)
+        ? lateReason(it)
+        : it.reason,
       unsure: it.unsure,
     },
     judgedAt: it.renderedAt,
@@ -390,6 +496,48 @@ async function revisionsReported(context: OutputsContext) {
   const stored = await context.readResource(REPORTED);
   return stored ? ReportedSchema.parse(stored).revisions : {};
 }
+
+/** The text a purpose's object at the target is known by. */
+const markerOf = async (
+  context: OutputsContext,
+  purpose: string,
+  made: number,
+) =>
+  (await sha256(
+    JSON.stringify([
+      context.dataRepository?.namespace ?? "",
+      context.definition.name,
+      purpose,
+      made,
+    ]),
+  )).slice(0, 20);
+const ownMarkerOf = (
+  context: OutputsContext,
+  purpose: string,
+  it: PurposeState,
+) => markerOf(context, purpose, it.idMade ?? it.made - 1);
+
+/** Saves what reconcile found, as the report on this purpose. */
+const saveReconciled = (
+  context: OutputsContext,
+  settings: Settings,
+  purpose: string,
+  it: PurposeState,
+  { found, did, reason }: Pick<
+    z.infer<typeof ReconciledSchema>,
+    "found" | "did" | "reason"
+  >,
+) =>
+  context.writeResource("reconciled", `reconciled-${purpose}`, {
+    item: itemOf(context),
+    purpose,
+    found,
+    did,
+    reason,
+    state: judge(settings, purpose, it).summary.state,
+    id: it.id,
+    at: new Date().toISOString(),
+  });
 
 /** Remembers that the item has the note about this revision. */
 async function reported(
@@ -490,7 +638,7 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.24.4",
+  version: "2026.12.24.5",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -506,6 +654,11 @@ export const model = {
     description:
       "begin tells an output how an unsure attempt ended; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.5",
+    description:
+      "record takes the late result of an attempt that was given up, and inspect and inspected serve reconcile; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -517,6 +670,16 @@ export const model = {
       schema: AttemptSchema,
       lifetime: "infinite" as const,
       garbageCollection: 5,
+    },
+    inspection: {
+      description: "What inspect answered last for a purpose",
+      schema: InspectionSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 5,
+    },
+    reconciled: {
+      ...kept("What reconcile last found of a purpose", ReconciledSchema),
+      garbageCollection: 10,
     },
     view: {
       description: "What show returns",
@@ -602,6 +765,9 @@ export const model = {
             id: null,
             replaced: [],
             made: 0,
+            others: [],
+            isLate: false,
+            givenUp: [],
             shown: null,
             deliveredAt: null,
             unsure: false,
@@ -663,6 +829,7 @@ export const model = {
         }
         const now = new Date();
         const isBefore = (time: string) => now < new Date(time);
+        if (needsLook(it)) return not("it is stuck");
         if (isDelivered(it)) return not("it is delivered");
         if (it.stuck || !it.content) return not("it is stuck");
         if (it.nextAt && isBefore(it.nextAt)) return not("it is not due yet");
@@ -671,16 +838,26 @@ export const model = {
         if (it.attempt && isBefore(it.attempt.until)) {
           return not("the last attempt was cut off, and may still land");
         }
+        if (it.isLate) {
+          // This one was cut off as well.
+          const over = {
+            ...giveUp(it),
+            revision: it.revision + 1,
+            unsure: true,
+          };
+          await save(context, state, purpose, over);
+          await reportIfCurrent(context, settings, purpose, over);
+          return not("it is stuck");
+        }
         const unsure = it.unsure || it.attempt !== null;
         const because = it.attempt !== null
           ? "the last run was killed before it could say how it went"
           : it.reason;
         if (it.tries >= TRIES) {
           const stuck = {
-            ...it,
+            ...giveUp(it),
             revision: it.revision + 1,
             unsure,
-            attempt: null,
             stuck: true,
             reason: `${TRIES} tries were cut off`,
           };
@@ -690,7 +867,7 @@ export const model = {
         }
         const number = it.attempts + 1;
         await save(context, state, purpose, {
-          ...it,
+          ...giveUp(it),
           // From here on, nobody can say what the object shows.
           shown: null,
           unsure,
@@ -705,23 +882,16 @@ export const model = {
             ).toISOString(),
           },
         });
-        const marker = async (made: number) =>
-          (await sha256(
-            JSON.stringify([
-              context.dataRepository?.namespace ?? "",
-              context.definition.name,
-              purpose,
-              made,
-            ]),
-          )).slice(0, 20);
         return answer({
           purpose,
           go: true,
           number,
           content: it.content,
           id: it.id,
-          marker: await marker(it.made),
-          ownMarker: it.id === null ? null : await marker(it.made - 1),
+          marker: await markerOf(context, purpose, it.made),
+          ownMarker: it.id === null
+            ? null
+            : await ownMarkerOf(context, purpose, it),
           unsure,
           ...(unsure && because ? { because } : {}),
         });
@@ -740,6 +910,12 @@ export const model = {
         const state = await stateOf(context);
         const before = rendered(state, purpose);
         const { attempt } = before;
+        if (before.givenUp.some((one) => one.number === number)) {
+          const late = withLate(before, args);
+          await save(context, state, purpose, late);
+          await reportIfCurrent(context, settings, purpose, late);
+          return done();
+        }
         if (attempt?.number !== number) {
           throw new FactoryError(
             "receipt_invalid",
@@ -761,6 +937,10 @@ export const model = {
           unsure,
           id: id ?? before.id,
           made: before.made + (isNew ? 1 : 0),
+          ...(isNew ? { idMade: before.made } : {}),
+          others: before.others.filter((other) =>
+            other.id !== (id ?? before.id)
+          ),
           replaced: isNew && before.id
             ? [...before.replaced, before.id].slice(-REPLACED)
             : before.replaced,
@@ -791,6 +971,143 @@ export const model = {
         await save(context, state, purpose, it);
         await reportIfCurrent(context, settings, purpose, it);
         return done();
+      },
+    },
+    inspect: {
+      description:
+        "Say what a delivered object should show, for reconcile to compare. Only its output calls this",
+      arguments: PurposeArgument,
+      execute: async (
+        { purpose }: { purpose: string },
+        context: OutputsContext,
+      ) => {
+        const { settings } = await current(context);
+        requireOutput(context, settings, purpose);
+        const answer = async (
+          inspection: Omit<z.infer<typeof InspectionSchema>, "purpose">,
+        ) =>
+          done(
+            await context.writeResource("inspection", `inspection-${purpose}`, {
+              purpose,
+              ...inspection,
+            }),
+          );
+        const { purposes } = await stateOf(context);
+        if (!Object.hasOwn(purposes, purpose)) {
+          return answer({ go: false, why: "nothing was rendered yet" });
+        }
+        const it = purposes[purpose];
+        const { state, reason } = judge(settings, purpose, it).summary;
+        if (state !== "delivered" || it.id === null || !it.content) {
+          await saveReconciled(context, settings, purpose, it, {
+            found: "not_asked",
+            did: state === "stuck" ? "needs_person" : "nothing",
+            reason,
+          });
+          return answer({ go: false, why: `it is ${state}` });
+        }
+        return answer({
+          go: true,
+          revision: it.revision,
+          content: it.content,
+          id: it.id,
+          marker: await ownMarkerOf(context, purpose, it),
+        });
+      },
+    },
+    inspected: {
+      description:
+        "Save what reconcile found at the target. Only its output calls this",
+      arguments: PurposeArgument.extend({
+        revision: z.number().int().describe("As inspect gave it"),
+        found: z.enum(["same", "different", "gone", "unknown"]),
+        reason: z.string().max(500).optional(),
+        restore: z.boolean().default(false).describe(
+          "Put the content back once when the object shows something else",
+        ),
+      }),
+      execute: async (
+        { purpose, revision, found, reason, restore }: {
+          purpose: string;
+          revision: number;
+          found: "same" | "different" | "gone" | "unknown";
+          reason?: string;
+          restore: boolean;
+        },
+        context: OutputsContext,
+      ) => {
+        const { settings } = await current(context);
+        requireOutput(context, settings, purpose);
+        const state = await stateOf(context);
+        const before = rendered(state, purpose);
+        const says = async (
+          it: PurposeState,
+          report: Parameters<typeof saveReconciled>[4],
+        ) => {
+          if (it !== before) {
+            await save(context, state, purpose, it);
+            await reportIfCurrent(context, settings, purpose, it);
+          }
+          await saveReconciled(context, settings, purpose, it, report);
+          return done();
+        };
+        // What was seen is about something else by now.
+        if (before.revision !== revision || before.attempt) {
+          return says(before, {
+            found: "unknown",
+            did: "nothing",
+            reason: "it changed while the target was asked",
+          });
+        }
+        if (found === "same" || found === "unknown") {
+          return says(before, {
+            found,
+            did: "nothing",
+            reason: reason ?? null,
+          });
+        }
+        const changed = {
+          ...before,
+          revision: revision + 1,
+          shown: null,
+          behindSince: new Date().toISOString(),
+        };
+        if (found === "gone") {
+          const why =
+            "the object is gone from the target. Use retry to make another";
+          return says({ ...changed, stuck: true, reason: why }, {
+            found,
+            did: "needs_person",
+            reason: why,
+          });
+        }
+        if (!restore) {
+          return says(before, {
+            found,
+            did: "nothing",
+            reason:
+              "the object shows something else, and the settings do not say to put it back",
+          });
+        }
+        if (before.restored === before.digest) {
+          const why =
+            "the object shows something else again, after it was put back once. Use retry to put it back";
+          return says({ ...changed, stuck: true, reason: why }, {
+            found,
+            did: "needs_person",
+            reason: why,
+          });
+        }
+        return says({
+          ...changed,
+          restored: before.digest,
+          tries: 0,
+          nextAt: null,
+        }, {
+          found,
+          did: "will_edit",
+          reason: "the next delivery puts the content back",
+        });
       },
     },
     retry: {
@@ -828,23 +1145,44 @@ export const model = {
             `An attempt at "${purpose}" may still be under way until ${attempt.until}`,
           );
         }
+        const mayHaveAny = before.id !== null || before.others.length > 0;
+        if (before.isLate && id === undefined && (mayHaveAny || !looked)) {
+          throw new FactoryError(
+            "not_allowed",
+            `Look first: ${lateReason(before)}`,
+          );
+        }
         const isNew = id !== undefined && id !== before.id;
-        const isUnsure = before.unsure || attempt !== null;
+        const isUnsure = before.unsure || before.isLate ||
+          attempt !== null;
         const isSettled = looked || id !== undefined;
+        const known = [
+          ...(before.id === null ? [] : [before.id]),
+          ...before.others.map((other) => other.id),
+        ];
         const it: PurposeState = {
-          ...before,
+          ...giveUp(before),
           revision: before.revision + 1,
           shown: null,
-          attempt: null,
           unsure: isUnsure && !isSettled,
           id: id ?? before.id,
           // A new marker, so a target does not answer with one that is gone.
           made: before.made + (isNew || (isUnsure && isSettled) ? 1 : 0),
-          replaced: isNew && before.id
-            ? [...before.replaced, before.id].slice(-REPLACED)
-            : before.replaced,
+          idMade: isNew
+            ? before.others.find((other) => other.id === id)?.made ??
+              before.made
+            : before.id === null
+            ? undefined
+            : before.idMade ?? before.made - 1,
+          others: [],
+          isLate: false,
+          replaced: id === undefined ? before.replaced : [
+            ...before.replaced.filter((old) => old !== id),
+            ...known.filter((old) => old !== id),
+          ].slice(-REPLACED),
           tries: 0,
           nextAt: null,
+          restored: undefined,
           behindSince: before.behindSince ?? new Date().toISOString(),
           stuck: false,
           reason: null,

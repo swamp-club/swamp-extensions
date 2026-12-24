@@ -47,16 +47,17 @@ An item's ledger is named after it: `<item>-outputs`. The output's README has
 [workflows to copy](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md#the-workflows)
 that call the first three.
 
-| Method            | What it does                                                                                             |
-| ----------------- | -------------------------------------------------------------------------------------------------------- |
-| `prepare`         | Saves nothing. Run it before `open`, so that a kill during its first run leaves nothing of yours behind. |
-| `open`            | Saves the settings. The same ones again change nothing.                                                  |
-| `render`          | Works out what each purpose should show now. What didn't change is left alone.                           |
-| `begin`, `record` | For the output only: start an attempt, and say how it went.                                              |
-| `retry`           | Delivers a `purpose` again: one that is stuck, or one that somebody changed by hand.                     |
-| `summary`         | Writes the note again for the current `subject`.                                                         |
-| `show`            | Reads everything. Saved as `view-main`.                                                                  |
-| `repin`           | Changes the settings. New content comes with the next `render`.                                          |
+| Method                 | What it does                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| `prepare`              | Saves nothing. Run it before `open`, so that a kill during its first run leaves nothing of yours behind. |
+| `open`                 | Saves the settings. The same ones again change nothing.                                                  |
+| `render`               | Works out what each purpose should show now. What didn't change is left alone.                           |
+| `begin`, `record`      | For the output only: start an attempt, and say how it went.                                              |
+| `inspect`, `inspected` | For the output only: compare what is there. The report is saved as `reconciled-<purpose>`.               |
+| `retry`                | Delivers a `purpose` again: one that is stuck, or one that somebody changed by hand.                     |
+| `summary`              | Writes the note again for the current `subject`.                                                         |
+| `show`                 | Reads everything. Saved as `view-main`.                                                                  |
+| `repin`                | Changes the settings. New content comes with the next `render`.                                          |
 
 ## The note
 
@@ -95,13 +96,30 @@ If the reason says that there may be an object, look for it first. Give its id
 with `--input id=...`, or say that there is none with
 `--input looked:json=true`.
 
-New content also makes a stuck purpose try again.
+New content also makes a stuck purpose try again, unless there are
+[two objects](#two-objects).
 
 If swamp says that no behavior definition is named after the ledger, a kill came
 during its very first run. `swamp data prune` clears that. It deletes the data
 of every behavior that no longer exists, for good, so look at
 `swamp data prune --dry-run` first. Nothing was sent by then, and the next run
 of the workflow makes the ledger again.
+
+### Two objects
+
+An attempt can report after its time, for example when the machine was asleep.
+By then it was given up: you may have run `retry`, or another attempt began. The
+ledger then never decides by itself. The purpose is `stuck`, and `reason` names
+every id it knows. New content does not change that.
+
+Look at the target and keep one object at most. Then give its id to `retry`. If
+no id is known and there is no object, use `looked`.
+
+Two late reports change nothing. One is sure that it made no object. The other
+made the one the ledger already knows.
+
+So a second object is rare, and not impossible: a request that was already on
+its way cannot be called back.
 
 ## Your process
 
