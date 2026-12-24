@@ -56,6 +56,7 @@ import {
   parseOwnSubject,
   parseSubject,
   type Subject,
+  subjectKey,
 } from "./_lib/factory/subject.ts";
 import { TeamData, TeamSchemaSchema } from "./_lib/factory/team_data.ts";
 import { findingIds } from "./_lib/finding_id.ts";
@@ -189,6 +190,25 @@ const AnswerSchema = AttributionSchema.extend({
 type Answer = z.infer<typeof AnswerSchema>;
 
 const store = new SubjectStore(AnswerSchema);
+
+/**
+ * The checkers that outcome was asked about, for whoever repairs. Each stage
+ * asks about its own, so one that passes must not hide another that failed.
+ */
+const AskedSchema = z.object({
+  subject: z.string(),
+  together: z.array(z.array(z.string())),
+});
+const askedName = async (subject: Subject) =>
+  `asked-${await subjectKey(subject)}`;
+
+async function askedAbout(
+  context: LedgerContext,
+  subject: Subject,
+): Promise<string[][]> {
+  const asked = await context.readResource(await askedName(subject));
+  return asked ? AskedSchema.parse(asked).together : [];
+}
 
 interface Rules {
   readonly settings: Settings;
@@ -440,6 +460,31 @@ function outcomeOf(
     : { result: "attention", why: "nothing was checked" };
 }
 
+/** What to repair: what blocks, or all that a plain fail left open. */
+function toRepair(
+  rules: Rules,
+  subject: Subject,
+  answers: readonly Answer[],
+) {
+  return standing(rules, subject, answers).flatMap(
+    ({ verifier, verdict, findings }) => {
+      const open = findings.filter((f) => f.disposition === "open");
+      const blocking = open.filter((f) => blocks(rules, subject, verifier, f));
+      const wanted = blocking.length === 0 && verdict === "fail"
+        ? open
+        : blocking;
+      return wanted.map(({ rule, severity, title, detail, location }) => ({
+        verifier,
+        ...(rule === undefined ? {} : { rule }),
+        severity,
+        title,
+        ...(detail === undefined ? {} : { detail }),
+        ...(location === undefined ? {} : { location }),
+      }));
+    },
+  );
+}
+
 /** Saves, then writes what the subject comes to onto the item. */
 function report(
   context: LedgerContext,
@@ -612,7 +657,7 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.23.4",
+  version: "2026.12.24.1",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
@@ -637,11 +682,17 @@ export const model = {
     toVersion: "2026.12.23.4",
     description: "Only the README changes; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.1",
+    description:
+      "blockers says what a repair has to fix, and outcome can be told why a person should look; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
     ...store.resources,
     settings: kept("The settings in force", PinnedSettingsSchema),
+    asked: kept("The checkers outcome was asked about", AskedSchema),
     view: {
       description: "What show returns",
       schema: z.record(z.string(), z.unknown()),
@@ -833,21 +884,65 @@ export const model = {
     outcome: {
       description:
         "What the named checkers came to for a subject: pass, fail or attention, when a person should look",
-      kind: "read" as const,
+      // Not a read, since swamp runs those without the ledger's lock. Two at
+      // once would then lose one of the lists that blockers goes by.
       arguments: z.object({
         subject: z.string(),
         checkers: z.array(z.string()).describe("Behavior names"),
+        attention: z.string().default("").describe(
+          "Why a person should look, whatever the checkers say",
+        ),
       }),
       execute: async (
-        args: { subject: string; checkers: string[] },
+        { attention, ...args }: {
+          subject: string;
+          checkers: string[];
+          attention: string;
+        },
         context: LedgerContext,
       ) => {
         const subject = own(args.subject, context);
         const rules = await current(context);
         const answers = await store.entries(context, subject);
+        const found = outcomeOf(rules, subject, answers, args.checkers);
+        const together = await askedAbout(context, subject);
+        const checkers = [...new Set(args.checkers)].sort();
+        if (!together.some((one) => one.join("\n") === checkers.join("\n"))) {
+          await context.writeResource("asked", await askedName(subject), {
+            subject: args.subject,
+            together: [...together, checkers],
+          });
+        }
         const handle = await context.writeResource("view", "outcome-main", {
           ...args,
-          ...outcomeOf(rules, subject, answers, args.checkers),
+          ...(attention
+            ? { result: "attention", why: `${attention}; ${found.why}` }
+            : found),
+        });
+        return { dataHandles: [handle] };
+      },
+    },
+    blockers: {
+      description:
+        "What a repair of a subject has to fix, once all checkers that outcome was asked about together have answered and one failed",
+      kind: "read" as const,
+      arguments: z.object({ subject: z.string() }),
+      execute: async (args: { subject: string }, context: LedgerContext) => {
+        const subject = own(args.subject, context);
+        const rules = await current(context);
+        const answers = await store.entries(context, subject);
+        const outcomes: Outcome[] = (await askedAbout(context, subject))
+          .map((checkers) => outcomeOf(rules, subject, answers, checkers));
+        const { result, why }: Outcome =
+          outcomes.find(({ result }) => result === "fail") ??
+            outcomes.find(({ result }) => result !== "pass") ??
+            outcomes[0] ??
+            { result: "attention", why: "outcome was never asked about it" };
+        const handle = await context.writeResource("view", "blockers-main", {
+          subject: args.subject,
+          result,
+          why,
+          blockers: result === "fail" ? toRepair(rules, subject, answers) : [],
         });
         return { dataHandles: [handle] };
       },

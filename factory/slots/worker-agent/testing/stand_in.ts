@@ -41,6 +41,13 @@ export const DONE = `echo '${answer()}'`;
 export const FAILED = `echo '${
   answer({ is_error: true, result: "It could not" })
 }'; exit 1`;
+export const LIMITED = `echo '${
+  answer({
+    is_error: true,
+    api_error_status: 429,
+    result: "You have hit your usage limit",
+  })
+}'; exit 1`;
 export const TOO_DEAR = `echo '${
   answer({ is_error: true, subtype: "error_max_budget_usd" })
 }'; exit 1`;

@@ -17,9 +17,9 @@ one your team actually runs.
 > slot with a command and an AI reviewer; the **decider** slot with your own
 > rules or any behavior you have; the **output** slot for any HTTP API; and the
 > **verify** workflow. So are the `ledger@1`, `source@1`, `worker@1`,
-> `checker@1`, `decider@1`, `output@1` and `process@1` suites. Every other
-> `@swamp/factory/...` named below is planned, and this page changes as each one
-> lands.
+> `repair@1`, `checker@1`, `decider@1`, `output@1` and `process@1` suites. Every
+> other `@swamp/factory/...` named below is planned, and this page changes as
+> each one lands.
 
 ## Contents
 
@@ -229,8 +229,8 @@ in `_shared/slot_lib/` does everything but read the payload.
 
 One is ready: [`worker-agent`](slots/worker-agent/README.md) has Claude Code or
 Codex carry out an approved plan as one commit. Its README has a whole stage to
-copy, which takes the workspace, works, checks the commit and gives the
-workspace back.
+copy, which takes the workspace, works, checks the commit, repairs what fails
+and gives the workspace back.
 
 To write your own, give a behavior an `open` method that saves its settings, a
 `repin` method that changes them, and these:
@@ -250,9 +250,23 @@ To write your own, give a behavior an `open` method that saves its settings, a
    a killed run saved in swamp can be lost.
 5. `tidy` removes what a failed attempt left.
 
-`assertWorkerConformance` in `_shared/testing/` (`worker@1`) checks all of it,
-also as on a remote worker. In this folder, `workerMethods` in
-`_shared/slot_lib/` does everything but the work itself.
+To be of use as `repairWith` in [verify](workflows/README.md#repair), it also
+keeps `repair@1`:
+
+1. `work` also takes the item's current `commit`. When every checker has
+   answered about that commit and one failed, it makes one new commit on top,
+   for the plan or the commit alike. Otherwise it starts nothing. The findings
+   ledger's `blockers` tells which it is, and what to repair.
+2. It repairs only the last commit it made itself, and a crash is finished as
+   above. `budget.attempts` covers the first attempt and all repairs.
+3. A repair that failed leaves evidence of kind `repair` on the commit, and the
+   evidence of the work alone.
+4. `state` answers `repairs: true` and, after a usage limit, why to `stop`.
+
+`assertWorkerConformance` (`worker@1`) and `assertRepairConformance`
+(`repair@1`) in `_shared/testing/` check all of it, also as on a remote worker.
+In this folder, `workerMethods` in `_shared/slot_lib/` does everything but the
+work itself.
 
 ### Checkers
 
@@ -838,9 +852,9 @@ factory/
   `integration/` checks that notes and ledgers agree under load. It is off by
   default because it takes minutes.
 - A new ledger passes `ledger@1`, a checker `checker@1`, a decider `decider@1`,
-  a source `source@1`, a worker `worker@1` and a factory's process `process@1`.
-  They are in `_shared/testing/` and will move to `@swamp-club/swamp-testing`,
-  so you can run them on your own extensions too.
+  a source `source@1`, a worker `worker@1` and, if it repairs, `repair@1`, and a
+  factory's process `process@1`. They are in `_shared/testing/` and will move to
+  `@swamp-club/swamp-testing`, so you can run them on your own extensions too.
 - Never change a ledger's fixed core or a slot's contract in place. A breaking
   change is a new contract version.
 - Shared code lives in `_shared/lib/` and is copied into each extension, as each

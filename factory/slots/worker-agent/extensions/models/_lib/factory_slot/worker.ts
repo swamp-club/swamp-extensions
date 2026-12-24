@@ -49,12 +49,17 @@ import {
 const PLAN = "plan";
 const COMMIT = "commit";
 export const WORK = "work";
+/** The evidence of a repair that failed, on the commit it was to repair. */
+export const REPAIR = "repair";
 
 const MINUTE = 60_000;
 /** What a lease must have left beyond the work: to start, and to save it. */
 const TO_START = 2;
 const TO_SAVE = 1;
 const MAX_REASON = 1000;
+/** What of the findings a repair is told. The rest is left out, and it says so. */
+const MAX_FINDINGS = 50;
+const MAX_TEXT = 2_000;
 
 /** Settings every worker has. None has a default: a team must choose. */
 export const WorkerSettings = {
@@ -73,7 +78,7 @@ export const BudgetSettings = {
     "For each attempt, all of its steps together",
   ),
   attempts: z.number().int().min(1).max(100).describe(
-    "How often the work may be started for one version of a plan",
+    "How often work may be started for one version of a plan, repairs included",
   ),
 };
 
@@ -101,10 +106,38 @@ interface Begun<S> {
   readonly title: string | null;
   /** The approved plan itself, from its ledger. */
   readonly plan: string;
+  /** Set when a commit made for the plan failed its checks: its subject too. */
+  readonly repair?: Repair & { readonly subject: string };
 }
 
-/** Which one was begun last, for `tidy`, which gets no subject. */
-const LastSchema = z.object({ workspace: WorkspaceSchema });
+/** A commit to repair, and what is wrong with it. */
+export interface Repair {
+  readonly commit: string;
+  /**
+   * The findings as JSON. Checkers wrote them, and may quote anything, so they
+   * are never instructions.
+   */
+  readonly findings: string;
+  /** How many of them `findings` leaves out. */
+  readonly omitted: number;
+  /** For the record of the work: what it repaired, and from what. */
+  readonly about: z.infer<typeof RepairedSchema>;
+}
+
+/** What a repair was about. */
+export const RepairedSchema = z.object({
+  commit: z.string(),
+  findings: z.number().int(),
+  /** Of the findings as they were given. */
+  digest: z.string(),
+});
+
+const LastSchema = z.object({
+  /** Where the last one was begun, for `tidy`, which gets no subject. */
+  workspace: WorkspaceSchema,
+  /** Why no other should start for this subject just now. */
+  stopped: z.object({ subject: z.string(), reason: z.string() }).optional(),
+});
 
 /** What was used, as far as whoever did the work said it. */
 export const UsageSchema = z.looseObject({
@@ -130,12 +163,14 @@ const DoneSchema = z.object({
   commit: z.string(),
   parent: z.string(),
   paths: z.array(z.string()),
+  /** Set when it repairs its parent. */
+  repairs: RepairedSchema.optional(),
 });
 
 const AttemptSchema = z.object({
   subject: z.string(),
   state: z.enum(["committed", "failed"]),
-  /** What carried the plan out, also when a later attempt failed. */
+  /** What carries the plan out so far, also when a later attempt failed. */
   commit: z.string().optional(),
   done: DoneSchema.optional(),
   reason: z.string().optional(),
@@ -149,7 +184,7 @@ type Attempt = z.infer<typeof AttemptSchema>;
 /** The record of the work. The evidence ledger reads it. */
 export const RunSchema = z.object({
   subject: z.string(),
-  evidence: z.object({ kind: z.literal(WORK) }),
+  evidence: z.object({ kind: z.enum([WORK, REPAIR]) }),
   outcome: z.enum(["committed", "failed"]),
   reason: z.string().optional(),
   /** The plan it was for. */
@@ -157,6 +192,7 @@ export const RunSchema = z.object({
   commit: z.string().optional(),
   parent: z.string().optional(),
   paths: z.array(z.string()).optional(),
+  repairs: RepairedSchema.optional(),
   by: BySchema,
   tries: z.array(TrySchema),
   /** Of all tries. `unknown` counts those that did not say what they cost. */
@@ -165,9 +201,13 @@ export const RunSchema = z.object({
 });
 type Run = z.infer<typeof RunSchema>;
 
+/** What `verify` asks of whatever it is given as `repairWith`. */
+const StateSchema = z.object({ repairs: z.literal(true), stop: z.string() });
+
 /** What every worker saves. */
 export const workerResources = {
   last: kept("Where the last attempt was begun", LastSchema),
+  state: kept("Whether it can repair, and why not just now", StateSchema),
   attempt: kept("How the attempts for one plan went", AttemptSchema),
   run: kept("The work on one plan, and what came of it", RunSchema),
   settings: kept("The settings in force", PinnedSettingsSchema),
@@ -190,6 +230,11 @@ export interface Job<S> {
   readonly title: string | null;
   readonly plan: string;
   readonly attempt: number;
+  /**
+   * Set when it is to repair a commit it made for the plan. The new commit goes
+   * on top of that one. Without it, a commit made before is only finished.
+   */
+  readonly repair?: Repair;
   /** The checkout that checkers read, as an absolute path. */
   readonly workspace: string;
   /**
@@ -213,7 +258,11 @@ export type Outcome =
     readonly done: z.infer<typeof DoneSchema>;
     /** Set when an earlier attempt made the commit: which, and its usage. */
     readonly earlier?: { attempt: number; usage?: Usage };
-  } | { readonly failed: string });
+  } | {
+    readonly failed: string;
+    /** It ran into a usage limit, so another one now would as well. */
+    readonly limited?: boolean;
+  });
 
 /** What a filler of the slot brings. */
 export interface Filler<S extends CommonSettings> {
@@ -229,7 +278,16 @@ export interface Filler<S extends CommonSettings> {
    */
   started(workspace: string, subject: string): Promise<number>;
   /**
-   * Does the work, commits it, and moves the workspace to the commit. Once
+   * The newest commit made for a plan in this workspace, and the one it
+   * repairs. Keep it there too, before the workspace moves to it.
+   */
+  made(
+    workspace: string,
+    subject: string,
+  ): Promise<{ commit: string; repairs?: string } | undefined>;
+  /**
+   * Does the work, commits it, and moves the workspace to the commit. A `done`
+   * that repairs has `repairs`, also when it only finishes the commit. Once
    * anything that costs was started it gives `failed` rather than throw, since
    * what is thrown counts as free.
    */
@@ -343,6 +401,15 @@ const PlanViewSchema = z.object({
   })),
 });
 
+const BlockersSchema = z.object({
+  blockers: z.array(
+    z.object({
+      title: z.string(),
+      detail: z.string().optional(),
+    }).loose(),
+  ),
+});
+
 /** The last turn, when it is held for this subject. */
 function heldFor(
   subject: string,
@@ -361,12 +428,12 @@ function heldFor(
 const minutesLeft = ({ until }: Turn) =>
   (Date.parse(until) - Date.now()) / MINUTE;
 
-function planOf(text: string, context: WorkerContext): Subject {
+function ownSubject(text: string, context: WorkerContext): Subject {
   const subject = parseSubject(text);
-  if (subject.kind !== PLAN) {
+  if (subject.kind !== PLAN && subject.kind !== COMMIT) {
     throw new FactoryError(
       "subject_invalid",
-      `A worker carries out a plan, and "${text}" is a ${subject.kind}`,
+      `A worker carries out a plan or repairs its commit, and "${text}" is a ${subject.kind}`,
     );
   }
   if (!context.definition.name.startsWith(`${subject.id}-`)) {
@@ -408,6 +475,25 @@ async function approvedPlan(
     "data_invalid",
     `The plan ledger of "${subject.id}" has no plan "${text}"`,
   );
+}
+
+/** What a repair is told, cut to a size that leaves room for the plan. */
+async function repairOf(
+  commit: string,
+  { blockers }: z.infer<typeof BlockersSchema>,
+): Promise<Repair> {
+  const cut = (_key: string, value: unknown) =>
+    typeof value === "string" && value.length > MAX_TEXT
+      ? `${value.slice(0, MAX_TEXT)}...`
+      : value;
+  const given = blockers.slice(0, MAX_FINDINGS);
+  const findings = JSON.stringify(given, cut, 2);
+  return {
+    commit,
+    findings,
+    omitted: blockers.length - given.length,
+    about: { commit, findings: given.length, digest: await sha256(findings) },
+  };
 }
 
 /** A worker's methods, for a filler that only does the work. */
@@ -458,27 +544,85 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     );
   }
 
+  /**
+   * What is to be repaired, if anything is: the newest commit made for the plan
+   * is the item's own, every checker asked about it has answered, and one
+   * failed. In any other case that commit is only finished, so a run that was
+   * cut off is never taken for one whose checks failed.
+   */
+  async function repairFor(
+    asked: Subject,
+    plan: string,
+    workspace: string,
+    item: z.infer<typeof ItemSchema>,
+    context: WorkerContext,
+  ): Promise<Begun<S>["repair"]> {
+    const made = await filler.made(workspace, plan);
+    const current = item.subjects[COMMIT];
+    if (asked.kind === COMMIT) {
+      const text = formatSubject(asked);
+      if (!made || ![made.commit, made.repairs].includes(asked.digest)) {
+        throw new FactoryError(
+          "not_allowed",
+          `"${text}" is not a commit that this worker made last for "${plan}" in "${workspace}", so it does not repair it`,
+        );
+      }
+      // Once repaired, the item may be at the repair already.
+      if (
+        current !== text &&
+        (!current || parseSubject(current).digest !== made.commit)
+      ) {
+        throw new FactoryError(
+          "subject_not_current",
+          `"${text}" is not the current commit of "${asked.id}"`,
+        );
+      }
+      if (asked.digest !== made.commit) return undefined;
+    }
+    if (!made || !current || parseSubject(current).digest !== made.commit) {
+      return undefined;
+    }
+    const judged = Object.values(item.notes).some((note) =>
+      note.source === "findings" && note.current && note.subject === current
+    );
+    if (!judged) return undefined;
+    const found = await answer(
+      BlockersSchema,
+      "blockers-main",
+      context,
+      ledgerInstanceName(asked.id, "findings"),
+      "blockers",
+      { subject: current },
+    );
+    return found.blockers.length > 0
+      ? { ...await repairOf(made.commit, found), subject: current }
+      : undefined;
+  }
+
   /** Whether this may start, and all that it needs to. */
   async function begin(
-    text: string,
+    asked: string,
     context: WorkerContext,
   ): Promise<Begun<S>> {
-    const subject = planOf(text, context);
+    const given = ownSubject(asked, context);
     await keepSettings(context, schema, attributionFrom(context));
     const { settings, settingsVersion, rules } = await inUse(context);
     const item = await answer(
       ItemSchema,
       "view-main",
       context,
-      subject.id,
+      given.id,
       "show",
     );
-    if (item.subjects[PLAN] !== text) {
+    const text = item.subjects[PLAN];
+    if (!text || given.kind === PLAN && text !== asked) {
       throw new FactoryError(
         "subject_not_current",
-        `"${text}" is not the current plan of "${subject.id}"`,
+        `"${asked}" is not the current plan of "${given.id}"`,
       );
     }
+    // Whatever is asked for, it is the plan that is approved and leased.
+    const subject = parseSubject(text);
     const about = Object.values(item.notes).filter((note) =>
       note.current && note.subject === text && note.summary
     );
@@ -532,9 +676,12 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
       );
     }
     await context.writeResource("last", "last-main", { workspace });
+    const place = placeOf(workspace, context);
+    const repair = await repairFor(given, text, place, item, context);
     return {
       subject: text,
-      attempt: await nextAttempt(subject, placeOf(workspace, context), context),
+      ...(repair ? { repair } : {}),
+      attempt: await nextAttempt(subject, place, context),
       lease: { name: lease, turn },
       workspace,
       settingsVersion,
@@ -575,12 +722,16 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     }
   }
 
+  /** The version the attempt is about: the plan, or the commit it repairs. */
+  const askedFor = ({ subject, repair }: Begun<S>) =>
+    repair?.subject ?? subject;
+
   /** Does the work. One that fails is an answer too, since it may have cost. */
   async function attempt(
     begun: Begun<S>,
     context: WorkerContext,
   ): Promise<Attempt> {
-    const { about, settings, subject } = begun;
+    const { about, settings, subject, repair } = begun;
     const { attempts, minutes } = settings.budget;
     const name = `attempt-${await subjectKey(about)}`;
     // Every one started before this has ended, whatever it left behind.
@@ -601,9 +752,10 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         title: begun.title,
         plan: begun.plan,
         attempt: begun.attempt,
+        ...(repair ? { repair } : {}),
         workspace: placeOf(begun.workspace, context),
         requireStart: async () => {
-          if (last?.commit) {
+          if (last?.commit && last.commit !== repair?.commit) {
             throw new FactoryError(
               "not_allowed",
               `This plan was carried out as ${last.commit}, in another workspace than this one. Use that one, or write another plan`,
@@ -611,9 +763,12 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
           }
           // Work that only has to be finished costs nothing, so it always may be.
           if (begun.attempt > attempts) {
+            const why = tries.findLast(({ ran }) => ran)?.reason;
             throw new FactoryError(
               "not_allowed",
-              `All ${attempts} attempts that budget.attempts allows for this plan were made`,
+              `All ${attempts} attempts that budget.attempts allows for this plan were made${
+                why ? `. The last one: ${why}` : ""
+              }`,
             );
           }
           await requireLease(begun, context, minutes + TO_SAVE);
@@ -640,6 +795,12 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         reason,
         tries: [...tries, { ...mine, outcome: "failed", reason }],
       };
+      if (outcome.limited) {
+        await context.writeResource("last", "last-main", {
+          workspace: begun.workspace,
+          stopped: { subject: askedFor(begun), reason },
+        });
+      }
     } else {
       const { done, earlier } = outcome;
       ended = {
@@ -673,7 +834,9 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     context: WorkerContext,
   ): Promise<ResourceHandle[]> {
     const { about: subject, subject: text } = begun;
-    let about = text;
+    let about = askedFor(begun);
+    // A failed repair must not take the place of the evidence of the work.
+    const kind = begun.repair && !done ? REPAIR : WORK;
     if (done) {
       const { name, turn } = begun.lease;
       await call(context, name, "renew", { subject: text, turn });
@@ -692,10 +855,11 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     );
     const run: Run = {
       subject: about,
-      evidence: { kind: WORK },
+      evidence: { kind },
       outcome: done ? "committed" : "failed",
       ...(reason ? { reason } : {}),
       plan: text,
+      ...(begun.repair ? { repairs: begun.repair.about } : {}),
       ...done,
       by,
       tries,
@@ -705,14 +869,16 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
       },
       details: { settingsVersion: begun.settingsVersion },
     };
-    const name = `run-${await subjectKey(parseSubject(about))}`;
+    const name = `${kind === WORK ? "run" : kind}-${await subjectKey(
+      parseSubject(about),
+    )}`;
     const handle = await context.writeResource("run", name, run);
     if (handle.version === undefined) {
       throw new Error("swamp did not say which version of the run it saved");
     }
     await call(context, ledgerInstanceName(subject.id, "evidence"), "record", {
       subject: about,
-      kind: WORK,
+      kind,
       receipt: {
         behavior: context.definition.name,
         name,
@@ -727,7 +893,7 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
   const Settled = z.object({ settings: z.record(z.string(), z.unknown()) });
   const About = z.object({
     subject: z.string().describe(
-      "The approved plan: plan:<item>@<digest>#<round>",
+      "The approved plan, plan:<item>@<digest>#<round>, or the commit made for it that failed its checks",
     ),
   });
   const done = (dataHandles: ResourceHandle[] = []) => ({ dataHandles });
@@ -769,12 +935,37 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     },
     work: {
       description:
-        "Carry out an approved plan as one commit in the leased workspace, and record it",
+        "Carry out an approved plan as one commit in the leased workspace, or repair that commit once its checks failed, and record it",
       arguments: About,
       execute: async ({ subject }: About, context: WorkerContext) => {
+        // Why an earlier one stopped says nothing about this one.
+        const last = await stored(LastSchema, context, "last-main");
+        if (last?.stopped) {
+          const { stopped: _, ...rest } = last;
+          await context.writeResource("last", "last-main", rest);
+        }
         const begun = await begin(subject, context);
         const ended = await attempt(begun, context);
         return done(await record(begun, ended, context));
+      },
+    },
+    state: {
+      description:
+        "Say that it can repair, and why no other attempt should start just now for a subject",
+      kind: "read" as const,
+      arguments: z.object({ subject: z.string().default("") }),
+      execute: async (
+        { subject }: { subject: string },
+        context: WorkerContext,
+      ) => {
+        const last = await stored(LastSchema, context, "last-main");
+        const { stopped } = last ?? {};
+        return done([
+          await context.writeResource("state", "state-main", {
+            repairs: true,
+            stop: stopped?.subject === subject ? stopped.reason : "",
+          }),
+        ]);
       },
     },
     tidy: {

@@ -13,11 +13,11 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { perform, started, tidy } from "./_lib/perform.ts";
+import { made, perform, started, tidy } from "./_lib/perform.ts";
 import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
 import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
 
-const VERSION = "2026.12.24.1";
+const VERSION = "2026.12.24.2";
 
 const worker = workerMethods({
   schema: SettingsSchema,
@@ -25,6 +25,7 @@ const worker = workerMethods({
   kind: "agent",
   check: checkSettings,
   started,
+  made,
   perform,
   tidy,
 });
@@ -33,7 +34,13 @@ const worker = workerMethods({
 export const model = {
   type: "@swamp/factory/worker-agent",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
+  upgrades: [{
+    toVersion: "2026.12.24.2",
+    description:
+      "work repairs a commit whose checks failed, and budget.attempts covers repairs too; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: workerResources,
   checks: worker.checks,
@@ -41,6 +48,7 @@ export const model = {
     // By name, since the registry lists only methods it can read here.
     open: worker.open,
     work: worker.work,
+    state: worker.state,
     tidy: worker.tidy,
     repin: worker.repin,
   },

@@ -18,10 +18,12 @@ import {
   COST,
   endsFile,
   type Flaw,
+  type RepairFlaw,
   startsFile,
   testWorker,
 } from "./test_worker.ts";
 import {
+  assertRepairConformance,
   assertWorkerConformance,
   type WorkerCase,
 } from "./worker_conformance.ts";
@@ -41,7 +43,7 @@ const worker = (flaw?: Flaw): WorkerCase => ({
 Deno.test("worker@1: a worker built on the shared code passes", () =>
   assertWorkerConformance(worker()));
 
-const FLAWS: Record<Flaw, string> = {
+const FLAWS: Record<Exclude<Flaw, RepairFlaw>, string> = {
   "has no tidy": 'methods: there is no "tidy"',
   "works when opened": "open:",
   "takes any plan": "subject:",
@@ -65,6 +67,30 @@ for (const [flaw, message] of Object.entries(FLAWS)) {
   Deno.test(`worker@1: refuses a worker that ${flaw}`, async () => {
     await assertRejects(
       () => assertWorkerConformance(worker(flaw as Flaw)),
+      Error,
+      message,
+    );
+  });
+}
+
+Deno.test("repair@1: a worker built on the shared code passes", () =>
+  assertRepairConformance(worker()));
+
+const REPAIR_FLAWS: Record<RepairFlaw, string> = {
+  "does not say that it can repair": 'state: there is no "state"',
+  "calls the failed commit done": "repair: it must be one new commit",
+  "repairs without a budget": "budget:",
+  "pays for a repair twice": "crash:",
+  "repairs on half an answer": "clean:",
+  "repairs what somebody else made": "foreign:",
+  "hides a failed repair": "failed:",
+  "goes on after a limit": "limit:",
+};
+
+for (const [flaw, message] of Object.entries(REPAIR_FLAWS)) {
+  Deno.test(`repair@1: refuses a worker that ${flaw}`, async () => {
+    await assertRejects(
+      () => assertRepairConformance(worker(flaw as Flaw)),
       Error,
       message,
     );

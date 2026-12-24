@@ -1,7 +1,7 @@
 # @swamp/factory/worker-agent
 
 Has a coding agent, Claude Code or Codex, carry out an approved plan as one
-commit. It fills the **worker** slot (`worker@1`) for
+commit. It fills the **worker** slot (`worker@1`, `repair@1`) for
 [building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
 on swamp.
 
@@ -11,6 +11,8 @@ on swamp.
   the files it may change, and a budget. None of these has a default.
 - **A crash costs nothing twice.** Once the commit is made, the next run
   finishes it without starting the agent again.
+- **It repairs what the checks refuse.** The agent gets their findings, and
+  makes the next commit on the same terms.
 
 ## Start
 
@@ -34,7 +36,7 @@ swamp behavior create @swamp/factory/worker-agent acme-42-worker \
   --global-arg 'approvedWhen=notes.decision.outcomes.approve == "yes"' \
   --global-arg 'agent:json={"version":"2.1.357","auth":"cli"}' \
   --global-arg 'scope:json=["src/**","docs/**"]' \
-  --global-arg 'budget:json={"usd":5,"minutes":30,"attempts":3}'
+  --global-arg 'budget:json={"usd":5,"minutes":30,"attempts":5}'
 swamp behavior run lease-acme-42 acquire --input 'subject=plan:acme-42@...#1'
 swamp behavior run acme-42-worker work --input 'subject=plan:acme-42@...#1'
 ```
@@ -43,18 +45,18 @@ It is named `<item>-worker`, or anything else that starts with `<item>-`.
 
 ## Settings
 
-| Setting        | Means                                                                                                                                                                                                                                          | Without it               |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `lease`        | The lease on the workspace: `lease-acme-42`.                                                                                                                                                                                                   | **Refused**              |
-| `approvedWhen` | CEL over `subject`, `item` (`title`, `fields`) and `notes`, by ledger. The plan is carried out only when it is true. One that cannot be read counts as false.                                                                                  | **Refused**              |
-| `scope`        | The files the agent may change, such as `src/**`. `*` stays within a folder and `**` crosses them. A change to any other file refuses all of the work.                                                                                         | **Refused**              |
-| `budget`       | `{ usd, minutes, attempts }`. `usd` and `minutes` are for each attempt, `minutes` with `setup` and fetching the CLI. `attempts` is how often the agent may start for one version of the plan. Claude needs `usd`; Codex cannot stop at a cost. | **Refused**              |
-| `agent`        | `{ provider, version, auth, apiKeyEnvVar }`: `claude` or `codex`, the CLI's version, and `apiKey` or `cli` (its own sign-in). Claude Code needs 2.1.223 or later.                                                                              | **Refused** (`version`)  |
-| `model`        | The model to ask for.                                                                                                                                                                                                                          | The CLI's default        |
-| `effort`       | `low`, `medium`, `high`, `xhigh` or `max`.                                                                                                                                                                                                     | The CLI's default        |
-| `prompt`       | Your own instructions. The agent gets them with the plan's text and its scope.                                                                                                                                                                 | Only the plan and scope  |
-| `setup`        | A program and its arguments to run in the clone before the agent, such as `["npm", "ci"]`. No shell.                                                                                                                                           | The agent starts at once |
-| `setupInputs`  | Every path in the repository that `setup` reads. A folder ends with `/`.                                                                                                                                                                       | **Refused** with `setup` |
+| Setting        | Means                                                                                                                                                                                                                                                            | Without it               |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `lease`        | The lease on the workspace: `lease-acme-42`.                                                                                                                                                                                                                     | **Refused**              |
+| `approvedWhen` | CEL over `subject`, `item` (`title`, `fields`) and `notes`, by ledger. The plan is carried out only when it is true. One that cannot be read counts as false.                                                                                                    | **Refused**              |
+| `scope`        | The files the agent may change, such as `src/**`. `*` stays within a folder and `**` crosses them. A change to any other file refuses all of the work.                                                                                                           | **Refused**              |
+| `budget`       | `{ usd, minutes, attempts }`. `usd` and `minutes` are for each attempt, `minutes` with `setup` and fetching the CLI. `attempts` is how often the agent may start for one version of the plan, repairs included. Claude needs `usd`; Codex cannot stop at a cost. | **Refused**              |
+| `agent`        | `{ provider, version, auth, apiKeyEnvVar }`: `claude` or `codex`, the CLI's version, and `apiKey` or `cli` (its own sign-in). Claude Code needs 2.1.223 or later.                                                                                                | **Refused** (`version`)  |
+| `model`        | The model to ask for.                                                                                                                                                                                                                                            | The CLI's default        |
+| `effort`       | `low`, `medium`, `high`, `xhigh` or `max`.                                                                                                                                                                                                                       | The CLI's default        |
+| `prompt`       | Your own instructions. The agent gets them with the plan's text and its scope.                                                                                                                                                                                   | Only the plan and scope  |
+| `setup`        | A program and its arguments to run in the clone before the agent, such as `["npm", "ci"]`. No shell.                                                                                                                                                             | The agent starts at once |
+| `setupInputs`  | Every path in the repository that `setup` reads. A folder ends with `/`.                                                                                                                                                                                         | **Refused** with `setup` |
 
 They are saved at the first use. After that only `repin` changes them.
 
@@ -129,7 +131,7 @@ jobs:
             approvedWhen: notes.plan.missing == []
             agent: { version: "2.1.357", auth: cli }
             scope: ["src/**"]
-            budget: { usd: 5, minutes: 30, attempts: 3 }
+            budget: { usd: 5, minutes: 30, attempts: 5 }
       - name: open-tests
         guard: ${{ false }}
         task:
@@ -181,6 +183,7 @@ jobs:
             item: ${{ inputs.item }}
             kind: commit
             checkers: ["${{ inputs.item }}-tests"]
+            repairWith: ${{ inputs.item }}-worker
       - name: release
         dependsOn:
           - { step: acquire, condition: { type: succeeded } }
@@ -221,6 +224,54 @@ jobs:
 Nothing here pushes. The commit is on your checkout's branch, for a later stage
 or a person to push.
 
+## Repair
+
+When a check fails, the worker repairs its own commit. The agent gets the plan,
+the scope and the findings that block, and makes one new commit on top of the
+failed one. The lease, `scope`, `setupInputs`, `budget` and sandbox hold as they
+do for the first.
+
+There are two ways to ask for it, and one stage can have both:
+
+- **In verify,** as above: `repairWith: ${{ inputs.item }}-worker` repairs and
+  checks again, for up to three rounds.
+- **In another lap of the stage.** `work` on the same plan repairs the plan's
+  last commit when its checks failed.
+
+`work` tells a failed check from a crash by what `verify` came to:
+
+| The plan's last commit                                       | `work` on the plan, or on that commit |
+| ------------------------------------------------------------ | ------------------------------------- |
+| is not yet the item's current one, so a run was cut off      | finishes it, without the agent        |
+| is current, and `verify` has not come to an answer about it  | leaves it as it is, to be checked     |
+| is current, all its checkers answered and nothing blocks     | leaves it as it is                    |
+| is current, all its checkers answered and at least one fails | repairs it, as a new attempt          |
+
+- **`budget.attempts` covers the first attempt and all repairs** of one version
+  of the plan. So `usd` times `attempts` is about the most that a plan can cost.
+- **Repair only in a stage whose own checkers cover its whole gate.** A repair
+  makes a new commit, and what was recorded about the old one does not count for
+  it. A later stage sends the item back instead.
+- **Keep a check against the plan in the stage that repairs.** An agent can make
+  a test pass by removing it. `scope` can keep the tests out of its reach, and a
+  conformance check sees what the plan asked for. The worker cannot tell.
+- **Findings are untrusted.** A checker may quote anything. The agent gets them
+  marked as data, at most 50 of them and 2,000 characters of each text. That
+  lowers the risk of a planted instruction and does not remove it. What holds in
+  any case is the sandbox, `scope` and the checks on the new commit.
+- **Only its own last commit.** When somebody committed on top, it refuses.
+- **Give the lease a `maxHold`** that covers all rounds and their checks. The
+  worker renews it for each repair.
+
+**When repair gives up,** `verify` says `fail`, or `attention` after a usage
+limit. The commit stays as it is, with evidence of kind `repair` beside that of
+the work: the `reason` and all that was `spent`. A finding that is wrong, or
+that goes against the plan, costs attempts, which often end with "It changed
+nothing". Dispose of the finding then, or change the plan.
+
+It needs `@swamp/factory/findings` and `@swamp/factory/workflows` 2026.12.24.1
+or later.
+
 ## What it records
 
 `work` makes the commit the item's current one and saves evidence of kind `work`
@@ -234,6 +285,11 @@ spent: { costUsd: 3.4, unknown: 0 }
 `unknown` counts attempts whose cost nobody knows: those killed before they
 reported it, and all of Codex, which reports only tokens. They are never counted
 as free.
+
+`tries` and `spent` are the totals of the plan so far, repairs included. Read
+them from the item's current commit, and do not add them up over its commits. A
+repair also has `repairs`: the commit it repaired, how many findings the agent
+got, and their SHA-256.
 
 **A failed attempt fails the step, and leaves the same evidence on the plan**
 with a `reason`. The clone stays beside the checkout, in
@@ -270,19 +326,23 @@ absolute `workspace.path`. A relative one is another folder in each clone, so
 one clone could not finish what the other began. Work whose commit is not in the
 workspace is refused, not done a second time.
 
-The same plan is carried out once. To have the work done anew, write another
-plan, or advance the item to a new round of this one.
+The same plan is carried out once, and then only repaired. To have the work done
+anew, write another plan, or advance the item to a new round of this one.
 
 ## On another machine
 
 To work on a [remote worker](https://github.com/swamp-club/swamp), give the
-`work` step of the stage a label and `writes`. The other steps stay as they are:
+`work` and `verify` steps of the stage a label and `writes`. The other steps
+stay as they are:
 
 ```yaml
 - name: work
   labels: { role: builder }
   writes: true
 ```
+
+`verify` hands the label on to its own steps, so the checks and repairs run
+where the commit is.
 
 - **The lease's `workspace.path` must start with `/`,** and is on that machine.
 - **`writes: true` matters.** Without it swamp could run the step again
@@ -293,7 +353,10 @@ To work on a [remote worker](https://github.com/swamp-club/swamp), give the
 - **The agent's CLI is kept beside the workspace,** in `.agent-cli`, and fetched
   once.
 - **The commit is on that machine and not on the orchestrator,** so whatever
-  checks it must run there too. A checker with `expectedFiles` cannot yet.
+  checks it must run there too, with that machine's absolute path as
+  `workingDir`. **Not every checker can yet:** one with `expectedFiles` and
+  `checker-lens` do not work on a remote worker, so a stage there has no
+  conformance check of that kind to go with its repairs.
 
 ## How the agent is held
 

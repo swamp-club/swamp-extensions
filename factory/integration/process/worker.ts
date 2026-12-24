@@ -14,12 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
-import type { ItemContext } from "../../_shared/lib/context.ts";
+import type { ItemContext, WriteContext } from "../../_shared/lib/context.ts";
 import { parseSubject } from "../../_shared/lib/subject.ts";
 
 const Settings = z.object({
   /** It adds a line here each time it works; it does nothing without it. */
   file: z.string().optional(),
+  /** Why it stops, as after a usage limit. It fails each time with it. */
+  stop: z.string().default(""),
 });
 
 /** Stands in for a worker: it changes a file and makes a new version. */
@@ -27,8 +29,32 @@ export const model = {
   type: "@demo/worker",
   version: "2026.12.22.1",
   globalArguments: Settings,
-  resources: {},
+  resources: {
+    state: {
+      description: "Whether it can repair",
+      schema: z.object({ repairs: z.boolean(), stop: z.string() }),
+      lifetime: "infinite" as const,
+      garbageCollection: 5,
+    },
+  },
   methods: {
+    state: {
+      description: "Say that it can repair",
+      kind: "read" as const,
+      arguments: z.object({ subject: z.string().default("") }),
+      execute: async (
+        _args: unknown,
+        context: WriteContext & { globalArgs: Record<string, unknown> },
+      ) => {
+        const { stop } = Settings.parse(context.globalArgs);
+        const state = { repairs: true, stop };
+        return {
+          dataHandles: [
+            await context.writeResource("state", "state-main", state),
+          ],
+        };
+      },
+    },
     work: {
       description: "Fix what blocks",
       arguments: z.object({ subject: z.string() }),
@@ -36,7 +62,11 @@ export const model = {
         args: { subject: string },
         context: ItemContext & { globalArgs: Record<string, unknown> },
       ) => {
-        const { file } = Settings.parse(context.globalArgs);
+        const { file, stop } = Settings.parse(context.globalArgs);
+        if (stop && file) {
+          await Deno.writeTextFile(file, "tried\n", { append: true });
+          throw new Error(stop);
+        }
         if (file) {
           const { kind, id, round } = parseSubject(args.subject);
           await Deno.writeTextFile(file, "fixed\n", { append: true });

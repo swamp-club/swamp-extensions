@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/workflows"
-version: "2026.12.23.2"
+version: "2026.12.24.1"
 license: "AGPL-3.0-or-later"
 description: |
   Workflows for a factory you build on swamp. The first is `verify`: it runs
@@ -8,7 +8,7 @@ description: |
   the result on the item for a gate to read. Its last step says pass, fail or
   attention, when a person should look.
 
-  Give it a behavior that can fix things and it repairs and checks again, for
+  Give it a worker and it has what failed repaired and checks again, for
   at most three rounds. A checker that crashes keeps the gate shut.
 
   See the README for the inputs and an example.

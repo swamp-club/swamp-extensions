@@ -90,9 +90,9 @@ deno task test
 
 A new factory extension's target in `verification/checks.yaml` also triggers on
 `factory/_shared/lib/`. A ledger passes `assertLedgerConformance`, a checker
-`assertCheckerConformance`, a worker `assertWorkerConformance`, a decider
-`assertDeciderConformance` and a factory's process `assertProcessConformance`,
-all in `factory/_shared/testing/`.
+`assertCheckerConformance`, a worker `assertWorkerConformance` and, if it
+repairs, `assertRepairConformance`, a decider `assertDeciderConformance` and a
+factory's process `assertProcessConformance`, all in `factory/_shared/testing/`.
 
 ### Code generation (run from codegen/)
 

@@ -23,8 +23,10 @@ import {
 } from "../slots/worker-agent/testing/stand_in.ts";
 import { type Repo, type Shared, until } from "./harness.ts";
 import {
+  checksFor,
   gitIn,
   kill,
+  outcomeOf,
   readyToWork,
   there,
   withRepo,
@@ -110,20 +112,84 @@ const crashing = (shared: Shared) =>
     });
   }, shared);
 
-Deno.test("two clones: work killed in one is carried on in the other", async () => {
-  const path = await Deno.makeTempDir({ prefix: "factory-shared-" });
-  try {
-    await crashing({ type: "filesystem", path });
-  } finally {
-    await Deno.remove(path, { recursive: true });
-  }
-});
+/** A repair killed in one clone once it is committed, finished in the other. */
+const repairing = (shared: Shared) =>
+  withRepo(async (first) => {
+    const checkout = join(first.dir, "work", ITEM);
+    const { plan } = await readyToWork(first, ITEM, {}, { path: checkout });
+    await checksFor(first, ITEM, 2);
+    const beside = join(first.dir, "work/.agent-cli");
+    await first.clone(async (second) => {
+      await placeAgent(first.dir, `echo 1 >tracked.txt; ${DONE}`);
+      await first.run(WORKER, "work", { subject: plan });
+      const failed = await gitIn(checkout, "rev-parse", "HEAD");
+      const verify = async (repo: Repo) => {
+        const { ok, output } = await repo.verify(
+          ITEM,
+          "commit",
+          [`${ITEM}-tests`],
+        );
+        assertEquals(ok, true, output);
+        return (await outcomeOf(repo, ITEM)).result;
+      };
+      assertEquals(await verify(second), "fail");
 
-for (const { type, source, config } of datastores) {
-  Deno.test(`two clones on ${type}: work killed in one is carried on in the other`, () =>
-    crashing({
-      type,
-      source,
-      config: { ...config, prefix: `worker-${crypto.randomUUID()}` },
-    }));
+      await placeAgent(first.dir, `echo 2 >tracked.txt; ${DONE}`);
+      const run = first.start(
+        ...["behavior", "run", WORKER, "work", "--input", `subject=${plan}`],
+      );
+      const kept = () =>
+        gitIn(
+          checkout,
+          ...["for-each-ref", "--format=%(objectname)", "refs/factory/work"],
+        );
+      const end = Date.now() + 90_000;
+      while (await kept() === failed && Date.now() < end) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      await kill(run);
+      const repaired = await kept();
+      assertEquals(await gitIn(checkout, "rev-parse", `${repaired}^`), failed);
+
+      await placeAgent(beside, "sleep 60");
+      await second.run(WORKER, "work", { subject: plan });
+      assertEquals(
+        [await gitIn(checkout, "rev-parse", "HEAD"), await startsOf(beside)],
+        [repaired, 0],
+      );
+      assertEquals(await verify(first), "pass");
+      for (const repo of [first, second]) {
+        assertEquals(
+          (await repo.data(ITEM, "subject-commit")).digest,
+          repaired,
+        );
+        const work = await workOn(repo, ITEM, "commit");
+        assertEquals(work?.spent, { costUsd: 2 * COST, unknown: 0 });
+      }
+    });
+  }, shared);
+
+const CASES = {
+  "work killed in one is carried on in the other": crashing,
+  "a repair killed in one is finished in the other": repairing,
+};
+
+for (const [name, run] of Object.entries(CASES)) {
+  Deno.test(`two clones: ${name}`, async () => {
+    const path = await Deno.makeTempDir({ prefix: "factory-shared-" });
+    try {
+      await run({ type: "filesystem", path });
+    } finally {
+      await Deno.remove(path, { recursive: true });
+    }
+  });
+
+  for (const { type, source, config } of datastores) {
+    Deno.test(`two clones on ${type}: ${name}`, () =>
+      run({
+        type,
+        source,
+        config: { ...config, prefix: `worker-${crypto.randomUUID()}` },
+      }));
+  }
 }

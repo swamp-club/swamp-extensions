@@ -26,15 +26,16 @@ swamp behavior run acme-42-findings record \
 
 ## Methods
 
-| Method    | What it does                                                                                                                                                        |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `open`    | Gives the ledger its settings. Safe to run again with the ones it has.                                                                                              |
-| `record`  | One verifier's full answer about a subject, in place of its last one from the same source: `verdict` (`pass`, `fail`, `error`, `skipped`), `findings` and `reason`. |
-| `dispose` | Decides about a finding: `accepted`, `wont_fix`, `deferred`, `rejected`, `resolved`, or `open` again. Needs a `reason`.                                             |
-| `summary` | Writes the note again, after something failed.                                                                                                                      |
-| `repin`   | Changes the settings and judges everything by the new ones.                                                                                                         |
-| `outcome` | Reads what some `checkers`, by behavior name, came to for a `subject`: `result` and `why`. See below. Saved as `outcome-main`.                                      |
-| `show`    | Reads every subject with its answers and findings. Saved as `view-main`.                                                                                            |
+| Method     | What it does                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`     | Gives the ledger its settings. Safe to run again with the ones it has.                                                                                              |
+| `record`   | One verifier's full answer about a subject, in place of its last one from the same source: `verdict` (`pass`, `fail`, `error`, `skipped`), `findings` and `reason`. |
+| `dispose`  | Decides about a finding: `accepted`, `wont_fix`, `deferred`, `rejected`, `resolved`, or `open` again. Needs a `reason`.                                             |
+| `summary`  | Writes the note again, after something failed.                                                                                                                      |
+| `repin`    | Changes the settings and judges everything by the new ones.                                                                                                         |
+| `outcome`  | Reads what some `checkers`, by behavior name, came to for a `subject`: `result` and `why`. See below. Saved as `outcome-main`.                                      |
+| `blockers` | What a repair of a `subject` has to fix. See below. Saved as `blockers-main`.                                                                                       |
+| `show`     | Reads every subject with its answers and findings. Saved as `view-main`.                                                                                            |
 
 `record` refuses an answer that contradicts itself: a `fail` with no findings,
 or an `error` or `skipped` with findings or without a reason.
@@ -96,6 +97,17 @@ is for choosing what to do next, not for a gate:
 
 Other verifiers play no part, so a check that belongs to a later stage does not
 change it. For the same reason a `pass` does not promise that a gate opens.
+
+With `attention: "<reason>"` it says `attention` for that reason, whatever the
+checkers came to. A workflow uses it for what no checker can know.
+
+`blockers` is for whoever repairs the subject. It looks at every list of
+`checkers` that `outcome` was asked about for it. Once all of one list have
+answered and they come to `fail`, `blockers` lists every open finding that
+blocks the subject, from any verifier: `verifier`, `rule`, `severity`, `title`,
+`detail` and `location`. For a verifier that says `fail` with nothing that
+blocks, it lists all its open findings. Otherwise the list is empty, so nobody
+repairs on half an answer.
 
 ## What a gate reads
 

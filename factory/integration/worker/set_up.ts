@@ -20,11 +20,16 @@ import {
   newRepository,
 } from "../../_shared/testing/checker_conformance.ts";
 import { withFolder } from "../../_shared/testing/outside_temporary.ts";
-import { VERSION } from "../../slots/worker-agent/testing/stand_in.ts";
+import {
+  DONE,
+  placeAgent,
+  VERSION,
+} from "../../slots/worker-agent/testing/stand_in.ts";
 import { filesOf, Repo, type Shared, until } from "../harness.ts";
 
 export { gitIn };
 export const WORKER = "@swamp/factory/worker-agent";
+const COMMAND = "@swamp/factory/checker-command";
 const FACTORY = fromFileUrl(new URL("../../", import.meta.url));
 
 export const SETTINGS = {
@@ -107,17 +112,52 @@ export async function readyToWork(
   return opened;
 }
 
-/** The evidence of work on a subject of the item's current kind. */
-export async function workOn(repo: Repo, item: string, kind: string) {
+/**
+ * Has the agent write how often it was started, so each time something else,
+ * and gives the item a check that passes from the start `passes` on.
+ */
+export async function countsUp(repo: Repo, item: string, passes: number) {
+  await placeAgent(
+    repo.dir,
+    `wc -c <"$here/starts" | tr -d ' ' >tracked.txt; ${DONE}`,
+  );
+  await checksFor(repo, item, passes);
+}
+
+export async function checksFor(repo: Repo, item: string, passes: number) {
+  await repo.runType("@swamp/factory/findings", "open", `${item}-findings`, {
+    settings: { requiredVerifiers: { commit: ["tests"] } },
+  });
+  await repo.runType(COMMAND, "open", `${item}-tests`, {
+    verifier: "tests",
+    workingDir: join(repo.dir, "work", item),
+    command: ["sh", "-c", `test "$(cat tracked.txt)" -ge ${passes}`],
+  });
+}
+
+/** What the last verify came to. */
+export async function outcomeOf(repo: Repo, item: string) {
+  const { result, why } = await repo.data(`${item}-findings`, "outcome-main");
+  return { result, why: String(why) };
+}
+
+/** The evidence of work, or of its repair, on the item's current subject. */
+export async function workOn(
+  repo: Repo,
+  item: string,
+  kind: string,
+  of = "work",
+) {
   await repo.run(`${item}-evidence`, "show");
   const view = await repo.data(`${item}-evidence`, "view-main") as {
     subjects: {
       subject: string;
-      entries: { data: Record<string, unknown> }[];
+      entries: { kind: string; data: Record<string, unknown> }[];
     }[];
   };
   const { subject } = await repo.data(item, `subject-${kind}`);
-  return view.subjects.find((one) => one.subject === subject)?.entries[0]?.data;
+  return view.subjects.find((one) => one.subject === subject)?.entries
+    .find(({ kind }) => kind === of)?.data;
 }
 
 export const there = (path: string) =>

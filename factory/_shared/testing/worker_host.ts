@@ -15,6 +15,7 @@
 
 import type { RunModelResult } from "../lib/context.ts";
 import { model as evidence } from "../../ledgers/evidence/extensions/models/evidence.ts";
+import { model as findings } from "../../ledgers/findings/extensions/models/findings.ts";
 import { model as lease } from "../../ledgers/lease/extensions/models/lease.ts";
 import { model as plan } from "../../ledgers/plan/extensions/models/plan.ts";
 import { LedgerHost, type LedgerModel } from "./ledger_host.ts";
@@ -30,11 +31,12 @@ export interface WorkerHostOptions {
   readonly term?: number;
 }
 
-/** A worker in memory, with the real plan, lease and evidence of one item. */
+/** A worker in memory, with one item and its real ledgers. */
 export class WorkerHost extends SlotHost {
   readonly plan: LedgerHost;
   readonly lease: LedgerHost;
   readonly evidence: LedgerHost;
+  readonly findings: LedgerHost;
   /** Runs before a call is made, given as `definition.method`. */
   beforeCall: (call: string) => Promise<void> = () => Promise.resolve();
 
@@ -57,7 +59,50 @@ export class WorkerHost extends SlotHost {
         commit: [{ kind: "work", type: model.type, checker: "worker" }],
       },
     });
-    this.ledgers = [this.plan, this.lease, this.evidence];
+    this.findings = ledger(findings, "wi-1-findings", {
+      requiredVerifiers: { plan: [], commit: [] },
+    });
+    this.ledgers = [this.plan, this.lease, this.evidence, this.findings];
+  }
+
+  /**
+   * Has checkers answer about the item's commit, each with its findings or with
+   * none for a pass, and asks what they came to, as `verify` does.
+   */
+  async check(
+    answers: Record<string, Record<string, unknown>[]>,
+    /** Also asked about, and without an answer. */
+    silent: string[] = [],
+  ): Promise<void> {
+    const subject = this.current("commit")!;
+    for (const [verifier, found] of Object.entries(answers)) {
+      const behavior = `wi-1-${verifier}`;
+      this.findings.records.set(behavior, [{
+        name: "run-1",
+        version: 1,
+        modelType: "@test/checker",
+        createdAt: new Date(),
+        attributes: {
+          subject,
+          evidence: { kind: "check_run", name: verifier },
+          verdict: found.length > 0 ? "fail" : "pass",
+          findings: found,
+        },
+      }]);
+      await this.findings.run({
+        method: "record",
+        arguments: { subject, verifier, receipt: { behavior, name: "run-1" } },
+      });
+    }
+    await this.findings.run({
+      method: "outcome",
+      arguments: {
+        subject,
+        checkers: [...Object.keys(answers), ...silent].map((name) =>
+          `wi-1-${name}`
+        ),
+      },
+    });
   }
 
   /** Writes a plan, which becomes the current one, and returns its subject. */
@@ -84,7 +129,7 @@ export class WorkerHost extends SlotHost {
   }
 
   /** The evidence of work on a subject, as its ledger holds it. */
-  async work(subject: string): Promise<
+  async work(subject: string, of = "work"): Promise<
     | { by: Record<string, unknown>; data: Record<string, unknown> }
     | undefined
   > {
@@ -94,7 +139,7 @@ export class WorkerHost extends SlotHost {
     };
     const { entries = [] } =
       view.subjects.find((one) => one.subject === subject) ?? {};
-    return entries.find(({ kind }) => kind === "work");
+    return entries.find(({ kind }) => kind === of);
   }
 
   protected override async call(

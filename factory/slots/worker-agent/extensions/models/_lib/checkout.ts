@@ -350,13 +350,23 @@ export class Checkout {
     name: string,
     commit: string,
     about: Record<string, unknown>,
+    repairs?: string,
   ): Promise<void> {
     const blob = await this.#blob(about);
+    const work = `${REFS}/work/${name}`;
     await this.repository.run(["update-ref", "--stdin"], {
       input: [
         "start",
-        `create ${REFS}/work/${name} ${commit}`,
-        `create ${REFS}/about/${name} ${blob}`,
+        // Fails when another commit was kept meanwhile.
+        ...(repairs
+          ? [
+            `update ${work} ${commit} ${repairs}`,
+            `update ${REFS}/about/${name} ${blob}`,
+          ]
+          : [
+            `create ${work} ${commit}`,
+            `create ${REFS}/about/${name} ${blob}`,
+          ]),
         "commit\n",
       ].join("\n"),
     });

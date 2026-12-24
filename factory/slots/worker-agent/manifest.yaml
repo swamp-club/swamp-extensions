@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/worker-agent"
-version: "2026.12.24.1"
+version: "2026.12.24.2"
 license: "AGPL-3.0-or-later"
 description: |
   Has a coding agent, Claude Code or Codex, carry out an approved plan as one
@@ -11,9 +11,10 @@ description: |
   checkout to the commit. It works only for an approved plan, inside a lease,
   and within a budget of minutes, attempts and, for Claude, money. A run that
   was cut off is finished by the next one, which never pays twice for a commit
-  that was made.
+  that was made. When checks fail, it repairs its own commit from their
+  findings, on the same terms.
 
-  Fills the worker slot (`worker@1`) of a factory you build on swamp. See the
+  Fills the worker slot (`worker@1`, `repair@1`) of a factory you build on swamp. See the
   README for its settings and an example.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
@@ -35,3 +36,4 @@ dependencies:
   - "@swamp/factory/plan"
   - "@swamp/factory/lease"
   - "@swamp/factory/evidence"
+  - "@swamp/factory/findings"

@@ -16,14 +16,14 @@ swamp workflow run @swamp/factory/verify \
   --input 'checkers:json=["acme-42-tests","acme-42-security"]'
 ```
 
-It needs `@swamp/factory/findings` 2026.12.23.1 or later.
+It needs `@swamp/factory/findings` 2026.12.24.1 or later.
 
 | Input        | Means                                                                                      | Without it          |
 | ------------ | ------------------------------------------------------------------------------------------ | ------------------- |
 | `item`       | The item's behavior name. Its ledgers are `<item>-findings` and `<item>-evidence`.         | Refused             |
 | `kind`       | What to check: `plan`, `commit` or your own. The item's current version of it is used.     | Refused             |
 | `checkers`   | The behavior names of the checkers: anything with a `check` method that keeps `checker@1`. | Refused             |
-| `repairWith` | A behavior that fixes what blocks.                                                         | Nothing is repaired |
+| `repairWith` | A worker that fixes what blocks: `acme-42-worker`. See [Repair](#repair).                  | Nothing is repaired |
 
 **The run succeeding does not mean the checks passed.** It means they were
 recorded. Your process decides by reading the item's notes.
@@ -49,11 +49,11 @@ as missing.
 
 The last step, `result`, says what the checkers you gave it came to:
 
-| `result`    | Means                                                                                                      |
-| ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `pass`      | They passed, and nothing they found blocks.                                                                |
-| `fail`      | They all ran, and one of them failed or found something that blocks.                                       |
-| `attention` | A person should look: one crashed, could not run, or is required and skipped; or there was nothing to run. |
+| `result`    | Means                                                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `pass`      | They passed, and nothing they found blocks.                                                                                       |
+| `fail`      | They all ran, and one of them failed or found something that blocks.                                                              |
+| `attention` | A person should look: one crashed, could not run, or is required and skipped; or there was nothing to run; or repair had to stop. |
 
 `why` says it in words. A stage that runs verify as a step chooses from it:
 
@@ -84,18 +84,37 @@ block. Keep the rule itself in your process.
 
 ### Repair
 
-With `repairWith`, what these checkers found is repaired and they all check
-again, for at most three rounds. A round runs only when they come to `fail`, by
-the table above: when one crashed or could not run, that is not for a worker to
-fix. Each checker runs once when all is clean.
+With `repairWith: <item>-worker`, what these checkers found is repaired and they
+all check again, for at most three rounds. A round runs only when they come to
+`fail`, by the table above: when one crashed or could not run, that is not for a
+worker to fix. Each checker runs once when all is clean.
 
-Checks that belong to another stage play no part, so if tests and conformance
-both judge the commit in stages of their own, repair works in each.
+**Repair only in a stage whose own checkers cover its whole gate.** A repair
+makes a new version, and nothing recorded about the old one counts for it. In a
+later stage `verify` could pass while the gate waits for checks that will never
+run on the new version. Such a stage sends the item back instead. Keep a check
+against the plan in the stage that repairs, since a repair can make a test pass
+by removing it.
 
-The behavior needs a `work` method that takes a `subject`, fixes what the
-findings ledger says about it, and calls the item's `advance` for the new
-version. If it fails, the run fails too, so your stage can put a person on it.
-If it makes no new version, the same one is checked again.
+- **A repair that fails does not fail the run.** Its step shows as failed, the
+  next round tries again, and `result` says `fail`. So read `result`, and not
+  only whether the run succeeded.
+- **A usage limit ends the repairs.** `result` is `attention`, and `why` has the
+  agent's message.
+- **A `repairWith` that cannot repair stops everything before a checker runs.**
+  `result` is `attention`, and `why` says
+  `repairWith names no worker: <the name>`.
+- **On a remote worker,** give the step that runs `verify` its labels and
+  `writes: true`. The checks and repairs then run there.
 
-This is provisional: when the worker slot (`worker@1`) is ready, `repairWith`
-will take what fills it.
+[`worker-agent`](../slots/worker-agent/README.md#repair) can repair a commit.
+For anything else, give a behavior two methods:
+
+- `work` takes a `subject`, fixes what the findings ledger's `blockers` lists
+  for it, and calls the item's `advance` for the new version. If it makes none,
+  the same version is checked again.
+- `state` takes an optional `subject`, and answers with `repairs: true` and
+  `stop`: why no other attempt should start just now for that subject, or `""`.
+
+A worker of your own passes `assertRepairConformance` (`repair@1`) in
+`_shared/testing/`.

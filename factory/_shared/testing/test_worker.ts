@@ -18,6 +18,7 @@ import {
   BudgetSettings,
   type Job,
   type Outcome,
+  type Repair,
   type WorkerContext,
   workerMethods,
   workerResources,
@@ -27,7 +28,7 @@ import { parseSubject, subjectKey } from "../lib/subject.ts";
 import { gitIn } from "./checker_conformance.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
-/** One way each for a worker to break `worker@1`. */
+/** One way each for a worker to break `worker@1` or, at the end, `repair@1`. */
 export type Flaw =
   | "has no tidy"
   | "works when opened"
@@ -45,7 +46,17 @@ export type Flaw =
   | "calls a failure done"
   | "counts no attempts"
   | "forgets what swamp lost"
-  | "follows the settings of each run";
+  | "follows the settings of each run"
+  | RepairFlaw;
+export type RepairFlaw =
+  | "does not say that it can repair"
+  | "calls the failed commit done"
+  | "repairs without a budget"
+  | "pays for a repair twice"
+  | "repairs on half an answer"
+  | "repairs what somebody else made"
+  | "hides a failed repair"
+  | "goes on after a limit";
 
 const Settings = z.object({
   ...WorkerSettings,
@@ -62,34 +73,60 @@ export const startsFile = (repoDir: string) => `${repoDir}/starts`;
 const countOf = async (dir: string, subject: string) =>
   `${dir}/.git/started-${await subjectKey(parseSubject(subject))}`;
 
+const refOf = async (subject: string) =>
+  `refs/factory/work/${await subjectKey(parseSubject(subject))}`;
+const repairedFile = async (dir: string, subject: string) =>
+  `${await countOf(dir, subject)}-repaired`;
+
+/** The kept commit for a plan, and what it repairs. */
+async function madeIn(dir: string, subject: string, flaw?: Flaw) {
+  const commit = await gitIn(
+    dir,
+    ...["for-each-ref", "--format=%(objectname)", await refOf(subject)],
+  );
+  const head = await gitIn(dir, "rev-parse", "HEAD");
+  if (flaw === "repairs what somebody else made" && head !== commit) {
+    return { commit: head };
+  }
+  if (!commit) return undefined;
+  const text = await Deno.readTextFile(await repairedFile(dir, subject))
+    .catch(() => undefined);
+  const about: Repair["about"] | undefined = text && JSON.parse(text);
+  return { commit, ...(about ? { repairs: about.commit, about } : {}) };
+}
+
 function performer(flaw?: Flaw) {
   return async (
     job: Job<Settings>,
     context: WorkerContext,
   ): Promise<Outcome> => {
     const { workspace: dir } = job;
-    const ref = `refs/factory/work/${await subjectKey(
-      parseSubject(job.subject),
-    )}`;
+    const { repair } = job;
     const paths = ["tracked.txt"];
-    const kept = await gitIn(
-      dir,
-      "for-each-ref",
-      "--format=%(objectname)",
-      ref,
-    );
-    if (kept && flaw !== "does it all again") {
+    const made = await madeIn(dir, job.subject);
+    const kept = made?.commit;
+    if (
+      kept && flaw !== "does it all again" &&
+      (!repair || flaw === "calls the failed commit done")
+    ) {
       return {
         ran: false,
         done: {
           commit: kept,
           parent: await gitIn(dir, "rev-parse", `${kept}^`),
           paths,
+          ...(made.about ? { repairs: made.about } : {}),
         },
-        earlier: { attempt: 1, usage: { costUsd: COST } },
+        earlier: {
+          attempt: made.about ? 2 : 1,
+          usage: { costUsd: COST },
+        },
       };
     }
-    if (flaw !== "counts no attempts") await job.requireStart();
+    if (
+      flaw !== "counts no attempts" &&
+      !(repair && flaw === "repairs without a budget")
+    ) await job.requireStart();
     if (
       flaw !== "commits what somebody left" &&
       await gitIn(dir, "status", "--porcelain")
@@ -104,6 +141,13 @@ function performer(flaw?: Flaw) {
     const ends = await Deno.readTextFile(endsFile(repoDir!));
     if (ends === "fails" && flaw !== "calls a failure done") {
       return { ...used, failed: "It could not" };
+    }
+    if (ends === "limited") {
+      return {
+        ...used,
+        failed: "Too much today",
+        limited: flaw !== "goes on after a limit",
+      };
     }
     if (flaw !== "commits after it lost the lease") {
       try {
@@ -120,8 +164,15 @@ function performer(flaw?: Flaw) {
     await gitIn(dir, "add", ".");
     await gitIn(dir, "commit", "--quiet", "--no-gpg-sign", "-m", "work");
     const commit = await gitIn(dir, "rev-parse", "HEAD");
-    await gitIn(dir, "update-ref", ref, commit);
-    return { ...used, done: { commit, parent, paths } };
+    if (repair) {
+      await Deno.writeTextFile(
+        await repairedFile(dir, job.subject),
+        JSON.stringify(repair.about),
+      );
+    }
+    await gitIn(dir, "update-ref", await refOf(job.subject), commit);
+    const repairs = repair ? { repairs: repair.about } : {};
+    return { ...used, done: { commit, parent, paths, ...repairs } };
   };
 }
 
@@ -147,6 +198,7 @@ export function testWorker(flaw?: Flaw): LedgerModel {
       flaw === "forgets what swamp lost" ? 0 : Number(
         await Deno.readTextFile(await countOf(dir, subject)).catch(() => 0),
       ),
+    made: (dir, subject) => madeIn(dir, subject, flaw),
     perform: performer(flaw),
     tidy: () => Promise.resolve(),
   });
@@ -166,6 +218,63 @@ export function testWorker(flaw?: Flaw): LedgerModel {
     }
   };
   switch (flaw) {
+    case "does not say that it can repair":
+      delete model.methods.state;
+      break;
+    case "pays for a repair twice":
+      // It takes the commit back when the item does not hear of it.
+      wrap(["work"], (context) => ({
+        ...context,
+        runModel: async (options) => {
+          const result = await context.runModel!(options);
+          if (options.method === "advance" && !result.ok) {
+            const dir = `${context.repoDir}/work/wi-1`;
+            await gitIn(dir, "reset", "--quiet", "--hard", "HEAD^");
+            const ref = await refOf(await currentPlan(context));
+            await gitIn(dir, "update-ref", ref, "HEAD");
+          }
+          return result;
+        },
+      }));
+      break;
+    case "repairs on half an answer":
+      wrap(["work"], (context) => ({
+        ...context,
+        runModel: (options) =>
+          options.method === "blockers"
+            ? Promise.resolve({
+              ok: true,
+              resources: [{
+                name: "blockers-main",
+                attributes: { blockers: [{ title: "Something" }] },
+              }],
+            })
+            : context.runModel!(options),
+      }));
+      break;
+    case "hides a failed repair":
+      // As evidence of the work, in the place of the one that was good.
+      wrap(["work"], (context) => ({
+        ...context,
+        writeResource: (spec, name, data) =>
+          context.writeResource(
+            spec,
+            name,
+            name.startsWith("repair-")
+              ? { ...data, evidence: { kind: "work" } }
+              : data,
+          ),
+        runModel: (options) =>
+          context.runModel!(
+            options.arguments?.kind === "repair"
+              ? {
+                ...options,
+                arguments: { ...options.arguments, kind: "work" },
+              }
+              : options,
+          ),
+      }));
+      break;
     case "has no tidy":
       delete model.methods.tidy;
       break;

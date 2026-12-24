@@ -22,6 +22,8 @@ import { withFolder } from "./outside_temporary.ts";
 import { assertPinned } from "./pinned.ts";
 import { WorkerHost, type WorkerHostOptions } from "./worker_host.ts";
 
+type Ends = "works" | "fails" | "limited";
+
 export interface WorkerCase {
   readonly model: LedgerModel;
   /**
@@ -38,9 +40,10 @@ export interface WorkerCase {
   ): Record<string, unknown>;
   /**
    * Has whatever does the work, in this swamp repository, do one of these:
-   * change `tracked.txt`, or fail after it started.
+   * change `tracked.txt` into something new each time, fail after it started,
+   * or be stopped by a usage limit after it started.
    */
-  prepare(repoDir: string, ends: "works" | "fails"): Promise<void>;
+  prepare(repoDir: string, ends: Ends): Promise<void>;
   /** How often something that costs was started in this swamp repository. */
   starts(repoDir: string): Promise<number>;
   /** What one start costs. */
@@ -53,28 +56,28 @@ const COMMON = {
   budget: { minutes: 5, attempts: 2 },
 };
 
-/**
- * `worker@1`: everything a filler of the worker slot must do, run in memory
- * against the real item, plan, lease and evidence. It needs git.
- */
-export async function assertWorkerConformance(test: WorkerCase): Promise<void> {
-  const { model } = test;
+interface It {
+  host: WorkerHost;
+  subject: string;
+  checkout: string;
+  first: string;
+  head(): Promise<string>;
+  starts(): Promise<number>;
+  /** Has the next ones end so. */
+  ends(how: Ends): Promise<void>;
+  tries(
+    method: string,
+    args?: Record<string, unknown>,
+  ): Promise<string | undefined>;
+  untouched(rule: string): Promise<void>;
+}
 
-  /** A worker with an approved plan, a held lease and a new checkout. */
-  const withWorker = (
-    ends: "works" | "fails",
-    run: (it: {
-      host: WorkerHost;
-      subject: string;
-      checkout: string;
-      first: string;
-      head(): Promise<string>;
-      starts(): Promise<number>;
-      tries(method: string, args?: Record<string, unknown>): Promise<
-        string | undefined
-      >;
-      untouched(rule: string): Promise<void>;
-    }) => Promise<void>,
+/** A worker with an approved plan, a held lease and a new checkout. */
+function workers(test: WorkerCase) {
+  const { model } = test;
+  return (
+    ends: Ends,
+    run: (it: It) => Promise<void>,
     { common = {}, held = true, ...options }: {
       common?: Partial<typeof COMMON>;
       held?: boolean;
@@ -97,6 +100,7 @@ export async function assertWorkerConformance(test: WorkerCase): Promise<void> {
         first,
         head,
         starts: () => test.starts(repoDir),
+        ends: (how) => test.prepare(repoDir, how),
         tries: async (method, args = { subject }) => {
           try {
             await host.run(method, args);
@@ -118,6 +122,23 @@ export async function assertWorkerConformance(test: WorkerCase): Promise<void> {
         },
       });
     });
+}
+
+/** What a kill can cost: on a bucket, all that the run had saved. */
+const loseRecords = ({ records }: WorkerHost) => {
+  for (const name of [...records.keys()]) {
+    if (name !== SETTINGS_NAME) records.delete(name);
+  }
+};
+
+/**
+ * `worker@1`: everything a filler of the worker slot must do, run in memory
+ * against the real item, plan, lease and evidence. It needs git.
+ */
+export async function assertWorkerConformance(test: WorkerCase): Promise<void> {
+  const { model } = test;
+
+  const withWorker = workers(test);
 
   for (
     const method of ["open", "work", "tidy", "repin"]
@@ -305,13 +326,6 @@ export async function assertWorkerConformance(test: WorkerCase): Promise<void> {
     await host.run("tidy");
   });
 
-  /** What a kill can cost: on a bucket, all that the run had saved. */
-  const loseRecords = ({ records }: WorkerHost) => {
-    for (const name of [...records.keys()]) {
-      if (name !== SETTINGS_NAME) records.delete(name);
-    }
-  };
-
   // killed: an attempt counts, also when swamp lost what it had saved.
   await withWorker("fails", async (it) => {
     assert(await it.tries("work"), "failed: work that failed must throw");
@@ -400,5 +414,236 @@ export async function assertWorkerConformance(test: WorkerCase): Promise<void> {
       await it.head(),
       "remote: the commit must be the item's current one",
     );
+  });
+}
+
+const BROKEN = {
+  severity: "high",
+  title: "It is broken",
+  location: { path: "tracked.txt", line: 1 },
+};
+
+/**
+ * `repair@1`: what `verify` can be given as `repairWith` when it is a worker.
+ * It says what `worker@1` leaves open: what `work` does once checks failed.
+ */
+export async function assertRepairConformance(test: WorkerCase): Promise<void> {
+  const withWorker = workers(test);
+  const spent = (n: number) =>
+    test.costUsd === undefined
+      ? { costUsd: 0, unknown: n }
+      : { costUsd: n * test.costUsd, unknown: 0 };
+  const budget = (attempts: number) => ({
+    common: { budget: { minutes: 5, attempts } },
+  });
+  /** A worker whose first commit is made. */
+  const withCommit = (
+    attempts: number,
+    run: (it: It & { made: string; commit: string }) => Promise<void>,
+  ) =>
+    withWorker("works", async (it) => {
+      assertEquals(await it.tries("work"), undefined);
+      const made = it.host.current("commit")!;
+      await run({ ...it, made, commit: parseSubject(made).digest });
+    }, budget(attempts));
+
+  // state: verify asks this before any check runs.
+  assert(test.model.methods.state, 'state: there is no "state"');
+
+  // repair: a failed check leads to a new commit, by the plan or the commit.
+  for (const by of ["plan", "commit"]) {
+    await withCommit(2, async (it) => {
+      const { host, made, commit, checkout } = it;
+      const args = { subject: by === "plan" ? it.subject : made };
+      const text = () => Deno.readTextFile(`${checkout}/tracked.txt`);
+      const before = await text();
+      await host.check({ tests: [] });
+      assertEquals(await it.tries("work", args), undefined);
+      assertEquals(
+        [await it.starts(), host.current("commit")],
+        [1, made],
+        "clean: with nothing to repair, it must start nothing",
+      );
+
+      await host.check({ tests: [BROKEN] });
+      assertEquals(
+        await it.tries("work", args),
+        undefined,
+        "repair: a commit whose checks failed must be repaired",
+      );
+      const next = host.current("commit")!;
+      const { digest } = parseSubject(next);
+      assertEquals(
+        [
+          await it.starts(),
+          await gitIn(checkout, "log", "--format=%H"),
+          await gitIn(checkout, "status", "--porcelain"),
+          await text() !== before,
+        ],
+        [2, `${digest}\n${commit}\n${it.first}`, "", true],
+        "repair: it must be one new commit on top of the failed one",
+      );
+      const { data } = await host.work(next) ?? {};
+      assertEquals(
+        [
+          data?.outcome,
+          data?.plan,
+          (data?.repairs as { commit?: string })?.commit,
+          data?.spent,
+        ],
+        ["committed", it.subject, commit, spent(2)],
+        "repair: its evidence must name the plan, what it repairs and all that was spent",
+      );
+      // Its own checks have not run yet.
+      assertEquals(await it.tries("work", args), undefined);
+      assertEquals(
+        [await it.starts(), host.current("commit")],
+        [2, next],
+        "repair: the same call again must start nothing",
+      );
+
+      // budget: one for the plan, whatever its attempts are for.
+      await host.check({ tests: [BROKEN] });
+      assert(
+        await it.tries("work"),
+        "budget: a repair beyond budget.attempts must be refused",
+      );
+      assertEquals(
+        [await it.starts(), await it.head()],
+        [2, digest],
+        "budget: a repair beyond budget.attempts must start nothing",
+      );
+    });
+  }
+
+  // half: nothing is repaired before every checker has answered.
+  await withCommit(2, async (it) => {
+    await it.host.check({ tests: [BROKEN] }, ["lint"]);
+    assertEquals(await it.tries("work"), undefined);
+    assertEquals(
+      [await it.starts(), it.host.current("commit")],
+      [1, it.made],
+      "half: with a checker that has not answered, it must start nothing",
+    );
+  });
+
+  // crash: a repair that was cut off after its commit is not paid for twice.
+  for (
+    const { cut, lost, by } of ["wi-1.advance", "wi-1-evidence.record"]
+      .flatMap((cut) =>
+        ["plan", "commit"].flatMap((by) => [
+          { cut, by, lost: false },
+          { cut, by, lost: true },
+        ])
+      )
+  ) {
+    await withCommit(2, async (it) => {
+      const { host, made } = it;
+      const args = { subject: by === "plan" ? it.subject : made };
+      await host.check({ tests: [BROKEN] });
+      host.refuseOnce.add(cut);
+      assert(
+        await it.tries("work", args),
+        `crash: a refused ${cut} must throw`,
+      );
+      if (lost) loseRecords(host);
+      assertEquals(
+        await it.tries("work", args),
+        undefined,
+        "crash: the next one must finish the repair",
+      );
+      const next = host.current("commit")!;
+      assertEquals(
+        [
+          await it.starts(),
+          await gitIn(it.checkout, "rev-parse", "HEAD^"),
+          await it.head(),
+        ],
+        [2, it.commit, parseSubject(next).digest],
+        "crash: it must be the same commit, and nothing started again",
+      );
+      assertEquals(
+        (await host.work(next))?.data.outcome,
+        "committed",
+        "crash: there must be evidence of it",
+      );
+    });
+  }
+
+  // foreign: it goes on only from its own newest commit, whatever swamp knows.
+  for (const lost of [false, true]) {
+    await withCommit(3, async (it) => {
+      const { host, checkout } = it;
+      if (lost) loseRecords(host);
+      await Deno.writeTextFile(`${checkout}/tracked.txt`, "somebody\n");
+      await gitIn(checkout, "add", ".");
+      await gitIn(checkout, "commit", "--quiet", "--no-gpg-sign", "-m", "mine");
+      const theirs = await it.head();
+      await host.item.advance("commit", theirs);
+      const subject = host.current("commit")!;
+      await host.check({ tests: [BROKEN] });
+      assert(
+        await it.tries("work", { subject }),
+        "foreign: a commit somebody else made must be refused",
+      );
+      assertEquals(
+        [await it.starts(), await it.head()],
+        [1, theirs],
+        "foreign: a refusal must cost nothing and change nothing",
+      );
+    });
+  }
+
+  // failed: it says why on the commit, beside the evidence of the work.
+  for (const ends of ["fails", "limited"] as const) {
+    await withCommit(3, async (it) => {
+      const { host, made } = it;
+      await host.check({ tests: [BROKEN] });
+      await it.ends(ends);
+      const stop = async () => {
+        await host.run("state", { subject: made });
+        const { repairs, stop } = host.records.get("state-main")!.attributes;
+        assertEquals(repairs, true, "state: it must say that it repairs");
+        return stop;
+      };
+      assertEquals(await stop(), "", "state: nothing has stopped it yet");
+      assert(
+        await it.tries("work", { subject: made }),
+        "failed: a repair that failed must throw",
+      );
+      assertEquals(
+        [
+          await it.head(),
+          host.current("commit"),
+          (await host.work(made))?.data.outcome,
+        ],
+        [it.commit, made, "committed"],
+        "failed: the commit and the evidence of the work must stay",
+      );
+      const { data } = await host.work(made, "repair") ?? {};
+      assertEquals(
+        [data?.outcome, data?.spent],
+        ["failed", spent(2)],
+        "failed: there must be evidence of the repair, and of what it cost",
+      );
+      assert(data?.reason, "failed: it must say why");
+      assertEquals(
+        await stop() !== "",
+        ends === "limited",
+        "limit: state must say so after a usage limit, and only then",
+      );
+    });
+  }
+
+  // remote: as in `worker@1`.
+  await withCommit(2, async (it) => {
+    it.host.remote = true;
+    await it.host.check({ tests: [BROKEN] });
+    assertEquals(
+      await it.tries("work"),
+      undefined,
+      "remote: it must repair where answers name only a record's version",
+    );
+    assertEquals(await it.starts(), 2, "remote: it must repair");
   });
 }

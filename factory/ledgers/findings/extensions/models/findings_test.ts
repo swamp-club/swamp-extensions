@@ -812,3 +812,63 @@ Deno.test("findings: outcome is about the checkers it names, and no others", asy
   await ranBy(host, subject, "wi-1-later", fail);
   assertEquals((await outcome(subject, tests))[0], "pass");
 });
+
+Deno.test("findings: blockers lists what to repair, once all that were asked have answered", async () => {
+  const { item, host } = setUp({
+    requiredVerifiers: { plan: [{ name: "tests", type: CHECKER }] },
+  });
+  const [tests, lint] = ["wi-1-tests", "wi-1-lint"];
+  const subject = await item.advance("plan", "a");
+  const ask = (attention = "") =>
+    host.run({
+      method: "outcome",
+      arguments: { subject, checkers: [tests, lint], attention },
+    });
+  const blockers = async () => {
+    await host.run({ method: "blockers", arguments: { subject } });
+    const { result, blockers } = host.data.get("blockers-main")!;
+    return [result, (blockers as { title: string }[]).map((b) => b.title)];
+  };
+  await ranBy(host, subject, tests, { verdict: "fail", findings: [bug, nit] });
+  // Nobody said yet who has to answer.
+  assertEquals(await blockers(), ["attention", []]);
+  await ask();
+  // One has not answered.
+  assertEquals(await blockers(), ["attention", []]);
+  await ranBy(host, subject, lint, { verdict: "pass" });
+  assertEquals(await blockers(), ["fail", [bug.title]]);
+
+  // A reason from outside changes what a stage is told, and nothing else.
+  await ask("no money");
+  const { result, why } = host.data.get("outcome-main")!;
+  assertEquals([result, why], [
+    "attention",
+    "no money; wi-1-tests found 1 blocking",
+  ]);
+  assertEquals(await blockers(), ["fail", [bug.title]]);
+
+  // A fail without a blocker is still to be repaired.
+  await ranBy(host, subject, tests, { verdict: "fail", findings: [nit] });
+  assertEquals(await blockers(), ["fail", [nit.title]]);
+
+  // Another stage asks about its own checker, before and after it answers.
+  const later = "wi-1-later";
+  const askLater = () =>
+    host.run({
+      method: "outcome",
+      arguments: { subject, checkers: [later] },
+    });
+  await askLater();
+  assertEquals(await blockers(), ["fail", [nit.title]]);
+  await ranBy(host, subject, later, { verdict: "pass" });
+  await askLater();
+  assertEquals(await blockers(), ["fail", [nit.title]]);
+
+  await ranBy(host, subject, tests, { verdict: "pass" });
+  assertEquals(await blockers(), ["pass", []]);
+});
+
+Deno.test("findings: outcome takes the ledger's lock, since it keeps what blockers goes by", () => {
+  // Swamp runs a read without the lock, and two at once then lose a list.
+  assertEquals("kind" in model.methods.outcome, false);
+});

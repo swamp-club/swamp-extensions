@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { Repo } from "./harness.ts";
 
@@ -33,7 +33,7 @@ interface Case {
   /** How many repairs `two` needs before it passes. */
   readonly needs?: number;
   readonly checkers?: string[];
-  readonly worker?: "works" | "idle" | "missing";
+  readonly worker?: "works" | "idle" | "missing" | "limited" | "a checker";
 }
 
 /** Runs verify on a plan of its own and says how it ended. */
@@ -62,12 +62,18 @@ async function verify(repo: Repo, item: string, options: Case) {
     });
   }
   await repo.create("@demo/crash", `${item}-crash`);
-  if (worker && worker !== "missing") {
-    await repo.create(
-      "@demo/worker",
-      `${item}-worker`,
-      worker === "works" ? { file: work } : {},
-    );
+  const tried = join(repo.dir, `${item}.tried`);
+  await Deno.writeTextFile(tried, "");
+  if (worker === "a checker") {
+    await repo.create(COMMAND, `${item}-worker`, {
+      verifier: "worker",
+      command: ["true"],
+    });
+  } else if (worker && worker !== "missing") {
+    await repo.create("@demo/worker", `${item}-worker`, {
+      ...(worker === "works" ? { file: work } : {}),
+      ...(worker === "limited" ? { file: tried, stop: "no more today" } : {}),
+    });
   }
   const { ok, output } = await repo.verify(
     item,
@@ -82,7 +88,7 @@ async function verify(repo: Repo, item: string, options: Case) {
   );
   const { missing } = await repo.summary(item, "evidence", "plan");
   const { round } = await repo.data(item, "subject-plan");
-  const { result } = await repo.data(`${item}-findings`, "outcome-main");
+  const { result, why } = await repo.data(`${item}-findings`, "outcome-main");
   return {
     result: {
       ok,
@@ -97,6 +103,10 @@ async function verify(repo: Repo, item: string, options: Case) {
         (await Deno.readTextFile(runs)).split("\n").filter((l) => l === "one")
           .length,
     },
+    why: String(why),
+    tried: (await Deno.readTextFile(tried)).length > 0
+      ? (await Deno.readTextFile(tried)).trim().split("\n").length
+      : 0,
     output,
   };
 }
@@ -110,6 +120,22 @@ const CLEAN = {
   round: 1,
   result: "pass",
   runs: 1,
+};
+
+/** Nothing ran, and a person should look. */
+const NOBODY = {
+  ...CLEAN,
+  missingVerifiers: 2,
+  unproven: 1,
+  result: "attention",
+  runs: 0,
+};
+
+/** What `why` must say, by the kind of worker. */
+const WHY: Record<string, string> = {
+  missing: "repairWith names no worker: ",
+  "a checker": "repairWith names no worker: ",
+  limited: "no more today",
 };
 
 const CASES: Record<string, [Case, typeof CLEAN]> = {
@@ -153,9 +179,17 @@ const CASES: Record<string, [Case, typeof CLEAN]> = {
       runs: 0,
     },
   ],
-  "a broken worker fails the run, and the notes are still written": [
+  "a repairer that does not exist stops it before any check": [
     { needs: 1, worker: "missing" },
-    { ...CLEAN, ok: false, blocking: 1, result: "fail" },
+    NOBODY,
+  ],
+  "so does one that cannot repair": [
+    { needs: 1, worker: "a checker" },
+    NOBODY,
+  ],
+  "a usage limit stops it after one try": [
+    { needs: 1, worker: "limited" },
+    { ...CLEAN, blocking: 1, result: "attention" },
   ],
 };
 
@@ -167,11 +201,16 @@ Deno.test("verify on real swamp", async (t) => {
         verify(repo, `demo-v${i}`, options)
       ),
     );
-    for (const [i, [name, [, expected]]] of Object.entries(CASES).entries()) {
+    for (
+      const [i, [name, [options, expected]]] of Object.entries(CASES).entries()
+    ) {
       await t.step(name, () => {
         const outcome = ended[i];
         if (outcome.status === "rejected") throw outcome.reason;
-        assertEquals(outcome.value.result, expected, outcome.value.output);
+        const { result, why, tried, output } = outcome.value;
+        assertEquals(result, expected, output);
+        assertStringIncludes(why, WHY[options.worker ?? ""] ?? "");
+        assertEquals(tried, options.worker === "limited" ? 1 : 0);
       });
     }
   });

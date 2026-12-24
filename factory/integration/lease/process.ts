@@ -17,6 +17,9 @@ import { z } from "npm:zod@4.6.7";
 
 const states = ["new", "working", "done"];
 
+const summary = (name: string) => `self.data["${name}"].attributes.summary`;
+const [found, proven] = ["note-findings-commit", "note-evidence-commit"];
+
 /** The smallest process that an item with a lease can have. */
 export const extension = {
   type: "@swamp/factory/item",
@@ -30,9 +33,29 @@ export const extension = {
       note: { from: ["working"] },
       acme_hang: { from: ["working"] },
       acme_reject: { from: ["working"], to: "done" },
+      acme_accept: {
+        from: ["working"],
+        to: "done",
+        requires: {
+          when: "${{ " + [found, proven].flatMap((name) => [
+            `self.data["${name}"] != null`,
+            `self.data["${name}"].attributes.current`,
+          ]).concat(
+            `${summary(found)}.blocking == 0`,
+            `${summary(found)}.missingVerifiers == 0`,
+            `size(${summary(proven)}.missing) == 0`,
+          ).join(" && ") + " }}",
+          message: "The commit needs clean checks.",
+        },
+      },
     },
   },
   methods: [{
+    acme_accept: {
+      description: "The work is good",
+      arguments: z.object({}),
+      execute: () => Promise.resolve({ dataHandles: [] }),
+    },
     acme_reject: {
       description: "Nobody wants it any more",
       arguments: z.object({}),

@@ -20,8 +20,8 @@ inputs:
       type: string
       default: ""
       description: >-
-        A behavior whose work method fixes what blocks and advances the item.
-        Nothing is repaired without it
+        A worker, or another behavior with its work and state methods, that
+        fixes what blocks and advances the item. Nothing is repaired without it
   required: [item, kind, checkers]
 # Swamp workflows have no loops, so the three repair rounds are written out. A
 # repair and its new checks share a job on purpose: a job whose only step was
@@ -32,11 +32,24 @@ inputs:
 # ledger what these checkers came to, and what follows reads those steps' own
 # outputs. `data.latest` can lag behind what this run just wrote.
 #
+# A repair that fails does not fail the run: the next round tries again, and the
+# result tells what these checkers came to. Two things make it `attention`: a
+# `repairWith` that does not say it can repair, which stops everything before a
+# checker runs, and a repairer that ran into a usage limit, since another start
+# would as well.
+#
 # `guard: ${{ false }}` never skips. It says that the step is safe to run again,
 # so a run a crash cut off can be recovered, and `swamp serve` continues it.
 jobs:
   - name: check
     steps:
+      - name: repairer
+        allowFailure: true
+        guard: ${{ inputs.repairWith == '' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.repairWith }}
+          methodName: state
       - name: look-0
         guard: ${{ false }}
         task:
@@ -47,12 +60,14 @@ jobs:
         dependsOn:
           - step: look-0
             condition: { type: succeeded }
+          - step: repairer
+            condition: { type: always }
         forEach:
           item: checker
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
-        guard: ${{ false }}
+        guard: ${{ inputs.repairWith != '' && !steps[?'repairer'].outputs.repairs.orValue(false) }}
         task:
           type: behavior
           behavior: ${{ self.checker }}
@@ -86,13 +101,26 @@ jobs:
         dependsOn:
           - step: outcome-1
             condition: { type: succeeded }
-        # A guard says when to skip: with nobody to repair, or unless these
-        # checkers all ran and one of them failed.
-        guard: ${{ inputs.repairWith == '' || steps['outcome-1'].outputs.result != 'fail' }}
+        allowFailure: true
+        # A guard says when to skip: with nobody to repair, unless these
+        # checkers all ran and one of them failed, or after a usage limit.
+        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-1'].outputs.result != 'fail' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
           methodName: work
+          inputs:
+            subject: ${{ steps['look-1'].outputs.subjects[?inputs.kind].orValue('') }}
+      - name: stopped-1
+        dependsOn:
+          - step: repair-1
+            condition: { type: failed }
+        allowFailure: true
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.repairWith }}
+          methodName: state
           inputs:
             subject: ${{ steps['look-1'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: repaired-1
@@ -147,13 +175,26 @@ jobs:
         dependsOn:
           - step: outcome-2
             condition: { type: succeeded }
-        # A guard says when to skip: with nobody to repair, or unless these
-        # checkers all ran and one of them failed.
-        guard: ${{ inputs.repairWith == '' || steps['outcome-2'].outputs.result != 'fail' }}
+        allowFailure: true
+        # A guard says when to skip: with nobody to repair, unless these
+        # checkers all ran and one of them failed, or after a usage limit.
+        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-2'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
           methodName: work
+          inputs:
+            subject: ${{ steps['look-2'].outputs.subjects[?inputs.kind].orValue('') }}
+      - name: stopped-2
+        dependsOn:
+          - step: repair-2
+            condition: { type: failed }
+        allowFailure: true
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.repairWith }}
+          methodName: state
           inputs:
             subject: ${{ steps['look-2'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: repaired-2
@@ -208,13 +249,26 @@ jobs:
         dependsOn:
           - step: outcome-3
             condition: { type: succeeded }
-        # A guard says when to skip: with nobody to repair, or unless these
-        # checkers all ran and one of them failed.
-        guard: ${{ inputs.repairWith == '' || steps['outcome-3'].outputs.result != 'fail' }}
+        allowFailure: true
+        # A guard says when to skip: with nobody to repair, unless these
+        # checkers all ran and one of them failed, or after a usage limit.
+        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-3'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-2'].outputs.stop.orValue('') != '' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
           methodName: work
+          inputs:
+            subject: ${{ steps['look-3'].outputs.subjects[?inputs.kind].orValue('') }}
+      - name: stopped-3
+        dependsOn:
+          - step: repair-3
+            condition: { type: failed }
+        allowFailure: true
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.repairWith }}
+          methodName: state
           inputs:
             subject: ${{ steps['look-3'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: repaired-3
@@ -306,4 +360,6 @@ jobs:
           inputs:
             subject: ${{ steps['look'].outputs.subjects[?inputs.kind].orValue('') }}
             checkers: ${{ inputs.checkers }}
+            attention: >-
+              ${{ inputs.repairWith != '' && !steps[?'repairer'].outputs.repairs.orValue(false) ? 'repairWith names no worker: ' + inputs.repairWith : steps[?'stopped-1'].outputs.stop.orValue('') + steps[?'stopped-2'].outputs.stop.orValue('') + steps[?'stopped-3'].outputs.stop.orValue('') }}
 version: 1
