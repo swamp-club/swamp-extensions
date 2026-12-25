@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/findings"
-version: "2026.12.24.5"
+version: "2026.12.24.6"
 license: "AGPL-3.0-or-later"
 description: |
   Records what reviews and checks found on an item, and says whether any of it blocks.

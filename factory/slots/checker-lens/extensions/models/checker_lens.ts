@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.24.4";
+const VERSION = "2026.12.24.5";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -370,7 +370,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.24.4",
+  version: "2026.12.24.5",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -415,6 +415,11 @@ export const model = {
     toVersion: "2026.12.24.4",
     description:
       "Only the description and the README change, and the text of some method descriptions",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.5",
+    description:
+      "Nothing changes here; published again so that the registry lists every argument, and the Start in the README opens its own item",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

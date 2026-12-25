@@ -11,34 +11,36 @@ changes.
 
 ## Start
 
-You need the open item `acme-42` from
+You need the process from
 [the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
-This makes a repository with one commit, has the item point at it, opens the two
-ledgers a checker writes to, and runs a command on the commit. `git log` stands
-in for your own tests:
+This opens an item of its own, `acme-45`, and the two ledgers a checker writes
+to. It makes a repository with one commit, has the item point at it, and runs a
+command on the commit. `git log` stands in for your own tests:
 
 ```sh
 swamp extension pull @swamp/factory/checker-command
-git init -q work/acme-42
-git -C work/acme-42 -c user.name=sam -c user.email=sam@example.com \
+git init -q work/acme-45
+git -C work/acme-45 -c user.name=sam -c user.email=sam@example.com \
   commit -q --allow-empty -m "Fix the login page"
-sha=$(git -C work/acme-42 rev-parse HEAD)
-swamp behavior run acme-42 advance --input kind=commit --input digest=$sha
+sha=$(git -C work/acme-45 rev-parse HEAD)
+swamp behavior create @swamp/factory/item acme-45
+swamp behavior run acme-45 open --input title="Fix the login page"
+swamp behavior run acme-45 advance --input kind=commit --input digest=$sha
 
-swamp behavior create @swamp/factory/findings acme-42-findings
-swamp behavior run acme-42-findings open --input 'settings:json={
+swamp behavior create @swamp/factory/findings acme-45-findings
+swamp behavior run acme-45-findings open --input 'settings:json={
   "requiredVerifiers": {"commit": [{"name": "tests",
     "type": "@swamp/factory/checker-command", "checker": "tests"}]}}'
-swamp behavior create @swamp/factory/evidence acme-42-evidence
-swamp behavior run acme-42-evidence open \
+swamp behavior create @swamp/factory/evidence acme-45-evidence
+swamp behavior run acme-45-evidence open \
   --input 'settings:json={"requiredEvidence":{"commit":[]}}'
 
-swamp behavior create @swamp/factory/checker-command acme-42-tests \
+swamp behavior create @swamp/factory/checker-command acme-45-tests \
   --global-arg verifier=tests \
   --global-arg 'command:json=["git","log","--oneline"]' \
-  --global-arg workingDir=work/acme-42
-swamp behavior run acme-42-tests open
-swamp behavior run acme-42-tests check --input subject=commit:acme-42@$sha#1
+  --global-arg workingDir=work/acme-45
+swamp behavior run acme-45-tests open
+swamp behavior run acme-45-tests check --input subject=commit:acme-45@$sha#1
 ```
 
 The note `note-findings-commit` on the item now says that `tests` passed.
@@ -71,7 +73,7 @@ answer about a kind it leaves out, and the check then ends as an error.
 | `severities`    | Your findings ledger's scale, worst first.                                                                          | `critical, high, medium, low` |
 | `env`           | Names of environment variables to pass on. One that is not set, or empty, is an error.                              | None                          |
 | `bind`          | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                          | `none`                        |
-| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-42.md`. See below. | No file is compared           |
+| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-45.md`. See below. | No file is compared           |
 
 ### Files nobody may have changed
 
@@ -79,7 +81,7 @@ A check that compares the work with a plan is worth nothing if the worker can
 edit the plan. Name the plan in `expectedFiles`, relative to `workingDir`:
 
 ```yaml
-expectedFiles: { plan: ../../plans/acme-42.md }
+expectedFiles: { plan: ../../plans/acme-45.md }
 ```
 
 Before its work and after it, the checker asks the item for its current `plan`
@@ -148,7 +150,7 @@ alone, and keep `open` and `repin` for the factory's owner:
 
 ```sh
 swamp access grant create --subject user:sam --allow run \
-  --on behavior:acme-42-tests --methods check
+  --on behavior:acme-45-tests --methods check
 ```
 
 That one line covers the whole `check`, also what it calls. Because it names the
@@ -160,10 +162,10 @@ either.
   runs of every method of the behavior, and an allow with `--methods` does not
   give them back.
 - **With `--steps-require-explicit-grant`** on the server, they also need `run`
-  for `record` on `acme-42-findings` and `acme-42-evidence`, and for `note` on
-  `acme-42`. Someone who can `record` can also make claims there, so keep `type`
+  for `record` on `acme-45-findings` and `acme-45-evidence`, and for `note` on
+  `acme-45`. Someone who can `record` can also make claims there, so keep `type`
   and `checker` in the ledgers' settings. With `expectedFiles` they need `run`
-  for `summary` on `acme-42` as well.
+  for `summary` on `acme-45` as well.
 
 ## What counts as what
 

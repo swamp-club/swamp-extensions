@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-runner"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
   Runs a coding agent, Claude Code or Codex, on a prompt and returns a structured result.

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/plan"
-version: "2026.12.24.3"
+version: "2026.12.24.4"
 license: "AGPL-3.0-or-later"
 description: |
   Holds an item's plan, version by version, so that the work can be reviewed and checked against it.

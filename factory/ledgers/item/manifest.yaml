@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/item"
-version: "2026.12.24.5"
+version: "2026.12.24.6"
 license: "AGPL-3.0-or-later"
 description: |
   The thing your factory works on, such as an issue, an incident or an invoice.

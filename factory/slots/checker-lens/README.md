@@ -13,35 +13,37 @@ ledgers, and your process gates on them.
 
 ## Start
 
-You need the open item `acme-42` from
-[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
-You also need a machine where `claude` is signed in. This reviews a short plan,
-and costs a few cents:
+You need the process from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
+and a machine where `claude` is signed in. This opens an item of its own,
+`acme-46`, and reviews a short plan. It costs a few cents:
 
 ```sh
 swamp extension pull @swamp/factory/checker-lens
-mkdir -p work/acme-42
+mkdir -p work/acme-46
 echo "Add a page that shows any customer's orders by their number." \
-  > work/acme-42/plan.md
-swamp behavior run acme-42 advance --input kind=plan --input digest=v1
+  > work/acme-46/plan.md
+swamp behavior create @swamp/factory/item acme-46
+swamp behavior run acme-46 open --input title="Show orders by number"
+swamp behavior run acme-46 advance --input kind=plan --input digest=v1
 
-swamp behavior create @swamp/factory/findings acme-42-findings
-swamp behavior run acme-42-findings open --input 'settings:json={
+swamp behavior create @swamp/factory/findings acme-46-findings
+swamp behavior run acme-46-findings open --input 'settings:json={
   "requiredVerifiers": {"plan": [{"name": "security",
     "type": "@swamp/factory/checker-lens", "checker": "security"}]}}'
-swamp behavior create @swamp/factory/evidence acme-42-evidence
-swamp behavior run acme-42-evidence open \
+swamp behavior create @swamp/factory/evidence acme-46-evidence
+swamp behavior run acme-46-evidence open \
   --input 'settings:json={"requiredEvidence":{"plan":[]}}'
 
-swamp behavior create @swamp/factory/checker-lens acme-42-security \
+swamp behavior create @swamp/factory/checker-lens acme-46-security \
   --global-arg verifier=security \
   --global-arg 'runner:json={"settings":{"version":"2.1.222","auth":"cli","provider":"claude"}}' \
   --global-arg model=claude-opus-5-6 \
   --global-arg prompt="Look for ways someone could read data that is not theirs." \
   --global-arg 'files:json=["plan.md"]' \
-  --global-arg workingDir=work/acme-42
-swamp behavior run acme-42-security open
-swamp behavior run acme-42-security check --input subject=plan:acme-42@v1#1
+  --global-arg workingDir=work/acme-46
+swamp behavior run acme-46-security open
+swamp behavior run acme-46-security check --input subject=plan:acme-46@v1#1
 ```
 
 The note `note-findings-plan` on the item now has the verdict of `security`.
@@ -71,7 +73,7 @@ answer about a kind it leaves out, and the check then ends as an error.
 | `severities`    | Your findings ledger's scale, worst first.                                                                                 | `critical, high, medium, low` |
 | `workingDir`    | Where the work is.                                                                                                         | The swamp repository          |
 | `bind`          | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                                 | `none`                        |
-| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-42.md`. See below.        | No file is compared           |
+| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-46.md`. See below.        | No file is compared           |
 
 To try another model or agent, change `model` or `runner`. Nothing else in your
 factory changes, and every answer says which model gave it.
@@ -82,7 +84,7 @@ A check that compares the work with a plan is worth nothing if the worker can
 edit the plan. Name the plan in `expectedFiles`, relative to `workingDir`:
 
 ```yaml
-expectedFiles: { plan: ../../plans/acme-42.md }
+expectedFiles: { plan: ../../plans/acme-46.md }
 ```
 
 Before its work and after it, the checker asks the item for its current `plan`
@@ -100,7 +102,7 @@ is those in `files`.
 Give `runner` the `settings` of
 [`@swamp/agent-runner`](https://github.com/swamp-club/swamp-extensions/blob/main/agent-runner/README.md),
 which needs at least the `version` of the agent's CLI. The checker then makes a
-runner of its own, named after it: `acme-42-security-runner`. What you list here
+runner of its own, named after it: `acme-46-security-runner`. What you list here
 is sent with every review, so change it here and not on the runner.
 
 - **`model` is required** with a runner of its own. It decides what a review is
@@ -111,7 +113,7 @@ is sent with every review, so change it here and not on the runner.
 - **`runner_exists`** means that a behavior by the runner's name is there which
   this lens did not make like that: it has another setting, or one you did not
   list. `open` is refused, and a check ends as an error. Find out who made it.
-  After `swamp behavior delete acme-42-security-runner` the lens makes its own
+  After `swamp behavior delete acme-46-security-runner` the lens makes its own
   at the next check. A lens that was opened before 2026.12.23.3 accepts the
   runner it finds.
 - **After a crash in its first review** the lens has no record of its runner. It
@@ -226,7 +228,7 @@ alone, and keep `open` and `repin` for the factory's owner:
 
 ```sh
 swamp access grant create --subject user:sam --allow run \
-  --on behavior:acme-42-security --methods check
+  --on behavior:acme-46-security --methods check
 ```
 
 That one line covers the whole `check`, also what it calls. Because it names the
@@ -238,12 +240,12 @@ either.
   runs of every method of the behavior, and an allow with `--methods` does not
   give them back.
 - **With `--steps-require-explicit-grant`** on the server, they also need `run`
-  for `record` on `acme-42-findings` and `acme-42-evidence`, and for `note` on
-  `acme-42`. For a runner of its own they need it for `run` on both
-  `acme-42-security-runner` and `model:@swamp/agent-runner`, and the last lets
+  for `record` on `acme-46-findings` and `acme-46-evidence`, and for `note` on
+  `acme-46`. For a runner of its own they need it for `run` on both
+  `acme-46-security-runner` and `model:@swamp/agent-runner`, and the last lets
   them run any agent runner. Someone who can `record` can also make claims
   there, so keep `type` and `checker` in the ledgers' settings. With
-  `expectedFiles` they need `run` for `summary` on `acme-42` as well.
+  `expectedFiles` they need `run` for `summary` on `acme-46` as well.
 
 ## What counts as what
 

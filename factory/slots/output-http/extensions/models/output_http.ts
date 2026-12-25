@@ -664,7 +664,7 @@ async function opened(context: LedgerContext & { signal?: AbortSignal }) {
 /** Shows what the factory wants shown, through any HTTP API. */
 export const model = {
   type: "@swamp/factory/output-http",
-  version: "2026.12.24.6",
+  version: "2026.12.24.7",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "deliver works on a remote worker; settings stay as they are",
@@ -687,6 +687,11 @@ export const model = {
   }, {
     toVersion: "2026.12.24.6",
     description: "Only the description and the README change",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.7",
+    description:
+      "Nothing changes here; published again so that the registry lists every argument",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

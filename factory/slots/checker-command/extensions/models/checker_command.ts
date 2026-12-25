@@ -25,7 +25,7 @@ import {
 } from "./_lib/factory_slot/checker.ts";
 import { runCommand } from "./_lib/run_command.ts";
 
-const VERSION = "2026.12.24.4";
+const VERSION = "2026.12.24.5";
 /** What a command always gets; `env` names anything more. */
 const ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** A longer line is not a linter's, and could stall a careless pattern. */
@@ -185,7 +185,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-command",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.24.4",
+  version: "2026.12.24.5",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -225,6 +225,11 @@ export const model = {
     toVersion: "2026.12.24.4",
     description:
       "Only the description and the README change, and the text of some method descriptions",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.5",
+    description:
+      "Nothing changes here; published again so that the registry lists every argument, and the Start in the README opens its own item",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

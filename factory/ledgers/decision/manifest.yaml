@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/decision"
-version: "2026.12.24.3"
+version: "2026.12.24.4"
 license: "AGPL-3.0-or-later"
 description: |
   Records the answers to your questions about an item, such as "is this safe to automate?" or "which lane?".

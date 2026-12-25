@@ -11,17 +11,17 @@ the result on the item for a gate to read.
 
 ### Start
 
-You need the open item `acme-42` from
+You need the process from
 [the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
-and then the checker `acme-42-tests` from
+and then the checker `acme-45-tests` from
 [checker-command's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/checker-command/README.md#start),
-which also opens the two ledgers:
+which also opens the item `acme-45` and its two ledgers:
 
 ```sh
 swamp extension pull @swamp/factory/workflows
 swamp workflow run @swamp/factory/verify \
-  --input item=acme-42 --input kind=commit \
-  --input 'checkers:json=["acme-42-tests"]'
+  --input item=acme-45 --input kind=commit \
+  --input 'checkers:json=["acme-45-tests"]'
 ```
 
 ### Inputs
@@ -33,7 +33,7 @@ It needs `@swamp/factory/findings` 2026.12.24.1 or later.
 | `item`       | The item's behavior name. Its ledgers are `<item>-findings` and `<item>-evidence`.         | Refused             |
 | `kind`       | What to check: `plan`, `commit` or your own. The item's current version of it is used.     | Refused             |
 | `checkers`   | The behavior names of the checkers: anything with a `check` method that keeps `checker@1`. | Refused             |
-| `repairWith` | A worker that fixes what blocks: `acme-42-worker`. See [Repair](#repair).                  | Nothing is repaired |
+| `repairWith` | A worker that fixes what blocks: `acme-45-worker`. See [Repair](#repair).                  | Nothing is repaired |
 
 **The run succeeding does not mean the checks passed.** It means they were
 recorded. Your process decides by reading the item's notes.

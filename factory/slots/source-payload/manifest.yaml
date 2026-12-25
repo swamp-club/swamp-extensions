@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/source-payload"
-version: "2026.12.24.3"
+version: "2026.12.24.4"
 license: "AGPL-3.0-or-later"
 description: |
   Turns alerts and other payloads from outside, such as from Grafana, Axiom or Google Cloud, into events on items.

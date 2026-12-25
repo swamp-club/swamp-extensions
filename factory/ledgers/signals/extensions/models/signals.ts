@@ -365,7 +365,7 @@ const done = () => ({ dataHandles: [] });
 /** What came in for an item: its events, and the signals they are about. */
 export const model = {
   type: "@swamp/factory/signals",
-  version: "2026.12.24.3",
+  version: "2026.12.24.4",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description: "record works on a remote worker; settings stay as they are",
@@ -378,6 +378,11 @@ export const model = {
   }, {
     toVersion: "2026.12.24.3",
     description: "Only the description and the README change",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.4",
+    description:
+      "Nothing changes here; published again so that the registry shows the type of more arguments",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

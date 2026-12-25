@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/workflows"
-version: "2026.12.24.3"
+version: "2026.12.24.4"
 license: "AGPL-3.0-or-later"
 description: |
   Ready-made workflows for a swamp factory: `verify` runs all your checks on a plan or a commit, side by side.

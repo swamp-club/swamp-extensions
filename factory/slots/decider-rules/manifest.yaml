@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/decider-rules"
-version: "2026.12.24.3"
+version: "2026.12.24.4"
 license: "AGPL-3.0-or-later"
 description: |
   Answers questions about an item with your own rules: is this safe to automate, which lane, how urgent.

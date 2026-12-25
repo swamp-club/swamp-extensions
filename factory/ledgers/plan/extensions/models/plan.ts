@@ -527,7 +527,7 @@ const done = () => ({ dataHandles: [] });
 /** How the work will be done. It makes each version it writes the current one. */
 export const model = {
   type: "@swamp/factory/plan",
-  version: "2026.12.24.3",
+  version: "2026.12.24.4",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -546,6 +546,11 @@ export const model = {
   }, {
     toVersion: "2026.12.24.3",
     description: "Only the description and the README change",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.4",
+    description:
+      "Nothing changes here; published again so that the registry shows the type of more arguments",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

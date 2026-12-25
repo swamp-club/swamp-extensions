@@ -659,7 +659,7 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.24.5",
+  version: "2026.12.24.6",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
@@ -707,6 +707,11 @@ export const model = {
   }, {
     toVersion: "2026.12.24.5",
     description: "Only the description and the README change",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.6",
+    description:
+      "Nothing changes here; published again so that the registry shows the type of more arguments",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

@@ -279,7 +279,7 @@ async function ask(
 /** Answers questions by calling any behavior's method, as its settings say. */
 export const model = {
   type: "@swamp/factory/decider-method",
-  version: "2026.12.24.4",
+  version: "2026.12.24.5",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -306,6 +306,11 @@ export const model = {
   }, {
     toVersion: "2026.12.24.4",
     description: "Only the description and the README change",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.5",
+    description:
+      "Nothing changes here; published again so that the registry lists every argument, and the Start in the README opens its own item",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

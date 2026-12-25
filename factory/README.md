@@ -207,6 +207,11 @@ swamp data query 'name == "settings-main"' --limit 1000 --json |
 What such a behavior passed or approved before is still recorded, so check it
 again.
 
+A setting may be the text `***` on purpose, but it can be taken for a masked
+secret. Say a checker is first opened with the command `echo ***`, and a later
+run brings `echo hello` with everything else the same. That run is refused as if
+a secret had been masked. A `repin` to the settings you want ends it.
+
 ## Slots
 
 A slot is a contract: a method with fixed inputs and outputs. Anything that has

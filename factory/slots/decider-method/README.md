@@ -13,9 +13,10 @@ decision ledger, and your process gates on it. Whatever goes wrong becomes
 
 ## Start
 
-You need the open item `acme-42` from
+You need the process from
 [the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
-and a key for Jev. Put this in `triage.yaml`:
+and a key for Jev. This opens an item of its own, `acme-47`. Put this in
+`triage.yaml`:
 
 ```yaml
 questions:
@@ -46,17 +47,19 @@ timeoutSeconds: 30
 ```sh
 swamp extension pull @swamp/factory/decider-method
 swamp extension pull @swamp/typesafe-ai
-swamp behavior create @swamp/factory/decision acme-42-decision
-swamp behavior run acme-42-decision open --input 'settings:json={
+swamp behavior create @swamp/factory/item acme-47
+swamp behavior run acme-47 open --input title="Add a login page"
+swamp behavior create @swamp/factory/decision acme-47-decision
+swamp behavior run acme-47-decision open --input 'settings:json={
   "questions": {"plan": {"safe_to_automate": {
     "outcomes": ["yes", "no"], "minConfidence": 0.9,
     "deciders": [{"type": "@swamp/factory/decider-method", "name": "triage"}]}}}}'
-swamp behavior run acme-42 advance --input kind=plan --input digest=v1
-swamp behavior run @swamp/factory/decider-method open acme-42-triage \
+swamp behavior run acme-47 advance --input kind=plan --input digest=v1
+swamp behavior run @swamp/factory/decider-method open acme-47-triage \
   --input-file triage.yaml
 export TYPESAFE_API_KEY=your-key
-swamp behavior run acme-42-triage decide --input question=safe_to_automate \
-  --input subject=plan:acme-42@v1#1
+swamp behavior run acme-47-triage decide --input question=safe_to_automate \
+  --input subject=plan:acme-47@v1#1
 ```
 
 The confidence is the probability Jev gives to the option it chose. Jev's own
@@ -158,7 +161,7 @@ alone, and keep `open` and `repin` for the factory's owner:
 
 ```sh
 swamp access grant create --subject user:sam --allow run \
-  --on behavior:acme-42-triage --methods decide
+  --on behavior:acme-47-triage --methods decide
 ```
 
 Because it names the behavior and not its type, it does not let them run the

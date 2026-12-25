@@ -41,8 +41,9 @@ swamp behavior run acme-42 open --input title="Fix the login page"
 swamp behavior run acme-42 summary
 ```
 
-The other parts of the kit begin their own Start from this item. This process
-has one step and no gates. For a real one, copy the
+The Starts of the other parts go on from here: each uses this item, or opens one
+of its own with this process. The process has one step and no gates. For a real
+one, copy the
 [process in the factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#build-your-own-factory)
 over the same file.
 
