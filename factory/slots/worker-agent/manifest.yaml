@@ -1,21 +1,41 @@
 manifestVersion: 1
 name: "@swamp/factory/worker-agent"
-version: "2026.12.24.5"
+version: "2026.12.24.6"
 license: "AGPL-3.0-or-later"
 description: |
-  Has a coding agent, Claude Code or Codex, carry out an approved plan as one
-  commit.
+  Has a coding agent, Claude Code or Codex, carry out an approved plan as one commit.
 
-  The agent works in a fresh clone, in its CLI's sandbox, and ends with the
-  worker. The worker commits only files in the scope you set, and moves your
-  checkout to the commit. It works only for an approved plan, inside a lease,
-  and within a budget of minutes, attempts and, for Claude, money. A run that
-  was cut off is finished by the next one, which never pays twice for a commit
-  that was made. When checks fail, it repairs its own commit from their
-  findings, on the same terms.
+  Fills the worker slot (`worker@1`, `repair@1`) of a swamp factory. The agent
+  works in a fresh clone, in its CLI's sandbox. The worker commits only files
+  in the scope you set, and moves your checkout to the commit. When checks
+  fail, it repairs its own commit from their findings. A run that was cut off
+  is finished by the next one, and a commit that was made is never paid for
+  twice.
 
-  Fills the worker slot (`worker@1`, `repair@1`) of a factory you build on swamp. See the
-  README for its settings and an example.
+  What it needs: an open `@swamp/factory/item` with `@swamp/factory/plan` and
+  `@swamp/factory/evidence` ledgers, a `@swamp/factory/lease` that is held,
+  and a clone of your repository for this item alone. Also an API key, or a
+  signed-in `claude` or `codex`. Create one per item, such as
+  `acme-42-worker`, then run `work` with the plan as subject.
+
+  Main settings, all required:
+  - `lease`: the lease on the workspace.
+  - `approvedWhen`: a CEL rule for when the plan is approved.
+  - `scope`: the files the agent may change, such as `src/**`.
+  - `budget`: `minutes` and, for Claude, `usd` for each attempt, and how many
+    `attempts`, repairs included.
+  - `agent`: which CLI, its version and how it signs in.
+
+  What it writes: the commit, as the item's current one, and evidence of kind
+  `work` with the changed files, the attempts and their cost. A failed attempt
+  leaves evidence with the reason.
+
+  Limits: it never pushes. It does not run on Windows. Codex cannot stop at a
+  cost. On an S3 or GCS datastore, run it through `swamp serve`.
+
+  After a pull, `swamp behavior type describe @swamp/factory/worker-agent`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - worker_agent.ts
@@ -24,8 +44,11 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - slot
   - worker
-  - ai
+  - agent
+  - claude
+  - codex
 platforms:
   - darwin-aarch64
   - darwin-x86_64

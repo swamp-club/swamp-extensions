@@ -1,17 +1,42 @@
 manifestVersion: 1
 name: "@swamp/factory/checker-command"
-version: "2026.12.24.3"
+version: "2026.12.24.4"
 license: "AGPL-3.0-or-later"
 description: |
-  Checks a commit, a plan or anything else by running a command: tests, a
-  linter, a scanner.
+  Checks a commit, a plan or anything else by running a command: your tests, a linter, a scanner.
 
-  The exit code decides the verdict, and a line pattern turns a linter's output
-  into findings. A command that is missing, times out or is killed is recorded
-  as an error, never as a pass.
+  Fills the checker slot (`checker@1`) of a swamp factory. The exit code gives
+  the verdict, and a line pattern turns a linter's output into findings. A
+  command that is missing, times out or is killed counts as an error, never as
+  a pass.
 
-  Fills the checker slot (`checker@1`) of a factory you build on swamp. See the
-  README for its settings and an example.
+  What it needs: an open `@swamp/factory/item` with a current version to
+  check, and its `@swamp/factory/findings` and `@swamp/factory/evidence`
+  ledgers open. Create one checker per item, such as `acme-42-tests`, run
+  `open`, then `check` with the subject. `@swamp/factory/workflows` runs
+  several side by side.
+
+  Main settings:
+  - `verifier`: the name your ledgers know it by. Required.
+  - `command`: the program and its arguments. Required. It runs without a
+    shell.
+  - `workingDir`: where the work is. The swamp repository without it.
+  - `pattern`: how to read findings from the output. Without it a failure is
+    one finding.
+  - `env`: names of variables to pass on, such as one that holds a secret. One
+    that is not set or is empty is an error. Without it only PATH, HOME,
+    TMPDIR and LANG.
+
+  What it writes: its result on the item's findings and evidence ledgers,
+  whose notes your process gates on.
+
+  Limits: for a commit, `workingDir` must be at exactly that commit with no
+  tracked file changed. The end of the output is saved, so keep secrets out of
+  it.
+
+  After a pull, `swamp behavior type describe @swamp/factory/checker-command`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - checker_command.ts
@@ -20,8 +45,10 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - slot
   - checker
   - testing
+  - lint
 platforms: []
 dependencies:
   - "@swamp/factory/item"

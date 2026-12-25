@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.24.3";
+const VERSION = "2026.12.24.4";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -370,7 +370,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.24.3",
+  version: "2026.12.24.4",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -411,6 +411,11 @@ export const model = {
     description:
       "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.4",
+    description:
+      "Only the description and the README change, and the text of some method descriptions",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -418,9 +423,10 @@ export const model = {
     runner: kept("Whether it has made the runner of its own", RunnerSchema),
   },
   methods: {
-    // By name, since the registry lists only methods it can read here.
+    // The registry reads descriptions only where they are written out here.
     open: {
       ...pinning.open,
+      description: "Create the checker and save its settings, without checking",
       execute: async (args: unknown, context: LedgerContext) => {
         await expectRunner(context, context.globalArgs);
         const opened = await pinning.open.execute(args, context);
@@ -436,6 +442,7 @@ export const model = {
     },
     repin: {
       ...pinning.repin,
+      description: "Change the settings. Nothing checked before changes",
       execute: async (
         args: { settings: Record<string, unknown> },
         context: LedgerContext,

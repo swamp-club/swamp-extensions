@@ -1,17 +1,36 @@
 manifestVersion: 1
 name: "@swamp/factory/evidence"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
-  Facts about what happened: a check ran, a pull request was opened, a deploy finished.
+  Records what happened to an item: a check ran, a pull request was opened, a deploy finished.
 
-  Your settings say which evidence each kind of subject needs, and the ledger
-  writes what is missing onto the item for a gate to read. Evidence can point
-  at the record of a swamp run, which the ledger looks up itself, so a gate
-  can ask for proof that something ran.
+  A ledger for a swamp factory. You say which evidence each kind of subject
+  needs, and it keeps a list of what is still missing for your process to gate
+  on. Evidence can point at the record of a swamp run, which the ledger looks
+  up itself, so a gate can ask for proof that something ran and not only for
+  somebody's word.
 
-  One of the parts for building your own factory on swamp. See the README for
-  its methods, settings and an example.
+  What it needs: an open `@swamp/factory/item`. Name the ledger after it,
+  `acme-42-evidence`, and run `open` with its settings before anything
+  records.
+
+  Main settings:
+  - `requiredEvidence`: what each kind of subject needs, such as a `check_run`
+    for a commit. Required. An empty list asks for nothing, and `record`
+    refuses a kind you leave out.
+  - `type` and `checker` on an entry: accept only runs of that behavior.
+    Without them a typed-in claim counts as much as a run.
+
+  What it writes: the note `note-evidence-<kind>` on the item, with `missing`
+  and `kinds`. A gate checks that `missing` is empty.
+
+  Limits: it says that something happened, not that it went well. For
+  verdicts, gate on `@swamp/factory/findings`.
+
+  After a pull, `swamp behavior type describe @swamp/factory/evidence` lists
+  every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - evidence.ts
@@ -20,6 +39,7 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - ledger
   - evidence
 platforms: []
 dependencies: []

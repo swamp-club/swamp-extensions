@@ -1,18 +1,20 @@
 # @swamp/factory/decision
 
 What was decided about something, by which rule, AI or person, how sure it was,
-and why. It is one of the parts for
+and why. Use it when your factory chooses by itself: what to automate, which
+lane, how urgent. It is a ledger, one of the parts for
 [building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
 on swamp.
 
-You ask questions with fixed answers: is this safe to automate, which lane, how
-urgent. Deciders answer them, and your process gates on the outcome. When nobody
-can decide, the outcome is `needs_person` and the gate stays shut. Asking again
-until somebody says yes does not help.
+You ask questions with fixed answers. Deciders answer them, and your process
+gates on the outcome. When nobody can decide, the outcome is `needs_person` and
+the gate stays shut. Asking again until somebody says yes does not help.
 
 ## Start
 
-Each item has its own ledger, named `<item>-decision`:
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
+Its ledger is named `<item>-decision`:
 
 ```sh
 swamp extension pull @swamp/factory/decision
@@ -37,20 +39,28 @@ but do not count: ask those questions again. Overrides still count.
 
 ## Methods
 
-| Method     | What it does                                                                                                                |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `open`     | Gives the ledger its settings. Safe to run again with the ones it has.                                                      |
-| `record`   | A decider's answer to a `question` about a `subject`. It takes only a `receipt`: the ledger reads the answer from that run. |
-| `override` | Decides a `question` instead of the deciders, with an `outcome` and a `reason`, when `overrideWhen` allows it.              |
-| `outcome`  | Reads where one question stands. See below. Read it from your step's outputs, never from the latest `outcome-main`.         |
-| `summary`  | Writes the note again, after something failed.                                                                              |
-| `repin`    | Changes the settings and judges every saved answer by the new ones.                                                         |
-| `show`     | Reads every subject with each answer and override. Saved as `view-main`.                                                    |
+Arguments in brackets are optional.
+
+| Method     | Arguments                                          | What it does                                                                                                                                  |
+| ---------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`     | `settings`                                         | Gives the ledger its settings. Safe to run again with the ones it has.                                                                        |
+| `record`   | `subject`, `question`, `receipt`                   | A decider's answer. The ledger reads it from the run the receipt names: `{ behavior, name, version }`, the latest without a `version`.        |
+| `override` | `subject`, `question`, `outcome`, `reason`, [`by`] | Decides a question instead of the deciders, when `overrideWhen` allows it.                                                                    |
+| `outcome`  | `subject`, `question`                              | Reads where one question stands. See [In a workflow](#in-a-workflow). Read it from your step's outputs, never from the latest `outcome-main`. |
+| `summary`  | `subject`                                          | Writes the note again, after something failed.                                                                                                |
+| `repin`    | `settings`                                         | Changes the settings and judges every saved answer by the new ones.                                                                           |
+| `show`     | none                                               | Reads every subject with each answer and override. Saved as `view-main`.                                                                      |
+
+`by` is who the entry comes from, as the caller says: `kind` (`person`, `agent`
+or `rule`), `id`, and optionally `model` and `version`. Without it, swamp says
+who ran the method. What a caller says is never marked as verified.
 
 ## Settings
 
-`questions` lists, for each kind of subject, the questions that need an answer.
-A kind it leaves out is refused; `{}` means nothing is asked.
+| Setting        | Means                                                                                     | Without it                                                 |
+| -------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `questions`    | For each kind of subject, the questions that need an answer. `{}` means nothing is asked. | `open` is refused. So is `record` for a kind it leaves out |
+| `overrideWhen` | A CEL rule for who may override. See [Overrides](#overrides).                             | **Nobody can**                                             |
 
 ```yaml
 questions:
@@ -65,14 +75,19 @@ questions:
 overrideWhen: 'actor.initiatedBy in ["user:sam", "user:ann"]'
 ```
 
-| Setting         | Means                                                                                                                      |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `outcomes`      | What the answer can be. `needs_person` is always possible, so it cannot be listed.                                         |
-| `deciders`      | Whose answers count, as below. Any other answer is kept but does not count.                                                |
-| `minConfidence` | How sure an AI must be, from 0 to 1. Without it no AI's answer is enough. Rules are not asked for one.                     |
-| `precedence`    | `true` when `deciders` is listed highest first and the first with an answer decides. See [below](#rules-first-then-an-ai). |
-| `ranked`        | `true` when `outcomes` is listed highest first, so that a rule can cap the deciders below it.                              |
-| `overrideWhen`  | A CEL rule for who may override. Without it nobody can.                                                                    |
+A question has:
+
+| Setting         | Means                                                                                                                      | Without it                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `outcomes`      | What the answer can be. `needs_person` is always possible, so it cannot be listed.                                         | Refused                          |
+| `deciders`      | Whose answers count, as below. Any other answer is kept but does not count.                                                | Refused, and so is an empty list |
+| `minConfidence` | How sure an AI must be, from 0 to 1. Rules are not asked for one.                                                          | No AI's answer is enough         |
+| `precedence`    | `true` when `deciders` is listed highest first and the first with an answer decides. See [below](#rules-first-then-an-ai). | All who were asked must agree    |
+| `ranked`        | `true` when `outcomes` is listed highest first, so that a rule can cap the deciders below it.                              | Caps are refused                 |
+
+**A question for a person alone** still names a decider, since the list cannot
+be empty. Name one you never run: the question stays open until somebody uses
+`override`.
 
 ### Name the decider, not only its type
 
@@ -319,40 +334,6 @@ wrong.
 rules let a gate open on a decision alone, the entry still says that a rule or
 an AI made it.
 
-## What a gate reads
-
-`note-decision-<kind>` on the item has this `summary`:
-
-| Field        | Means                                                                                                |
-| ------------ | ---------------------------------------------------------------------------------------------------- |
-| `outcomes`   | The outcome of each question somebody answered: `{ safe_to_automate: "yes" }`.                       |
-| `missing`    | The questions still open: nobody was asked, or somebody who was asked did not answer.                |
-| `decidedAt`  | When each was decided, for people to read: when the decider last answered, or the override was made. |
-| `overridden` | The questions an override decided.                                                                   |
-| `attempts`   | How often the deciders that count were asked, by question.                                           |
-| `capped`     | The answers a cap lowered, by question: `from`, `to`, the `rule`, and `by`, its decider.             |
-| `overruled`  | What deciders lower in precedence said instead, by question: a list of `by` and `outcome`.           |
-
-Always name the outcome you need. `D` is `self.data["note-decision-plan"]`:
-
-```
-D != null && D.attributes.current && "summary" in D.attributes &&
-"safe_to_automate" in D.attributes.summary.outcomes &&
-D.attributes.summary.outcomes["safe_to_automate"] == "yes"
-```
-
-`!= "no"` would open the gate on `needs_person`, and `missing` only says who has
-answered, not what.
-
-**Do not ask how old a decision is.** It holds for its version, and `current`
-says that this still is the version. A gate that also compared `decidedAt` with
-`lifecycle.since` would refuse an item that stalled and was put back to work,
-although its answer is still good. For a new decision on the same content, start
-a new round.
-
-A decision rests on what was known when it was made. A finding that arrives
-later does not reopen it, so have the gate read the findings note as well.
-
 ## In a workflow
 
 A stage can be started twice, or tried again after a crash. So first read
@@ -404,6 +385,10 @@ jobs:
             subject: ${{ inputs.subject }}
 ```
 
+With several deciders, skip each one that is in `by` already, or an AI is asked
+again because another decider was away. Use `attempts` to stop asking one that
+never answers.
+
 `outcome` gives:
 
 | Field            | Means                                                                |
@@ -420,6 +405,59 @@ jobs:
 A later step uses `steps.read.outputs.outcome`. Keep the condition in your
 process's gate as well: the gate is what holds, however the item is moved.
 
-With several deciders, skip each one that is in `by` already, or an AI is asked
-again because another decider was away. Use `attempts` to stop asking one that
-never answers.
+## What it writes
+
+Each subject's answers and overrides are kept, and `show` lists them. `outcome`
+saves what it answered as `outcome-main`.
+
+### What a gate reads
+
+`note-decision-<kind>` on the item has this `summary`:
+
+| Field        | Means                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `outcomes`   | The outcome of each question somebody answered: `{ safe_to_automate: "yes" }`.                       |
+| `missing`    | The questions still open: nobody was asked, or somebody who was asked did not answer.                |
+| `decidedAt`  | When each was decided, for people to read: when the decider last answered, or the override was made. |
+| `overridden` | The questions an override decided.                                                                   |
+| `attempts`   | How often the deciders that count were asked, by question.                                           |
+| `capped`     | The answers a cap lowered, by question: `from`, `to`, the `rule`, and `by`, its decider.             |
+| `overruled`  | What deciders lower in precedence said instead, by question: a list of `by` and `outcome`.           |
+
+Always name the outcome you need. `D` is `self.data["note-decision-plan"]`:
+
+```
+D != null && D.attributes.current && "summary" in D.attributes &&
+"safe_to_automate" in D.attributes.summary.outcomes &&
+D.attributes.summary.outcomes["safe_to_automate"] == "yes"
+```
+
+`!= "no"` would open the gate on `needs_person`, and `missing` only says who has
+answered, not what.
+
+**Do not ask how old a decision is.** It holds for its version, and `current`
+says that this still is the version. A gate that also compared `decidedAt` with
+`lifecycle.since` would refuse an item that stalled and was put back to work,
+although its answer is still good. For a new decision on the same content, start
+a new round.
+
+A decision rests on what was known when it was made. A finding that arrives
+later does not reopen it, so have the gate read the findings note as well.
+
+## Limits
+
+- **Naming who may override needs sign-in.** Let people override through
+  `swamp serve` with sign-in on. Somebody using the repository locally has no
+  such limit.
+- **On a remote worker** the methods work, but swamp does not say there who
+  started the run, so entries are by `unknown`. See
+  [what works on one](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#on-a-remote-worker).
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

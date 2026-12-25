@@ -1,18 +1,44 @@
 manifestVersion: 1
 name: "@swamp/factory/output-http"
-version: "2026.12.24.5"
+version: "2026.12.24.6"
 license: "AGPL-3.0-or-later"
 description: |
-  Makes one object in another system, such as a chat message or a ticket, show
-  what your factory wants shown: it creates it, updates it when that changes,
-  and makes it again when somebody deleted it.
+  Keeps one object in another system, such as a chat message or a ticket, showing what your factory wants shown.
 
-  Its settings describe the requests in CEL, so another HTTP API needs no code.
-  Text from outside is made harmless, secrets stay in your vault, and it sends
-  only to the hosts and with the secrets it was opened with.
+  Fills the output slot (`output@1`) of a swamp factory. It creates the
+  object, updates it when the content changes and makes it again when somebody
+  deleted it. Its settings describe the requests in CEL, so another HTTP API
+  needs no code. Text from outside is made harmless before it is sent.
 
-  Fills the output slot (`output@1`) of a factory you build on swamp. See the
-  README for settings for Discord and workflows to copy.
+  What it needs: an open `@swamp/factory/item` and its
+  `@swamp/factory/outputs` ledger, which says what to show and names this
+  output. Create one per target, such as `discord`, run `open`, then `deliver`
+  with the item and the purpose. In normal use a workflow does this whenever
+  the item changes.
+
+  Main settings:
+  - `hosts`: the only hosts it sends to. Required.
+  - `create` and `update`: the two requests. Required.
+  - `id` and `gone`: where a reply has the object's id, and when it means that
+    the object is gone. Required.
+  - `text`: which characters to escape, and where to cut. Required.
+  - `find` or `whenUnsure`: what to do when an attempt was cut off. One of
+    them is required.
+  - `secrets`: vault references, for URLs and headers only. In any other
+    setting they are refused.
+  - `read`: how to look at the object. With it `reconcile` can report what
+    somebody changed by hand.
+
+  What it writes: the result of each attempt, on the item's outputs ledger. A
+  failed delivery is tried again and does not fail the run; one the target
+  refuses waits for a person.
+
+  Limits: it can deliver twice when an attempt was cut off and you chose
+  `resend`.
+
+  After a pull, `swamp behavior type describe @swamp/factory/output-http`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - output_http.ts
@@ -21,7 +47,11 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - slot
   - output
+  - notification
+  - http
+  - discord
 platforms: []
 dependencies:
   - "@swamp/factory/item"

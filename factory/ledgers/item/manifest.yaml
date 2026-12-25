@@ -1,17 +1,37 @@
 manifestVersion: 1
 name: "@swamp/factory/item"
-version: "2026.12.24.4"
+version: "2026.12.24.5"
 license: "AGPL-3.0-or-later"
 description: |
-  The thing moving through a factory: an issue, an incident, a request.
+  The thing your factory works on, such as an issue, an incident or an invoice.
 
-  Your process attaches a lifecycle to it, and the lifecycle's gates read the
-  short notes that ledgers such as @swamp/factory/findings write onto it. When
-  a new version of a plan or a commit comes along, `advance` voids what was
-  said about the last one.
+  The item is the ledger every other part of a swamp factory attaches to. It
+  knows which version of a plan, commit or event is current, and holds the
+  notes the other ledgers write about it. Your process reads those notes to
+  decide whether the item may move on. When a new version comes, the notes
+  about the old one stop counting.
 
-  One of the parts for building your own factory on swamp. See the README for
-  its methods, settings and an example.
+  What it needs: a process, which you write as a small extension of this type.
+  It names the states and the transitions between them, and must let `note`,
+  `link`, `set_field` and `advance` run in every state. Create one item per
+  thing, such as `acme-42`, then run `open` with a title.
+
+  Main settings:
+  - `fieldsSchema`: the shape of your own fields. Without it any fields are
+    taken.
+  - `noteSources`: ledger types of your own. Without it only the kit's ledgers
+    may write notes.
+  - `leases`: the leases it may hold, by name. Without it, none.
+
+  What it writes: `item-main`, `subject-<kind>` for each current version, and
+  `note-<ledger>-<kind>` for each ledger's summary, which your gates read.
+
+  Limits: transitions do not run on a remote worker. On an S3 or GCS
+  datastore, let a single `swamp serve` open items.
+
+  After a pull, `swamp behavior type describe @swamp/factory/item` lists every
+  method, argument and setting. To build a factory, start with the factory
+  guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - item.ts
@@ -20,6 +40,7 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - ledger
   - item
 platforms: []
 dependencies: []

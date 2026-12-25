@@ -9,6 +9,39 @@ It is configured, not coded: its settings describe the requests in CEL. What to
 show is not its business. It asks the item's
 [outputs ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md).
 
+## Start
+
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
+then its outputs ledger from
+[the outputs ledger's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md#start),
+and a webhook of a Discord channel. Save the settings
+[below](#discord-with-a-webhook) as `discord.yaml`. The second command asks for
+the webhook's URL:
+
+```sh
+swamp vault create local_encryption ops
+swamp vault put ops discord-webhook
+swamp extension pull @swamp/factory/output-http
+swamp behavior run @swamp/factory/output-http open discord --input-file discord.yaml
+swamp behavior run discord deliver \
+  --input item=acme-42 --input purpose=incident_message
+```
+
+The message is in the channel, and the note on the item says `delivered`. In a
+factory [workflows](#the-workflows) do this whenever an item changes.
+
+## Methods
+
+Every argument is required.
+
+| Method      | Arguments         | What it does                                                                                                                             |
+| ----------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`      | none              | Saves the settings it was created with, and sends nothing. Safe to run again with the same ones.                                         |
+| `deliver`   | `item`, `purpose` | Makes the object show what the outputs ledger of `item` wants shown for `purpose`, if it does not yet.                                   |
+| `reconcile` | `item`, `purpose` | [Compares](#does-it-still-show-that) a delivered object with that, and reports it. Never makes one.                                      |
+| `repin`     | `settings`        | Changes the settings, with all of the new ones, and takes the secrets as they are now. For its owner only: it decides where messages go. |
+
 ## What it does
 
 `deliver` takes an `item` and a `purpose`, and:
@@ -29,23 +62,23 @@ record the result.
 
 ## Settings
 
-| Setting          | What it is                                                                                                                                                                                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hosts`          | The only hosts it sends to, with the port when it is not the usual one: `chat.example.com:8443`. `open` refuses one that cannot match, and URLs that lead elsewhere, where it can tell without content.                                                                          |
-| `secrets`        | [Vault references](#secrets), by name. For URLs and headers only.                                                                                                                                                                                                                |
-| `create`         | The request that makes an object: `method`, `url`, `headers` and `body`.                                                                                                                                                                                                         |
-| `update`         | The request that changes it. Its expressions can also read `id`.                                                                                                                                                                                                                 |
-| `find`           | Optional: a request that looks for an object by its marker, and `found`, which gives its id or null.                                                                                                                                                                             |
-| `whenUnsure`     | Needed without `find`: `resend` or `person`. See [below](#when-an-attempt-was-cut-off).                                                                                                                                                                                          |
-| `read`           | Optional: a GET that looks at an object by its `id`, and `same`, which says whether it shows the content. For [`reconcile`](#does-it-still-show-that).                                                                                                                           |
-| `reconcile`      | Optional: `restore: true` puts back, once, what somebody changed. Without it that is only reported.                                                                                                                                                                              |
-| `id`             | Where a reply to `create` has the object's id.                                                                                                                                                                                                                                   |
-| `gone`           | Whether a refused update means that the object is gone. True makes another, so be exact.                                                                                                                                                                                         |
-| `retryAfter`     | Optional: where a 429 says how many seconds to wait, if it has no `Retry-After` header.                                                                                                                                                                                          |
-| `reason`         | Optional: the target's own word for what went wrong. It is saved.                                                                                                                                                                                                                |
-| `text`           | What is done to every text of the content: `escape`, the characters that get a backslash, as one in the text then does too, and `longest`, where it is cut. In names inside it, all but letters, digits and `_` becomes `_`; of two names that end up the same, the last counts. |
-| `timeoutSeconds` | For each request, 10 at most.                                                                                                                                                                                                                                                    |
-| `allowHttp`      | Allows `http`, and only to this machine.                                                                                                                                                                                                                                         |
+| Setting          | Means                                                                                                                                                                                                                                                                            | Without it                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `hosts`          | The only hosts it sends to, with the port when it is not the usual one: `chat.example.com:8443`. `open` refuses one that cannot match, and URLs that lead elsewhere, where it can tell without content.                                                                          | Refused                         |
+| `secrets`        | [Vault references](#secrets), by name. For URLs and headers only.                                                                                                                                                                                                                | None                            |
+| `create`         | The request that makes an object: `method`, `url`, `headers` and `body`.                                                                                                                                                                                                         | Refused                         |
+| `update`         | The request that changes it. Its expressions can also read `id`.                                                                                                                                                                                                                 | Refused                         |
+| `find`           | A request that looks for an object by its marker, and `found`, which gives its id or null.                                                                                                                                                                                       | `whenUnsure` decides            |
+| `whenUnsure`     | `resend` or `person`. See [below](#when-an-attempt-was-cut-off).                                                                                                                                                                                                                 | Refused, unless there is `find` |
+| `read`           | A GET that looks at an object by its `id`, and `same`, which says whether it shows the content. For [`reconcile`](#does-it-still-show-that).                                                                                                                                     | `reconcile` answers `unknown`   |
+| `reconcile`      | `restore: true` puts back, once, what somebody changed.                                                                                                                                                                                                                          | A change is only reported       |
+| `id`             | Where a reply to `create` has the object's id.                                                                                                                                                                                                                                   | Refused                         |
+| `gone`           | Whether a refused update means that the object is gone. True makes another, so be exact.                                                                                                                                                                                         | Refused                         |
+| `retryAfter`     | Where a 429 says how many seconds to wait, if it has no `Retry-After` header.                                                                                                                                                                                                    | Only the header counts          |
+| `reason`         | The target's own word for what went wrong. It is saved.                                                                                                                                                                                                                          | Only the status is noted        |
+| `text`           | What is done to every text of the content: `escape`, the characters that get a backslash, as one in the text then does too, and `longest`, where it is cut. In names inside it, all but letters, digits and `_` becomes `_`; of two names that end up the same, the last counts. | Refused                         |
+| `timeoutSeconds` | For each request, 10 at most.                                                                                                                                                                                                                                                    | `10`                            |
+| `allowHttp`      | Allows `http`, and only to this machine.                                                                                                                                                                                                                                         | Only `https`                    |
 
 `url`, `headers` and `body` are CEL over `content` and `marker`. `id`, `gone`,
 `retryAfter`, `reason` and `found` are CEL over the reply's `status`, `headers`
@@ -254,7 +287,7 @@ you changed one on purpose, its owner says so with the settings as they are:
 
 ```sh
 swamp vault put ops discord-webhook
-swamp data get discord settings-main --json   # content.settings
+swamp data query 'modelName == "discord" && name == "settings-main"' --select attributes.settings --json
 swamp behavior run discord repin --input 'settings:json={...}'
 ```
 
@@ -263,13 +296,6 @@ Then `retry` what got stuck meanwhile, on the outputs ledger of each item.
 Whoever can `repin` decides where your messages go, so keep it for the owner.
 
 ## Set it up
-
-```sh
-swamp extension pull @swamp/factory/output-http
-swamp vault put ops discord-webhook
-swamp behavior create @swamp/factory/output-http discord --global-arg ...
-swamp behavior run discord open
-```
 
 `open` saves the settings and sends nothing. Nothing is delivered before it, and
 the output goes only by those settings until somebody calls `repin`.
@@ -287,8 +313,6 @@ trigger:
   signal:
     key: item-changed
     scope: item
-    inputs:
-      item: ${{ signal.payload.item }}
 inputs:
   type: object
   properties:
@@ -509,3 +533,12 @@ swamp access grant create --subject service:scheduler --allow run --on behavior:
 swamp access grant create --subject service:scheduler --allow run --on 'behavior:incident-*' --methods prepare,open,render,begin,record,inspect,inspected,show,advance,note
 swamp access grant create --subject service:scheduler --allow run --on 'behavior:@swamp/factory/outputs' --methods prepare,open
 ```
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

@@ -24,7 +24,7 @@ import type { AgentRunnerContext } from "./_lib/types.ts";
 /** Agent runner model — providers, review profiles, and execution methods. */
 export const model = {
   type: "@swamp/agent-runner",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
 
   globalArguments: GlobalArgsSchema,
 
@@ -81,6 +81,11 @@ export const model = {
       toVersion: "2026.12.24.1",
       description:
         "On macOS and Linux every agent now ends when the process that started it does. run takes optional sandbox (required), maxCostUsd and timeLimitMinutes, and records stoppedBy and sandboxed (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.24.2",
+      description: "Only the description and the README change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

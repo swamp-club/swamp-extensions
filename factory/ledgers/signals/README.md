@@ -1,7 +1,8 @@
 # @swamp/factory/signals
 
 What came in for an item from outside: its events, the signals they are about,
-and whether each is firing or resolved. It is one of the parts for
+and whether each is firing or resolved. Use it when alerts or other webhooks
+start your factory's items. It is a ledger, one of the parts for
 [building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
 on swamp.
 
@@ -15,20 +16,45 @@ your gates and deciders.
 - A **signal** is what events are about: that disk alert, `firing` or
   `resolved`.
 
+## Start
+
+You need the process from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start)
+and the source `alerts` from
+[source-payload's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/source-payload/README.md#start),
+which took in one alert. That alert is for the item `acme-0c3769faff4d4c79-1`:
+the name comes from the alert's id, so it is the same for you. Pulling the
+source brought this extension too.
+
+```sh
+swamp behavior create @swamp/factory/signals acme-0c3769faff4d4c79-1-signals
+swamp behavior run acme-0c3769faff4d4c79-1-signals open \
+  --input 'settings:json={"source":{"type":"@swamp/factory/source-payload","name":"alerts"}}'
+swamp behavior run acme-0c3769faff4d4c79-1-signals record \
+  --input 'receipt:json={"behavior":"alerts","name":"intake-acme-0c3769faff4d4c79-1","version":1}'
+swamp behavior run acme-0c3769faff4d4c79-1 summary
+```
+
+`record` opened the item, and its note says that one signal is firing. In a
+factory a workflow does all this for each webhook: see
+[the one to copy](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/source-payload/README.md#the-workflow).
+
 ## Methods
 
 An item's ledger is named after it: `<item>-signals`. The source's README has a
 [workflow to copy](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/source-payload/README.md#the-workflow)
-that calls the first two.
+that calls the first three for you.
 
-| Method    | What it does                                                                                              |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| `prepare` | Saves nothing. Run it before `open`, so that a kill during its first run leaves nothing of yours behind.  |
-| `open`    | Saves the settings. The same ones again change nothing.                                                   |
-| `record`  | Takes in what a `receipt` names: a record of the source, at one version. Opens the item if it isn't open. |
-| `summary` | Writes the note again for the current `subject`.                                                          |
-| `show`    | Reads every signal and the newest events, up to 500. Saved as `view-main`.                                |
-| `repin`   | Changes the settings.                                                                                     |
+Every argument is required.
+
+| Method    | Arguments  | What it does                                                                                                                                      |
+| --------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare` | none       | Saves nothing. Run it before `open`, so that a kill during its first run leaves nothing of yours behind.                                          |
+| `open`    | `settings` | Saves the settings. The same ones again change nothing.                                                                                           |
+| `record`  | `receipt`  | Takes in what the receipt names: a record of the source, as `{ behavior, name, version }`. All three are needed. Opens the item if it isn't open. |
+| `summary` | `subject`  | Writes the note again for the current `subject`.                                                                                                  |
+| `show`    | none       | Reads every signal and the newest events, up to 500. Saved as `view-main`.                                                                        |
+| `repin`   | `settings` | Changes the settings. What was recorded stays.                                                                                                    |
 
 A record of the source holds everything it knows of the item. So `record` makes
 good whatever an earlier run failed to hand on, and an old record, or the same
@@ -46,14 +72,17 @@ item:
   noteSources: ["@local/approval"]
 ```
 
-- `source`: the one source whose events count. Receipts from others are refused.
-- `item`: the item's settings, as in the
-  [item's README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#settings).
-  This ledger opens the item with them, also one that somebody created before.
-  So name every ledger type of your own in `noteSources` here. The ledger adds
-  its own type, without which the item would take no note from it.
+| Setting  | Means                                                                                                                                                                                                                                                                                                                                                                        | Without it                                    |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `source` | The one source whose events count: its `type` and `name`. Receipts from others are refused.                                                                                                                                                                                                                                                                                  | `open` is refused                             |
+| `item`   | The item's settings, as in the [item's README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#settings). This ledger opens the item with them, also one that somebody created before. So name every ledger type of your own in `noteSources` here. The ledger adds its own type, without which the item would take no note from it. | The item gets none but this ledger's own type |
 
-## What a gate reads
+## What it writes
+
+`state-main` has the signals and the newest events, and `reported-main` the last
+event the item was told of.
+
+### What a gate reads
 
 `note-signals-event` has this `summary`:
 
@@ -71,6 +100,8 @@ item:
 
 An id is made from what the sender sent, so treat it as the sender's text too.
 The item's `title` is the first event's.
+
+### A process to copy
 
 The ledger never moves the item. Your process does, with gates such as these:
 
@@ -140,3 +171,21 @@ Don't make `resolved` a final state: within the source's window the item can
 fire again. These are only the gates. A whole process also has stages that work
 and a way out when one stalls, as in the
 [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md).
+
+## Limits
+
+- **On an S3 or GCS datastore, let one `swamp serve` take in events.** With more
+  than one clone doing so, two can open the same item apart from each other
+  ([swamp-club#6381](https://swamp-club.com/lab/6381)).
+- **On a remote worker** the methods work, but swamp does not say there who
+  started the run, so entries are by `unknown`. See
+  [what works on one](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#on-a-remote-worker).
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

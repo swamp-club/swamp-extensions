@@ -13,37 +13,50 @@ ledgers, and your process gates on them.
 
 ## Start
 
-With an item `acme-42` and its two ledgers open, on a machine where `claude` is
-signed in:
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
+You also need a machine where `claude` is signed in. This reviews a short plan,
+and costs a few cents:
 
 ```sh
 swamp extension pull @swamp/factory/checker-lens
+mkdir -p work/acme-42
+echo "Add a page that shows any customer's orders by their number." \
+  > work/acme-42/plan.md
+swamp behavior run acme-42 advance --input kind=plan --input digest=v1
+
+swamp behavior create @swamp/factory/findings acme-42-findings
+swamp behavior run acme-42-findings open --input 'settings:json={
+  "requiredVerifiers": {"plan": [{"name": "security",
+    "type": "@swamp/factory/checker-lens", "checker": "security"}]}}'
+swamp behavior create @swamp/factory/evidence acme-42-evidence
+swamp behavior run acme-42-evidence open \
+  --input 'settings:json={"requiredEvidence":{"plan":[]}}'
+
 swamp behavior create @swamp/factory/checker-lens acme-42-security \
   --global-arg verifier=security \
   --global-arg 'runner:json={"settings":{"version":"2.1.222","auth":"cli","provider":"claude"}}' \
   --global-arg model=claude-opus-5-6 \
   --global-arg prompt="Look for ways someone could read data that is not theirs." \
   --global-arg 'files:json=["plan.md"]' \
-  --global-arg workingDir=/work/acme-42
+  --global-arg workingDir=work/acme-42
+swamp behavior run acme-42-security open
 swamp behavior run acme-42-security check --input subject=plan:acme-42@v1#1
 ```
+
+The note `note-findings-plan` on the item now has the verdict of `security`.
 
 It needs `@swamp/factory/findings` 2026.12.23.1 and `@swamp/factory/evidence`
 2026.12.23.2, or later. An older one refuses what it records, and the gate stays
 shut. To ask for a checker by name they need 2026.12.23.2 and 2026.12.23.3.
 
-In the ledgers' settings, ask for this checker by name as well as type.
-Otherwise any checker of the type counts, also one somebody made a minute ago:
+In the findings ledger's settings, ask for this checker by name as well as type,
+as above. Otherwise any checker of the type counts, also one somebody made a
+minute ago.
 
-```yaml
-requiredVerifiers:
-  plan:
-    - { name: security, type: "@swamp/factory/checker-lens", checker: security }
-```
-
-Name every kind of subject you check in the evidence ledger's
-`requiredEvidence`, with an empty list, such as `plan: []`, if you want no proof
-of its checks. A kind it leaves out always counts as missing.
+Name every kind of subject you check in both ledgers' settings, with an empty
+list, such as `plan: []`, when nothing is required of it. A ledger refuses an
+answer about a kind it leaves out, and the check then ends as an error.
 
 ## Settings
 
@@ -108,19 +121,73 @@ is sent with every review, so change it here and not on the runner.
 - **To sign in,** use `auth: cli` for the login already on the machine, or put
   the key in an environment variable and name it in `apiKeyEnvVar`. `apiKey` is
   refused, since the key would be saved in this checker's settings.
-- **To use another runner type** that has the same `run` method, add its `type`.
+- **To use another runner type,** add its `type`. See
+  [a runner of your own](#a-runner-of-your-own).
 - **To manage the runner yourself,** give `runner` its name instead. Use one
   runner per lens per item: a runner does one review at a time, and a second one
   that waits longer than a minute ends as an error. Its settings are its own, so
   whoever can change that runner can change the review.
 
+### A runner of your own
+
+A runner is a behavior type with a method `run`. The lens calls it once for each
+review, with these arguments. It must accept all of them:
+
+| Argument          | Is                                                                             |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `prompt`          | The whole task: your prompt, the subject, the files to read and how to answer. |
+| `readOnly`        | Always `true`: the agent may change nothing.                                   |
+| `persistSession`  | Always `false`: keep no session.                                               |
+| `workingDir`      | Where the work is.                                                             |
+| `outputSchema`    | The JSON Schema the answer must match.                                         |
+| `model`, `effort` | Only when the lens has them in its settings.                                   |
+| yours             | With a runner of its own, everything in `runner.settings` as well.             |
+
+It saves one record with:
+
+| Field          | Is                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `output`       | The answer, as JSON text.                                                            |
+| `exitCode`     | `0` when the agent finished. Anything else is an error.                              |
+| `usage`        | Optional, an object: kept in the run record. Its `model` says which model answered.  |
+| `capacityStop` | Optional: `true` when a usage or rate limit stopped the agent. That is an error too. |
+
+The JSON in `output` has exactly these keys:
+
+```json
+{
+  "verdict": "fail",
+  "reason": null,
+  "findings": [
+    {
+      "rule": "missing-access-check",
+      "severity": "high",
+      "title": "Anyone can read any order",
+      "detail": "The page never checks whose order it shows.",
+      "file": "plan.md",
+      "line": 1
+    }
+  ]
+}
+```
+
+- `verdict` is `pass`, `fail` or `skipped`. `skipped` needs a `reason` and has
+  no findings; `fail` needs at least one finding.
+- `severity` is one of the lens's `severities`.
+- `reason`, `file` and `line` can be `null`, but not left out.
+
+The check ends as an error when the method fails, when no record has `output`
+and `exitCode`, or when the answer breaks one of these rules.
+
 ## Methods
 
-| Method  | What it does                                                                    |
-| ------- | ------------------------------------------------------------------------------- |
-| `open`  | Saves the settings and checks nothing. Safe to run again with the ones it has.  |
-| `check` | Reviews a `subject` and records the answer.                                     |
-| `repin` | Changes the settings. What was checked before stays, until it is checked again. |
+Every argument is required.
+
+| Method  | Arguments  | What it does                                                                                                               |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `open`  | none       | Saves the settings it was created with, and checks nothing. Safe to run again with the same ones.                          |
+| `check` | `subject`  | Reviews a subject and records the answer. `subject` is `<kind>:<item>@<digest>#<round>`, as the item's `summary` gives it. |
+| `repin` | `settings` | Changes the settings, with all of the new ones. What was checked before stays, until it is checked again.                  |
 
 ## Its settings stay put
 
@@ -205,3 +272,12 @@ unless you set `bind`.
   under `details`.
 - Two reviews of the same text can differ. A finding is recognised by its `rule`
   and file, and the agent is asked to use the same rule each time.
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

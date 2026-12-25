@@ -1,7 +1,8 @@
 # @swamp/factory/lease
 
-Exclusive use of something shared, such as the workspace a worker writes in. It
-is one of the parts for
+Exclusive use of something shared, such as the workspace a worker writes in or a
+staging environment. Use it when two items must never use the same thing at
+once. It is a ledger, one of the parts for
 [building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
 on swamp.
 
@@ -10,34 +11,48 @@ next one to ask gets it.
 
 ## Start
 
-There is one lease per shared thing, named `lease-<resource>`. Tell the item
-which leases it may hold, then acquire one for the item's current plan:
+You need the process from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
+There is one lease per shared thing, named `lease-<resource>`, and an item says
+when it is opened which leases it may hold. So this opens an item of its own,
+`acme-43`, and takes the lease for its plan:
 
 ```sh
 swamp extension pull @swamp/factory/lease
-swamp behavior create @swamp/factory/item acme-42 \
-  --global-arg 'leases:json=["lease-acme-42"]'
-swamp behavior create @swamp/factory/lease lease-acme-42
-swamp behavior run lease-acme-42 open \
-  --input 'settings:json={"workspace":{"path":"work/acme-42"},"term":60}'
-swamp behavior run lease-acme-42 acquire --input subject=plan:acme-42@v1#1
+swamp behavior create @swamp/factory/item acme-43 \
+  --global-arg 'leases:json=["lease-acme-43"]'
+swamp behavior run acme-43 open --input title="Add a login page"
+swamp behavior run acme-43 advance --input kind=plan --input digest=v1
+swamp behavior create @swamp/factory/lease lease-acme-43
+swamp behavior run lease-acme-43 open \
+  --input 'settings:json={"workspace":{"path":"work/acme-43"},"term":60}'
+swamp behavior run lease-acme-43 acquire --input subject=plan:acme-43@v1#1
 ```
 
+An item that is open already refuses the lease with "not in the item's leases".
+Change `leases` in its settings and run its `repin`, which your process must
+list.
+
 It needs `@swamp/factory/item` 2026.12.23.6 or later. An older one refuses its
-note, so nothing can be acquired. For an item that exists already, change
-`leases` in its settings and run its `repin`, which your process must list.
+note, so nothing can be acquired.
 
 ## Methods
 
-| Method    | What it does                                                                                             |
-| --------- | -------------------------------------------------------------------------------------------------------- |
-| `open`    | Gives the lease its settings. Safe to run again with the ones it has.                                    |
-| `acquire` | Takes the lease for a `subject`, and returns its `turn` and `workspace`. Refused while anybody holds it. |
-| `renew`   | Keeps it for another term. Needs the `subject` and `turn`.                                               |
-| `release` | Gives it back. Needs the `subject` and `turn`; doing it twice is fine.                                   |
-| `break`   | Takes it from its holder, when `breakWhen` allows it. Needs a `reason`, which is kept.                   |
-| `repin`   | Changes the settings. Whoever holds the lease keeps the time they have.                                  |
-| `show`    | Reads who holds it, its settings and its last turns, with how each ended. Saved as `view-main`.          |
+Arguments in brackets are optional.
+
+| Method    | Arguments          | What it does                                                                                                                       |
+| --------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `open`    | `settings`, [`by`] | Gives the lease its settings. Safe to run again with the ones it has.                                                              |
+| `acquire` | `subject`, [`by`]  | Takes the lease for a subject that is current on its item, and returns its `turn` and `workspace`. Refused while anybody holds it. |
+| `renew`   | `subject`, `turn`  | Keeps it for another term.                                                                                                         |
+| `release` | `subject`, `turn`  | Gives it back. Doing it twice is fine.                                                                                             |
+| `break`   | `reason`, [`by`]   | Takes it from its holder, when `breakWhen` allows it. The reason is kept.                                                          |
+| `repin`   | `settings`, [`by`] | Changes the settings. Whoever holds the lease keeps the time they have.                                                            |
+| `show`    | none               | Reads who holds it, its settings and its last turns, with how each ended. Saved as `view-main`.                                    |
+
+`by` is who the entry comes from, as the caller says: `kind` (`person`, `agent`
+or `rule`), `id`, and optionally `model` and `version`. Without it, swamp says
+who ran the method. What a caller says is never marked as verified.
 
 Every holder gets a higher `turn`. **Whoever lost the lease can do nothing with
 it:** `renew` and `release` with an old turn are refused with `lease_lost`. So a
@@ -53,12 +68,12 @@ does, and `show` has the reason.
 
 ## Settings
 
-| Setting     | Means                                                                             | Without it               |
-| ----------- | --------------------------------------------------------------------------------- | ------------------------ |
-| `workspace` | `{ path, worker }`: the folder it is for and, if it is on one, the remote worker. | The lease names no place |
-| `term`      | Minutes a lease lasts from the last `acquire` or `renew`.                         | `10`                     |
-| `maxHold`   | Minutes one holder may keep it in all.                                            | `240`                    |
-| `breakWhen` | A rule for who may break it. Reads `actor` and `holder`.                          | **Nobody can**           |
+| Setting     | Means                                                                             | Without it          |
+| ----------- | --------------------------------------------------------------------------------- | ------------------- |
+| `workspace` | `{ path, worker }`: the folder it is for and, if it is on one, the remote worker. | It is for no folder |
+| `term`      | Minutes a lease lasts from the last `acquire` or `renew`.                         | `10`                |
+| `maxHold`   | Minutes one holder may keep it in all.                                            | `240`               |
+| `breakWhen` | A rule for who may break it. Reads `actor` and `holder`.                          | **Nobody can**      |
 
 **Set `term` longer than your longest attempt,** unless your worker renews while
 it works. When a stage is started again after the lease ran out, it takes the
@@ -169,6 +184,11 @@ jobs:
   steps can run there as well; see
   [what works on one](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#on-a-remote-worker).
 
+## What it writes
+
+`lease-main` has the last turn: who holds the lease and until when. `turn-<n>`
+has a turn that ended, and why.
+
 ### The note
 
 The holder's item gets `note-lease-<resource>-<kind>`, with
@@ -195,3 +215,16 @@ the work itself recorded.
   `release`, run it again. After one inside `acquire`, the next `acquire` gets
   the lease. Only if the kill comes after `acquire` has done everything, and
   before your workflow has its answer, is the lease held until its time is up.
+
+- **On a remote worker** the methods work, but swamp does not say there who
+  started the run, so entries are by `unknown`. See
+  [what works on one](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#on-a-remote-worker).
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

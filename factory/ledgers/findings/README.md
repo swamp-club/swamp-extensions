@@ -1,7 +1,8 @@
 # @swamp/factory/findings
 
 Problems found about a plan, a commit or anything else, who found them, and what
-was done about each. It is one of the parts for
+was done about each. Use it wherever checks decide if an item may go on. It is a
+ledger, one of the parts for
 [building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
 on swamp.
 
@@ -11,7 +12,9 @@ checker for another and neither the ledger nor the gate changes.
 
 ## Start
 
-Each item has its own ledger, named `<item>-findings`:
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
+Its ledger is named `<item>-findings`:
 
 ```sh
 swamp extension pull @swamp/factory/findings
@@ -24,18 +27,26 @@ swamp behavior run acme-42-findings record \
   --input 'findings:json=[{"severity":"high","title":"Query built from input"}]'
 ```
 
+The note on the item now says that one finding blocks this plan.
+
 ## Methods
 
-| Method     | What it does                                                                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `open`     | Gives the ledger its settings. Safe to run again with the ones it has.                                                                                              |
-| `record`   | One verifier's full answer about a subject, in place of its last one from the same source: `verdict` (`pass`, `fail`, `error`, `skipped`), `findings` and `reason`. |
-| `dispose`  | Decides about a finding: `accepted`, `wont_fix`, `deferred`, `rejected`, `resolved`, or `open` again. Needs a `reason`.                                             |
-| `summary`  | Writes the note again, after something failed.                                                                                                                      |
-| `repin`    | Changes the settings and judges everything by the new ones.                                                                                                         |
-| `outcome`  | Reads what some `checkers`, by behavior name, came to for a `subject`: `result` and `why`. Read it from your step's outputs. See below.                             |
-| `blockers` | What a repair of a `subject` has to fix. See below. Saved as `blockers-main`.                                                                                       |
-| `show`     | Reads every subject with its answers and findings. Saved as `view-main`.                                                                                            |
+Arguments in brackets are optional.
+
+| Method     | Arguments                                                                                               | What it does                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`     | `settings`                                                                                              | Gives the ledger its settings. Safe to run again with the ones it has.                                                                              |
+| `record`   | `subject`, `verifier`, and either `verdict` with [`findings`], [`reason`], [`by`], or a `receipt` alone | One verifier's full answer about a subject, in place of its last one from the same source. `verdict` is `pass`, `fail`, `error` or `skipped`.       |
+| `dispose`  | `subject`, `verifier`, `finding`, `disposition`, `reason`, [`by`]                                       | Decides about a finding, by its id: `accepted`, `wont_fix`, `deferred`, `rejected`, `resolved`, or `open` again. `acceptWhen` says who may.         |
+| `outcome`  | `subject`, `checkers`, [`attention`], [`because`]                                                       | Says what some checkers, by behavior name, came to: `result` and `why`. Read it from your step's outputs. See [below](#what-some-checkers-came-to). |
+| `blockers` | `subject`                                                                                               | Reads what a repair has to fix. See below. Saved as `blockers-main`.                                                                                |
+| `summary`  | `subject`                                                                                               | Writes the note again, after something failed.                                                                                                      |
+| `repin`    | `settings`                                                                                              | Changes the settings and judges everything by the new ones.                                                                                         |
+| `show`     | none                                                                                                    | Reads every subject with its answers and findings. Saved as `view-main`.                                                                            |
+
+`by` is who the entry comes from, as the caller says: `kind` (`person`, `agent`
+or `rule`), `id`, and optionally `model` and `version`. Without it, swamp says
+who ran the method. What a caller says is never marked as verified.
 
 `record` refuses an answer that contradicts itself: a `fail` with no findings,
 or an `error` or `skipped` with findings or without a reason.
@@ -53,38 +64,7 @@ A finding has a `severity` and a `title`, and optionally `rule`, `detail`,
 comes from the verifier, rule and path, so it stays the same when lines move.
 Give a `rule` if the title is written by a model, since titles vary.
 
-## Settings
-
-| Setting             | Means                                                                                                                                                               | Without it                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `requiredVerifiers` | Who must report on each kind of subject: `{ plan: [security], commit: [] }`. An entry can be `{ name, type, checker }`; see below. A kind it leaves out is refused. | `open` is refused             |
-| `severities`        | Your scale.                                                                                                                                                         | `critical, high, medium, low` |
-| `blocking`          | The severities that block.                                                                                                                                          | `critical, high`              |
-| `blockWhen`         | A rule that also blocks an open finding. Reads `finding`, `subject`, `verifier`.                                                                                    | Only severities block         |
-| `acceptWhen`        | Who may dispose of a finding. Reads `finding`, `subject`, `verifier`, `actor`, `disposition`.                                                                       | **Nobody can**                |
-| `sameBlockersTwice` | `stop` adds `repeated: true` when a round has exactly the last one's blockers, so your process can stop a loop.                                                     | `allow`                       |
-| `dataSchema`        | The shape of a finding's `data`. `kindSchemas` does the same for one verifier.                                                                                      | Any `data`                    |
-
-**Set `acceptWhen` if anyone should be able to accept a finding.** A checker
-that compares work with its plan needs it, since a justified difference has to
-be accepted by someone:
-
-```yaml
-acceptWhen: 'actor.initiatedBy in ["user:sam", "user:ann"] && finding.severity != "critical"'
-```
-
-**Name people by `actor.initiatedBy`.** That is who signed in, as swamp recorded
-it. `actor.kind` and `actor.id` are what the caller says, so an agent can claim
-to be a person. Swamp cannot tell an agent that uses your sign-in from you, so
-give agents their own. A rule that cannot be evaluated, as when `initiatedBy` is
-not known, takes the safe side: nobody may.
-
-A disposition holds for one version. On the next, the finding is open again and
-shows what was decided as `previousDisposition`. When a checker runs again on
-the same version, a decision is kept only if the finding's severity, title,
-location, `data` and `tags` are all unchanged.
-
-## What some checkers came to
+### What some checkers came to
 
 A workflow that ran some checkers asks `outcome` about exactly those. The answer
 is for choosing what to do next, not for a gate:
@@ -116,7 +96,68 @@ Read the answer from the step that asked, as `steps.asked.outputs.result`.
 answer another run got, about other checkers or another subject. A method that
 called `outcome` reads the version its call returned.
 
-## What a gate reads
+## Settings
+
+| Setting             | Means                                                                                                                                                                    | Without it                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `requiredVerifiers` | Who must report on each kind of subject: `{ plan: [security], commit: [] }`. An entry can be `{ name, type, checker }`; see [Whose answer counts](#whose-answer-counts). | `open` is refused. So is `record` for a kind it leaves out |
+| `severities`        | Your scale.                                                                                                                                                              | `critical, high, medium, low`                              |
+| `blocking`          | The severities that block.                                                                                                                                               | `critical, high`                                           |
+| `blockWhen`         | A rule that also blocks an open finding. Reads `finding`, `subject`, `verifier`.                                                                                         | Only severities block                                      |
+| `acceptWhen`        | Who may dispose of a finding. Reads `finding`, `subject`, `verifier`, `actor`, `disposition`.                                                                            | **Nobody can**                                             |
+| `sameBlockersTwice` | `stop` adds `repeated: true` when a round has exactly the last one's blockers, so your process can stop a loop.                                                          | `allow`                                                    |
+| `kindSchemas`       | The same for one verifier, by its name.                                                                                                                                  | `dataSchema` for all                                       |
+| `dataSchema`        | The shape of a finding's `data`, as a JSON Schema with a `version`.                                                                                                      | Any `data`                                                 |
+
+**Set `acceptWhen` if anyone should be able to accept a finding.** A checker
+that compares work with its plan needs it, since a justified difference has to
+be accepted by someone:
+
+```yaml
+acceptWhen: 'actor.initiatedBy in ["user:sam", "user:ann"] && finding.severity != "critical"'
+```
+
+**Name people by `actor.initiatedBy`.** That is who signed in, as swamp recorded
+it. `actor.kind` and `actor.id` are what the caller says, so an agent can claim
+to be a person. Swamp cannot tell an agent that uses your sign-in from you, so
+give agents their own. A rule that cannot be evaluated, as when `initiatedBy` is
+not known, takes the safe side: nobody may.
+
+A disposition holds for one version. On the next, the finding is open again and
+shows what was decided as `previousDisposition`. When a checker runs again on
+the same version, a decision is kept only if the finding's severity, title,
+location, `data` and `tags` are all unchanged.
+
+### Whose answer counts
+
+Anyone who can run `record` can write under any verifier's name. **Set a
+verifier's `type` wherever proof matters:**
+
+```yaml
+requiredVerifiers:
+  commit:
+    - { name: tests, type: "@swamp/factory/checker-command", checker: tests }
+```
+
+`name` is the verifier's. With `type`, only an answer read from a run of that
+behavior type counts. With `checker` as well, only one from the behavior
+`<item>-<checker>`, here `acme-42-tests`: without it, a checker somebody else
+makes of the same type counts as much as yours. Any other leaves the verifier
+missing, with no `verifiedAt`. Once there is one that counts, it stands whatever
+others say: they are kept and `show` lists them, but they neither open the gate
+nor shut it. An answer without a receipt is only a claim, and is dated when it
+was recorded.
+
+Without a `type`, the last answer recorded stands.
+
+This says what ran, not that it was set up as you meant. The kit's checkers keep
+the settings they were opened with, so open them before anything else can. Also
+limit who can add behaviors and run them. Under `swamp serve`, grant people your
+workflows and not the ledger.
+
+## What it writes
+
+### What a gate reads
 
 `note-findings-<kind>` on the item has this `summary`:
 
@@ -144,29 +185,19 @@ stop the item, check `verifiers` too.
 To ask for a check made since the item came to its state, compare `verifiedAt`;
 the factory README shows the condition.
 
-## Whose answer counts
+## Limits
 
-Anyone who can run `record` can write under any verifier's name. **Set a
-verifier's `type` wherever proof matters:**
+- **An answer without a receipt is a claim.** Give a verifier a `type` wherever
+  proof matters.
+- **On a remote worker** the methods work, but swamp does not say there who
+  started the run, so entries are by `unknown`. See
+  [what works on one](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#on-a-remote-worker).
 
-```yaml
-requiredVerifiers:
-  commit:
-    - { name: tests, type: "@swamp/factory/checker-command", checker: tests }
-```
+## More
 
-`name` is the verifier's. With `type`, only an answer read from a run of that
-behavior type counts. With `checker` as well, only one from the behavior
-`<item>-<checker>`, here `acme-42-tests`: without it, a checker somebody else
-makes of the same type counts as much as yours. Any other leaves the verifier
-missing, with no `verifiedAt`. Once there is one that counts, it stands whatever
-others say: they are kept and `show` lists them, but they neither open the gate
-nor shut it. An answer without a receipt is only a claim, and is dated when it
-was recorded.
-
-Without a `type`, the last answer recorded stands.
-
-This says what ran, not that it was set up as you meant. The kit's checkers keep
-the settings they were opened with, so open them before anything else can. Also
-limit who can add behaviors and run them. Under `swamp serve`, grant people your
-workflows and not the ledger.
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

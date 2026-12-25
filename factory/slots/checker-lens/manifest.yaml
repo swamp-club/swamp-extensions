@@ -1,18 +1,41 @@
 manifestVersion: 1
 name: "@swamp/factory/checker-lens"
-version: "2026.12.24.3"
+version: "2026.12.24.4"
 license: "AGPL-3.0-or-later"
 description: |
-  Has an AI agent review a plan, a commit or anything else from one angle:
-  security, performance, whether the code does what the plan says.
+  Has an AI agent review a plan, a commit or anything else from one angle, such as security or performance.
 
-  You write the angle as a prompt. The agent runs read-only through
-  @swamp/agent-runner, with Claude or Codex, and must answer with structured
-  findings. An answer that is missing, unusable or contradicts itself is
-  recorded as an error, never as a pass.
+  Fills the checker slot (`checker@1`) of a swamp factory. You write the angle
+  as a prompt. Claude or Codex reads the files, changes nothing and answers
+  with structured findings. An answer that is missing, unusable or contradicts
+  itself counts as an error, never as a pass.
 
-  Fills the checker slot (`checker@1`) of a factory you build on swamp. See the
-  README for its settings and an example.
+  What it needs: an open `@swamp/factory/item` with a current version to
+  review, and its `@swamp/factory/findings` and `@swamp/factory/evidence`
+  ledgers open. Also an API key, or a signed-in `claude` or `codex` on the
+  machine. Create one lens per item and angle, such as `acme-42-security`, run
+  `open`, then `check` with the subject.
+
+  Main settings:
+  - `verifier`: the name your ledgers know it by. Required.
+  - `prompt`: what to look for, and what makes it a problem. Required.
+  - `runner`: the agent, its CLI version and how it signs in, through
+    `@swamp/agent-runner`. Required. For a key from a vault, make a runner
+    yourself and give its name.
+  - `model`: required, unless `runner` names a runner of yours.
+  - `files`: what to read first. Without it the agent finds its own way.
+  - `workingDir`: where the work is. The swamp repository without it.
+
+  What it writes: its result on the item's findings and evidence ledgers,
+  whose notes your process gates on.
+
+  Limits: every check costs money. It does not run on a remote worker. What it
+  reads can try to talk it round, so where it matters also require a check
+  that is not AI, or a person.
+
+  After a pull, `swamp behavior type describe @swamp/factory/checker-lens`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - checker_lens.ts
@@ -21,6 +44,7 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - slot
   - checker
   - review
   - ai

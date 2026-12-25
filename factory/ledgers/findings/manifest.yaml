@@ -1,16 +1,36 @@
 manifestVersion: 1
 name: "@swamp/factory/findings"
-version: "2026.12.24.4"
+version: "2026.12.24.5"
 license: "AGPL-3.0-or-later"
 description: |
-  Problems found about a plan, a commit or anything else, and what was done about each.
+  Records what reviews and checks found on an item, and says whether any of it blocks.
 
-  Each checker records its full answer. The ledger decides what blocks, by
-  your severities and rules, and writes the result onto the item for a gate to
-  read. A checker that is missing or failed to run never counts as clean.
+  A ledger for a swamp factory. Tests, linters, AI reviewers and people all
+  report here, about one exact version of a plan or a commit. It counts what
+  blocks and which required checks have not reported, and your process gates
+  on that. A person you name can accept a finding, with a reason.
 
-  One of the parts for building your own factory on swamp. See the README for
-  its methods, settings and an example.
+  What it needs: an open `@swamp/factory/item`. Name the ledger after it,
+  `acme-42-findings`, and run `open` with its settings before anything
+  records.
+
+  Main settings:
+  - `requiredVerifiers`: who must report on each kind of subject. Required.
+    `record` refuses a kind you leave out. Give each a `type` and `checker`,
+    or anybody's claim counts.
+  - `blocking`: the severities that block. Without it, critical and high.
+  - `acceptWhen`: a rule for who may accept a finding. Without it, nobody can.
+
+  What it writes: the note `note-findings-<kind>` on the item, with
+  `blocking`, `missingVerifiers`, `errored` and each verifier's verdict.
+
+  Limits: accepting a finding holds for one version; on the next it is open
+  again. It runs no checks itself: use `@swamp/factory/checker-command` or
+  `@swamp/factory/checker-lens`.
+
+  After a pull, `swamp behavior type describe @swamp/factory/findings` lists
+  every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - findings.ts
@@ -19,6 +39,8 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - ledger
   - findings
+  - review
 platforms: []
 dependencies: []

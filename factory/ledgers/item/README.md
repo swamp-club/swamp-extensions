@@ -1,9 +1,8 @@
 # @swamp/factory/item
 
-The thing moving through a factory: an issue, an incident, a request. It is one
-of the parts for
-[building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
-on swamp.
+The thing moving through a factory: an issue, an incident, a request. Every
+factory you build on swamp starts with it. It is a ledger, one of the parts for
+[building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md).
 
 The item has no states of its own. Your process attaches a lifecycle to it, and
 the lifecycle's gates read the notes that ledgers write onto the item. Until a
@@ -12,13 +11,40 @@ your `select` missed cannot run unguarded.
 
 ## Start
 
+Paste this in a swamp repository. It writes the smallest process there is, for
+every item named `acme-...`, and opens the item `acme-42`:
+
 ```sh
 swamp extension pull @swamp/factory/item
+mkdir -p extensions/models
+cat > extensions/models/acme_process.ts <<'EOF'
+const states = ["new", "open"];
+
+export const extension = {
+  type: "@swamp/factory/item",
+  select: { name: "acme-*" },
+  lifecycle: {
+    states,
+    transitions: {
+      open: { from: ["new"], to: "open" },
+      // Ledgers and people need these four in every state.
+      note: { from: states },
+      link: { from: states },
+      set_field: { from: states },
+      advance: { from: states },
+    },
+  },
+};
+EOF
 swamp behavior create @swamp/factory/item acme-42
 swamp behavior run acme-42 open --input title="Fix the login page"
+swamp behavior run acme-42 summary
 ```
 
-`acme-42` needs a process that selects it. The factory README has one to copy.
+The other parts of the kit begin their own Start from this item. This process
+has one step and no gates. For a real one, copy the
+[process in the factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#build-your-own-factory)
+over the same file.
 
 Use swamp 20261224.003533.0 or later. Before the fix for
 [swamp-club#6370](https://swamp-club.com/lab/6370), a run killed while it used
@@ -26,32 +52,36 @@ an item for the first time could leave a name that no run accepts.
 
 ## Methods
 
-| Method      | What it does                                                                                                                                    |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `open`      | Starts the item: `title`, and optionally `source` (`slot`, `ref`, `url`), `createdBy` and `fields`. It is the first transition of your process. |
-| `advance`   | Makes a version current: `kind` and `digest`. A new digest starts a new round and voids that kind's notes. The same one changes nothing.        |
-| `note`      | Stores a ledger's summary. Only the item's own ledgers can call it. It refuses a subject that is not current.                                   |
-| `link`      | Links the item to something else: `rel` (such as `duplicate_of`), `to` and optionally `url`.                                                    |
-| `set_field` | Sets one of your fields: `name` and `value`. Leave `value` out to remove it.                                                                    |
-| `show`      | Reads everything: state, fields, links, current subjects and notes. Saved as `view-main`.                                                       |
-| `summary`   | Reads the short form: title, state, current subjects and what each note says. Saved as `summary-main`.                                          |
+Arguments in brackets are optional.
 
-`repin` is one more, and your process normally leaves it out: see
-[Your own ledgers](#your-own-ledgers).
+| Method      | Arguments                                      | What it does                                                                                                                                                               |
+| ----------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`      | `title`, [`source`], [`createdBy`], [`fields`] | Starts the item. It is the first transition of your process. `source` is `{ slot, ref, url }`: the system it came from, its name there and, if you like, a link.           |
+| `advance`   | `kind`, `digest`, [`newRound`]                 | Makes a version current. A new digest starts a new round and voids that kind's notes. The same one changes nothing, unless `newRound` is `true`: then it is judged afresh. |
+| `note`      | `source`, `subject`, [`summary`], [`judgedAt`] | Stores a ledger's summary. Only the item's own ledgers can call it: `source` is the ledger's name. It refuses a subject that is not current.                               |
+| `link`      | `rel`, `to`, [`url`], [`by`]                   | Links the item to something else. `rel` says how, such as `duplicate_of`.                                                                                                  |
+| `set_field` | `name`, [`value`]                              | Sets one of your fields. Leave `value` out to remove it.                                                                                                                   |
+| `show`      | none                                           | Reads everything: state, fields, links, current subjects and notes. Saved as `view-main`.                                                                                  |
+| `summary`   | none                                           | Reads the short form: title, state, current subjects and what each note says. Saved as `summary-main`.                                                                     |
+| `repin`     | none                                           | Takes `noteSources` and `leases` again from the item's settings. Your process normally leaves it out: see [Your own ledgers](#your-own-ledgers).                           |
+
+`by` is who the entry comes from, as the caller says: `kind` (`person`, `agent`
+or `rule`), `id`, and optionally `model` and `version`. Without it, swamp says
+who ran the method. What a caller says is never marked as verified. `createdBy`
+has the same form: who asked for the item, when that is not who runs `open`.
 
 Your process must let `note`, `link`, `set_field` and `advance` run in every
-state. `advance` with `newRound: true` asks for something to be judged afresh.
-`subject-<kind>` keeps the current version and, in `at`, when its round started.
-Whatever was said of it was found out after that.
-
-Someone who can run a ledger can still make claims there. Under `swamp serve`,
-grant people your workflows and not the item or its ledgers. The factory README
-says more.
+state.
 
 ## Settings
 
-`fieldsSchema` is the shape of your own fields, as a JSON Schema with a
-`version`. `open` and `set_field` refuse fields that do not match it.
+| Setting        | Means                                                                                                                       | Without it                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `fieldsSchema` | The shape of your own fields, as a JSON Schema with a `version`. `open` and `set_field` refuse fields that do not match it. | Any fields are taken         |
+| `noteSources`  | Your own ledger types, in lowercase. See below.                                                                             | Only the kit's ledgers count |
+| `leases`       | The leases the item may hold, by name. See below.                                                                           | It can hold none             |
+
+They are the item's `globalArguments`:
 
 ```yaml
 globalArguments:
@@ -128,7 +158,16 @@ signals ledger brings the item's settings each time it takes in an event, and
 the one of an open item refuses another list with `already_open`. Keep the old
 list until those items are done, or `repin` their signals ledgers.
 
-## What a gate reads
+## What it writes
+
+| Record                 | Holds                                                                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `item-main`            | `title`, `source`, `createdBy`, `openedAt` and `fields`.                                                                          |
+| `links-main`           | What the item is linked to.                                                                                                       |
+| `subject-<kind>`       | The current version of a kind, its round and, in `at`, when that round started. Whatever was said of it was found out after that. |
+| `note-<ledger>-<kind>` | One ledger's summary, for your gates. See below.                                                                                  |
+
+### What a gate reads
 
 A note is stored as `note-<ledger>-<subject kind>`, such as
 `note-findings-plan`:
@@ -140,3 +179,25 @@ A note is stored as `note-<ledger>-<subject kind>`, such as
 | `judgedAt`                  | How old the judgements behind the summary are. Null until everything required has been judged.    |
 | `source`, `kind`, `subject` | Which ledger wrote it, and about what.                                                            |
 | `round`, `createdAt`        | The subject's round, and when this note was written. Never use `createdAt` to ask for fresh work. |
+
+## Limits
+
+- **Someone who can run a ledger can still make claims there.** Under
+  `swamp serve`, grant people your workflows and not the item or its ledgers.
+  The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#know-the-rules)
+  says more.
+- **Swamp does not run transitions on a remote worker.** Run the steps that move
+  an item where the repository is.
+- **On an S3 or GCS datastore, let one `swamp serve` open items.** With more
+  than one clone doing so, two can open the same item apart from each other
+  ([swamp-club#6381](https://swamp-club.com/lab/6381)).
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

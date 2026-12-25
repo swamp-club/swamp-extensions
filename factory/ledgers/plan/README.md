@@ -1,6 +1,8 @@
 # @swamp/factory/plan
 
-How the work will be done, version by version. It is one of the parts for
+How the work on an item will be done, version by version. Use it when a plan is
+reviewed or approved before the work starts, or the work is checked against it.
+It is a ledger, one of the parts for
 [building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
 on swamp.
 
@@ -9,10 +11,14 @@ the item's current plan, so reviews and approvals of the last one stop counting.
 
 ## Start
 
-Each item has its own ledger, named `<item>-plan`:
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
+Its ledger is named `<item>-plan`. This one also writes the plan to a file,
+whose folder must exist:
 
 ```sh
 swamp extension pull @swamp/factory/plan
+mkdir -p plans
 swamp behavior create @swamp/factory/plan acme-42-plan
 swamp behavior run acme-42-plan open \
   --input 'settings:json={"requiredSteps":["rollback"],"file":"plans/acme-42.md"}'
@@ -28,14 +34,20 @@ note, and your gate stays shut.
 
 ## Methods
 
-| Method    | What it does                                                                                 |
-| --------- | -------------------------------------------------------------------------------------------- |
-| `open`    | Gives the ledger its settings. Safe to run again with the ones it has.                       |
-| `write`   | Saves a plan from its `body` and `steps`, and makes it the item's current one.               |
-| `export`  | Writes the current plan to `file` again, as for a new working directory. Changes no version. |
-| `summary` | Writes the note again, after something failed.                                               |
-| `repin`   | Changes the settings and judges the plan by the new ones.                                    |
-| `show`    | Reads every version with its steps, author and document. Saved as `view-main`.               |
+Arguments in brackets are optional.
+
+| Method    | Arguments               | What it does                                                                                                         |
+| --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `open`    | `settings`              | Gives the ledger its settings. Safe to run again with the ones it has.                                               |
+| `write`   | `body`, `steps`, [`by`] | Saves a plan and makes it the item's current one. `body` is Markdown; `steps` is a list of `{ id, text }`, in order. |
+| `export`  | none                    | Writes the current plan to `file` again, as for a new working directory. Changes no version.                         |
+| `summary` | `subject`               | Writes the note again, after something failed.                                                                       |
+| `repin`   | `settings`              | Changes the settings, judges the plan by the new ones, and moves its file if they name another.                      |
+| `show`    | none                    | Reads every version with its steps, author and document. Saved as `view-main`.                                       |
+
+`by` is who the entry comes from, as the caller says: `kind` (`person`, `agent`
+or `rule`), `id`, and optionally `model` and `version`. Without it, swamp says
+who ran the method. What a caller says is never marked as verified.
 
 To revise a plan, `write` it again. Any change makes a new version and a new
 round. **Writing the same plan again keeps its version and its reviews,** so a
@@ -45,7 +57,7 @@ stage that is tried again loses nothing. Its author and date stay as well.
 
 | Setting         | Means                                                                    | Without it         |
 | --------------- | ------------------------------------------------------------------------ | ------------------ |
-| `requiredSteps` | The step ids every plan must have. An empty list means none.             | Refused            |
+| `requiredSteps` | The step ids every plan must have. An empty list means none.             | `open` is refused  |
 | `approval`      | `person` or `none`: whether a person must approve. Your process does it. | `person`           |
 | `file`          | Where in the swamp repository to write the plan.                         | No file is written |
 
@@ -169,7 +181,7 @@ The checks record on the item's
 and
 [evidence](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/evidence/README.md)
 ledgers. Open both before the first check, and name `plan` and `commit` in each,
-since a kind they leave out always counts as missing:
+since they refuse answers about a kind they leave out:
 
 ```yaml
 # acme-42-findings
@@ -194,7 +206,12 @@ as above, and record each deviation as a finding. To justify one, a person marks
 it `accepted` with a reason on the findings ledger, whose `acceptWhen` says who
 may.
 
-## What a gate reads
+## What it writes
+
+Each version is kept with its steps, author and document; `show` lists them. If
+your settings name a `file`, the current one is there as well.
+
+### What a gate reads
 
 `note-plan-plan` on the item has this `summary`:
 
@@ -406,3 +423,21 @@ export const extension = {
   stand.
 - **The limit counts from the last approval,** or from when a person last
   stepped in.
+
+## Limits
+
+- **It judges ids, not content.** Whether a step is any good is for a reviewer.
+- **It approves nothing.** `approval` only tells your process whether a person
+  must; the process above does it.
+- **On a remote worker** a plan with a `file` cannot be written: see
+  [Where the file goes](#where-the-file-goes). Swamp does not say there who
+  started the run, so entries are by `unknown`.
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

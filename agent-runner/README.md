@@ -11,11 +11,37 @@ common interface is prompt in, structured result out. Adding a new provider
 means implementing one interface — no changes to the runner, auth, or model
 code.
 
-## Installation
+It is also the agent behind parts of a
+[swamp factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md):
+[`checker-lens`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/checker-lens/README.md)
+reviews with it, and
+[`decider-method`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/decider-method/README.md#a-coding-agent-agent-runner)
+can ask it questions.
+
+## Start
+
+On a machine where `claude` is signed in:
 
 ```bash
 swamp extension pull @swamp/agent-runner
+swamp behavior create @swamp/agent-runner reviewer \
+  --global-arg provider=claude --global-arg version=2.1.222 \
+  --global-arg auth=cli
+swamp behavior run reviewer run --input prompt="Say what this folder is for."
 ```
+
+The answer is the `output` of the record it prints, a `runResult`.
+
+## Settings
+
+| Setting        | Means                                                                                         | Without it                             |
+| -------------- | --------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `version`      | The version of the CLI to install and use.                                                    | Refused                                |
+| `provider`     | `claude` or `codex`.                                                                          | `claude`                               |
+| `auth`         | `apiKey` passes an API key; `cli` uses the CLI's [own sign-in](#using-the-clis-stored-login). | `apiKey`                               |
+| `apiKey`       | The key, as a vault reference.                                                                | The variable below                     |
+| `apiKeyEnvVar` | The variable that holds the key.                                                              | `ANTHROPIC_API_KEY` or `CODEX_API_KEY` |
+| `defaultModel` | The model, unless a call names one.                                                           | The CLI's own                          |
 
 ## Authentication
 
@@ -647,10 +673,30 @@ result from the agent's output.
 
 ## Methods
 
-| Method   | Description                                                      |
-| -------- | ---------------------------------------------------------------- |
-| `review` | Run a review against files, return structured verdict + findings |
-| `run`    | Run an arbitrary prompt, return raw output                       |
+| Method   | What it does                                                                  |
+| -------- | ----------------------------------------------------------------------------- |
+| `review` | Reviews files or a diff, and saves a `reviewResult`: a verdict with findings. |
+| `run`    | Runs any prompt, and saves a `runResult`: the answer.                         |
+
+| Argument           | Of              | Means                                                                                                 |
+| ------------------ | --------------- | ----------------------------------------------------------------------------------------------------- |
+| `files`            | `review`        | The files to review, relative to `workingDir`. Required without `diff`.                               |
+| `diff`             | `review`        | A diff to review as it is, without exploring the repository. Required without `files`.                |
+| `promptFile`       | `review`        | What to look for: the path of a file in the swamp repository.                                         |
+| `profile`          | `review`        | The name of a `reviewProfile` to take the prompt, model and permissions from. The arguments here win. |
+| `model`            | `review`, `run` | The model for this call.                                                                              |
+| `effort`           | `review`, `run` | `low`, `medium`, `high`, `xhigh` or `max`. Without it, the CLI's default.                             |
+| `readOnly`         | `review`, `run` | Whether the agent may only read. `true` for `run` without it.                                         |
+| `workingDir`       | `review`, `run` | Where the agent runs. The swamp repository without it.                                                |
+| `additionalDirs`   | `review`, `run` | More folders the agent may use. Relative ones are resolved against the swamp repository.              |
+| `providerConfig`   | `review`, `run` | Settings of the provider: see [Providers](#providers).                                                |
+| `prompt`           | `run`           | What to do. Required.                                                                                 |
+| `outputSchema`     | `run`           | A JSON Schema the answer must match.                                                                  |
+| `resumeSessionId`  | `run`           | Claude only: the session to continue.                                                                 |
+| `persistSession`   | `run`           | `false` keeps no session file.                                                                        |
+| `sandbox`          | `run`           | `required` refuses to run without the CLI's sandbox.                                                  |
+| `maxCostUsd`       | `run`           | Claude only: stop at this cost.                                                                       |
+| `timeLimitMinutes` | `run`           | Stop after this many minutes.                                                                         |
 
 ## Resources
 

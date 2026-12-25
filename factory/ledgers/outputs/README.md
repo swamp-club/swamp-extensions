@@ -15,6 +15,28 @@ makes it so. If that fails the item goes on, and the output tries again.
 - Its **content** is what it should say, worked out from the item.
 - Its **object** is what is there: that message, by its id.
 
+## Start
+
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
+Its ledger is named `<item>-outputs`. This one is to show the item's title and
+state in a message:
+
+```sh
+swamp extension pull @swamp/factory/outputs
+swamp behavior create @swamp/factory/outputs acme-42-outputs
+swamp behavior run acme-42-outputs open --input 'settings:json={"purposes":{
+  "incident_message": {
+    "output": {"type": "@swamp/factory/output-http", "name": "discord"},
+    "content": {"title": "item.title", "state": "item.state"}}}}'
+swamp behavior run acme-42-outputs render
+swamp behavior run acme-42 summary
+```
+
+The note on the item says `behind`: there is something to show, and nothing has
+shown it yet. That is the job of an output, as in
+[output-http's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md#start).
+
 ## Settings
 
 ```yaml
@@ -28,12 +50,20 @@ purposes:
     when: item.state != "new"
 ```
 
-- `output`: the one behavior that may deliver it. The ledger tells no other what
-  to send, and believes no other that says it was sent.
-- `content`: CEL over `item` and `notes`, by name. It is saved in the clear, so
-  no secrets.
-- `when`: nothing new is rendered while this is false. It doesn't take back what
-  was sent.
+| Setting    | Means                  | Without it       |
+| ---------- | ---------------------- | ---------------- |
+| `purposes` | What to show, by name. | Nothing is shown |
+
+Each purpose has:
+
+| Part      | Means                                                                                                                                             | Without it            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `output`  | The one behavior that may deliver it: its `type` and `name`. The ledger tells no other what to send, and believes no other that says it was sent. | Refused               |
+| `content` | CEL over `item` and `notes`, by name. It is saved in the clear, so no secrets.                                                                    | Refused               |
+| `when`    | Nothing new is rendered while this is false. It doesn't take back what was sent.                                                                  | It is always rendered |
+
+A vault reference in a setting
+[is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
 
 `item` has `name`, `title`, `state`, `fields` and `links`. `notes` has the
 summary of each note that counts now, named after the ledger and the kind with
@@ -47,17 +77,21 @@ An item's ledger is named after it: `<item>-outputs`. The output's README has
 [workflows to copy](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md#the-workflows)
 that call the first three.
 
-| Method                 | What it does                                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------- |
-| `prepare`              | Saves nothing. Run it before `open`, so that a kill during its first run leaves nothing of yours behind. |
-| `open`                 | Saves the settings. The same ones again change nothing.                                                  |
-| `render`               | Works out what each purpose should show now. What didn't change is left alone.                           |
-| `begin`, `record`      | For the output only: start an attempt, and say how it went.                                              |
-| `inspect`, `inspected` | For the output only: compare what is there. The report is saved as `reconciled-<purpose>`.               |
-| `retry`                | Delivers a `purpose` again: one that is stuck, or one that somebody changed by hand.                     |
-| `summary`              | Writes the note again for the current `subject`.                                                         |
-| `show`                 | Reads everything. Saved as `view-main`.                                                                  |
-| `repin`                | Changes the settings. New content comes with the next `render`.                                          |
+Arguments in brackets are optional.
+
+| Method      | Arguments                                                                   | What it does                                                                                                                                                                   |
+| ----------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `prepare`   | none                                                                        | Saves nothing. Run it before `open`, so that a kill during its first run leaves nothing of yours behind.                                                                       |
+| `open`      | `settings`                                                                  | Saves the settings. The same ones again change nothing.                                                                                                                        |
+| `render`    | none                                                                        | Works out what each purpose should show now. What didn't change is left alone.                                                                                                 |
+| `retry`     | `purpose`, [`id`], [`looked`]                                               | Delivers a purpose again: one that is stuck, or one that somebody changed by hand. `id` is the object to use from now on, and `looked` says that you looked and there is none. |
+| `summary`   | `subject`                                                                   | Writes the note again for the current `subject`.                                                                                                                               |
+| `show`      | none                                                                        | Reads everything. Saved as `view-main`.                                                                                                                                        |
+| `repin`     | `settings`                                                                  | Changes the settings. New content comes with the next `render`.                                                                                                                |
+| `begin`     | `purpose`, `budgetSeconds`                                                  | For the output only: starts an attempt, if one is due.                                                                                                                         |
+| `record`    | `purpose`, `number`, `outcome`, [`id`], [`unsure`], [`reason`], [`retryAt`] | For the output only: says how the attempt went.                                                                                                                                |
+| `inspect`   | `purpose`                                                                   | For the output only: says what a delivered object should show.                                                                                                                 |
+| `inspected` | `purpose`, `revision`, `found`, [`reason`], [`restore`]                     | For the output only: saves what it found there, as `reconciled-<purpose>`.                                                                                                     |
 
 ## The note
 
@@ -180,3 +214,12 @@ this ledger by itself. An older item takes them only if it is created with
 
 If content depends on a ledger's note, such as how many alerts are firing, run
 the workflow after that ledger has recorded, too.
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

@@ -1,18 +1,39 @@
 manifestVersion: 1
 name: "@swamp/factory/decision"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
-  What was decided about something, by which rule, AI or person, and why.
+  Records the answers to your questions about an item, such as "is this safe to automate?" or "which lane?".
 
-  You ask questions with fixed answers, such as whether a plan is safe to
-  automate. The ledger reads each answer from the decider's own run, applies
-  your threshold, and writes the outcome onto the item for a gate to read.
-  When nobody can decide, the outcome is `needs_person`. People can override,
-  and what they replaced is kept.
+  A ledger for a swamp factory. Rules, an AI or a person answer, and it works
+  out what counts. When they disagree, or an AI is not sure enough, the answer
+  is `needs_person`. An answer holds for one version of the plan, commit or
+  event it was asked about. Your process gates on the outcome.
 
-  One of the parts for building your own factory on swamp. See the README for
-  its methods, settings and an example.
+  What it needs: an open `@swamp/factory/item`. Name the ledger after it,
+  `acme-42-decision`, and run `open` with its settings. Answers come from a
+  decider, such as `@swamp/factory/decider-rules` or
+  `@swamp/factory/decider-method`.
+
+  Main settings:
+  - `questions`: for each kind of subject, the questions, their `outcomes` and
+    whose answers count (`deciders`). Required. `record` refuses a kind you
+    leave out.
+  - `minConfidence`: how sure an AI must be. Without it no AI's answer is
+    enough.
+  - `precedence`: the first decider with an answer decides. Without it all who
+    were asked must agree.
+  - `overrideWhen`: a rule for who may override. Without it, nobody can.
+
+  What it writes: the note `note-decision-<kind>` on the item, with the
+  outcomes and the questions still open.
+
+  Limits: name each decider as well as its type, or any behavior of that type
+  can answer.
+
+  After a pull, `swamp behavior type describe @swamp/factory/decision` lists
+  every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - decision.ts
@@ -21,6 +42,7 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - ledger
   - decision
 platforms: []
 dependencies: []

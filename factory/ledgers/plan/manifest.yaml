@@ -1,17 +1,36 @@
 manifestVersion: 1
 name: "@swamp/factory/plan"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
-  How the work will be done, version by version.
+  Holds an item's plan, version by version, so that the work can be reviewed and checked against it.
 
-  A plan is a text and a list of named steps. The ledger refuses one that lacks
-  a step your team requires, such as a rollback, and makes each new version the
-  item's current one, so reviews and approvals of the last one stop counting.
-  It can write the plan to a file, for your checkers to review as they are.
+  A ledger for a swamp factory. A person or an AI writes the plan, checkers
+  review it, and your process has it approved. A changed plan is a new
+  version, which voids the reviews and the approval of the old one. After the
+  work, a checker can compare the commit with the plan.
 
-  One of the parts for building your own factory on swamp. See the README for
-  its methods, settings and a process to copy.
+  What it needs: an open `@swamp/factory/item`. Name the ledger after it,
+  `acme-42-plan`, and run `open` with its settings, then `write`. The approval
+  is a transition in your own process.
+
+  Main settings:
+  - `requiredSteps`: ids of the steps every plan must have, such as
+    `rollback`. Required; an empty list asks for none.
+  - `approval`: `person` or `none`. `person` without it. Your process has to
+    act on it.
+  - `file`: where in the repository to also write the plan, for checkers to
+    read. No file without it. Its folder must exist.
+
+  What it writes: the note `note-plan-plan` on the item, with `version`,
+  `steps`, `missing` and `needsApproval`.
+
+  Limits: it checks that a step is there, never whether it is any good. With a
+  `file` it does not write on a remote worker.
+
+  After a pull, `swamp behavior type describe @swamp/factory/plan` lists every
+  method, argument and setting. To build a factory, start with the factory
+  guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - plan.ts
@@ -20,6 +39,8 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - ledger
   - plan
+  - approval
 platforms: []
 dependencies: []

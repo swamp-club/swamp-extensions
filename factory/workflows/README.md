@@ -9,12 +9,22 @@ on swamp. Use them as they are, or copy one and change it.
 Runs your checkers on the current version of something, side by side, and leaves
 the result on the item for a gate to read.
 
+### Start
+
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
+and then the checker `acme-42-tests` from
+[checker-command's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/checker-command/README.md#start),
+which also opens the two ledgers:
+
 ```sh
 swamp extension pull @swamp/factory/workflows
 swamp workflow run @swamp/factory/verify \
   --input item=acme-42 --input kind=commit \
-  --input 'checkers:json=["acme-42-tests","acme-42-security"]'
+  --input 'checkers:json=["acme-42-tests"]'
 ```
+
+### Inputs
 
 It needs `@swamp/factory/findings` 2026.12.24.1 or later.
 
@@ -28,9 +38,9 @@ It needs `@swamp/factory/findings` 2026.12.24.1 or later.
 **The run succeeding does not mean the checks passed.** It means they were
 recorded. Your process decides by reading the item's notes.
 
-As with any checker, name each kind you check in the evidence ledger's
-`requiredEvidence`, with `plan: []` for none. A kind it leaves out always counts
-as missing.
+Name each kind you check in the settings of both ledgers, with `plan: []` for
+none. A ledger refuses answers about a kind it leaves out, so the gate stays
+shut.
 
 - **A checker that crashes** does not stop the others or fail the run. Its
   verifier stays missing, so the gate stays shut.
@@ -109,8 +119,8 @@ by removing it.
 - **On a remote worker,** give the step that runs `verify` its labels and
   `writes: true`. The checks and repairs then run there.
 
-[`worker-agent`](../slots/worker-agent/README.md#repair) can repair a commit.
-For anything else, give a behavior two methods:
+[`worker-agent`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/worker-agent/README.md#repair)
+can repair a commit. For anything else, give a behavior two methods:
 
 - `work` takes a `subject`, fixes what the findings ledger's `blockers` lists
   for it, and calls the item's `advance` for the new version. If it makes none,
@@ -121,5 +131,15 @@ For anything else, give a behavior two methods:
   end the rounds. `stop` makes the result `attention`, and `exhausted` leaves it
   `fail`.
 
-A worker of your own passes `assertRepairConformance` (`repair@1`) in
-`_shared/testing/`.
+A worker of your own passes `assertRepairConformance` (`repair@1`), in
+[`factory/_shared/testing/`](https://github.com/swamp-club/swamp-extensions/tree/main/factory/_shared/testing)
+of the kit's repository. No extension brings it along, so copy it from there.
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

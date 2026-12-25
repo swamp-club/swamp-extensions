@@ -1,17 +1,37 @@
 manifestVersion: 1
 name: "@swamp/factory/outputs"
-version: "2026.12.24.6"
+version: "2026.12.24.7"
 license: "AGPL-3.0-or-later"
 description: |
-  What an item shows outside, such as a message in a chat or a ticket, and
-  whether it does: delivered, behind, or stuck until somebody looks.
+  Keeps track of what an item shows outside, such as a chat message or a ticket, and whether it got there.
 
-  It works out what to show itself, from rules in its settings, and has every
-  attempt on record before anything is sent. The item never waits for a
-  delivery, and a failed one is tried again.
+  A ledger for a swamp factory. It works out from the item what should be
+  shown, and an output, such as `@swamp/factory/output-http`, delivers it. The
+  item never waits: when a chat is down, the factory goes on and the delivery
+  is tried again.
 
-  One of the parts for building your own factory on swamp. See the README for
-  its methods and settings.
+  What it needs: an open `@swamp/factory/item`, whose process lets `note` and
+  `advance` run in every state, and an output. Name the ledger after the item,
+  `<item>-outputs`. In normal use a workflow calls `open`, `render` and the
+  output's `deliver` whenever the item changes.
+
+  Main settings, for each thing to show (`purposes`):
+  - `output`: the type and name of the one behavior that may deliver it.
+  - `content`: what it says, as CEL over the item and its notes. Saved in the
+    clear, so keep secrets out.
+  - `when`: show nothing new while this is false. It does not take back what
+    was sent.
+
+  What it writes: the note `note-outputs-out_<purpose>` on the item:
+  `delivered`, `behind` or `stuck`, with the reason. `behind` is tried again
+  by itself. `stuck` needs a person, who then runs `retry`. When the output
+  has compared what is there now, the report is `reconciled-<purpose>`.
+
+  Limits: do not gate a stage on `delivered` unless the work must wait for it.
+
+  After a pull, `swamp behavior type describe @swamp/factory/outputs` lists
+  every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - outputs.ts
@@ -20,7 +40,9 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
-  - output
+  - ledger
+  - outputs
+  - notification
 platforms: []
 dependencies:
   - "@swamp/factory/item"

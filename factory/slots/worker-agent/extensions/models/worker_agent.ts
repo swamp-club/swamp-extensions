@@ -17,7 +17,7 @@ import { made, perform, started, tidy } from "./_lib/perform.ts";
 import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
 import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
 
-const VERSION = "2026.12.24.5";
+const VERSION = "2026.12.24.6";
 
 const worker = workerMethods({
   schema: SettingsSchema,
@@ -34,7 +34,7 @@ const worker = workerMethods({
 export const model = {
   type: "@swamp/factory/worker-agent",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.24.5",
+  version: "2026.12.24.6",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -55,16 +55,39 @@ export const model = {
     description:
       "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.6",
+    description:
+      "Only the description and the README change, and the text of some method descriptions",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: workerResources,
   checks: worker.checks,
   methods: {
-    // By name, since the registry lists only methods it can read here.
-    open: worker.open,
-    work: worker.work,
-    state: worker.state,
-    tidy: worker.tidy,
-    repin: worker.repin,
+    // The registry reads descriptions only where they are written out here.
+    open: {
+      ...worker.open,
+      description: "Create the worker and save its settings, without working",
+    },
+    work: {
+      ...worker.work,
+      description:
+        "Carry out an approved plan as one commit in the leased workspace, or repair that commit once its checks failed, and record it",
+    },
+    state: {
+      ...worker.state,
+      description:
+        "Say that it can repair, and why no other attempt should start for a subject, just now or at all",
+    },
+    tidy: {
+      ...worker.tidy,
+      description:
+        "Remove what a failed attempt left beside the workspace, once the item is done with",
+    },
+    repin: {
+      ...worker.repin,
+      description: "Change the settings. Nothing done before changes",
+    },
   },
 };

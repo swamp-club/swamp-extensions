@@ -16,30 +16,52 @@ on swamp.
 
 ## Start
 
-The item needs a [plan](../../ledgers/plan/README.md), an
-[evidence](../../ledgers/evidence/README.md) ledger and a
-[lease](../../ledgers/lease/README.md) on a workspace, which is a clone of your
-repository for this item alone:
+You need the process from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
+a repository of yours to work on, and a machine where `claude` is signed in. The
+agent costs up to the 5 dollars this gives it.
+
+The work needs an item that may hold the lease, an approved plan, an evidence
+ledger, and a clone of the repository for this item alone. The clone must not be
+in a temporary folder, nor tracked by the repository your factory is in:
 
 ```sh
 swamp extension pull @swamp/factory/worker-agent
-git clone git@example.com:acme/shop.git work/acme-42
-git -C work/acme-42 switch -c acme-42
-```
+git clone git@example.com:acme/shop.git work/acme-44
+git -C work/acme-44 switch -c acme-44
 
-`work/` must not be tracked by the repository your factory is in. Then use the
-[stage below](#in-your-process), or try it by hand:
+swamp behavior create @swamp/factory/item acme-44 \
+  --global-arg 'leases:json=["lease-acme-44"]'
+swamp behavior run acme-44 open --input title="Say how to start the shop"
+swamp behavior create @swamp/factory/evidence acme-44-evidence
+swamp behavior run acme-44-evidence open \
+  --input 'settings:json={"requiredEvidence":{"plan":[],"commit":["work"]}}'
+swamp behavior create @swamp/factory/plan acme-44-plan
+swamp behavior run acme-44-plan open --input 'settings:json={"requiredSteps":[]}'
+swamp behavior run acme-44-plan write \
+  --input body="Add docs/start.md, which says how to start the shop." \
+  --input 'steps:json=[{"id":"page","text":"Write docs/start.md"}]'
+plan=$(swamp data query --select attributes.subject \
+  'modelName == "acme-44" && name == "subject-plan"')
 
-```sh
-swamp behavior create @swamp/factory/worker-agent acme-42-worker \
-  --global-arg lease=lease-acme-42 \
-  --global-arg 'approvedWhen=notes.decision.outcomes.approve == "yes"' \
+swamp behavior create @swamp/factory/lease lease-acme-44
+swamp behavior run lease-acme-44 open \
+  --input 'settings:json={"workspace":{"path":"work/acme-44"},"term":40}'
+swamp behavior run lease-acme-44 acquire --input "subject=$plan"
+swamp behavior create @swamp/factory/worker-agent acme-44-worker \
+  --global-arg lease=lease-acme-44 \
+  --global-arg 'approvedWhen=notes.plan.missing == []' \
   --global-arg 'agent:json={"version":"2.1.357","auth":"cli"}' \
-  --global-arg 'scope:json=["src/**","docs/**"]' \
-  --global-arg 'budget:json={"usd":5,"minutes":30,"attempts":5}'
-swamp behavior run lease-acme-42 acquire --input 'subject=plan:acme-42@...#1'
-swamp behavior run acme-42-worker work --input 'subject=plan:acme-42@...#1'
+  --global-arg 'scope:json=["docs/**"]' \
+  --global-arg 'budget:json={"usd":5,"minutes":30,"attempts":1}'
+swamp behavior run acme-44-worker open
+swamp behavior run acme-44-worker work --input "subject=$plan"
 ```
+
+The commit is on the branch `acme-44` of the clone, and is the item's current
+one. In a factory a stage does this: see [the one below](#in-your-process).
+`approvedWhen` here only asks for a complete plan, so put your own approval in
+it.
 
 It is named `<item>-worker`, or anything else that starts with `<item>-`.
 
@@ -58,7 +80,8 @@ It is named `<item>-worker`, or anything else that starts with `<item>-`.
 | `setup`        | A program and its arguments to run in the clone before the agent, such as `["npm", "ci"]`. No shell.                                                                                                                                                             | The agent starts at once |
 | `setupInputs`  | Every path in the repository that `setup` reads. A folder ends with `/`.                                                                                                                                                                                         | **Refused** with `setup` |
 
-They are saved at the first use. After that only `repin` changes them.
+They are saved in the clear at the first use. After that only `repin` changes
+them.
 
 **Give the lease a `term` at least two minutes longer than `budget.minutes`.**
 The worker renews the lease once, before the agent starts, and refuses to start
@@ -102,6 +125,18 @@ A vault reference in a setting
 If `setup` needs a sign-in, keep it in the file its tools read under `HOME`,
 such as `~/.npmrc`. The agent runs as the same user, so it can read that file
 too.
+
+## Methods
+
+Arguments in brackets are optional.
+
+| Method  | Arguments   | What it does                                                                                                                                                   |
+| ------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`  | none        | Saves the settings it was created with, and does no work. Safe to run again with the same ones.                                                                |
+| `work`  | `subject`   | Carries out an approved plan as one commit, or [repairs](#repair) that commit once its checks failed. `subject` is the plan, or the commit to repair.          |
+| `state` | [`subject`] | Changes nothing. Says that it can repair, and why no other attempt should start for that subject, just now (`stop`) or at all (`exhausted`). `verify` asks it. |
+| `tidy`  | none        | Removes what a failed attempt left beside the workspace, once the item is done with.                                                                           |
+| `repin` | `settings`  | Changes the settings, with all of the new ones. Nothing done before changes.                                                                                   |
 
 ## In your process
 
@@ -412,6 +447,23 @@ open, and so is one with changes nobody committed.
   clone.** `setup` has to bring them.
 - **A name that differs only in its letters' case from another one is refused.**
   Where the disk ignores case, such a rename is not seen at all.
-- **agent-runner's code is copied into this extension.** Called as a behavior
-  from a remote worker, it would run on the orchestrator and not where the
-  workspace is. A fix there reaches this worker with its next version.
+- **It cannot take another runner.** agent-runner's code is copied into this
+  extension: called as a behavior from a remote worker, it would run on the
+  orchestrator and not where the workspace is. A fix there reaches this worker
+  with its next version.
+- **For another agent, replace the whole worker.** Any behavior can fill the
+  slot: `work` takes a `subject`, makes the commit, and calls the item's
+  `advance`. To repair as well it has `state`, as the
+  [`verify` workflow](https://github.com/swamp-club/swamp-extensions/blob/main/factory/workflows/README.md#repair)
+  describes. The contracts are `assertWorkerConformance` (`worker@1`) and
+  `assertRepairConformance` (`repair@1`), in
+  [`factory/_shared/testing/`](https://github.com/swamp-club/swamp-extensions/tree/main/factory/_shared/testing).
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

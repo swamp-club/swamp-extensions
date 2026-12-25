@@ -1,16 +1,37 @@
 manifestVersion: 1
 name: "@swamp/factory/decider-rules"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
-  Answers questions about a plan, a commit or anything else with your own CEL
-  rules: is this safe to automate, which lane, how urgent.
+  Answers questions about an item with your own rules: is this safe to automate, which lane, how urgent.
 
-  The first rule that holds decides, and what stopped the others is kept with
-  its value. When no rule holds, or one cannot be evaluated, a person decides.
+  Fills the decider slot (`decider@1`) of a swamp factory. Rules are written
+  in CEL and tried in order, and the first one that holds decides. What
+  stopped the others is kept with its value, so a person sees how far off it
+  was. When no rule holds, the answer is `needs_person`.
 
-  Fills the decider slot (`decider@1`) of a factory you build on swamp. See the
-  README for its settings and an example.
+  What it needs: an open `@swamp/factory/item`, and its
+  `@swamp/factory/decision` ledger open with your question, listing this
+  decider in `deciders`. Create one per item, such as `acme-42-rules`, run
+  `open`, then `decide` with the question and the subject.
+
+  Main settings:
+  - `questions`: the rules for each question. Required. A rule can read the
+    subject, the item's fields, the ledgers' notes and what the caller passes
+    as `inputs`.
+  - `caps`: limits on what the deciders after this one may answer, such as "at
+    most p2".
+
+  What it writes: its answer on the item's decision ledger, whose note your
+  process gates on.
+
+  Limits: a rule that reads something that is not there gives no answer, and
+  the question stays open. `inputs` are the caller's word, so use the ledgers'
+  notes where proof matters. They are saved in the clear.
+
+  After a pull, `swamp behavior type describe @swamp/factory/decider-rules`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - decider_rules.ts
@@ -19,7 +40,10 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - slot
   - decider
+  - rules
+  - cel
 platforms: []
 dependencies:
   - "@swamp/factory/item"

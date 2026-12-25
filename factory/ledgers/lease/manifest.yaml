@@ -1,16 +1,36 @@
 manifestVersion: 1
 name: "@swamp/factory/lease"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
-  Exclusive use of something shared, such as the workspace a worker writes in.
+  Lets one worker at a time use something, such as an item's checkout or a deploy.
 
-  One holder at a time. A lease lasts as long as your settings say, its holder
-  renews it, and an expired one goes to whoever asks next, so a crash never
-  blocks a workspace for good. The holder's item gets a note for its gates.
+  A ledger for a swamp factory. Work starts by acquiring the lease and ends by
+  releasing it. When a worker dies, the lease runs out by itself and the next
+  attempt takes over. Your process can gate on who holds it.
 
-  One of the parts for building your own factory on swamp. See the README for
-  its methods, settings and a stage to copy.
+  What it needs: an open `@swamp/factory/item` that lists the lease by name in
+  its `leases` setting, such as `lease-acme-42`. Run `open` with its settings
+  before the first `acquire`. `@swamp/factory/worker-agent` does not start
+  without one.
+
+  Main settings:
+  - `workspace`: the folder it is for. Its last part must be the lease's name
+    without `lease-`, as in `work/acme-42`. The lease does not create it.
+  - `term`: minutes until it runs out unless renewed. 10 without it. Set it
+    longer than your longest attempt.
+  - `maxHold`: minutes one holder may keep it in all. 240 without it.
+  - `breakWhen`: a rule for who may break it. Without it, nobody can.
+
+  What it writes: a note on the item, named after the lease and the kind of
+  subject, such as `note-lease-acme-42-plan`.
+
+  Limits: it cannot stop a program that ignores it, nor see that two folders
+  overlap.
+
+  After a pull, `swamp behavior type describe @swamp/factory/lease` lists
+  every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - lease.ts
@@ -19,6 +39,8 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - ledger
   - lease
+  - lock
 platforms: []
 dependencies: []

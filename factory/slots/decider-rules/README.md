@@ -10,7 +10,11 @@ Swap it for another decider and neither the ledger nor the gate changes.
 
 ## Start
 
-With an item `acme-42` and its decision ledger open, asking `safe_to_automate`:
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
+and then its decision ledger from
+[the decision ledger's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/decision/README.md#start),
+which asks `safe_to_automate`:
 
 ```sh
 swamp extension pull @swamp/factory/decider-rules
@@ -18,9 +22,12 @@ swamp behavior create @swamp/factory/decider-rules acme-42-rules \
   --global-arg 'questions:json={"safe_to_automate": [
     {"name": "small", "outcome": "yes", "when": {
       "lines": {"check": "inputs.lines <= 500", "value": "inputs.lines"}}}]}'
+swamp behavior run acme-42-rules open
 swamp behavior run acme-42-rules decide --input question=safe_to_automate \
   --input subject=plan:acme-42@v1#1 --input 'inputs:json={"lines": 120}'
 ```
+
+The note `note-decision-plan` on the item now says `yes`.
 
 List it in the question's `deciders` in the ledger's settings, or its answers do
 not count. Give its name as well as its type, or any decider of the type counts:
@@ -30,6 +37,13 @@ deciders: [{ type: "@swamp/factory/decider-rules", name: rules }]
 ```
 
 The name needs `@swamp/factory/decision` 2026.12.23.2 or later.
+
+## Settings
+
+| Setting     | Means                                                                           | Without it             |
+| ----------- | ------------------------------------------------------------------------------- | ---------------------- |
+| `questions` | The rules for each question, in order. See [Rules](#rules).                     | Refused; `{}` for none |
+| `caps`      | For each question, limits on what later deciders may answer. See [Caps](#caps). | No limits              |
 
 ## Rules
 
@@ -120,11 +134,13 @@ person.
 
 ## Methods
 
-| Method   | What it does                                                                       |
-| -------- | ---------------------------------------------------------------------------------- |
-| `open`   | Saves the settings and decides nothing. Safe to run again with the ones it has.    |
-| `decide` | Answers a `question` about a `subject` and records it, with the rule that decided. |
-| `repin`  | Changes the rules. What was decided before stays, until it is asked again.         |
+Arguments in brackets are optional.
+
+| Method   | Arguments                         | What it does                                                                                                                                                                                         |
+| -------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`   | none                              | Saves the settings it was created with, and decides nothing. Safe to run again with the same ones.                                                                                                   |
+| `decide` | `question`, `subject`, [`inputs`] | Answers a question about a subject and records it, with the rule that decided. `inputs` are values your rules read. `subject` is `<kind>:<item>@<digest>#<round>`, as the item's `summary` gives it. |
+| `repin`  | `settings`                        | Changes the rules, with all of the new settings. What was decided before stays, until it is asked again.                                                                                             |
 
 ## Its settings stay put
 
@@ -174,3 +190,12 @@ either.
 - **`inputs` are saved** with the run and in the ledger, in the clear, so keep
   secrets out of them. One whose name ends like a secret's, such as `token` or
   `api_key`, is refused. Only names are checked.
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

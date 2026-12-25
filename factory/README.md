@@ -36,6 +36,12 @@ one your team actually runs.
 - [Words we use](#words-we-use)
 - [Contributing](#contributing)
 
+**New here?** Paste [the item's Start](ledgers/item/README.md#start): it is the
+smallest factory there is, one item with one step, and the other parts' Starts
+go on from it. To have your coding agent build a factory with you, ask it for
+the factory guide in the swamp skill, which `swamp repo init` installs and
+`swamp repo upgrade` brings to a repository you have.
+
 ## The three parts
 
 | Part             | What it is                                                                                                                                                         | Who changes it                                      |
@@ -616,7 +622,8 @@ swamp workflow run @swamp/factory/verify \
 swamp behavior run acme-42 acme_planned
 ```
 
-If the last command is refused, `swamp data get acme-42-findings outcome-main`
+If the last command is refused,
+`swamp data query 'modelName == "acme-42-findings" && name == "outcome-main"' --select attributes.why`
 says why, unless somebody asked about something else since. Change the plan,
 then run the last three commands again. In a factory that runs by itself, a
 stage's workflow runs these steps, and
@@ -801,9 +808,39 @@ these conditions for you are planned.
 - **Start stage methods with your factory's name.** Two factories in one
   repository cannot both add a method called `approve`.
 
-`assertProcessConformance` in `_shared/testing/` (`process@1`) checks these. It
-matches conditions as text, so write them as above: it can refuse or miss one
-written another way.
+`assertProcessConformance` (`process@1`) checks these. It matches conditions as
+text, so write them as above: it can refuse or miss one written another way.
+
+No extension brings it along. Copy these four files into your repository, in the
+same folders beside each other, so that they find each other:
+
+```sh
+from=https://git.swamp-club.com/swamp-club/swamp-extensions/raw/branch/main/factory/_shared
+mkdir -p factory_tests/testing factory_tests/lib
+for file in testing/process_conformance.ts lib/lifecycle.ts lib/context.ts lib/errors.ts; do
+  curl -fsSL "$from/$file" -o "factory_tests/$file"
+done
+```
+
+Then test your process with it, naming what your own methods start with. Here
+the one from [the plan ledger](ledgers/plan/README.md#a-process-to-copy):
+
+```ts
+// factory_tests/process_test.ts
+import { extension, workingStates } from "../extensions/models/acme_process.ts";
+import { assertProcessConformance } from "./testing/process_conformance.ts";
+
+Deno.test("the process follows the rules", () => {
+  assertProcessConformance(
+    { lifecycle: extension.lifecycle, workingStates },
+    "acme",
+  );
+});
+```
+
+```sh
+deno test --import-map='data:application/json,{"imports":{"@std/assert":"jsr:@std/assert@1.0.19"}}' factory_tests/
+```
 
 The reference factories below are complete examples to copy.
 

@@ -25,7 +25,7 @@ import {
 } from "./_lib/factory_slot/checker.ts";
 import { runCommand } from "./_lib/run_command.ts";
 
-const VERSION = "2026.12.24.3";
+const VERSION = "2026.12.24.4";
 /** What a command always gets; `env` names anything more. */
 const ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** A longer line is not a linter's, and could stall a careless pattern. */
@@ -185,7 +185,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-command",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.24.3",
+  version: "2026.12.24.4",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -221,13 +221,24 @@ export const model = {
     description:
       "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. A variable named in env that is not set, or is empty, is an error. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.4",
+    description:
+      "Only the description and the README change, and the text of some method descriptions",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: checkerResources,
   methods: {
-    // By name, since the registry lists only methods it can read here.
-    open: pinning.open,
-    repin: pinning.repin,
+    // The registry reads descriptions only where they are written out here.
+    open: {
+      ...pinning.open,
+      description: "Create the checker and save its settings, without checking",
+    },
+    repin: {
+      ...pinning.repin,
+      description: "Change the settings. Nothing checked before changes",
+    },
     check: {
       description:
         "Run the command and record what it found about a subject on the item's ledgers",

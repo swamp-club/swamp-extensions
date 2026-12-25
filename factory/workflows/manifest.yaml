@@ -1,17 +1,38 @@
 manifestVersion: 1
 name: "@swamp/factory/workflows"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
-  Workflows for a factory you build on swamp. The first is `verify`: it runs
-  your checkers on a plan, a commit or anything else, side by side, and leaves
-  the result on the item for a gate to read. Its last step says pass, fail or
-  attention, when a person should look.
+  Ready-made workflows for a swamp factory: `verify` runs all your checks on a plan or a commit, side by side.
 
-  Give it a worker and it has what failed repaired and checks again, for
-  at most three rounds. A checker that crashes keeps the gate shut.
+  The result is left on the item for your process to gate on. The last step
+  also says `pass`, `fail` or `attention`, when a person should look, so that
+  a stage can choose what to do next. Give it a worker and it has what failed
+  repaired and checks again, for at most three rounds.
 
-  See the README for the inputs and an example.
+  What it needs: an open `@swamp/factory/item` with a current version of what
+  you check, its `@swamp/factory/findings` and `@swamp/factory/evidence`
+  ledgers open, and at least one checker, such as
+  `@swamp/factory/checker-command`, opened with its settings.
+
+  Inputs of `@swamp/factory/verify`:
+  - `item`: the item's name, such as `acme-42`. Required.
+  - `kind`: what to check: `plan`, `commit` or your own. Required.
+  - `checkers`: the names of the checkers to run. Required.
+  - `repairWith`: the worker that repairs, such as `acme-42-worker`. Without
+    it nothing is repaired.
+
+  What it writes: the notes `note-findings-<kind>` and `note-evidence-<kind>`
+  on the item, and `outcome-main` on the findings ledger, with `result` and
+  `why`.
+
+  Limits: the run succeeds also when checks fail, so read `result` or the
+  notes. A checker that crashes keeps the gate shut. Repair only in a stage
+  whose own checkers cover its whole gate.
+
+  After a pull, `swamp workflow get @swamp/factory/verify` shows its inputs
+  and steps. To build a factory, start with the factory guide in the swamp
+  skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 workflows:
   - verify.yaml
@@ -21,6 +42,7 @@ additionalFiles:
 labels:
   - factory
   - workflow
+  - verify
   - verification
 platforms: []
 dependencies:

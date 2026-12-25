@@ -1,76 +1,45 @@
 manifestVersion: 1
 name: "@swamp/agent-runner"
-version: "2026.12.24.1"
+version: "2026.12.24.2"
 license: "AGPL-3.0-or-later"
 description: |
-  Run AI coding agents (Claude, Codex) with structured output for CI
-  integration. Manages agent CLI binaries, resolves API tokens from
-  environment variables or vaults (or uses the CLI's stored login), and
-  returns machine-readable verdicts that CI pipelines can gate on.
+  Runs a coding agent, Claude Code or Codex, on a prompt and returns a structured result.
 
-  Provider-agnostic: each agent backend (Claude Code CLI, OpenAI Codex CLI)
-  is a pluggable provider with its own binary management and CLI flag
-  translation. The common interface is prompt in, structured result out.
+  Use it to review changes in CI, to have an agent do a task from a workflow,
+  or as the agent behind the parts of a swamp factory:
+  `@swamp/factory/checker-lens` reviews with it, and
+  `@swamp/factory/decider-method` can ask it questions. It downloads and
+  checks the agent's CLI, signs in and reads the answer, and depends on no git
+  host.
 
-  ## Methods
+  What it needs: an API key in `ANTHROPIC_API_KEY` or `CODEX_API_KEY`, or a
+  machine where the CLI is signed in. Create a runner with a provider and a
+  version, then use one of its two methods:
+  - `review`: reviews files or a diff, and gives a verdict, pass or fail, with
+    findings.
+  - `run`: runs any prompt. It can demand an answer that fits a JSON Schema
+    (`outputSchema`), continue a Claude session, and for unattended work
+    insist on the CLI's sandbox (`sandbox: required`), a time limit
+    (`timeLimitMinutes`) and, with Claude, a cost limit (`maxCostUsd`).
 
-  | Method   | What it does |
-  | -------- | ------------ |
-  | `review` | Run a coding agent review against a set of files and return a structured verdict (pass/fail) with findings. Supports an optional `diff` input for inline diff review mode (faster, no repo exploration). |
-  | `run`    | Run an arbitrary prompt through a coding agent and return the output. |
+  Main settings:
+  - `version`: the CLI version to install. Required. Claude Code 1.0.37 or
+    Codex 0.122.0 at least.
+  - `provider`: `claude` or `codex`. `claude` without it.
+  - `auth`: `apiKey`, or `cli` for the CLI's own sign-in. `apiKey` without it.
+  - `apiKeyEnvVar`: another variable to read the key from.
+  - `defaultModel`: the model, unless a call names one.
 
-  Both methods accept optional `model` and `effort` arguments (`effort` is
-  low, medium, high, xhigh or max, passed as claude `--effort` or codex
-  `model_reasoning_effort`).
+  What it writes: `reviewResult` or `runResult`, with token use and, for
+  Claude, the cost. A run stopped by a usage limit has `capacityStop`, so that
+  a workflow can try later.
 
-  Both also accept an optional `workingDir` (the directory the agent runs in,
-  such as a git worktree; the CLI stays cached in the swamp repo) and
-  `additionalDirs` (`--add-dir`). With claude, `run` can continue an earlier
-  session with `resumeSessionId` (`--resume`). `run` also takes an optional
-  `outputSchema`, a JSON Schema the final answer must match, and
-  `persistSession: false`, so a claude run leaves no session file behind
-  (codex keeps none anyway). A run stopped by a usage limit,
-  rate limit or overloaded API is marked with `capacityStop` and a
-  `capacityStop` tag, so a workflow can retry it later.
+  Limits: runs on Linux, macOS and Windows; Claude on Windows needs Git for
+  Windows. A review can miss things, so do not let it be the only check that
+  matters.
 
-  For unattended work `run` takes `sandbox: required`, which refuses to run
-  an agent without its CLI's sandbox, `maxCostUsd` (claude) and
-  `timeLimitMinutes`. On macOS and Linux an agent ends together with the
-  process that runs it, even when that is killed.
-
-  Both results carry a `usage` object with the token counts (and, for
-  claude, the cost in USD) that the agent CLI reported, per model and in
-  total, and the CLI's `sessionId`. Both are absent when the CLI reports
-  none. Needs Claude Code 1.0.37+ or Codex 0.122.0+.
-
-  Runs on Linux, macOS and Windows (x64 and ARM64). On Windows the claude
-  provider needs Git for Windows. The Codex provider downloads the
-  @openai/codex platform package from npm and keeps its bundled sandbox
-  helpers; the Claude binary is verified against the checksum in its release
-  manifest.
-  Codex can run through an OpenAI-compatible gateway with a `modelProvider`
-  provider config.
-
-  ## Providers
-
-  | Provider | CLI           | API key env var     |
-  | -------- | ------------- | ------------------- |
-  | `claude` | Claude Code   | `ANTHROPIC_API_KEY` |
-  | `codex`  | OpenAI Codex  | `CODEX_API_KEY`     |
-
-  ## Usage
-
-  ```bash
-  swamp extension pull @swamp/agent-runner
-
-  swamp model create @swamp/agent-runner reviewer
-  swamp model edit reviewer
-
-  swamp model method run reviewer review \
-    --input promptFile=.forgejo/prompts/review.md \
-    --input 'files:json=["src/main.ts","src/lib.ts"]' \
-    --json
-  ```
+  After a pull, `swamp behavior type describe @swamp/agent-runner` lists every
+  argument and setting.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - agent_runner.ts
@@ -90,3 +59,4 @@ labels:
   - review
   - claude
   - codex
+  - factory

@@ -1,12 +1,40 @@
 # @swamp/factory/source-payload
 
 Turns what other systems send, such as alerts, into events on items: the same
-event once, and the events of one alert on one item. It is one of the parts for
+event once, and the events of one alert on one item. Use it when webhooks start
+your factory's work. It fills the source slot (`source@1`), one of the parts for
 [building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
-on swamp, and fills the `source@1` slot.
+on swamp.
 
 It is configured, not coded: its settings say in CEL how to read a payload. It
 never decides what to do about an event, and never asks an AI.
+
+## Start
+
+You need the process from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
+whose items are named `acme-...`. This makes a source for payloads such as
+`{"id":"disk","state":"firing","text":"Disk is full"}`, and gives it one:
+
+```sh
+swamp extension pull @swamp/factory/source-payload
+swamp behavior create @swamp/factory/source-payload alerts \
+  --global-arg items=acme \
+  --global-arg 'eventId=[event.id, event.state]' \
+  --global-arg signalId=event.id \
+  --global-arg status=event.state \
+  --global-arg title=event.text
+swamp behavior run alerts open
+swamp behavior run alerts receive --input delivery=first \
+  --input 'payload:json={"id":"disk","state":"firing","text":"Disk is full"}'
+swamp data query 'modelName == "alerts" && name == "delivery-first"' \
+  --select attributes.items
+```
+
+The answer names the item it belongs to. The
+[signals ledger's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/signals/README.md#start)
+goes on from here and records it there. For real webhooks, take
+[settings to copy](#grafana) and [set it up](#set-it-up).
 
 ## What it does
 
@@ -41,22 +69,41 @@ the same new signal at once come to the same item.
 
 It remembers the last 1000 event ids of each item.
 
+## Methods
+
+Arguments in brackets are optional.
+
+| Method        | Arguments                          | What it does                                                                                                                                                                                    |
+| ------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`        | none                               | Saves the settings it was created with. It takes nothing in before that.                                                                                                                        |
+| `receive`     | `payload`, `delivery`              | Turns a payload that was already verified into events, and saves them for their items. All of it, or nothing.                                                                                   |
+| `resolve`     | `item`, `delivery`, [`when`]       | Marks everything on an item as resolved, because your process closed it. `when` is a date and time; now without it.                                                                             |
+| `undelivered` | `delivery`, [`minutes`], [`limit`] | Lists the items whose signals ledger has not reported everything that came in. It looks at items something came in for in the last `minutes` (1440), and lists at most `limit` (50, up to 200). |
+| `repin`       | `settings`                         | Changes the settings. After a change of `items`, `signalId` or `correlateBy`, open items hear of nothing more.                                                                                  |
+
+`delivery` is a name you choose for the call, such as the workflow's run id. The
+answer is saved as `delivery-<name>`, so each run reads back its own.
+
 ## Settings
 
-| Setting         | What it is                                                                                                                          |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `items`         | What the names of its items start with. Your process selects them by it.                                                            |
-| `events`        | CEL over `payload`: the list of events. Without it the payload is one event.                                                        |
-| `eventId`       | CEL over `event` and `payload`, as are all below: the same for the same event, however often it is sent.                            |
-| `signalId`      | Which alert it is about.                                                                                                            |
-| `status`        | The sender's word for its status.                                                                                                   |
-| `statuses`      | What each word means: `firing` or `resolved`. A word that is not here refuses the payload.                                          |
-| `at`            | When it happened: a date, or seconds or milliseconds since 1970. Without it, when it arrived.                                       |
-| `title`, `url`  | A line for people, and where to look.                                                                                               |
-| `fields`        | Whatever else your deciders and people need, by name. Saved in the clear, so no secrets.                                            |
-| `correlateBy`   | Events with the same one share an item. Without it, each signal has its own.                                                        |
-| `windowMinutes` | How long after everything on it resolved an item is still joined. 240 without it.                                                   |
-| `limits`        | `events` in a payload (200), length of a `text` (1000) and size of an event's `fields` (8000). Longer text is cut and marked `cut`. |
+All but `items`, `statuses`, `windowMinutes` and `limits` are CEL. `events`
+reads `payload`; the others read `event` and `payload`.
+
+| Setting         | Means                                                                                                           | Without it                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `items`         | What the names of its items start with. Your process selects them by it.                                        | Refused                               |
+| `events`        | The list of events in the payload.                                                                              | The payload is one event              |
+| `eventId`       | The same for the same event, however often it is sent.                                                          | Refused                               |
+| `signalId`      | Which alert it is about.                                                                                        | Refused                               |
+| `status`        | The sender's word for its status.                                                                               | Refused                               |
+| `statuses`      | What each word means: `firing` or `resolved`. A word that is not here refuses the payload.                      | The words are `firing` and `resolved` |
+| `at`            | When it happened: a date, or seconds or milliseconds since 1970.                                                | When it arrived                       |
+| `title`         | A line for people.                                                                                              | The signal's id is the item's title   |
+| `url`           | Where to look.                                                                                                  | None                                  |
+| `fields`        | Whatever else your deciders and people need, by name. Saved in the clear, so no secrets.                        | None                                  |
+| `correlateBy`   | Events with the same one share an item.                                                                         | Each signal has its own               |
+| `windowMinutes` | How long after everything on it resolved an item is still joined.                                               | `240`                                 |
+| `limits`        | `events` in a payload, length of a `text` and size of an event's `fields`. Longer text is cut and marked `cut`. | `200`, `1000` and `8000`              |
 
 An id can be text, a number or a list of parts. A list is hashed, so its parts
 never run together. An expression that reads something a payload lacks refuses
@@ -124,13 +171,8 @@ verifies Google's token, with its `transform`.
 
 ## Set it up
 
-Create the source and open it once, before any webhook can reach it:
-
-```sh
-swamp extension pull @swamp/factory/source-payload
-swamp behavior create @swamp/factory/source-payload grafana --global-arg ...
-swamp behavior run grafana open
-```
+Create the source with your own settings and `open` it once, before any webhook
+can reach it, as in [Start](#start).
 
 `open` saves the settings, and the source goes only by those until somebody
 calls `repin`. It takes nothing in before `open`.
@@ -264,11 +306,11 @@ killed at a bad moment. The events are safe in the source, and are handed on
 once swamp has been told how to go on. Its error says which of these it is:
 
 - **A lost transition.** The kill came while the item was being opened, and
-  swamp can't know how far it got. If `swamp data get <item> item-main` finds
-  the record, it was opened: run `swamp behavior lifecycle set <item> <state>`
-  with the state your process moves to on `open`. If there is none, set its
-  first state, and the next run opens it. With the wrong one the item stays
-  stuck.
+  swamp can't know how far it got. If
+  `swamp data query 'modelName == "<item>" && name == "item-main"'` finds the
+  record, it was opened: run `swamp behavior lifecycle set <item> <state>` with
+  the state your process moves to on `open`. If there is none, set its first
+  state, and the next run opens it. With the wrong one the item stays stuck.
 - **No behavior definition is named after the item or its ledger.** The kill
   came during its very first run. `swamp data prune` clears that. It deletes the
   data of every behavior that no longer exists, for good, so look at
@@ -278,14 +320,14 @@ A repeat is known by its id, among the last 1000 events of its signal's item and
 of the item before. An older one counts as a new event, but its own time (`at`)
 makes it late, so it changes no status.
 
-## When your process closes an item
+### When your process closes an item
 
 An alert may stay firing at the sender after a person has closed the item. Have
 your process call `resolve` with the `item`, a `delivery` and optionally `when`,
 then hand the delivery on as above. Everything on the item then counts as
 resolved, and the window starts.
 
-## Who may run it
+### Who may run it
 
 Whoever can call `receive` can make up events, and whoever can call `resolve`
 can silence an item. Give people neither.
@@ -307,10 +349,35 @@ The workflow that closes items needs only this, for whoever starts it:
 swamp access grant create --subject service:lifecycle-trigger --allow run --on behavior:grafana --methods resolve
 ```
 
-## What an outsider can and can't do
+## What it writes
+
+`delivery-<name>` has what one call took in: its `items`, each with the
+`receipt` to hand to the signals ledger, and `accepted`, `repeated` and
+`unmatched`. `intake-<item>` has everything it knows of one item.
+
+## Limits
+
+### What an outsider can and can't do
 
 Everything a sender wrote is kept under `untrusted`. Swamp never evaluates an
 expression in a payload. Still, a decider's prompt should say that it is data,
 and an AI should not have the last word on it: put
 [rules first](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/decision/README.md),
 and cap the AI.
+
+### Where it runs
+
+- **On an S3 or GCS datastore, let one `swamp serve` take in events.** With more
+  than one clone doing so, two can open the same item apart from each other
+  ([swamp-club#6381](https://swamp-club.com/lab/6381)).
+- **It works
+  [on a remote worker](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#on-a-remote-worker).**
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

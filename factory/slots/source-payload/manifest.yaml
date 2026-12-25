@@ -1,18 +1,37 @@
 manifestVersion: 1
 name: "@swamp/factory/source-payload"
-version: "2026.12.24.2"
+version: "2026.12.24.3"
 license: "AGPL-3.0-or-later"
 description: |
-  Turns the payloads of any system, such as alerts from Grafana, Axiom or Google
-  Cloud, into events on items: the same event once, and the events of one alert
-  on one item.
+  Turns alerts and other payloads from outside, such as from Grafana, Axiom or Google Cloud, into events on items.
 
-  Its settings say in CEL how to read a payload, so another sender needs no
-  code. It takes all of a payload or nothing, saves it before anything slow
-  runs, and never decides what to do about it.
+  Fills the source slot (`source@1`) of a swamp factory. The same event counts
+  once, and all events of one alert land on one item. Its settings say in CEL
+  how to read a payload, so another sender needs no code. It never decides
+  what to do about an event: your process does.
 
-  Fills the source slot (`source@1`) of a factory you build on swamp. See the
-  README for settings and a workflow to copy.
+  What it needs: a process for the items it opens, and
+  `@swamp/factory/signals`, which records the events on them. Create one
+  source per sender, such as `grafana`, run `open`, then `receive` with a
+  payload. In normal use a webhook starts a workflow that does this.
+
+  Main settings:
+  - `items`: the start of the items' names, such as `alert`. Required.
+  - `eventId`, `signalId` and `status`: where the payload has them. Required.
+  - `events`: where its list of events is. Without it the payload is one
+    event.
+  - `windowMinutes`: how long after everything on an item resolved a new event
+    still reopens it. 240 without it; later ones get a new item.
+
+  What it writes: a record of its own for each item, which the signals ledger
+  reads. It takes all of a payload or nothing.
+
+  Limits: what a sender writes is untrusted text. On an S3 or GCS datastore,
+  let a single `swamp serve` take in events.
+
+  After a pull, `swamp behavior type describe @swamp/factory/source-payload`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - source_payload.ts
@@ -21,7 +40,10 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - slot
   - source
+  - alerts
+  - webhook
 platforms: []
 dependencies:
   - "@swamp/factory/item"

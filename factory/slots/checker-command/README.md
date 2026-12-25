@@ -11,33 +11,49 @@ changes.
 
 ## Start
 
-With an item `acme-42` and its two ledgers open:
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start).
+This makes a repository with one commit, has the item point at it, opens the two
+ledgers a checker writes to, and runs a command on the commit. `git log` stands
+in for your own tests:
 
 ```sh
 swamp extension pull @swamp/factory/checker-command
+git init -q work/acme-42
+git -C work/acme-42 -c user.name=sam -c user.email=sam@example.com \
+  commit -q --allow-empty -m "Fix the login page"
+sha=$(git -C work/acme-42 rev-parse HEAD)
+swamp behavior run acme-42 advance --input kind=commit --input digest=$sha
+
+swamp behavior create @swamp/factory/findings acme-42-findings
+swamp behavior run acme-42-findings open --input 'settings:json={
+  "requiredVerifiers": {"commit": [{"name": "tests",
+    "type": "@swamp/factory/checker-command", "checker": "tests"}]}}'
+swamp behavior create @swamp/factory/evidence acme-42-evidence
+swamp behavior run acme-42-evidence open \
+  --input 'settings:json={"requiredEvidence":{"commit":[]}}'
+
 swamp behavior create @swamp/factory/checker-command acme-42-tests \
   --global-arg verifier=tests \
-  --global-arg 'command:json=["deno","test"]' \
-  --global-arg workingDir=/work/acme-42
-swamp behavior run acme-42-tests check --input subject=commit:acme-42@<sha>#1
+  --global-arg 'command:json=["git","log","--oneline"]' \
+  --global-arg workingDir=work/acme-42
+swamp behavior run acme-42-tests open
+swamp behavior run acme-42-tests check --input subject=commit:acme-42@$sha#1
 ```
+
+The note `note-findings-commit` on the item now says that `tests` passed.
 
 It needs `@swamp/factory/findings` 2026.12.23.1 and `@swamp/factory/evidence`
 2026.12.23.2, or later. An older one refuses what it records, and the gate stays
 shut. To ask for a checker by name they need 2026.12.23.2 and 2026.12.23.3.
 
-In the ledgers' settings, ask for this checker by name as well as type.
-Otherwise any checker of the type counts, also one somebody made a minute ago:
+In the findings ledger's settings, ask for this checker by name as well as type,
+as above. Otherwise any checker of the type counts, also one somebody made a
+minute ago.
 
-```yaml
-requiredVerifiers:
-  commit:
-    - { name: tests, type: "@swamp/factory/checker-command", checker: tests }
-```
-
-Name every kind of subject you check in the evidence ledger's
-`requiredEvidence`, with an empty list, such as `plan: []`, if you want no proof
-of its checks. A kind it leaves out always counts as missing.
+Name every kind of subject you check in both ledgers' settings, with an empty
+list, such as `plan: []`, when nothing is required of it. A ledger refuses an
+answer about a kind it leaves out, and the check then ends as an error.
 
 ## Settings
 
@@ -78,11 +94,13 @@ command. Name it there too.
 
 ## Methods
 
-| Method  | What it does                                                                    |
-| ------- | ------------------------------------------------------------------------------- |
-| `open`  | Saves the settings and checks nothing. Safe to run again with the ones it has.  |
-| `check` | Runs the command for a `subject` and records the answer.                        |
-| `repin` | Changes the settings. What was checked before stays, until it is checked again. |
+Every argument is required.
+
+| Method  | Arguments  | What it does                                                                                                                            |
+| ------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`  | none       | Saves the settings it was created with, and checks nothing. Safe to run again with the same ones.                                       |
+| `check` | `subject`  | Runs the command for a subject and records the answer. `subject` is `<kind>:<item>@<digest>#<round>`, as the item's `summary` gives it. |
+| `repin` | `settings` | Changes the settings, with all of the new ones. What was checked before stays, until it is checked again.                               |
 
 ## Its settings stay put
 
@@ -188,3 +206,12 @@ If each item has its own worktree, give each item its own checker.
 - A timeout kills the command, but not programs it started itself.
 - One checker runs one check at a time. Make one per item if they should not
   wait for each other.
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

@@ -11,10 +11,11 @@ provider needs other settings and no code. The answer goes to the item's
 decision ledger, and your process gates on it. Whatever goes wrong becomes
 `needs_person`, which keeps the gate shut.
 
-## Start with Jev
+## Start
 
-With an item `acme-42` and its decision ledger open, asking `safe_to_automate`,
-put this in `triage.yaml`:
+You need the open item `acme-42` from
+[the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
+and a key for Jev. Put this in `triage.yaml`:
 
 ```yaml
 questions:
@@ -45,9 +46,15 @@ timeoutSeconds: 30
 ```sh
 swamp extension pull @swamp/factory/decider-method
 swamp extension pull @swamp/typesafe-ai
+swamp behavior create @swamp/factory/decision acme-42-decision
+swamp behavior run acme-42-decision open --input 'settings:json={
+  "questions": {"plan": {"safe_to_automate": {
+    "outcomes": ["yes", "no"], "minConfidence": 0.9,
+    "deciders": [{"type": "@swamp/factory/decider-method", "name": "triage"}]}}}}'
+swamp behavior run acme-42 advance --input kind=plan --input digest=v1
 swamp behavior run @swamp/factory/decider-method open acme-42-triage \
   --input-file triage.yaml
-export TYPESAFE_API_KEY=...
+export TYPESAFE_API_KEY=your-key
 swamp behavior run acme-42-triage decide --input question=safe_to_automate \
   --input subject=plan:acme-42@v1#1
 ```
@@ -55,29 +62,23 @@ swamp behavior run acme-42-triage decide --input question=safe_to_automate \
 The confidence is the probability Jev gives to the option it chose. Jev's own
 `confidence` is another number, which `scores` keeps beside it.
 
-In the ledger's settings, allow this decider by its name as well as its type,
-and say how sure it must be:
-
-```yaml
-outcomes: ["yes", "no"]
-deciders: [{ type: "@swamp/factory/decider-method", name: triage }]
-minConfidence: 0.9
-```
+The ledger's settings allow this decider by its name as well as its type, and
+say how sure it must be: without `minConfidence` no AI's answer is enough.
 
 ## Settings
 
-| Setting          | Means                                                                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `questions`      | Each question in words, and what each outcome means. The outcomes are the ones the ledger lists. You can explain `needs_person` as well. |
-| `behavior`       | The name of a behavior you made, or `{ type, settings }` for one of the decider's own, named `<decider>-called`.                         |
-| `method`         | The method that answers. Name one that only answers and changes nothing.                                                                 |
-| `args`           | Its arguments, each a CEL expression.                                                                                                    |
-| `resource`       | Which kind of record holds the answer, when the method saves several.                                                                    |
-| `outcome`        | CEL that gives one of the outcomes, or `needs_person`.                                                                                   |
-| `confidence`     | CEL that gives how likely the outcome is to be right, from 0 to 1.                                                                       |
-| `model`          | CEL that gives the model that answered. Leave it out when there is none.                                                                 |
-| `scores`         | Other numbers to keep, each a CEL expression.                                                                                            |
-| `timeoutSeconds` | How long to wait for an answer. 60 without it.                                                                                           |
+| Setting          | Means                                                                                                                                    | Without it               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `questions`      | Each question in words, and what each outcome means. The outcomes are the ones the ledger lists. You can explain `needs_person` as well. | Refused                  |
+| `behavior`       | The name of a behavior you made, or `{ type, settings }` for one of the decider's own, named `<decider>-called`.                         | Refused                  |
+| `method`         | The method that answers. Name one that only answers and changes nothing.                                                                 | Refused                  |
+| `args`           | Its arguments, each a CEL expression.                                                                                                    | It is called with none   |
+| `resource`       | Which kind of record holds the answer, when the method saves several.                                                                    | The only record it saves |
+| `outcome`        | CEL that gives one of the outcomes, or `needs_person`.                                                                                   | Refused                  |
+| `confidence`     | CEL that gives how likely the outcome is to be right, from 0 to 1.                                                                       | Refused                  |
+| `model`          | CEL that gives the model that answered.                                                                                                  | No model is noted        |
+| `scores`         | Other numbers to keep, each a CEL expression.                                                                                            | None                     |
+| `timeoutSeconds` | How long to wait for an answer.                                                                                                          | `60`                     |
 
 `args` can read:
 
@@ -270,11 +271,22 @@ your outcomes have other letters in them.
 
 ## Methods
 
-| Method   | What it does                                                                           |
-| -------- | -------------------------------------------------------------------------------------- |
-| `open`   | Saves the settings and decides nothing. Safe to run again with the ones it has.        |
-| `decide` | Asks a `question` about a `subject`, and records the answer.                           |
-| `repin`  | Changes the settings. What was decided before stays, until the decider is asked again. |
+Arguments in brackets are optional.
+
+| Method   | Arguments                         | What it does                                                                                                                                                                         |
+| -------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `open`   | none                              | Saves the settings it was created with, and decides nothing. Safe to run again with the same ones.                                                                                   |
+| `decide` | `question`, `subject`, [`inputs`] | Asks a question about a subject, and records the answer. `inputs` are values your expressions read. `subject` is `<kind>:<item>@<digest>#<round>`, as the item's `summary` gives it. |
+| `repin`  | `settings`                        | Changes the settings, with all of the new ones. What was decided before stays, until the decider is asked again.                                                                     |
 
 Each run record names the settings version, and the behavior, record and version
 the answer came from, so you can look the raw answer up.
+
+## More
+
+- The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
+  shows how the parts fit together, with a whole process to copy.
+- The factory guide in the swamp skill helps your coding agent build a factory
+  with you. `swamp repo init` installs it, and `swamp repo upgrade` brings it to
+  a repository you have.

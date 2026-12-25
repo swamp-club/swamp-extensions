@@ -1,17 +1,42 @@
 manifestVersion: 1
 name: "@swamp/factory/decider-method"
-version: "2026.12.24.3"
+version: "2026.12.24.4"
 license: "AGPL-3.0-or-later"
 description: |
-  Answers questions about a plan, a commit or anything else by calling a method
-  of any behavior: an AI such as Jev, a classifier, your own HTTP call.
+  Answers questions about an item by asking an AI, a classifier or any other behavior you have.
 
-  Its settings say what to send and how to read the answer, in CEL, so no code
-  is needed for another provider. An error, a timeout, an answer that was not
-  offered or one without a confidence always means that a person decides.
+  Fills the decider slot (`decider@1`) of a swamp factory. Its settings say
+  which method to call, what to send and how to read the answer, in CEL, so
+  another provider needs no code. An error, a timeout or an answer without a
+  confidence never counts as an answer, so your gate stays shut.
 
-  Fills the decider slot (`decider@1`) of a factory you build on swamp. See the
-  README for its settings, with examples to copy.
+  What it needs: an open `@swamp/factory/item`, its `@swamp/factory/decision`
+  ledger open with your question, listing this decider in `deciders`, and the
+  behavior to ask, such as `@swamp/typesafe-ai` or `@swamp/agent-runner`.
+  Create one per item, such as `acme-42-triage`, run `open`, then `decide`
+  with the question and the subject.
+
+  Main settings:
+  - `questions`: each question in words, and what each outcome means.
+    Required.
+  - `behavior` and `method`: what to call. Required. Name a method that
+    changes nothing.
+  - `args`: what to send, as CEL.
+  - `outcome` and `confidence`: how to read the answer. Required.
+  - `timeoutSeconds`: how long to wait. 60 without it.
+
+  What it writes: its answer on the item's decision ledger, whose note your
+  process gates on.
+
+  Limits: how sure the answer must be is set in the ledger, as
+  `minConfidence`; without it no AI's answer is enough. What is sent is saved
+  in the clear, and a vault reference in a setting is refused. When the called
+  behavior needs a key from a vault, make it yourself and give its name in
+  `behavior`.
+
+  After a pull, `swamp behavior type describe @swamp/factory/decider-method`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - decider_method.ts
@@ -20,7 +45,10 @@ additionalFiles:
   - LICENSE.txt
 labels:
   - factory
+  - slot
   - decider
+  - ai
+  - classifier
 platforms: []
 dependencies:
   - "@swamp/factory/item"
