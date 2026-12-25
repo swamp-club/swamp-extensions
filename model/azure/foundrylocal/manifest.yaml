@@ -1,0 +1,22 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/foundrylocal"
+version: "2026.12.25.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.FoundryLocal infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - foundrylocal
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: models_service_model_deployment, models_service
+models:
+  - models_service.ts
+  - models_service_model_deployment.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

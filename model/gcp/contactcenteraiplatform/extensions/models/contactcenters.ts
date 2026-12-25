@@ -342,8 +342,9 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     entityId: z.string().describe("Entity id URL").optional(),
     ssoUri: z.string().describe("Single sign-on URL").optional(),
-    userEmail: z.string().describe("Email address of the first admin users.")
-      .optional(),
+    userEmail: z.string().describe(
+      "Deprecated: Use `ContactCenter.user_email` instead. Email address of the first admin users.",
+    ).optional(),
   }).describe("Optional. Params that sets up Google as IdP.").optional(),
   userEmail: z.string().describe(
     "Optional. Email address of the first admin user.",
@@ -624,8 +625,9 @@ const InputsSchema = z.object({
     ).optional(),
     entityId: z.string().describe("Entity id URL").optional(),
     ssoUri: z.string().describe("Single sign-on URL").optional(),
-    userEmail: z.string().describe("Email address of the first admin users.")
-      .optional(),
+    userEmail: z.string().describe(
+      "Deprecated: Use `ContactCenter.user_email` instead. Email address of the first admin users.",
+    ).optional(),
   }).describe("Optional. Params that sets up Google as IdP.").optional(),
   userEmail: z.string().describe(
     "Optional. Email address of the first admin user.",
@@ -667,7 +669,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Contact Center AI Platform ContactCenters. Registered at `@swamp/gcp/contactcenteraiplatform/contactcenters`. */
 export const model = {
   type: "@swamp/gcp/contactcenteraiplatform/contactcenters",
-  version: "2026.11.13.1",
+  version: "2026.12.25.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -819,6 +821,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.25.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
