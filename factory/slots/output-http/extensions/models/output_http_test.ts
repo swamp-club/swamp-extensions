@@ -143,6 +143,7 @@ Deno.test("output-http: passes output@1", async () => {
     };
     // The first settings bring the first outside; the same case, other secret.
     await assertOutputConformance({
+      forSecrets: ["secrets"],
       model,
       settings: (outside, whenUnsure) =>
         whenUnsure === "find"
@@ -209,9 +210,10 @@ Deno.test("output-http: other secrets send nothing, until its owner repins", asy
 
 Deno.test("output-http: a kill while opening leaves no way in for other secrets", async () => {
   await serving(() => Response.json({ id: "1" }), async (server) => {
-    for (let after = 1; after <= 2; after++) {
+    // The first record it saves is only there to be compared.
+    for (let after = 2; after <= 3; after++) {
       const host = new OutputHost(model, to(server));
-      host.killAfter = after;
+      host.killIn(after);
       await assertRejects(() => host.run("open"));
       host.killAfter = Infinity;
       host.isDead = false;
@@ -232,10 +234,11 @@ Deno.test("output-http: a repin that is cut off sends nothing", async () => {
     const own = to(server);
     const changed = { ...own, secrets: { hook: `http://${server}/new` } };
     const { secrets: _, ...settings } = own;
-    for (let after = 1; after <= 2; after++) {
+    // The first record it saves is only there to be compared.
+    for (let after = 2; after <= 3; after++) {
       const host = await ready(own);
       host.settings = changed;
-      host.killAfter = after;
+      host.killIn(after);
       await assertRejects(() => host.run("repin", { settings }));
       host.killAfter = Infinity;
       host.isDead = false;

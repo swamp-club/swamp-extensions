@@ -166,10 +166,12 @@ limit.
 
 ## Keep secrets out
 
-Settings, `inputs` and what is sent are saved in the clear. A name that ends
-like a secret's, such as `apiKey`, `secretKey`, `token`, `password` or
-`credentials`, is refused. Only names are checked, so a secret under another
-name gets through. Give the called behavior its key another way:
+`inputs` and what is sent are saved in the clear, and a vault reference in a
+setting
+[is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
+A name that ends like a secret's, such as `apiKey`, `secretKey`, `token`,
+`password` or `credentials`, is refused. Only names are checked, so a secret
+under another name gets through. Give the called behavior its key another way:
 
 - by the variable it reads, such as `TYPESAFE_API_KEY`;
 - or make it yourself with a vault reference, and use its name as `behavior`.

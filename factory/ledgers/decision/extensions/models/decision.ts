@@ -48,6 +48,8 @@ import {
   parseSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
+  requireSavableSettings,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
 import {
@@ -841,7 +843,7 @@ const done = () => ({ dataHandles: [] });
 /** What was decided about a subject, by which rule, AI or person, and why. */
 export const model = {
   type: "@swamp/factory/decision",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -867,6 +869,11 @@ export const model = {
     description:
       "Only the README and the shared code change; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.2",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -884,7 +891,7 @@ export const model = {
     open: {
       description: "Give the ledger its settings, before anything is decided",
       arguments: z.object({ settings: SettingsArgument }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: LedgerContext,
       ) => {
@@ -897,7 +904,7 @@ export const model = {
           !await store.isEmpty(context),
         );
         return done();
-      },
+      }),
     },
     record: {
       description:
@@ -907,7 +914,7 @@ export const model = {
         question: Name,
         receipt: ReceiptSchema.describe("The record of the decider's run"),
       }),
-      execute: async (
+      execute: reportsKept(async (
         args: { subject: string; question: string; receipt: Receipt },
         context: LedgerContext & RecordsContext,
       ) => {
@@ -936,7 +943,7 @@ export const model = {
           () => store.save(context, subject, withRun(entries, next)),
         );
         return done();
-      },
+      }),
     },
     override: {
       description:
@@ -948,7 +955,7 @@ export const model = {
         reason: z.string().min(1),
         by: BySchema.optional(),
       }),
-      execute: async (
+      execute: reportsKept(async (
         args: {
           subject: string;
           question: string;
@@ -1012,7 +1019,7 @@ export const model = {
           () => store.save(context, subject, [...entries, next]),
         );
         return done();
-      },
+      }),
     },
     outcome: {
       description:
@@ -1054,18 +1061,20 @@ export const model = {
     summary: {
       description: "Write the subject's note again, after something failed",
       arguments: z.object({ subject: z.string() }),
-      execute: async (args: { subject: string }, context: LedgerContext) => {
-        const subject = own(args.subject, context);
-        const { settings } = await current(context);
-        questionsAbout(settings, subject.kind);
-        await report(context, settings, subject);
-        return done();
-      },
+      execute: reportsKept(
+        async (args: { subject: string }, context: LedgerContext) => {
+          const subject = own(args.subject, context);
+          const { settings } = await current(context);
+          questionsAbout(settings, subject.kind);
+          await report(context, settings, subject);
+          return done();
+        },
+      ),
     },
     repin: {
       description: "Change the settings, and judge everything by the new ones",
       arguments: z.object({ settings: SettingsArgument }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: LedgerContext,
       ) => {
@@ -1076,18 +1085,25 @@ export const model = {
         const all = await store.all(context);
         const subjects = all.map((j) => own(j.subject, context));
         for (const { kind } of subjects) questionsAbout(settings, kind);
+        const attribution = attributionFrom(context);
+        await requireSavableSettings(
+          context,
+          SettingsSchema,
+          args.settings,
+          attribution,
+        );
         await saveAndNoteAll(context, LEDGER, subjects, async () => {
           await repinSettings(
             context,
             SettingsSchema,
             compileComplete,
             args.settings,
-            attributionFrom(context),
+            attribution,
           );
           return (subject) => Promise.resolve(judge(settings, all, subject));
         });
         return done();
-      },
+      }),
     },
     show: {
       description: "Every subject asked about, with each answer and override",

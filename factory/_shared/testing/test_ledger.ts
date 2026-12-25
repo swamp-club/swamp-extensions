@@ -42,6 +42,7 @@ import {
   subjectKey,
 } from "../lib/subject.ts";
 import { TeamData, TeamSchemaSchema } from "../lib/team_data.ts";
+import { keeping } from "./kept.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
 /** A way to break the test ledger, one for each rule of `ledger@1`. */
@@ -429,7 +430,7 @@ export function testLedger(flaw?: Flaw): LedgerModel {
   if (flaw === "has no open") delete methods.open;
   if (flaw === "has no show") delete methods.show;
 
-  return {
+  return keeping({
     type: "@test/factory/marks",
     globalArguments: SettingsSchema,
     resources: {
@@ -440,5 +441,5 @@ export function testLedger(flaw?: Flaw): LedgerModel {
     },
     checks: { settings: settingsCheck(SettingsSchema, compile) },
     methods,
-  };
+  });
 }

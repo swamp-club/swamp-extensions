@@ -47,6 +47,7 @@ import {
   parseSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
 import {
@@ -364,10 +365,15 @@ const done = () => ({ dataHandles: [] });
 /** What came in for an item: its events, and the signals they are about. */
 export const model = {
   type: "@swamp/factory/signals",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description: "record works on a remote worker; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.2",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -397,7 +403,7 @@ export const model = {
     open: {
       description: "Give the ledger its settings, before anything is recorded",
       arguments: z.object({ settings: SettingsArgument }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: SignalsContext,
       ) => {
@@ -411,13 +417,13 @@ export const model = {
           await context.readResource(STATE) !== null,
         );
         return done();
-      },
+      }),
     },
     record: {
       description:
         "Take in what a source saved for this item, opening the item if need be. What it already has changes nothing",
       arguments: z.object({ receipt: ReceiptSchema }),
-      execute: async (
+      execute: reportsKept(async (
         { receipt }: { receipt: Receipt },
         context: SignalsContext,
       ) => {
@@ -473,38 +479,40 @@ export const model = {
         });
         await reported(context, state.seq);
         return done();
-      },
+      }),
     },
     summary: {
       description: "Write the note again, after something failed",
       arguments: z.object({ subject: z.string() }),
-      execute: async (args: { subject: string }, context: SignalsContext) => {
-        const subject = own(args.subject, context);
-        await current(context);
-        const state = await stateOf(context);
-        if (!state) throw nothing(context);
-        if (subject.digest !== await digestOf(state.events.at(-1)!)) {
-          throw new FactoryError(
-            "subject_not_current",
-            `"${args.subject}" is not the newest event of "${subject.id}"`,
+      execute: reportsKept(
+        async (args: { subject: string }, context: SignalsContext) => {
+          const subject = own(args.subject, context);
+          await current(context);
+          const state = await stateOf(context);
+          if (!state) throw nothing(context);
+          if (subject.digest !== await digestOf(state.events.at(-1)!)) {
+            throw new FactoryError(
+              "subject_not_current",
+              `"${args.subject}" is not the newest event of "${subject.id}"`,
+            );
+          }
+          // Refused by the item when it is not the current one.
+          await writeNote(
+            context as LedgerContext,
+            LEDGER,
+            subject,
+            judge(state),
           );
-        }
-        // Refused by the item when it is not the current one.
-        await writeNote(
-          context as LedgerContext,
-          LEDGER,
-          subject,
-          judge(state),
-        );
-        await reported(context, state.seq);
-        return done();
-      },
+          await reported(context, state.seq);
+          return done();
+        },
+      ),
     },
     repin: {
       description:
         "Change the settings, such as the source. What was recorded stays",
       arguments: z.object({ settings: SettingsArgument }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: SignalsContext,
       ) => {
@@ -517,7 +525,7 @@ export const model = {
           attributionFrom(context),
         );
         return done();
-      },
+      }),
     },
     prepare: {
       description: "Make the ledger known to swamp. Saves nothing",

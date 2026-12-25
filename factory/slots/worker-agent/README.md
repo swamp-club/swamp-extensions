@@ -95,6 +95,14 @@ git -C work/acme-42 update-ref refs/factory/base/acme-42 HEAD
 What `setup` makes must be ignored by git, or the attempt is refused. It gets
 `PATH`, `HOME` and the like from the environment, and no other variable.
 
+### Secrets
+
+A vault reference in a setting
+[is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
+If `setup` needs a sign-in, keep it in the file its tools read under `HOME`,
+such as `~/.npmrc`. The agent runs as the same user, so it can read that file
+too.
+
 ## In your process
 
 This stage takes the workspace, has the plan carried out, checks the commit, and

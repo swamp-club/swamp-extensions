@@ -66,6 +66,11 @@ Leave out of `eventId` whatever changes while the event is the same, such as a
 measured value. Otherwise each repeat is a new event, and your AI is asked
 again.
 
+A vault reference in a setting
+[is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
+To know that the sender is the right one, have `swamp serve` verify
+[its signature](#the-route), before any run starts.
+
 ### Grafana
 
 ```yaml

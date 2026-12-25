@@ -244,7 +244,9 @@ stores, allow for that, or every run says `different`.
 Keep them in a vault, and refer to them in `secrets`. Only `url` and `headers`
 can read them. They are never saved: not in a record, a note or an error. A
 secret goes into a URL as it is, since it can be a whole URL. One with
-characters such as `/`, `?` or `#` in it belongs in a header.
+characters such as `/`, `?` or `#` in it belongs in a header. A vault reference
+in any other setting
+[is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
 
 The secret may decide where a message goes, as a webhook's URL does. So `open`
 keeps a digest of each, and a run that brings another **sends nothing**. After

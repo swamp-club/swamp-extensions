@@ -55,7 +55,10 @@ export const SettingsSchema = z.object({
     ),
     ...BudgetSettings,
   }).strict(),
-}).strict();
+}).strict().meta({
+  secrets:
+    "The agent must not see one, and approvedWhen cannot compare with one. What setup needs can be in a file its tools read under HOME, such as ~/.npmrc",
+});
 export type Settings = z.infer<typeof SettingsSchema>;
 
 /** Throws when settings contradict each other. */

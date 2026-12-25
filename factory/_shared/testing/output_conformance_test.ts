@@ -32,6 +32,7 @@ import {
   runDeliver,
   type Target,
 } from "../slot_lib/output.ts";
+import { keeping } from "./kept.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 import {
   type Asked,
@@ -126,7 +127,7 @@ function target(
 
 function output(mistake?: Mistake): LedgerModel {
   const compile = () => {};
-  return {
+  return keeping({
     type: "@test/output",
     globalArguments: SettingsSchema,
     resources: {
@@ -184,7 +185,7 @@ function output(mistake?: Mistake): LedgerModel {
           ),
       },
     },
-  } as unknown as LedgerModel;
+  } as unknown as LedgerModel);
 }
 
 function named(outside: Outside): string {

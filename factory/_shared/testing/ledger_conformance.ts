@@ -18,6 +18,7 @@ import { z } from "zod";
 import { errorCodeOf } from "../lib/errors.ts";
 import { ledgerInstanceName, parseSubject } from "../lib/subject.ts";
 import { FakeItem, type SuiteItem } from "./fake_item.ts";
+import { assertNeverMasked } from "./masked.ts";
 import { type Call, LedgerHost, type LedgerModel } from "./ledger_host.ts";
 
 /** What the suite needs to know about a ledger to test it. */
@@ -577,4 +578,11 @@ export async function assertLedgerConformance(test: LedgerCase): Promise<void> {
       `note failure: summary did not report the ${method} that was saved`,
     );
   }
+
+  // masked: nothing is judged by what swamp writes in place of a secret.
+  await assertNeverMasked({
+    model,
+    settings: test.settings,
+    given: "argument",
+  });
 }

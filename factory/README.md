@@ -169,6 +169,38 @@ next stage that opens the same thing. Each keeps the settings it was opened
 with, so that what a check means never changes unseen. Either `repin` those
 items too, or let them finish on a copy of the old stage.
 
+#### Secrets in settings
+
+Swamp never saves a secret from a vault: in every record it writes `***` in its
+place. Ledgers and slots save their settings and go by what they saved. So a
+setting that would be saved with `***` is refused, by `open`, by `repin` and by
+a first run. The message names the setting and what that slot can do with a
+secret:
+
+| Extension         | Where a secret goes                                                               |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `output-http`     | In `secrets`. After you change one in the vault, nothing is sent until a `repin`. |
+| `checker-command` | In a variable that `env` names.                                                   |
+| `checker-lens`    | In a runner you make, or in the variable that `apiKeyEnvVar` names.               |
+| `decider-method`  | In a behavior you make.                                                           |
+| `worker-agent`    | For `setup` only, in a file its tools read under `HOME`.                          |
+| `source-payload`  | Nowhere: let `swamp serve` verify the sender's signature.                         |
+| `decider-rules`   | Nowhere: what a rule compares is saved in the clear.                              |
+| Ledgers           | Nowhere, for the same reason.                                                     |
+
+Earlier versions pinned the `***`, and every run worked with that text. Such a
+setting is refused now until you take the secret out and `repin`. In a ledger,
+or after an earlier `repin`, only the next `open` with the same settings can
+tell it from a `***` that somebody typed. This lists every behavior to look at:
+
+```sh
+swamp data query 'name == "settings-main"' --limit 1000 --json |
+  jq -r '.results[] | select(.content | tostring | contains("***")) | .modelName'
+```
+
+What such a behavior passed or approved before is still recorded, so check it
+again.
+
 ## Slots
 
 A slot is a contract: a method with fixed inputs and outputs. Anything that has
@@ -195,6 +227,8 @@ Every filler:
 - **keeps its settings,** if it works, checks or decides: it saves the ones it
   was first used with and follows only those until somebody calls `repin`. Swamp
   lets a run by type bring others, and they would change what the answer means.
+- **never keeps a masked setting:** it refuses settings that swamp would save
+  [with `***` in place of a secret](#secrets-in-settings).
 
 Anything else a step needs to do, such as deploying, granting access or paging,
 is just a behavior method. It doesn't need a slot.

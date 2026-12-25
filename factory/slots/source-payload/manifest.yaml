@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/source-payload"
-version: "2026.12.24.1"
+version: "2026.12.24.2"
 license: "AGPL-3.0-or-later"
 description: |
   Turns the payloads of any system, such as alerts from Grafana, Axiom or Google

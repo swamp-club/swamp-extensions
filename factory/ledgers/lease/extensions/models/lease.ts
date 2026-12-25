@@ -35,6 +35,7 @@ import {
   openSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
   SETTINGS_NAME,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
@@ -331,11 +332,16 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
       "Only the README and the shared code change; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.2",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -358,7 +364,7 @@ export const model = {
     open: {
       description: "Give the lease its settings, before anybody acquires it",
       arguments: z.object({ settings: Settled, by: BySchema.optional() }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown>; by?: By },
         context: LedgerContext,
       ) => {
@@ -371,7 +377,7 @@ export const model = {
           await lastTurn(context) !== undefined,
         );
         return done();
-      },
+      }),
     },
     acquire: {
       description:
@@ -553,7 +559,7 @@ export const model = {
       description:
         "Change the settings. Whoever holds the lease keeps the time they have",
       arguments: z.object({ settings: Settled, by: BySchema.optional() }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown>; by?: By },
         context: LedgerContext,
       ) => {
@@ -565,7 +571,7 @@ export const model = {
           attributionFrom(context, args.by),
         );
         return done();
-      },
+      }),
     },
     show: {
       description: "Who holds the lease, its settings and its last turns",

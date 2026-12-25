@@ -53,7 +53,7 @@ of its checks. A kind it leaves out always counts as missing.
 | `pattern`       | A regular expression that finds a problem in a line of output.                                                      | See below                     |
 | `severityMap`   | Your severity for each one the command prints: `{ warning: low }`.                                                  | `severity` for all            |
 | `severities`    | Your findings ledger's scale, worst first.                                                                          | `critical, high, medium, low` |
-| `env`           | Names of environment variables to pass on.                                                                          | None                          |
+| `env`           | Names of environment variables to pass on. One that is not set, or empty, is an error.                              | None                          |
 | `bind`          | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                          | `none`                        |
 | `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-42.md`. See below. | No file is compared           |
 
@@ -100,8 +100,14 @@ the first `check` saves them, so open it before anything else can run it.
   names the settings version, under `details`.
 - **`workingDir` is one of them.** Use one path per item, and let every attempt
   work there. With a new path for each attempt, a stage's `open` is refused.
-- **Secrets:** the settings are saved in the clear, so keep them out of
-  `command`. Name the variable that holds one in `env`.
+- **Secrets:** a vault reference in a setting
+  [is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
+  Name the variable that holds the secret in `env`, and let the command read it.
+  A variable that is not set where the check runs, or is empty, makes the check
+  an error. Before 2026.12.24.3 it was left out, so look through `env` when you
+  update. Keep one that may be missing out of `env`, and have the command use a
+  default of its own. Swamp masks secrets from a vault in the output it saves,
+  but not one from a variable, so do not let the command print it.
 
 ### On a remote worker
 

@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.24.2";
+const VERSION = "2026.12.24.3";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -66,7 +66,10 @@ const SettingsSchema = z.object({
     path: ["model"],
     message: "name the model, since the lens makes the runner itself",
   },
-);
+).meta({
+  secrets:
+    "Give it to a runner you make, and put its name in runner. An API key can also stay in the variable that apiKeyEnvVar names",
+});
 type Settings = z.infer<typeof SettingsSchema>;
 
 /** Swamp calls a behavior by its name, or by its type, creating it if needed. */
@@ -367,7 +370,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -402,6 +405,11 @@ export const model = {
     toVersion: "2026.12.24.2",
     description:
       "Nothing changes here; the shared code it comes with is newer. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

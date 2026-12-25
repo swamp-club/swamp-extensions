@@ -33,6 +33,7 @@ import {
   repinSettings,
 } from "../lib/settings.ts";
 import { parseSubject } from "../lib/subject.ts";
+import { keeping } from "./kept.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
 /** One way each for a decider to break `decider@1`. */
@@ -289,5 +290,5 @@ export function testDecider(how: "shared" | "by hand" | Flaw): LedgerModel {
     },
   };
   if (how === "has no open") delete model.methods.open;
-  return model;
+  return keeping(model);
 }

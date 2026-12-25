@@ -141,7 +141,9 @@ the first `decide` saves them, so open it before anything else can run it.
   Editing the behavior's file does nothing once they are saved. Each run record
   names the settings version, under `details`, unless the item could not be
   read.
-- **Secrets:** the settings are saved in the clear.
+- **Secrets:** a vault reference in a setting
+  [is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
+  A rule cannot use a secret: what it is compared with is saved in the clear.
 
 ### Who may run it
 

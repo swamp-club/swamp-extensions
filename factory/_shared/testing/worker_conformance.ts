@@ -19,6 +19,7 @@ import { SETTINGS_NAME } from "../lib/settings.ts";
 import { gitIn, newRepository } from "./checker_conformance.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 import { withFolder } from "./outside_temporary.ts";
+import { assertFirstNeverMasked, assertNeverMasked } from "./masked.ts";
 import { assertPinned } from "./pinned.ts";
 import { WorkerHost, type WorkerHostOptions } from "./worker_host.ts";
 
@@ -400,6 +401,18 @@ export async function assertWorkerConformance(test: WorkerCase): Promise<void> {
       });
     }, { common: { budget: { minutes: 5, attempts: 9 } } });
   }
+
+  // masked: no agent and no rule gets what swamp writes in place of a secret.
+  await assertNeverMasked({
+    model,
+    settings: test.settings(COMMON),
+    given: "created",
+  });
+  await withWorker(
+    "works",
+    ({ host, subject }) =>
+      assertFirstNeverMasked(host, () => host.run("work", { subject })),
+  );
 
   // remote: on another machine, what a call answers must be read by version.
   await withWorker("works", async (it) => {

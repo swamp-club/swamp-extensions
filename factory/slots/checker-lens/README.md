@@ -140,7 +140,10 @@ next pins it anew. Have the stage run `open` before the first check.
   names the settings version, under `details`.
 - **`workingDir` is one of them.** Use one path per item, and let every attempt
   work there. With a new path for each attempt, a stage's `open` is refused.
-- **Secrets:** the settings are saved in the clear.
+- **Secrets:** a vault reference in a setting
+  [is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
+  Make the runner yourself with the reference in it, and put its name in
+  `runner`. An API key can also stay in the variable that `apiKeyEnvVar` names.
 
 ### On a remote worker
 

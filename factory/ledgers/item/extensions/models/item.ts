@@ -31,7 +31,11 @@ import type {
 import { FactoryError } from "./_lib/factory/errors.ts";
 import { kept } from "./_lib/factory/ledger.ts";
 import { requireProcess } from "./_lib/factory/lifecycle.ts";
-import { SETTINGS_NAME } from "./_lib/factory/settings.ts";
+import {
+  removeOldTrials,
+  requireSavable,
+  SETTINGS_NAME,
+} from "./_lib/factory/settings.ts";
 import {
   currentSubjectName,
   type Note,
@@ -212,13 +216,21 @@ async function sourcesOf(context: ReadContext): Promise<Sources> {
   };
 }
 
-function saveSources(context: ItemContext): Promise<ResourceHandle> {
-  return context.writeResource("settings", SOURCES, {
+async function saveSources(context: ItemContext): Promise<ResourceHandle> {
+  const record = {
     ...attributionFrom(context),
     noteSources: context.globalArgs.noteSources ?? [],
     leases: context.globalArgs.leases ?? [],
     at: new Date().toISOString(),
-  });
+  };
+  await removeOldTrials(context);
+  await requireSavable(
+    context,
+    record,
+    ["noteSources", "leases"],
+    "They are names, and hold no secret",
+  );
+  return context.writeResource("settings", SOURCES, record);
 }
 
 /** Saves the team's ledger types and leases, unless the item already has some. */
@@ -460,7 +472,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.24.3",
+  version: "2026.12.24.4",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -498,6 +510,11 @@ export const model = {
     toVersion: "2026.12.24.3",
     description:
       "A note stops counting once the item no longer takes notes from its ledger; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.4",
+    description:
+      "Note sources and leases that swamp would save with *** in place of a secret are refused. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

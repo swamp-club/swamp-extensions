@@ -25,7 +25,7 @@ import {
 } from "./_lib/factory_slot/checker.ts";
 import { runCommand } from "./_lib/run_command.ts";
 
-const VERSION = "2026.12.24.2";
+const VERSION = "2026.12.24.3";
 /** What a command always gets; `env` names anything more. */
 const ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** A longer line is not a linter's, and could stall a careless pattern. */
@@ -58,7 +58,9 @@ const SettingsSchema = z.object({
     z.string().regex(/^(?!SWAMP_)[A-Za-z_][A-Za-z0-9_]*$/, {
       message: "the name of a variable, and not one of swamp's",
     }),
-  ).default([]).describe("Names of environment variables to pass on"),
+  ).default([]).describe(
+    "Names of environment variables to pass on. One that is not set, or empty, is an error",
+  ),
   pattern: z.string().refine((p) => groupsOf(p)?.includes("message"), {
     message: "a regular expression with a group named message",
   }).optional().describe(
@@ -73,7 +75,10 @@ const SettingsSchema = z.object({
     "medium",
     "low",
   ]).describe("The findings ledger's scale, worst first"),
-}).strict();
+}).strict().meta({
+  secrets:
+    "Name the variable that holds the secret in env, and let the command read it",
+});
 type Settings = z.infer<typeof SettingsSchema>;
 
 /** Colours and other terminal codes. */
@@ -117,6 +122,15 @@ async function check(
   dir: string,
   signal?: AbortSignal,
 ): Promise<Answer> {
+  const missing = settings.env.filter((name) => !Deno.env.get(name));
+  if (missing.length > 0) {
+    return {
+      verdict: "error",
+      reason: `${
+        missing.join(", ")
+      }, which env names, is not set or empty where this ran, so the command was not started`,
+    };
+  }
   const env = Object.fromEntries(
     [...ENVIRONMENT, ...settings.env].flatMap((name) => {
       const value = Deno.env.get(name);
@@ -171,7 +185,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-command",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -201,6 +215,11 @@ export const model = {
     toVersion: "2026.12.24.2",
     description:
       "expectedFiles works on a remote worker; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. A variable named in env that is not set, or is empty, is an error. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

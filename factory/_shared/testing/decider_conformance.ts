@@ -16,6 +16,7 @@ import { assert, assertEquals } from "@std/assert";
 import { SETTINGS_NAME } from "../lib/settings.ts";
 import { DeciderHost, type DeciderHostOptions } from "./decider_host.ts";
 import type { LedgerModel } from "./ledger_host.ts";
+import { assertFirstNeverMasked, assertNeverMasked } from "./masked.ts";
 import { assertPinned } from "./pinned.ts";
 import type { Behavior } from "./slot_host.ts";
 
@@ -276,4 +277,19 @@ export async function assertDeciderConformance(
       answers: [decides.outcome, swapped.outcome],
     });
   }
+
+  // masked: no rule ever works with what swamp writes in place of a secret.
+  await assertNeverMasked({
+    model,
+    settings: decides.settings,
+    given: "created",
+  });
+  const h = host(decides);
+  const subject = await h.item.advance("plan", "v1");
+  await assertFirstNeverMasked(
+    h,
+    () => h.decide(subject, decides.inputs),
+    () => String(h.lastRun.reason),
+  );
+  assertEquals(await h.outcome(subject), undefined, "masked: it answered");
 }

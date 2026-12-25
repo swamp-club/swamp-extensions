@@ -27,6 +27,7 @@ import {
   openSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
 import {
@@ -83,7 +84,10 @@ const SettingsSchema = z.object({
     "The same: other numbers to keep",
   ),
   timeoutSeconds: z.number().positive().max(3600).default(60),
-}).strict();
+}).strict().meta({
+  secrets:
+    "Give the secret to a behavior you make, and put its name in behavior",
+});
 type Settings = z.infer<typeof SettingsSchema>;
 
 const ASKING = ["question", "outcomes", "subject", "item", "notes", "inputs"];
@@ -275,7 +279,7 @@ async function ask(
 /** Answers questions by calling any behavior's method, as its settings say. */
 export const model = {
   type: "@swamp/factory/decider-method",
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -294,6 +298,11 @@ export const model = {
     toVersion: "2026.12.24.2",
     description: "Only the README changes; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -306,7 +315,7 @@ export const model = {
       description:
         "Create the decider and save its settings, without deciding anything",
       arguments: z.object({}),
-      execute: async (_args: unknown, context: LedgerContext) => {
+      execute: reportsKept(async (_args: unknown, context: LedgerContext) => {
         // These settings can't be left out, so it always finds and keeps them.
         await openSettings(
           context,
@@ -317,7 +326,7 @@ export const model = {
           false,
         );
         return { dataHandles: [] };
-      },
+      }),
     },
     decide: {
       description:
@@ -348,7 +357,7 @@ export const model = {
     repin: {
       description: "Change the settings. Nothing decided before changes",
       arguments: z.object({ settings: z.record(z.string(), z.unknown()) }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: LedgerContext,
       ) => {
@@ -360,7 +369,7 @@ export const model = {
           attributionFrom(context),
         );
         return { dataHandles: [] };
-      },
+      }),
     },
   },
 };

@@ -73,6 +73,9 @@ export interface WriteContext {
     name: string,
     data: Record<string, unknown>,
   ): Promise<ResourceHandle>;
+  /** Removes every version of a record of this behavior's own. */
+  deleteResource?(name: string): Promise<void>;
+  readonly logger?: { warning(message: string): void };
 }
 
 /** A record of another behavior, as swamp stored it. */
@@ -101,4 +104,6 @@ export interface LedgerContext
   extends CelContext, ItemContext, InitiatorContext, ReadContext, WriteContext {
   globalArgs: Record<string, unknown>;
   definition: { name: string };
+  /** Records of any version, when the query names one. */
+  queryData?(predicate: string): Promise<unknown[]>;
 }

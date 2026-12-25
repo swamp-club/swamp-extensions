@@ -15,7 +15,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { z } from "npm:zod@4.6.7";
-import { SETTINGS_NAME } from "../lib/settings.ts";
+import { SETTINGS_RESOURCE } from "../lib/settings.ts";
 import {
   type Answer,
   type Check,
@@ -47,6 +47,7 @@ async function recorded(
   subjects: () => Record<string, string> = () => ({}),
 ) {
   const runs: Record<string, unknown>[] = [];
+  const settings = new Map<string, Record<string, unknown>>();
   const context: CheckerContext = {
     globalArgs: { verifier: "tests", bind: "none", workingDir, expectedFiles },
     definition: { name: "wi-1-tests" },
@@ -54,9 +55,12 @@ async function recorded(
     createCelEnvironment: () => {
       throw new Error("a checker has no rules");
     },
-    readResource: () => Promise.resolve(null),
-    writeResource: (_spec, name, data) => {
-      if (name === SETTINGS_NAME) return Promise.resolve({ name, version: 1 });
+    readResource: (name) => Promise.resolve(settings.get(name) ?? null),
+    writeResource: (spec, name, data) => {
+      if (spec === SETTINGS_RESOURCE) {
+        settings.set(name, data);
+        return Promise.resolve({ name, version: 1 });
+      }
       runs.push(data);
       return Promise.resolve({ name, version: runs.length });
     },

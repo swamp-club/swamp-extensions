@@ -35,6 +35,7 @@ import {
   openSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
 } from "../factory/settings.ts";
 import { isRepository } from "../factory/place.ts";
 import {
@@ -328,7 +329,7 @@ export function checkerSettings<S>(schema: z.ZodType<S>) {
     open: {
       description: "Create the checker and save its settings, without checking",
       arguments: z.object({}),
-      execute: async (_args: unknown, context: LedgerContext) => {
+      execute: reportsKept(async (_args: unknown, context: LedgerContext) => {
         // These settings can't be left out, so it always finds and keeps them.
         await openSettings(
           context,
@@ -339,12 +340,12 @@ export function checkerSettings<S>(schema: z.ZodType<S>) {
           false,
         );
         return { dataHandles: [] };
-      },
+      }),
     },
     repin: {
       description: "Change the settings. Nothing checked before changes",
       arguments: z.object({ settings: z.record(z.string(), z.unknown()) }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: LedgerContext,
       ) => {
@@ -356,7 +357,7 @@ export function checkerSettings<S>(schema: z.ZodType<S>) {
           attributionFrom(context),
         );
         return { dataHandles: [] };
-      },
+      }),
     },
   };
 }

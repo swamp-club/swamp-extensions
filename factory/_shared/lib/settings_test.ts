@@ -13,11 +13,18 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertRejects } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { z } from "zod";
-import type { LedgerContext } from "./context.ts";
+import type { LedgerContext, WriteContext } from "./context.ts";
 import { FactoryError } from "./errors.ts";
-import { keepSettings, openSettings, repinSettings } from "./settings.ts";
+import { masked } from "../testing/masked.ts";
+import {
+  effectiveSettings,
+  keepSettings,
+  openSettings,
+  repinSettings,
+  reportsKept,
+} from "./settings.ts";
 
 const Schema = z.object({
   block: z.record(z.string(), z.unknown()).optional(),
@@ -26,6 +33,14 @@ const Schema = z.object({
 
 function ledger(globalArgs: Record<string, unknown> = {}) {
   const data = new Map<string, Record<string, unknown>>();
+  const swamp = {
+    /** Text that swamp masks in whatever it saves. */
+    secret: undefined as string | undefined,
+    cannotDelete: false,
+    /** When each record was saved, if not now. */
+    savedAt: new Map<string, Date>(),
+    warnings: [] as string[],
+  };
   const context = {
     globalArgs,
     definition: { name: "wi-1-marks" },
@@ -35,9 +50,22 @@ function ledger(globalArgs: Record<string, unknown> = {}) {
       name: string,
       value: Record<string, unknown>,
     ) => {
-      data.set(name, value);
+      data.set(name, masked(value, swamp.secret) as typeof value);
       return Promise.resolve({ name });
     },
+    deleteResource: (name: string) => {
+      if (swamp.cannotDelete) return Promise.reject(new Error("no network"));
+      data.delete(name);
+      return Promise.resolve();
+    },
+    queryData: () =>
+      Promise.resolve(
+        [...data.keys()].map((name) => ({
+          name,
+          createdAt: swamp.savedAt.get(name) ?? new Date(),
+        })),
+      ),
+    logger: { warning: (text: string) => swamp.warnings.push(text) },
   } as unknown as LedgerContext;
   const who = {
     by: { kind: "person" as const, id: "tester" },
@@ -48,7 +76,8 @@ function ledger(globalArgs: Record<string, unknown> = {}) {
   const repin = (settings: Record<string, unknown>) =>
     repinSettings(context, Schema, () => {}, settings, who);
   const keep = () => keepSettings(context, Schema, who);
-  return Object.assign(open, { repin, keep, data });
+  const use = () => effectiveSettings(context, Schema);
+  return Object.assign(open, { repin, keep, use, data, swamp });
 }
 
 async function refused(run: Promise<unknown>): Promise<void> {
@@ -126,4 +155,134 @@ Deno.test("keepSettings: saves what the ledger was created with, once", async ()
   await empty.keep();
   assertEquals(empty.data.size, 0);
   await empty({ names: ["b"] });
+});
+
+const why = async (run: Promise<unknown>) =>
+  (await assertRejects(() => run, FactoryError)).message;
+
+Deno.test("settings that would be saved with a mask are never pinned", async () => {
+  const secret = "zebra-7731";
+  const settings = {
+    names: ["a", `x ${secret} y`],
+    block: { deep: { [secret]: 1 }, port: "8080" },
+  };
+  for (const how of ["open", "keep", "repin"] as const) {
+    const open = ledger(how === "keep" ? settings : {});
+    if (how === "repin") await open({ names: ["first"] });
+    const before = structuredClone([...open.data]);
+    open.swamp.secret = secret;
+    const said = await why(
+      how === "keep"
+        ? open.keep()
+        : how === "open"
+        ? open(settings)
+        : open.repin(settings),
+    );
+    assert(said.includes('"names.1"') && said.includes('"block.deep"'), said);
+    assert(said.includes("***") && said.includes("[factory:settings_invalid]"));
+    assert(!said.includes(secret), said);
+    assertEquals([...open.data], before, how);
+  }
+  // A team may use the text itself.
+  const open = ledger();
+  open.swamp.secret = secret;
+  await open({ names: ["***"] });
+  assertEquals((await open.use()).settings.names, ["***"]);
+});
+
+Deno.test("settings that were pinned with a mask are refused until a repin", async () => {
+  const names = ["a", "x zebra-7731 y"];
+  const old = async (saved: string[], version = 1) => {
+    const open = ledger({ names });
+    await open({ names });
+    const record = open.data.get("settings-main")!;
+    open.data.set("settings-main", {
+      ...record,
+      settings: { names: saved },
+      settingsVersion: version,
+    });
+    return open;
+  };
+  const open = await old(["a", "x *** y"]);
+  for (const run of [open.use, () => open({ names })]) {
+    const said = await why(run());
+    assert(said.includes('"names.1"') && said.includes("repin"), said);
+    assert(!said.includes("zebra"), said);
+  }
+  await open.repin({ names: ["a"] });
+  assertEquals((await open.use()).settings.names, ["a"]);
+  // Others than masks are somebody else's settings, brought for one run.
+  for (const saved of [["b", "x *** y"], ["a", "z *** y"], ["a"]]) {
+    assertEquals((await (await old(saved)).use()).settings.names, saved);
+  }
+  // Where it came from is not known after a repin.
+  assertEquals((await (await old(["a", "***"], 2)).use()).settingsVersion, 2);
+});
+
+Deno.test("a copy that cannot be removed stops nothing, and goes later", async () => {
+  const open = ledger();
+  open.swamp.cannotDelete = true;
+  await open({ names: ["a"] });
+  const [left] = [...open.data.keys()].filter((n) => n !== "settings-main");
+  assert(left.startsWith("settings-trial-"));
+  assert(open.swamp.warnings[0].includes(left), open.swamp.warnings[0]);
+  assertEquals((await open.use()).settings.names, ["a"]);
+  open.swamp.cannotDelete = false;
+  // A young one may be that of a run that is still going.
+  await open({ names: ["a"] });
+  assert(open.data.has(left));
+  open.swamp.savedAt.set(left, new Date(Date.now() - 3_600_000));
+  open.swamp.savedAt.set("settings-main", new Date(0));
+  await open({ names: ["a"] });
+  assertEquals([...open.data.keys()], ["settings-main"]);
+  // Not even then is a masked one pinned.
+  const other = ledger();
+  Object.assign(other.swamp, { cannotDelete: true, secret: "zebra-7731" });
+  await why(other({ names: ["zebra-7731"] }));
+  assert(!other.data.has("settings-main"));
+  assert(!JSON.stringify([...other.data]).includes("zebra"));
+});
+
+Deno.test("openSettings: a refusal names the settings that differ, not their values", async () => {
+  const open = ledger();
+  await open({ names: ["a"], block: { x: "one" } });
+  const said = await why(open({ names: ["a"], block: { x: "two" } }));
+  assert(said.includes('These differ: "block"'), said);
+  assert(!/one"|two/.test(said) && !said.includes('"names"'), said);
+});
+
+Deno.test("a typed *** is not taken for a mask when another run brings an empty text", async () => {
+  const Text = z.object({ rule: z.string().default("") });
+  const pinned = {
+    by: { kind: "person", id: "tester" },
+    verified: false,
+    settingsVersion: 1,
+    settings: { rule: "***" },
+    at: "2026-12-24T10:00:00.000Z",
+  };
+  const use = (globalArgs: Record<string, unknown>) =>
+    effectiveSettings({
+      globalArgs,
+      readResource: () => Promise.resolve(pinned),
+    }, Text);
+  assertEquals((await use({})).settings, { rule: "***" });
+  await assertRejects(() => use({ rule: "secret" }), FactoryError, "***");
+});
+
+Deno.test("reportsKept: names what is still there, once, and only after a comparison", async () => {
+  const writeResource = (_spec: string, name: string) =>
+    Promise.resolve({ name });
+  const reported = async (written: string[], named: string[] = []) => {
+    const run = reportsKept(async (_args: unknown, context: WriteContext) => {
+      for (const name of written) await context.writeResource("s", name, {});
+      return { dataHandles: named.map((name) => ({ name })) };
+    });
+    const { dataHandles } = await run({}, { writeResource });
+    return dataHandles.map(({ name }) => name);
+  };
+  const trial = "settings-trial-1";
+  assertEquals(await reported(["a", trial, "b", "a"]), ["a", "b"]);
+  assertEquals(await reported([trial, "a", "b"], ["b"]), ["b"]);
+  // Nothing was removed, so swamp may take all of it.
+  assertEquals(await reported(["a", "b"]), []);
 });

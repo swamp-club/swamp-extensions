@@ -32,6 +32,7 @@ import {
   openSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
   settingsCheck,
 } from "../lib/settings.ts";
 import {
@@ -901,7 +902,7 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     open: {
       description: "Create the worker and save its settings, without working",
       arguments: z.object({}),
-      execute: async (_args: unknown, context: WorkerContext) => {
+      execute: reportsKept(async (_args: unknown, context: WorkerContext) => {
         await openSettings(
           context,
           schema,
@@ -911,12 +912,12 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
           false,
         );
         return done();
-      },
+      }),
     },
     repin: {
       description: "Change the settings. Nothing done before changes",
       arguments: Settled,
-      execute: async (
+      execute: reportsKept(async (
         args: z.infer<typeof Settled>,
         context: WorkerContext,
       ) => {
@@ -928,7 +929,7 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
           attributionFrom(context),
         );
         return done();
-      },
+      }),
     },
     work: {
       description:
@@ -973,13 +974,13 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
       description:
         "Remove what a failed attempt left beside the workspace, once the item is done with",
       arguments: z.object({}),
-      execute: async (_args: unknown, context: WorkerContext) => {
+      execute: reportsKept(async (_args: unknown, context: WorkerContext) => {
         const last = await stored(LastSchema, context, "last-main");
         if (last) {
           await filler.tidy(placeOf(last.workspace, context), context);
         }
         return done();
-      },
+      }),
     },
   };
 }

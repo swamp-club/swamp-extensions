@@ -44,6 +44,8 @@ import {
   parseSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
+  requireSavableSettings,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
 import {
@@ -638,7 +640,7 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.24.5",
+  version: "2026.12.24.6",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -658,6 +660,11 @@ export const model = {
     toVersion: "2026.12.24.5",
     description:
       "record takes the late result of an attempt that was given up, and inspect and inspected serve reconcile; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.6",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -700,7 +707,7 @@ export const model = {
     open: {
       description: "Give the ledger its settings, before anything is rendered",
       arguments: z.object({ settings: SettingsArgument }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: OutputsContext,
       ) => {
@@ -714,13 +721,13 @@ export const model = {
           await context.readResource(STATE) !== null,
         );
         return done();
-      },
+      }),
     },
     render: {
       description:
         "Work out what each purpose should show, from the item as it is now. What has not changed is left alone",
       arguments: z.object({}),
-      execute: async (_args: unknown, context: OutputsContext) => {
+      execute: reportsKept(async (_args: unknown, context: OutputsContext) => {
         const { settings, settingsVersion } = await current(context);
         const { item: name, title, state, fields, links, notes } = await show(
           context,
@@ -795,7 +802,7 @@ export const model = {
           await reported(context, purpose, it);
         }
         return done();
-      },
+      }),
     },
     begin: {
       description:
@@ -900,7 +907,7 @@ export const model = {
     record: {
       description: "Save how an attempt went. Only its output calls this",
       arguments: ResultSchema,
-      execute: async (
+      execute: reportsKept(async (
         args: z.infer<typeof ResultSchema>,
         context: OutputsContext,
       ) => {
@@ -971,7 +978,7 @@ export const model = {
         await save(context, state, purpose, it);
         await reportIfCurrent(context, settings, purpose, it);
         return done();
-      },
+      }),
     },
     inspect: {
       description:
@@ -1026,7 +1033,7 @@ export const model = {
           "Put the content back once when the object shows something else",
         ),
       }),
-      execute: async (
+      execute: reportsKept(async (
         { purpose, revision, found, reason, restore }: {
           purpose: string;
           revision: number;
@@ -1108,7 +1115,7 @@ export const model = {
           did: "will_edit",
           reason: "the next delivery puts the content back",
         });
-      },
+      }),
     },
     retry: {
       description:
@@ -1121,7 +1128,7 @@ export const model = {
           "You looked, and an attempt that was cut off left no object",
         ),
       }),
-      execute: async (
+      execute: reportsKept(async (
         { purpose, id, looked }: {
           purpose: string;
           id?: string;
@@ -1198,46 +1205,55 @@ export const model = {
         );
         await reported(context, purpose, it);
         return done();
-      },
+      }),
     },
     summary: {
       description: "Write a note again, after something failed",
       arguments: z.object({ subject: z.string() }),
-      execute: async (args: { subject: string }, context: OutputsContext) => {
-        const subject = parseOwnSubject(
-          args.subject,
-          context.definition.name,
-          LEDGER,
-        );
-        const { settings } = await current(context);
-        const purpose = subject.kind.slice(KIND.length);
-        const it = rendered(await stateOf(context), purpose);
-        if (it.subject !== args.subject) {
-          throw new FactoryError(
-            "subject_not_current",
-            `"${args.subject}" is not what "${purpose}" should show now`,
+      execute: reportsKept(
+        async (args: { subject: string }, context: OutputsContext) => {
+          const subject = parseOwnSubject(
+            args.subject,
+            context.definition.name,
+            LEDGER,
           );
-        }
-        await writeNote(
-          context,
-          LEDGER,
-          subject,
-          judge(settings, purpose, it),
-        );
-        await reported(context, purpose, it);
-        return done();
-      },
+          const { settings } = await current(context);
+          const purpose = subject.kind.slice(KIND.length);
+          const it = rendered(await stateOf(context), purpose);
+          if (it.subject !== args.subject) {
+            throw new FactoryError(
+              "subject_not_current",
+              `"${args.subject}" is not what "${purpose}" should show now`,
+            );
+          }
+          await writeNote(
+            context,
+            LEDGER,
+            subject,
+            judge(settings, purpose, it),
+          );
+          await reported(context, purpose, it);
+          return done();
+        },
+      ),
     },
     repin: {
       description:
         "Change the settings. What should be shown changes at the next render",
       arguments: z.object({ settings: SettingsArgument }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: OutputsContext,
       ) => {
         compileComplete(context, parseSettings(SettingsSchema, args.settings));
         const { purposes } = await stateOf(context);
+        const attribution = attributionFrom(context);
+        await requireSavableSettings(
+          context,
+          SettingsSchema,
+          args.settings,
+          attribution,
+        );
         await saveAndNoteAll(
           context,
           LEDGER,
@@ -1248,7 +1264,7 @@ export const model = {
               SettingsSchema,
               compileComplete,
               args.settings,
-              attributionFrom(context),
+              attribution,
             );
             return ({ kind }) => {
               const purpose = kind.slice(KIND.length);
@@ -1259,7 +1275,7 @@ export const model = {
           },
         );
         return done();
-      },
+      }),
     },
     show: {
       description: "What each purpose should show, and whether it does",

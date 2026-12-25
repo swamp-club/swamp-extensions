@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { assert, assertEquals } from "@std/assert";
 import type { CalledBy, RunModelResult } from "../lib/context.ts";
+import { assertNeverMasked } from "./masked.ts";
 import { errorCodeOf } from "../lib/errors.ts";
 import type { Delivery } from "../slot_lib/output.ts";
 import { model as outputs } from "../../ledgers/outputs/extensions/models/outputs.ts";
@@ -106,6 +107,8 @@ export interface OutputCase {
   otherSettings(outside: Outside): Record<string, unknown>;
   /** Settings it refuses. */
   badSettings: Record<string, unknown>[];
+  /** Names of settings that are there for secrets, and never saved. */
+  forSecrets?: readonly string[];
 }
 
 const NAME = "chat";
@@ -230,6 +233,11 @@ export class OutputHost extends SlotHost {
       this.killAfter = Infinity;
       this.isDead = false;
     }
+  }
+
+  /** Kills a run once this many more records were written. */
+  killIn(writes: number): void {
+    this.killAfter = this.#steps + writes;
   }
 
   /** Lets every wait pass, the output's own too. */
@@ -644,4 +652,12 @@ export async function assertOutputConformance(test: OutputCase): Promise<void> {
     assertEquals((await host.deliver()).result, "updated", "together:");
     assertEquals(outside.texts(), ["two"], "together: the texts");
   }
+
+  // masked: nothing is sent with what swamp writes in place of a secret.
+  await assertNeverMasked({
+    model,
+    settings: test.settings(new Outside(), "find"),
+    given: "created",
+    forSecrets: test.forSecrets,
+  });
 }

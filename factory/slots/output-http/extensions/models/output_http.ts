@@ -24,6 +24,8 @@ import {
   parseSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
+  requireSavableSettings,
   SETTINGS_NAME,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
@@ -114,7 +116,9 @@ const PublicSchema = z.object({
   timeoutSeconds: z.number().positive().max(LONGEST_REQUEST_SECONDS).default(
     LONGEST_REQUEST_SECONDS,
   ).describe("For each request"),
-}).strict();
+}).strict().meta({
+  secrets: "Put it in secrets, and use secrets.name in a url or a header",
+});
 type Public = z.infer<typeof PublicSchema>;
 
 /** Apart from the others: only digests of these are ever saved. */
@@ -660,7 +664,7 @@ async function opened(context: LedgerContext & { signal?: AbortSignal }) {
 /** Shows what the factory wants shown, through any HTTP API. */
 export const model = {
   type: "@swamp/factory/output-http",
-  version: "2026.12.24.4",
+  version: "2026.12.24.5",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "deliver works on a remote worker; settings stay as they are",
@@ -674,6 +678,11 @@ export const model = {
     toVersion: "2026.12.24.4",
     description:
       "deliver sends nothing after its time, and reconcile reports what an object shows, with the new optional settings read and reconcile; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.5",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -695,7 +704,7 @@ export const model = {
     open: {
       description: "Save the settings, sending nothing",
       arguments: z.object({}),
-      execute: async (_args: unknown, context: LedgerContext) => {
+      execute: reportsKept(async (_args: unknown, context: LedgerContext) => {
         const { secrets, own } = split(context);
         requireOwnHosts(
           context,
@@ -709,19 +718,28 @@ export const model = {
             `"${context.definition.name}" already has other secrets. Find out who set them; only repin changes them`,
           );
         }
-        // Before the settings, without which nothing is delivered: a kill in
-        // between must not leave an opening for other secrets.
-        if (same === undefined) await saveSecrets(context, secrets);
+        const attribution = attributionFrom(context);
+        if (same === undefined) {
+          await requireSavableSettings(
+            context,
+            PublicSchema,
+            own.globalArgs,
+            attribution,
+          );
+          // Before the settings, without which nothing is delivered: a kill in
+          // between must not leave an opening for other secrets.
+          await saveSecrets(context, secrets);
+        }
         await openSettings(
           own,
           PublicSchema,
           compile,
           own.globalArgs,
-          attributionFrom(context),
+          attribution,
           false,
         );
         return { dataHandles: [] };
-      },
+      }),
     },
     deliver: {
       description:
@@ -754,7 +772,7 @@ export const model = {
       description:
         "Change the settings, and take the secrets as they are now. For its owner only: this decides where it sends",
       arguments: z.object({ settings: z.record(z.string(), z.unknown()) }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: LedgerContext,
       ) => {
@@ -763,6 +781,13 @@ export const model = {
           context,
           parseSettings(PublicSchema, args.settings),
           secrets,
+        );
+        const attribution = attributionFrom(context);
+        await requireSavableSettings(
+          context,
+          PublicSchema,
+          args.settings,
+          attribution,
         );
         // A kill in between must not send with one side old and the other new,
         // such as a new token to the last host. No secret has an empty name, so
@@ -776,11 +801,11 @@ export const model = {
           PublicSchema,
           compile,
           args.settings,
-          attributionFrom(context),
+          attribution,
         );
         await saveSecrets(context, secrets);
         return { dataHandles: [] };
-      },
+      }),
     },
   },
 };

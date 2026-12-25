@@ -31,6 +31,7 @@ import {
   sourceResources,
   takeIn,
 } from "../slot_lib/source.ts";
+import { keeping } from "./kept.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 import { assertSourceConformance } from "./source_conformance.ts";
 
@@ -133,7 +134,7 @@ function source(flaw?: Flaw): LedgerModel {
       limits,
     });
   };
-  return {
+  return keeping({
     type: "@test/source",
     globalArguments: SettingsSchema,
     resources: {
@@ -211,7 +212,7 @@ function source(flaw?: Flaw): LedgerModel {
           ),
       },
     },
-  } as unknown as LedgerModel;
+  } as unknown as LedgerModel);
 }
 
 const START = Date.parse("2026-01-01T00:00:00Z");

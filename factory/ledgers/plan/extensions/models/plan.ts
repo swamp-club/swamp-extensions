@@ -50,6 +50,8 @@ import {
   parseSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
+  requireSavableSettings,
   SETTINGS_NAME,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
@@ -525,7 +527,7 @@ const done = () => ({ dataHandles: [] });
 /** How the work will be done. It makes each version it writes the current one. */
 export const model = {
   type: "@swamp/factory/plan",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -535,6 +537,11 @@ export const model = {
     toVersion: "2026.12.24.1",
     description:
       "write works on a remote worker. With a file in the settings, write, export and repin are refused there before anything changes; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.2",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -554,11 +561,20 @@ export const model = {
     open: {
       description: "Give the ledger its settings, before any plan is written",
       arguments: z.object({ settings: SettingsArgument }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: PlanContext,
       ) => {
         const { file } = parseSettings(SettingsSchema, args.settings);
+        // Once it has settings, nothing is saved below.
+        if (!await context.readResource(SETTINGS_NAME)) {
+          await requireSavableSettings(
+            context,
+            SettingsSchema,
+            args.settings,
+            attributionFrom(context),
+          );
+        }
         const path = file ? await placeOf(context, file) : undefined;
         const isNew = !await context.readResource(SETTINGS_NAME);
         if (file && path && isNew) await claim(context, file, path);
@@ -577,7 +593,7 @@ export const model = {
           await sweep(context, path);
         }
         return done();
-      },
+      }),
     },
     write: {
       description:
@@ -590,7 +606,7 @@ export const model = {
         ).describe("The steps in order, each with an id such as rollback"),
         by: BySchema.optional(),
       }),
-      execute: async (
+      execute: reportsKept(async (
         { body, steps, by }: { body: string; steps: Step[]; by?: By },
         context: PlanContext,
       ) => {
@@ -647,13 +663,13 @@ export const model = {
           await ready.discard();
         }
         return done();
-      },
+      }),
     },
     export: {
       description:
         "Write the current plan to the settings' file again, as for a new working directory",
       arguments: z.object({}),
-      execute: async (_args: unknown, context: PlanContext) => {
+      execute: reportsKept(async (_args: unknown, context: PlanContext) => {
         const { settings } = await currentWithFile(context);
         if (!settings.file) {
           throw new FactoryError(
@@ -676,35 +692,43 @@ export const model = {
           return judge(settings, entry);
         });
         return done();
-      },
+      }),
     },
     summary: {
       description: "Write the plan's note again, after something failed",
       arguments: z.object({ subject: z.string() }),
-      execute: async (args: { subject: string }, context: LedgerContext) => {
-        const subject = own(args.subject, context);
-        const { settings } = await current(context);
-        const entry = await planOf(context, subject);
-        await saveAndNote(
-          context,
-          LEDGER,
-          subject,
-          () => Promise.resolve(judge(settings, entry)),
-        );
-        return done();
-      },
+      execute: reportsKept(
+        async (args: { subject: string }, context: LedgerContext) => {
+          const subject = own(args.subject, context);
+          const { settings } = await current(context);
+          const entry = await planOf(context, subject);
+          await saveAndNote(
+            context,
+            LEDGER,
+            subject,
+            () => Promise.resolve(judge(settings, entry)),
+          );
+          return done();
+        },
+      ),
     },
     repin: {
       description:
         "Change the settings, judge the plan by the new ones, and move its file if they name another",
       arguments: z.object({ settings: SettingsArgument }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: PlanContext,
       ) => {
         const settings = compileComplete(
           context,
           parseSettings(SettingsSchema, args.settings),
+        );
+        await requireSavableSettings(
+          context,
+          SettingsSchema,
+          args.settings,
+          attributionFrom(context),
         );
         const subjects = (await store.all(context)).map((j) =>
           own(j.subject, context)
@@ -792,7 +816,7 @@ export const model = {
           at: new Date().toISOString(),
         });
         return { dataHandles: [handle] };
-      },
+      }),
     },
     show: {
       description: "Every version of the plan, with its document",

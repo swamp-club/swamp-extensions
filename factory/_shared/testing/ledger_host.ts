@@ -19,6 +19,7 @@ import type { DataRecord, RunModelResult } from "../lib/context.ts";
 import { parseSettings } from "../lib/settings.ts";
 import type { SuiteItem } from "./fake_item.ts";
 import { heldToKind } from "./held_to_kind.ts";
+import { assertKept } from "./kept.ts";
 import { RemoteAnswers } from "./remote_answers.ts";
 
 /** The parts of a swamp model the suites use. */
@@ -141,12 +142,17 @@ export class LedgerHost {
         ? this.#answers.withoutValues(options.definition, result)
         : result;
     };
+    const deleted = new Set<string>();
     let failure: { error: unknown } | undefined;
     try {
       const run = method.execute(
         method.arguments.parse(call.arguments) as never,
         {
           ...heldToKind(method, context),
+          deleteResource: (name: string) => {
+            deleted.add(name);
+            return Promise.resolve();
+          },
           // Swamp does not tell a remote worker who started the run.
           initiatedBy: this.remote ? undefined : initiatedBy,
           repoDir: this.repoDir,
@@ -162,12 +168,19 @@ export class LedgerHost {
           dataRepository: { namespace: "" },
         } as never,
       );
-      await Promise.race([run, killed]);
+      const result = await Promise.race([run, killed]);
+      assertKept(
+        result,
+        getWrittenResources().map(({ name }) => name),
+        deleted,
+      );
     } catch (error) {
       failure = { error };
     }
     // Swamp keeps what a failed method already saved.
     for (const written of lost ? [] : getWrittenResources()) {
+      // No name is written again once it was deleted.
+      if (deleted.has(written.name)) continue;
       const spec = this.model.resources[written.specName];
       if (!spec) throw new Error(`No resource spec "${written.specName}"`);
       this.data.set(

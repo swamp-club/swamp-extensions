@@ -28,6 +28,7 @@ import { attributionFrom } from "../lib/by.ts";
 import type { LedgerContext } from "../lib/context.ts";
 import { effectiveSettings, keepSettings } from "../lib/settings.ts";
 import { parseSubject } from "../lib/subject.ts";
+import { keeping } from "./kept.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
 /** One way each for a checker to break `checker@1`. */
@@ -268,5 +269,5 @@ export function testChecker(how: "shared" | "by hand" | Flaw): LedgerModel {
     },
   };
   if (how === "has no open") delete model.methods.open;
-  return model;
+  return keeping(model);
 }

@@ -17,7 +17,7 @@ import { made, perform, started, tidy } from "./_lib/perform.ts";
 import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
 import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
 
-const VERSION = "2026.12.24.4";
+const VERSION = "2026.12.24.5";
 
 const worker = workerMethods({
   schema: SettingsSchema,
@@ -34,7 +34,7 @@ const worker = workerMethods({
 export const model = {
   type: "@swamp/factory/worker-agent",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.24.4",
+  version: "2026.12.24.5",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -49,6 +49,11 @@ export const model = {
     toVersion: "2026.12.24.4",
     description:
       "state says when no attempt is left, a usage limit stays until an agent runs again, and each attempt has its duration; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.5",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

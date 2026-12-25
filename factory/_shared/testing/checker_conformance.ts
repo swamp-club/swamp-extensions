@@ -16,6 +16,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { SETTINGS_NAME } from "../lib/settings.ts";
 import { type Behavior, CheckerHost } from "./checker_host.ts";
+import { assertFirstNeverMasked, assertNeverMasked } from "./masked.ts";
 import { assertPinned } from "./pinned.ts";
 import type { LedgerModel } from "./ledger_host.ts";
 
@@ -419,4 +420,14 @@ async function assertIn(
       answers: ["pass", "fail"],
     });
   }
+
+  // masked: no check ever works with what swamp writes in place of a secret.
+  await assertNeverMasked({
+    model,
+    settings: checker.pass.settings,
+    given: "created",
+  });
+  const h = host(checker.pass);
+  const subject = await h.item.advance("plan", "v1");
+  await assertFirstNeverMasked(h, () => h.check(subject));
 }

@@ -154,6 +154,30 @@ Deno.test("checker-command: the command gets only the variables it is given", as
   }
 });
 
+Deno.test("checker-command: a variable it needs that is not there is an error", async () => {
+  const names = ["CHECKER_TEST_GONE", "CHECKER_TEST_EMPTY"];
+  const before = names.map((name) => Deno.env.get(name));
+  Deno.env.delete(names[0]);
+  Deno.env.set(names[1], "");
+  try {
+    for (const name of names) {
+      // It would pass, and say nothing.
+      const { verdict, reason, findings } = await run({
+        command: sh("true"),
+        env: [name],
+      });
+      assertEquals([verdict, findings.length], ["error", 0]);
+      assert(reason?.includes(name), reason);
+    }
+  } finally {
+    names.forEach((name, i) => {
+      const value = before[i];
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    });
+  }
+});
+
 Deno.test("checker-command: refuses settings that could hide a problem", () => {
   const accepts = (settings: Record<string, unknown>) =>
     model.globalArguments.safeParse({

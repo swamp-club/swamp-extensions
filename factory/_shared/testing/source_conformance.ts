@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals } from "@std/assert";
+import { assertNeverMasked } from "./masked.ts";
 import { z } from "zod";
 import { errorCodeOf } from "../lib/errors.ts";
 import { type LedgerModel } from "./ledger_host.ts";
@@ -454,4 +455,11 @@ export async function assertSourceConformance(test: SourceCase): Promise<void> {
     );
     assertEquals(host.saved(), "[]", "time: a refused payload saved data");
   }
+
+  // masked: no event is judged by what swamp writes in place of a secret.
+  await assertNeverMasked({
+    model: test.model,
+    settings: test.settings,
+    given: "created",
+  });
 }

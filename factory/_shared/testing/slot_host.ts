@@ -18,6 +18,8 @@ import type { CelContext, DataRecord, RunModelResult } from "../lib/context.ts";
 import { RealItem } from "../../ledgers/item/testing/suite_item.ts";
 import type { LedgerHost, LedgerModel } from "./ledger_host.ts";
 import { heldToKind } from "./held_to_kind.ts";
+import { assertKept } from "./kept.ts";
+import { masked } from "./masked.ts";
 import { RemoteAnswers } from "./remote_answers.ts";
 
 /** Another behavior a filler calls, such as an agent runner. */
@@ -57,6 +59,8 @@ export class SlotHost {
   settings: Record<string, unknown>;
   /** Runs it as on a remote worker, where answers come without their values. */
   remote = false;
+  /** Text that swamp takes for a secret, and masks in whatever it saves. */
+  secret: string | undefined;
   /** The ledgers it may record on. */
   protected ledgers: readonly LedgerHost[] = [];
 
@@ -74,7 +78,9 @@ export class SlotHost {
     const method = model.methods[name];
     if (!method) throw new Error(`The filler has no method ${name}`);
     const { context } = createModelTestContext({});
-    await method.execute(
+    const written: string[] = [];
+    const deleted = new Set<string>();
+    const result = await method.execute(
       method.arguments.parse(args) as never,
       heldToKind(method, {
         globalArgs: model.globalArguments.parse(this.settings),
@@ -92,7 +98,15 @@ export class SlotHost {
           spec: string,
           name: string,
           data: Record<string, unknown>,
-        ) => this.#write(spec, name, data),
+        ) => {
+          written.push(name);
+          return this.#write(spec, name, data);
+        },
+        deleteResource: (name: string) => {
+          this.records.delete(name);
+          deleted.add(name);
+          return Promise.resolve();
+        },
         definitionRepository: {
           findByNameGlobal: (name: string) => {
             const stored = this.existing.get(name);
@@ -124,6 +138,7 @@ export class SlotHost {
         },
       }) as never,
     );
+    assertKept(result, written, deleted);
   }
 
   /** What its last run recorded. */
@@ -149,7 +164,10 @@ export class SlotHost {
       version: this.#history.filter((r) => r.name === name).length + 1,
       modelType: model.type,
       createdAt: new Date(),
-      attributes: resource.schema.parse(data) as Record<string, unknown>,
+      attributes: masked(
+        resource.schema.parse(data),
+        this.secret,
+      ) as Record<string, unknown>,
     };
     this.records.set(name, record);
     this.#history.push(record);

@@ -27,6 +27,7 @@ import {
   openSettings,
   PinnedSettingsSchema,
   repinSettings,
+  reportsKept,
   SETTINGS_NAME,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
@@ -80,7 +81,10 @@ const SettingsSchema = z.object({
     "How long after everything on it resolved an item is still joined",
   ),
   limits: LimitsSchema.default({ events: 200, text: 1000, fields: 8000 }),
-}).strict();
+}).strict().meta({
+  secrets:
+    "To know the sender, have swamp serve verify the signature of its webhook",
+});
 type Settings = z.infer<typeof SettingsSchema>;
 
 const EVENT = ["event", "payload"];
@@ -233,11 +237,16 @@ const Delivery = DeliveryName.describe(
 /** Turns any system's payloads into events on items, as its settings say. */
 export const model = {
   type: "@swamp/factory/source-payload",
-  version: "2026.12.24.1",
+  version: "2026.12.24.2",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
       "Nothing changes here; the shared code it comes with is newer. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.2",
+    description:
+      "Settings that swamp would save with *** in place of a secret are refused, and so are ones saved like that before, until a repin. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -250,7 +259,7 @@ export const model = {
     open: {
       description: "Create the source and save its settings, taking nothing in",
       arguments: z.object({}),
-      execute: async (_args: unknown, context: LedgerContext) => {
+      execute: reportsKept(async (_args: unknown, context: LedgerContext) => {
         await openSettings(
           context,
           SettingsSchema,
@@ -260,7 +269,7 @@ export const model = {
           false,
         );
         return { dataHandles: [] };
-      },
+      }),
     },
     receive: {
       description:
@@ -337,7 +346,7 @@ export const model = {
       description:
         "Change the settings. After a change of items, signalId or correlateBy, open items hear of nothing more",
       arguments: z.object({ settings: z.record(z.string(), z.unknown()) }),
-      execute: async (
+      execute: reportsKept(async (
         args: { settings: Record<string, unknown> },
         context: LedgerContext,
       ) => {
@@ -349,7 +358,7 @@ export const model = {
           attributionFrom(context),
         );
         return { dataHandles: [] };
-      },
+      }),
     },
   },
 };
