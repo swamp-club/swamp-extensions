@@ -46,6 +46,8 @@ export interface SlotHostOptions {
  * record while the filler is still going.
  */
 export class SlotHost {
+  /** Ends a run from outside, as a cancel or a lost connection does. */
+  signal = new AbortController().signal;
   readonly item = new RealItem("wi-1");
   /** The filler's own records, newest version of each. */
   readonly records = new Map<string, DataRecord>();
@@ -90,7 +92,7 @@ export class SlotHost {
         repoDir,
         // Swamp does not tell a remote worker who started the run.
         ...(this.remote ? {} : { initiatedBy: "user:tester" }),
-        signal: new AbortController().signal,
+        signal: this.signal,
         logger: { info() {}, warning() {}, error() {}, debug() {} },
         readResource: (name: string) =>
           Promise.resolve(this.records.get(name)?.attributes ?? null),

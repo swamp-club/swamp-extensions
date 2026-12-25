@@ -36,7 +36,7 @@ export interface WorkerCase {
     common: {
       lease: string;
       approvedWhen: string;
-      budget: { minutes: number; attempts: number };
+      budget: { minutes: number; attempts: number; cutOffs?: number };
     },
   ): Record<string, unknown>;
   /**
@@ -51,7 +51,7 @@ export interface WorkerCase {
   readonly costUsd?: number;
 }
 
-const COMMON = {
+const COMMON: Parameters<WorkerCase["settings"]>[0] = {
   lease: "lease-wi-1",
   approvedWhen: "notes.plan.steps == 1",
   budget: { minutes: 5, attempts: 2 },
@@ -126,7 +126,8 @@ function workers(test: WorkerCase) {
 }
 
 /** What a kill can cost: on a bucket, all that the run had saved. */
-const loseRecords = ({ records }: WorkerHost) => {
+/** What a run that swamp never heard of leaves: the settings, and no more. */
+export const loseRecords = ({ records }: WorkerHost) => {
   for (const name of [...records.keys()]) {
     if (name !== SETTINGS_NAME) records.delete(name);
   }
@@ -338,12 +339,28 @@ export async function assertWorkerConformance(test: WorkerCase): Promise<void> {
       "killed: an attempt must count when swamp lost its records",
     );
     const { data } = await it.host.work(it.subject) ?? {};
-    assertEquals(
-      data?.spent,
-      { costUsd: 0, unknown: 1 },
-      "killed: what it cost must be said to be unknown",
+    const { costUsd, unknown } = data?.spent as {
+      costUsd: number;
+      unknown: number;
+    };
+    assert(
+      unknown === 1 || (unknown === 0 && costUsd === test.costUsd),
+      "killed: what it cost must be known, or be said to be unknown",
     );
   }, { common: { budget: { minutes: 5, attempts: 1 } } });
+
+  // cutOffs: they add so many starts at most, whatever swamp lost.
+  await withWorker("fails", async (it) => {
+    for (let n = 0; n < 5; n++) {
+      assert(await it.tries("work"), "failed: work that failed must throw");
+      loseRecords(it.host);
+    }
+    const starts = await it.starts();
+    assert(
+      starts >= 1 && starts <= 3,
+      `cutOffs: attempts and cutOffs allow 3 starts, and not ${starts}`,
+    );
+  }, { common: { budget: { minutes: 5, attempts: 1, cutOffs: 2 } } });
 
   // finish: work that was cut off after its commit is not paid for twice.
   for (

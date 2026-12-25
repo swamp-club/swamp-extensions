@@ -13,7 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import type { LedgerModel } from "../../../../_shared/testing/ledger_host.ts";
 import {
   gitIn,
@@ -23,12 +28,14 @@ import { withFolder } from "../../../../_shared/testing/outside_temporary.ts";
 import {
   assertRepairConformance,
   assertWorkerConformance,
+  loseRecords,
   type WorkerCase,
 } from "../../../../_shared/testing/worker_conformance.ts";
-import type { Usage } from "../../../../_shared/slot_lib/worker.ts";
+import type { Try, Usage } from "../../../../_shared/slot_lib/worker.ts";
 import { LEASE, WorkerHost } from "../../../../_shared/testing/worker_host.ts";
 import {
   argumentsOf,
+  cacheOf,
   COST,
   DONE,
   FAILED,
@@ -52,6 +59,23 @@ const SETTINGS = {
 };
 const CHANGE = `echo changed >tracked.txt; ${DONE}`;
 
+/** Has the worker look for the CLI in this folder, and not in the user's. */
+const useCache = (repoDir: string) =>
+  Deno.env.set("XDG_CACHE_HOME", cacheOf(repoDir));
+
+async function restoringCache(test: () => Promise<void>): Promise<void> {
+  const before = Deno.env.get("XDG_CACHE_HOME");
+  try {
+    await test();
+  } finally {
+    if (before === undefined) Deno.env.delete("XDG_CACHE_HOME");
+    else Deno.env.set("XDG_CACHE_HOME", before);
+  }
+}
+
+const withCache = (test: (repoDir: string) => Promise<void>) =>
+  restoringCache(() => withFolder(test));
+
 interface It {
   readonly host: WorkerHost;
   readonly repoDir: string;
@@ -59,7 +83,10 @@ interface It {
   readonly subject: string;
   readonly head: () => Promise<string>;
   /** Runs `work` and gives why it failed, if it did. */
-  readonly work: (subject?: string) => Promise<string | undefined>;
+  readonly work: (
+    subject?: string,
+    signal?: AbortSignal,
+  ) => Promise<string | undefined>;
   readonly attempts: () => Promise<string[]>;
 }
 
@@ -69,7 +96,8 @@ async function withWorker(
   settings: Record<string, unknown> = {},
   files?: (checkout: string) => Promise<void>,
 ): Promise<void> {
-  await withFolder(async (repoDir) => {
+  await withCache(async (repoDir) => {
+    useCache(repoDir);
     const checkout = `${repoDir}/work/wi-1`;
     await Deno.mkdir(checkout, { recursive: true });
     await newRepository(checkout);
@@ -98,11 +126,13 @@ async function withWorker(
       checkout,
       subject,
       head: () => gitIn(checkout, "rev-parse", "HEAD"),
-      work: (about = subject) =>
-        host.run("work", { subject: about }).then(
+      work: (about = subject, signal = new AbortController().signal) => {
+        host.signal = signal;
+        return host.run("work", { subject: about }).then(
           () => undefined,
           (error) => (error as Error).message,
-        ),
+        );
+      },
       attempts: async () => {
         const names: string[] = [];
         try {
@@ -125,21 +155,25 @@ const CASE: WorkerCase = {
     ...common,
     budget: { usd: 1, ...common.budget },
   }),
-  prepare: (repoDir, ends) =>
-    placeAgent(
+  prepare: (repoDir, ends) => {
+    useCache(repoDir);
+    return placeAgent(
       repoDir,
       {
         works: `echo changed >>tracked.txt; ${DONE}`,
         fails: FAILED,
         limited: LIMITED,
       }[ends],
-    ),
+    );
+  },
   starts: startsOf,
   costUsd: COST,
 };
 
-Deno.test("worker@1", () => assertWorkerConformance(CASE));
-Deno.test("repair@1", () => assertRepairConformance(CASE));
+Deno.test("worker@1", () =>
+  restoringCache(() => assertWorkerConformance(CASE)));
+Deno.test("repair@1", () =>
+  restoringCache(() => assertRepairConformance(CASE)));
 
 Deno.test("work: the agent gets the plan, its limits and its sandbox, and the commit says whose it is", () =>
   withWorker(
@@ -213,7 +247,7 @@ Deno.test("work: an agent that never started uses up no attempt", () =>
 
 Deno.test("work: a CLI that takes too long to fetch starts no agent and uses up no attempt", () =>
   withWorker(CHANGE, async (it) => {
-    const bin = `${it.repoDir}/.swamp/agent-runner/bin`;
+    const bin = `${cacheOf(it.repoDir)}/swamp-factory/.swamp/agent-runner/bin`;
     await Deno.rename(bin, `${bin}-later`);
     const { fetch } = globalThis;
     globalThis.fetch = (_url, init) =>
@@ -507,3 +541,143 @@ Deno.test("repair: refuses what strays, and a checkout that somebody moved", () 
     // The first commit, and the repair that strayed.
     assertEquals(await startsOf(it.repoDir), 2);
   }));
+
+Deno.test("work: a failure that swamp never heard of is still a failure, with its cost", () =>
+  withWorker(FAILED, async (it) => {
+    assert(await it.work());
+    loseRecords(it.host);
+    await placeAgent(it.repoDir, CHANGE);
+    const why = (await it.work())!;
+    assertStringIncludes(why, "All 1 attempts");
+    assert(!why.includes("cutOffs"), "Nothing was cut off");
+    const { data } = (await it.host.work(it.subject))!;
+    const [{ outcome, reason }] = data.tries as Try[];
+    assertEquals([outcome, data.spent], [
+      "failed",
+      { costUsd: COST, unknown: 0 },
+    ]);
+    assertStringIncludes(reason!, "It could not");
+  }, { budget: { usd: 1, minutes: 5, attempts: 1, cutOffs: 3 } }));
+
+/** Runs \`work\` and ends the run from outside once its agent works. */
+async function cutOff(it: It, starts: number): Promise<string | undefined> {
+  const cut = new AbortController();
+  const run = it.work(undefined, cut.signal);
+  while (await startsOf(it.repoDir) < starts) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  cut.abort();
+  return await run;
+}
+
+for (const swampHeard of [true, false]) {
+  Deno.test(
+    `work: so many cut-offs as budget.cutOffs says use up no attempt, ${
+      swampHeard ? "and" : "also when"
+    } swamp ${swampHeard ? "heard" : "did not hear"} of them`,
+    () =>
+      withWorker("sleep 60", async (it) => {
+        for (const n of [1, 2]) {
+          assertStringIncludes((await cutOff(it, n))!, "It was cut off");
+          if (!swampHeard) loseRecords(it.host);
+        }
+        await placeAgent(it.repoDir, CHANGE);
+        const why = (await it.work())!;
+        assertStringIncludes(why, "and 1 of 1 that budget.cutOffs allows");
+        assertStringIncludes(why, "2 of all 2 were cut off");
+        assertEquals(await startsOf(it.repoDir), 2);
+        const { data } = (await it.host.work(it.subject))!;
+        const tries = (data.tries as Try[]).filter(({ ran }) => ran);
+        assertEquals(tries.map(({ outcome }) => outcome), [
+          "cut_off",
+          "cut_off",
+        ]);
+        assert(tries.every(({ usage }) => usage?.durationMs !== undefined));
+        assertEquals(data.spent, { costUsd: 0, unknown: 2 });
+        await it.host.run("state", { subject: it.subject });
+        const { most, exhausted } =
+          it.host.records.get("state-main")!.attributes;
+        assertEquals(most, { starts: 2, costUsd: 2 });
+        assert(exhausted);
+      }, { budget: { usd: 1, minutes: 5, attempts: 1, cutOffs: 1 } }),
+  );
+}
+
+Deno.test("work: without budget.cutOffs a cut-off uses up an attempt", () =>
+  withWorker("sleep 60", async (it) => {
+    await cutOff(it, 1);
+    await placeAgent(it.repoDir, CHANGE);
+    assertStringIncludes((await it.work())!, "All 1 attempts");
+    assertEquals(await startsOf(it.repoDir), 1);
+  }, { budget: { usd: 1, minutes: 5, attempts: 1 } }));
+
+for (const open of ["", "/swamp-factory"]) {
+  Deno.test(`the CLI is kept in the repository when somebody else can write to the user's cache${open}`, () =>
+    withWorker(CHANGE, async (it) => {
+      const shared = `${cacheOf(it.repoDir)}/swamp-factory`;
+      const inside = `${shared}/.swamp`;
+      await Deno.rename(inside, `${it.repoDir}/.swamp`);
+      await Deno.chmod(`${cacheOf(it.repoDir)}${open}`, 0o777);
+      assertEquals(await it.work(), undefined);
+      await assertRejects(() => Deno.stat(inside), Deno.errors.NotFound);
+    }));
+}
+
+Deno.test("settings from before budget.cutOffs stay as strict as they were, and open with them still agrees", () =>
+  withWorker("sleep 60", async (it) => {
+    const budget = { usd: 1, minutes: 5, attempts: 1 };
+    const settings = { ...SETTINGS, budget };
+    await it.host.run("open", { settings });
+    const stored = it.host.records.get("settings-main")!.attributes;
+    stored.settings = settings;
+    await it.host.run("open", { settings });
+    await cutOff(it, 1);
+    assertStringIncludes((await it.work())!, "All 1 attempts");
+    assertEquals(await startsOf(it.repoDir), 1);
+    await it.host.run("state", { subject: it.subject });
+    const { most } = it.host.records.get("state-main")!.attributes;
+    assertEquals(most, { starts: 1, costUsd: 1 });
+  }, { budget: { usd: 1, minutes: 5, attempts: 1 } }));
+
+Deno.test("two attempts at once fetch one CLI, and the second finds it", () =>
+  withWorker(CHANGE, async (it) => {
+    const bin = `${cacheOf(it.repoDir)}/swamp-factory/.swamp/agent-runner/bin`;
+    const lock = await Deno.open(`${bin}/claude-${VERSION}.lock`, {
+      create: true,
+      write: true,
+    });
+    await lock.lock(true);
+    let ended = false;
+    const work = it.work().finally(() => ended = true);
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    assertEquals([ended, await startsOf(it.repoDir)], [false, 0]);
+    lock.close();
+    assertEquals(await work, undefined);
+  }));
+
+for (const cutOffs of [0, 1]) {
+  Deno.test(
+    `repair: ${
+      cutOffs
+        ? "budget.cutOffs keeps"
+        : "without budget.cutOffs a cut-off takes"
+    } the attempt that a repair needs`,
+    () =>
+      withWorker("sleep 60", async (it) => {
+        await cutOff(it, 1);
+        loseRecords(it.host);
+        await placeAgent(it.repoDir, `echo x >>tracked.txt; ${DONE}`);
+        assertEquals(await it.work(), undefined);
+        const commit = await it.head();
+        await it.host.check({
+          docs: [{ severity: "high", title: "A comment is missing" }],
+        });
+        const why = await it.work();
+        if (cutOffs === 0) {
+          assertStringIncludes(why!, "1 of all 2 were cut off");
+        } else assertEquals(why, undefined);
+        assertEquals(await it.head() === commit, cutOffs === 0);
+        assertEquals(await startsOf(it.repoDir), 2 + cutOffs);
+      }, { budget: { usd: 1, minutes: 5, attempts: 2, cutOffs } }),
+  );
+}

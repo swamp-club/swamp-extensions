@@ -13,10 +13,23 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import { DONE, placeAgent } from "../slots/worker-agent/testing/stand_in.ts";
-import { gitIn, readyToWork, withRepo, workOn } from "./worker/set_up.ts";
+import {
+  COST,
+  DONE,
+  placeAgent,
+  startsOf,
+} from "../slots/worker-agent/testing/stand_in.ts";
+import { until } from "./harness.ts";
+import {
+  gitIn,
+  readyToWork,
+  SETTINGS,
+  there,
+  withRepo,
+  workOn,
+} from "./worker/set_up.ts";
 
 const ITEM = "acme-1";
 const STEP = `inputs:
@@ -44,9 +57,9 @@ Deno.test("on a remote worker: works there, and tells the item here", () =>
       worker: "builder",
     });
     await repo.workflow("remote", STEP);
-    // The agent's CLI is kept beside the workspace, so only there.
+    // Only that machine has the agent's CLI.
     await placeAgent(
-      join(repo.dir, "work/.agent-cli"),
+      repo.builder,
       `echo changed >tracked.txt; ${DONE}`,
     );
     await repo.withRemote("role=builder", async (run) => {
@@ -61,4 +74,96 @@ Deno.test("on a remote worker: works there, and tells the item here", () =>
     assertEquals(subject, `commit:${ITEM}@${head}#1`);
     const work = await workOn(repo, ITEM, "commit");
     assertEquals(work?.paths, ["tracked.txt"]);
+  }));
+
+Deno.test("on a remote worker: a lost connection is told apart from a failure, and says how long its agent worked", () =>
+  withRepo(async (repo) => {
+    const checkout = join(repo.dir, "work", ITEM);
+    const { plan } = await readyToWork(repo, ITEM, {
+      budget: { ...SETTINGS.budget, attempts: 1, cutOffs: 1 },
+    }, { path: checkout, worker: "builder" });
+    await repo.workflow("remote", STEP);
+    const { builder } = repo;
+    await placeAgent(builder, "sleep 60");
+    await repo.withRemote("role=builder", async (run, line) => {
+      const work = () =>
+        run(...["workflow", "run", "remote", "--input", `subject=${plan}`]);
+      const first = work();
+      await until("the agent works", async () => await startsOf(builder) === 1);
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      line.cut();
+      await until(
+        "how it ended is kept",
+        () => there(join(checkout, ".git/refs/factory/ended")),
+      );
+      line.mend();
+      assert(!(await first).ok);
+
+      await placeAgent(builder, `echo changed >tracked.txt; ${DONE}`);
+      const { ok, output } = await work();
+      assert(ok, output);
+    });
+    const { tries, spent } = await workOn(repo, ITEM, "commit") as {
+      tries: {
+        outcome: string;
+        reason?: string;
+        usage?: { durationMs?: number; costUsd?: number };
+      }[];
+      spent: unknown;
+    };
+    assertEquals(tries.map(({ outcome }) => outcome), ["cut_off", "committed"]);
+    const [{ reason, usage }] = tries;
+    assert(reason?.startsWith("It was cut off"), reason);
+    assert(usage?.durationMs && usage.durationMs >= 2_000);
+    assertEquals([usage.costUsd, spent], [
+      undefined,
+      { costUsd: COST, unknown: 1 },
+    ]);
+  }));
+
+Deno.test("on a remote worker: a connection lost before the agent starts, or after its commit, costs no attempt", () =>
+  withRepo(async (repo) => {
+    const checkout = join(repo.dir, "work", ITEM);
+    const { builder } = repo;
+    const waits = join(repo.dir, "waits");
+    const { plan, base } = await readyToWork(repo, ITEM, {
+      budget: { ...SETTINGS.budget, attempts: 1 },
+      setup: ["sh", "-c", `[ -e "${waits}" ] || { : >"${waits}"; sleep 60; }`],
+      setupInputs: [],
+    }, { path: checkout, worker: "builder" });
+    await repo.workflow("remote", STEP);
+    // Slow to move the checkout, so the line can be cut after the commit.
+    await placeAgent(
+      builder,
+      `mkdir src; i=0; while [ $i -lt 1500 ]; do echo $i >src/$i; i=$((i+1)); done; ${DONE}`,
+    );
+    await repo.withRemote("role=builder", async (run, line) => {
+      const work = () =>
+        run(...["workflow", "run", "remote", "--input", `subject=${plan}`]);
+      const cutWhen = async (what: string, path: string) => {
+        const running = work();
+        const early = running.then(({ output }) => {
+          throw new Error(`It ended before ${what}: ${output}`);
+        });
+        await Promise.race([until(what, () => there(path)), early]);
+        early.catch(() => {});
+        line.cut();
+        // Swamp waits a minute for the worker to come back before it gives up.
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        line.mend();
+        return (await running).ok;
+      };
+      assertEquals(await cutWhen("setup runs", waits), false);
+      assertEquals(await startsOf(builder), 0);
+      await cutWhen(
+        "the commit is kept",
+        join(checkout, ".git/refs/factory/work"),
+      );
+      const { ok, output } = await work();
+      assert(ok, output);
+    });
+    assertEquals(await startsOf(builder), 1);
+    assertEquals(await gitIn(checkout, "rev-parse", "HEAD^"), base);
+    const work = await workOn(repo, ITEM, "commit");
+    assertEquals(work?.spent, { costUsd: COST, unknown: 0 });
   }));

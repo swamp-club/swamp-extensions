@@ -60,8 +60,6 @@ const crashing = (shared: Shared) =>
       repo.start(
         ...["behavior", "run", WORKER, "work", "--input", `subject=${subject}`],
       );
-    // The workspace is outside the second one, so its CLI is kept beside it.
-    const beside = join(first.dir, "work/.agent-cli");
     await first.clone(async (second) => {
       // As soon as the commit is kept. Nothing else can hold the run up there:
       // on a bucket, without serve, whatever writes waits until it has ended.
@@ -78,9 +76,9 @@ const crashing = (shared: Shared) =>
         ...["for-each-ref", "--format=%(objectname)", "refs/factory/work"],
       );
       assertEquals(await gitIn(checkout, "rev-parse", `${commit}^`), base);
-      await placeAgent(beside, "sleep 60");
+      await placeAgent(second.dir, "sleep 60");
       await second.run(WORKER, "work", { subject: plan });
-      assertEquals([await head(), await startsOf(beside)], [commit, 0]);
+      assertEquals([await head(), await startsOf(second.dir)], [commit, 0]);
       for (const repo of [second, first]) {
         const { subject } = await repo.data(ITEM, "subject-commit");
         assertEquals(subject, `commit:${ITEM}@${commit}#1`);
@@ -98,7 +96,7 @@ const crashing = (shared: Shared) =>
       const next = String((await second.data(ITEM, "subject-plan")).subject);
       await second.run(LEASE, "acquire", { subject: next });
       const cut = start(second, next);
-      await until("the agent", async () => await startsOf(beside) === 1);
+      await until("the agent", async () => await startsOf(second.dir) === 1);
       await kill(cut);
       await placeAgent(first.dir, `echo b >tracked.txt; ${DONE}`);
       await first.run(WORKER, "work", { subject: next });
@@ -118,7 +116,6 @@ const repairing = (shared: Shared) =>
     const checkout = join(first.dir, "work", ITEM);
     const { plan } = await readyToWork(first, ITEM, {}, { path: checkout });
     await checksFor(first, ITEM, 2);
-    const beside = join(first.dir, "work/.agent-cli");
     await first.clone(async (second) => {
       await placeAgent(first.dir, `echo 1 >tracked.txt; ${DONE}`);
       await first.run(WORKER, "work", { subject: plan });
@@ -151,10 +148,13 @@ const repairing = (shared: Shared) =>
       const repaired = await kept();
       assertEquals(await gitIn(checkout, "rev-parse", `${repaired}^`), failed);
 
-      await placeAgent(beside, "sleep 60");
+      await placeAgent(second.dir, "sleep 60");
       await second.run(WORKER, "work", { subject: plan });
       assertEquals(
-        [await gitIn(checkout, "rev-parse", "HEAD"), await startsOf(beside)],
+        [
+          await gitIn(checkout, "rev-parse", "HEAD"),
+          await startsOf(second.dir),
+        ],
         [repaired, 0],
       );
       assertEquals(await verify(first), "pass");

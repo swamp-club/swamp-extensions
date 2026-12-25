@@ -967,6 +967,8 @@ const STUB_ENVELOPE = {
   },
 };
 
+const STUB_CODEX = `codex/9.9.9/${detectPlatform()}-${"0".repeat(32)}/codex`;
+
 // Puts a shell-script CLI where ensureBinary finds a cached binary, so the
 // method runs it without downloading, and runs fn from that working dir.
 async function withStubAgent(
@@ -1081,7 +1083,7 @@ stubTest(
   shift
 done
 ${catScript(events)}`;
-    await withStubAgent("codex/9.9.9/vendor/codex", script, async () => {
+    await withStubAgent(STUB_CODEX, script, async () => {
       const h = makeHarness({
         provider: "codex",
         version: "9.9.9",
@@ -1112,7 +1114,7 @@ stubTest(
     const events =
       '{"type":"item.completed","item":{"type":"agent_message","text":"from events"}}';
     await withStubAgent(
-      "codex/9.9.9/vendor/codex",
+      STUB_CODEX,
       catScript(events),
       async () => {
         const h = makeHarness({
@@ -1371,7 +1373,7 @@ done
 printf '%s' "$schema" > schema-path.txt
 cat "$schema" > "$out"
 echo '{"type":"thread.started","thread_id":"t"}'`;
-    await withStubAgent("codex/9.9.9/vendor/codex", script, async (dir) => {
+    await withStubAgent(STUB_CODEX, script, async (dir) => {
       const h = makeHarness({
         provider: "codex",
         version: "9.9.9",

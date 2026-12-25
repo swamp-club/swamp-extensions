@@ -78,12 +78,21 @@ export const BudgetSettings = {
   attempts: z.number().int().min(1).max(100).describe(
     "How often work may be started for one version of a plan, repairs included",
   ),
+  cutOffs: z.number().int().min(0).max(100).default(0).describe(
+    "How many attempts that were cut off do not count towards attempts. Each may have cost as much as any other",
+  ),
 };
 
 interface CommonSettings {
   readonly lease: string;
   readonly approvedWhen: string;
-  readonly budget: { readonly minutes: number; readonly attempts: number };
+  readonly budget: {
+    readonly minutes: number;
+    readonly attempts: number;
+    readonly cutOffs: number;
+    /** The most that one attempt may cost, for a worker that has such a limit. */
+    readonly usd?: number;
+  };
 }
 
 const WorkspaceSchema = z.object({
@@ -159,7 +168,16 @@ const TrySchema = z.object({
   /** Absent when it is not known, which is not the same as nothing. */
   usage: UsageSchema.optional(),
 });
-type Try = z.infer<typeof TrySchema>;
+export type Try = z.infer<typeof TrySchema>;
+
+/** How an attempt ended without a commit, as whoever did the work saw it. */
+export const EndingSchema = z.object({
+  attempt: z.number().int(),
+  outcome: z.enum(["failed", "cut_off"]),
+  reason: z.string(),
+  usage: UsageSchema.optional(),
+});
+export type Ending = z.infer<typeof EndingSchema>;
 
 const DoneSchema = z.object({
   commit: z.string(),
@@ -210,6 +228,12 @@ const StateSchema = z.object({
   stop: z.string(),
   /** Why there cannot be another one. */
   exhausted: z.string(),
+  /** What one version of a plan can come to: attempts and cutOffs together. */
+  most: z.object({
+    starts: z.number().int(),
+    /** Absent when nothing limits what one costs. */
+    costUsd: z.number().optional(),
+  }).optional(),
 });
 
 /** What every worker saves. */
@@ -270,6 +294,8 @@ export type Outcome =
     readonly failed: string;
     /** It ran into a usage limit, so another one now would as well. */
     readonly limited?: boolean;
+    /** The run was ended from outside, so it says nothing about the work. */
+    readonly cut?: boolean;
   });
 
 /** What a filler of the slot brings. */
@@ -285,6 +311,11 @@ export interface Filler<S extends CommonSettings> {
    * swamp may be lost.
    */
   started(workspace: string, subject: string): Promise<number>;
+  /**
+   * How attempts for a plan ended, from the workspace: a run that was cut off
+   * cannot tell swamp. Whatever is missing here counts as cut off.
+   */
+  endings?(workspace: string, subject: string): Promise<Ending[]>;
   /**
    * The newest commit made for a plan in this workspace, and the one it
    * repairs. Keep it there too, before the workspace moves to it.
@@ -718,14 +749,17 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     context: WorkerContext,
   ): Promise<Attempt> {
     const { about, settings, subject, repair } = begun;
-    const { attempts, minutes } = settings.budget;
+    const { attempts, cutOffs, minutes } = settings.budget;
+    const workspace = placeOf(begun.workspace, context);
     const name = `attempt-${await subjectKey(about)}`;
     // Every one started before this has ended, whatever it left behind.
     const last = await stored(AttemptSchema, context, name);
     const tries: Try[] = [...last?.tries ?? []];
+    const endings = await filler.endings?.(workspace, subject) ?? [];
     for (let n = 1; n < begun.attempt; n++) {
       if (!tries.some((one) => one.attempt === n && one.ran)) {
-        tries.push({ attempt: n, outcome: "cut_off", ran: true });
+        const ending = endings.find(({ attempt }) => attempt === n);
+        tries.push({ attempt: n, outcome: "cut_off", ...ending, ran: true });
       }
     }
     tries.sort((a, b) => a.attempt - b.attempt);
@@ -740,7 +774,7 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         plan: begun.plan,
         attempt: begun.attempt,
         ...(repair ? { repair } : {}),
-        workspace: placeOf(begun.workspace, context),
+        workspace,
         requireStart: async () => {
           if (last?.commit && last.commit !== repair?.commit) {
             throw new FactoryError(
@@ -749,12 +783,22 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
             );
           }
           // Work that only has to be finished costs nothing, so it always may be.
-          if (begun.attempt > attempts) {
-            const why = tries.findLast(({ ran }) => ran)?.reason;
+          const made = tries.filter(({ ran }) => ran);
+          const cut = made.filter(({ outcome }) => outcome === "cut_off");
+          if (made.length - Math.min(cut.length, cutOffs) >= attempts) {
+            const why = made.at(-1)?.reason;
             exhausted = shortened(
               `All ${attempts} attempts that budget.attempts allows for this plan were made${
-                why ? `. The last one: ${why}` : ""
-              }`,
+                cut.length > 0 && cutOffs > 0
+                  ? `, and ${
+                    Math.min(cut.length, cutOffs)
+                  } of ${cutOffs} that budget.cutOffs allows`
+                  : ""
+              }${
+                cut.length > 0
+                  ? `. ${cut.length} of all ${made.length} were cut off`
+                  : ""
+              }${why ? `. The last one: ${why}` : ""}`,
             );
             throw new FactoryError("not_allowed", exhausted);
           }
@@ -797,7 +841,11 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         ...(last?.commit ? { commit: last.commit } : {}),
         state: "failed",
         reason,
-        tries: [...tries, { ...mine, outcome: "failed", reason }],
+        tries: [...tries, {
+          ...mine,
+          outcome: ran && outcome.cut ? "cut_off" : "failed",
+          reason,
+        }],
       };
     } else {
       const { done, earlier } = outcome;
@@ -888,6 +936,22 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
     return [handle];
   }
 
+  /** What the settings allow for one version of a plan, if they can be read. */
+  async function mostOf(context: WorkerContext) {
+    let budget: CommonSettings["budget"];
+    try {
+      ({ settings: { budget } } = await effectiveSettings(context, schema));
+    } catch {
+      // Whoever asks wants to know whether to go on, and `work` says this.
+      return undefined;
+    }
+    const starts = budget.attempts + budget.cutOffs;
+    return {
+      starts,
+      ...(budget.usd === undefined ? {} : { costUsd: starts * budget.usd }),
+    };
+  }
+
   const Settled = z.object({ settings: z.record(z.string(), z.unknown()) });
   const About = z.object({
     subject: z.string().describe(
@@ -960,12 +1024,14 @@ export function workerMethods<S extends CommonSettings>(filler: Filler<S>) {
         const reason = (one?: { subject: string; reason: string }) =>
           one?.subject === subject ? one.reason : "";
         const exhausted = reason(last?.exhausted);
+        const most = await mostOf(context);
         return done([
           await context.writeResource("state", "state-main", {
             repairs: true,
             // To wait does not help where nothing is left.
             stop: exhausted ? "" : reason(last?.stopped),
             exhausted,
+            ...(most ? { most } : {}),
           }),
         ]);
       },

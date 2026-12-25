@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { fromFileUrl, join } from "@std/path";
+import { dirname, fromFileUrl, join } from "@std/path";
 
 const FACTORY = fromFileUrl(new URL("../", import.meta.url));
 
@@ -22,7 +22,7 @@ const FACTORY = fromFileUrl(new URL("../", import.meta.url));
  * swamp workflow, and its variables must not point this swamp at that repo.
  * SWAMP_HOME stays: it holds the runtime and caches, not a repo.
  */
-function environment(): Record<string, string> {
+function environment(dir: string): Record<string, string> {
   const env = Object.fromEntries(
     Object.entries(Deno.env.toObject()).filter(([name]) =>
       !name.startsWith("SWAMP_") || name === "SWAMP_HOME"
@@ -30,6 +30,8 @@ function environment(): Record<string, string> {
   );
   return {
     ...env,
+    // So a test's agent is never the one that somebody uses here.
+    XDG_CACHE_HOME: join(dir, ".cache"),
     NO_COLOR: "1",
     SWAMP_NO_TELEMETRY: "1",
     SWAMP_NO_UPDATE_CHECK: "1",
@@ -149,7 +151,9 @@ export class Repo {
   async clone(test: (repo: Repo) => Promise<void>): Promise<void> {
     // So a behavior that a workflow makes later is known in every clone.
     await this.must("datastore", "config", "migrate");
-    const clone = new Repo(await Deno.makeTempDir({ prefix: "factory-it-" }));
+    const clone = new Repo(
+      await Deno.makeTempDir({ dir: dirname(this.dir), prefix: "factory-it-" }),
+    );
     try {
       await this.sh(
         `tar -cf - --exclude ./.swamp . | tar -xf - -C '${clone.dir}'
@@ -235,7 +239,7 @@ export class Repo {
     const { success, stdout, stderr } = await new Deno.Command("swamp", {
       args,
       cwd: this.dir,
-      env: environment(),
+      env: environment(this.dir),
       clearEnv: true,
       stdin: "null",
     }).output();
@@ -248,15 +252,25 @@ export class Repo {
     };
   }
 
+  /** Stands for the machine of a remote worker: its user's cache is there. */
+  get builder(): string {
+    return join(this.dir, "builder");
+  }
+
   /**
    * Starts a swamp command that a test means to kill. Its output is not kept:
    * wait for what it does.
    */
   start(...args: string[]): Deno.ChildProcess {
+    return this.#startOn(this.dir, args);
+  }
+
+  /** Starts swamp here, with the user's cache of another machine. */
+  #startOn(machine: string, args: string[]): Deno.ChildProcess {
     return new Deno.Command("swamp", {
       args,
       cwd: this.dir,
-      env: environment(),
+      env: environment(machine),
       clearEnv: true,
       stdin: "null",
       stdout: "null",
@@ -271,7 +285,7 @@ export class Repo {
       args: ["-c", 'file=$1; shift; exec swamp "$@" >"$file" 2>&1', "sh", file]
         .concat(args),
       cwd: this.dir,
-      env: environment(),
+      env: environment(this.dir),
       clearEnv: true,
       stdin: "null",
     }).spawn();
@@ -314,7 +328,7 @@ export class Repo {
     const { success, stdout, stderr } = await new Deno.Command("sh", {
       args: ["-ec", script],
       cwd: this.dir,
-      env: environment(),
+      env: environment(this.dir),
       clearEnv: true,
       stdin: "null",
     }).output();
@@ -479,7 +493,7 @@ export class Repo {
         ...["--auth-mode", "token", "--admins", "user:nobody"],
       ],
       cwd: this.dir,
-      env: environment(),
+      env: environment(this.dir),
       clearEnv: true,
       stdin: "null",
       stdout: "null",
@@ -577,24 +591,49 @@ export class Repo {
 
   /**
    * Serves the repo without sign-in and connects a worker with this label to
-   * it, on this machine. `run` runs swamp through the server.
+   * it, on this machine. `run` runs swamp through the server. What the worker
+   * and serve send each other takes `roundTripMs`, and goes through `line`.
+   * `restart` kills serve and starts another.
    */
   async withRemote(
     label: string,
-    test: (run: (...args: string[]) => Promise<Result>) => Promise<void>,
+    test: (
+      run: (...args: string[]) => Promise<Result>,
+      line: Line,
+      restart: () => Promise<void>,
+    ) => Promise<void>,
+    { roundTripMs = 0 } = {},
   ): Promise<void> {
     const free = Deno.listen({ hostname: "127.0.0.1", port: 0 });
     const { port } = free.addr;
     free.close();
     const url = `ws://127.0.0.1:${port}`;
-    const started = [
-      this.start("serve", "--port", String(port), "--auth-mode", "none"),
-    ];
+    const line = new Line(port, roundTripMs);
+    const serve = () =>
+      this.start("serve", "--port", String(port), "--auth-mode", "none");
+    const started = [serve()];
+    let hasEnded = false;
+    let connect = () => {};
     const isReady = () =>
       fetch(`http://127.0.0.1:${port}/ready`).then(async (response) => {
         await response.body?.cancel();
         return response.ok;
       }, () => false);
+    const isThere = async () =>
+      (await this.must("worker", "list", "--server", url, "--json"))
+        .includes("builder");
+    /** Kills serve as a crash would, and has the worker come back to a new one. */
+    const restart = async () => {
+      started[0].kill("SIGKILL");
+      await started[0].status;
+      started[0] = serve();
+      await until("serve is ready again", isReady);
+      await until("the worker is back", async () => {
+        // It gives up after a few seconds, and a service manager starts it again.
+        if (hasEnded) connect();
+        return await isThere();
+      });
+    };
     try {
       await until("serve is ready", isReady);
       const minted = await this.must(
@@ -603,18 +642,24 @@ export class Repo {
       );
       const token = minted.match(/builder\.[\w-]+/)?.[0];
       if (!token) throw new Error("No token for the worker");
-      started.push(this.start(
-        ...["worker", "connect", url, "--token", token, "--label", label],
-        ...["--cache-dir", join(this.dir, "remote")],
-      ));
-      await until(
-        "the worker is there",
-        async () =>
-          (await this.must("worker", "list", "--server", url, "--json"))
-            .includes("builder"),
+      connect = () => {
+        const worker = this.#startOn(this.builder, [
+          ...["worker", "connect", line.url, "--token", token],
+          ...["--label", label, "--cache-dir", join(this.dir, "remote")],
+        ]);
+        hasEnded = false;
+        worker.status.then(() => hasEnded = true);
+        started[1] = worker;
+      };
+      connect();
+      await until("the worker is there", isThere);
+      await test(
+        (...args) => this.swamp(...args, "--server", url),
+        line,
+        restart,
       );
-      await test((...args) => this.swamp(...args, "--server", url));
     } finally {
+      line.end();
       for (const process of started.reverse()) {
         try {
           process.kill("SIGTERM");
@@ -650,4 +695,86 @@ export async function openItem(repo: Repo, item: string): Promise<void> {
   await repo.run(item, "open", { title: "Fix it" });
   await repo.run(`${item}-findings`, "open", { settings: FINDINGS });
   await repo.run(`${item}-evidence`, "open", { settings: EVIDENCE });
+}
+
+/** The network between a worker and serve, which can be slow and can break. */
+export class Line {
+  readonly #listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+  readonly #open = new Set<Deno.TcpConn>();
+  #down = false;
+
+  constructor(readonly port: number, readonly roundTripMs: number) {
+    this.#accept();
+  }
+
+  get url(): string {
+    return `ws://127.0.0.1:${this.#listener.addr.port}`;
+  }
+
+  /** Ends every connection, and refuses new ones until `mend`. */
+  cut(): void {
+    this.#down = true;
+    for (const connection of this.#open) this.#close(connection);
+  }
+
+  mend(): void {
+    this.#down = false;
+  }
+
+  end(): void {
+    this.cut();
+    this.#listener.close();
+  }
+
+  #close(connection: Deno.TcpConn): void {
+    if (this.#open.delete(connection)) connection.close();
+  }
+
+  async #accept(): Promise<void> {
+    try {
+      for await (const near of this.#listener) this.#join(near);
+    } catch {
+      // The listener was closed.
+    }
+  }
+
+  async #join(near: Deno.TcpConn): Promise<void> {
+    this.#open.add(near);
+    if (this.#down) return this.#close(near);
+    let far: Deno.TcpConn;
+    try {
+      far = await Deno.connect({ hostname: "127.0.0.1", port: this.port });
+    } catch {
+      return this.#close(near);
+    }
+    this.#open.add(far);
+    if (this.#down) this.cut();
+    await Promise.all([this.#carry(near, far), this.#carry(far, near)]);
+    this.#close(near);
+    this.#close(far);
+  }
+
+  /** Each piece arrives half a round trip later, in order. */
+  async #carry(from: Deno.TcpConn, to: Deno.TcpConn): Promise<void> {
+    let last = Promise.resolve();
+    const buffer = new Uint8Array(65_536);
+    try {
+      for (let n; (n = await from.read(buffer)) !== null;) {
+        const piece = buffer.slice(0, n);
+        const due = Date.now() + this.roundTripMs / 2;
+        last = last.then(async () => {
+          await new Promise((resolve) => setTimeout(resolve, due - Date.now()));
+          for (let sent = 0; sent < piece.length;) {
+            sent += await to.write(piece.subarray(sent));
+          }
+        });
+        last.catch(() => {});
+      }
+      await last;
+      await to.closeWrite();
+    } catch {
+      this.#close(from);
+      this.#close(to);
+    }
+  }
 }

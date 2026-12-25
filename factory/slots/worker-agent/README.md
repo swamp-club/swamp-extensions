@@ -67,18 +67,18 @@ It is named `<item>-worker`, or anything else that starts with `<item>-`.
 
 ## Settings
 
-| Setting        | Means                                                                                                                                                                                                                                                            | Without it               |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `lease`        | The lease on the workspace: `lease-acme-42`.                                                                                                                                                                                                                     | **Refused**              |
-| `approvedWhen` | CEL over `subject`, `item` (`title`, `fields`) and `notes`, by ledger. The plan is carried out only when it is true. One that cannot be read counts as false.                                                                                                    | **Refused**              |
-| `scope`        | The files the agent may change, such as `src/**`. `*` stays within a folder and `**` crosses them. A change to any other file refuses all of the work.                                                                                                           | **Refused**              |
-| `budget`       | `{ usd, minutes, attempts }`. `usd` and `minutes` are for each attempt, `minutes` with `setup` and fetching the CLI. `attempts` is how often the agent may start for one version of the plan, repairs included. Claude needs `usd`; Codex cannot stop at a cost. | **Refused**              |
-| `agent`        | `{ provider, version, auth, apiKeyEnvVar }`: `claude` or `codex`, the CLI's version, and `apiKey` or `cli` (its own sign-in). Claude Code needs 2.1.223 or later.                                                                                                | **Refused** (`version`)  |
-| `model`        | The model to ask for.                                                                                                                                                                                                                                            | The CLI's default        |
-| `effort`       | `low`, `medium`, `high`, `xhigh` or `max`.                                                                                                                                                                                                                       | The CLI's default        |
-| `prompt`       | Your own instructions. The agent gets them with the plan's text and its scope.                                                                                                                                                                                   | Only the plan and scope  |
-| `setup`        | A program and its arguments to run in the clone before the agent, such as `["npm", "ci"]`. No shell.                                                                                                                                                             | The agent starts at once |
-| `setupInputs`  | Every path in the repository that `setup` reads. A folder ends with `/`.                                                                                                                                                                                         | **Refused** with `setup` |
+| Setting        | Means                                                                                                                                                                                                                                                                                                                                                                             | Without it               |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `lease`        | The lease on the workspace: `lease-acme-42`.                                                                                                                                                                                                                                                                                                                                      | **Refused**              |
+| `approvedWhen` | CEL over `subject`, `item` (`title`, `fields`) and `notes`, by ledger. The plan is carried out only when it is true. One that cannot be read counts as false.                                                                                                                                                                                                                     | **Refused**              |
+| `scope`        | The files the agent may change, such as `src/**`. `*` stays within a folder and `**` crosses them. A change to any other file refuses all of the work.                                                                                                                                                                                                                            | **Refused**              |
+| `budget`       | `{ usd, minutes, attempts, cutOffs }`. `usd` and `minutes` are for each attempt, `minutes` with `setup` and fetching the CLI. `attempts` is how often the agent may start for one version of the plan, repairs included. `cutOffs`, 0 unless you set it, lets so many [cut-off attempts](#attempts-that-were-cut-off) not count. Claude needs `usd`; Codex cannot stop at a cost. | **Refused**              |
+| `agent`        | `{ provider, version, auth, apiKeyEnvVar }`: `claude` or `codex`, the CLI's version, and `apiKey` or `cli` (its own sign-in). Claude Code needs 2.1.223 or later.                                                                                                                                                                                                                 | **Refused** (`version`)  |
+| `model`        | The model to ask for.                                                                                                                                                                                                                                                                                                                                                             | The CLI's default        |
+| `effort`       | `low`, `medium`, `high`, `xhigh` or `max`.                                                                                                                                                                                                                                                                                                                                        | The CLI's default        |
+| `prompt`       | Your own instructions. The agent gets them with the plan's text and its scope.                                                                                                                                                                                                                                                                                                    | Only the plan and scope  |
+| `setup`        | A program and its arguments to run in the clone before the agent, such as `["npm", "ci"]`. No shell.                                                                                                                                                                                                                                                                              | The agent starts at once |
+| `setupInputs`  | Every path in the repository that `setup` reads. A folder ends with `/`.                                                                                                                                                                                                                                                                                                          | **Refused** with `setup` |
 
 They are saved in the clear at the first use. After that only `repin` changes
 them.
@@ -291,7 +291,8 @@ There are two ways to ask for it, and one stage can have both:
 | is current, all its checkers answered and at least one fails | repairs it, as a new attempt          |
 
 - **`budget.attempts` covers the first attempt and all repairs** of one version
-  of the plan. So `usd` times `attempts` is about the most that a plan can cost.
+  of the plan. So `usd` times `attempts` plus `cutOffs` is about the most that a
+  plan can cost, and `state` says it as `most`.
 - **Repair only in a stage whose own checkers cover its whole gate.** A repair
   makes a new commit, and what was recorded about the old one does not count for
   it. A later stage sends the item back instead.
@@ -363,15 +364,16 @@ Factory-Subject: plan:acme-42@sha256:...#1
 
 Run the stage again. What happens depends on how far the last run got:
 
-| It was killed                   | The next run                                                                                                   |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| before or while the agent works | starts a new attempt in a new clone. If its agent had started, the killed one counts, and its cost is unknown. |
-| after the commit was made       | finishes the same commit, without the agent and even with no attempt left. The cost is still recorded.         |
+| It was killed                   | The next run                                                                                                               |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| before or while the agent works | starts a new attempt in a new clone. If its agent had started, the killed one is a [cut-off](#attempts-that-were-cut-off). |
+| after the commit was made       | finishes the same commit, without the agent and even with no attempt left. The cost is still recorded.                     |
 
 The number of each attempt is kept in the workspace's git before its agent
-starts, so a killed one counts towards `budget.attempts` whatever else was lost.
-The commit is kept there as `refs/factory/work/...` before anything else happens
-to it, so no crash loses it.
+starts, and how it ended if the worker saw that. So none is forgotten, whatever
+else was lost, and a failure keeps its reason and cost. The commit is kept there
+as `refs/factory/work/...` before anything else happens to it, so no crash loses
+it.
 
 **It never overwrites somebody's edit.** The run that finishes a commit first
 compares every file. If one is neither as before nor as in the commit, somebody
@@ -386,6 +388,23 @@ workspace is refused, not done a second time.
 The same plan is carried out once, and then only repaired. To have the work done
 anew, write another plan, or advance the item to a new round of this one.
 
+### Attempts that were cut off
+
+An attempt whose run was ended from outside is a `cut_off` in `tries`, and not
+`failed`: the connection to a remote worker was lost, somebody cancelled the
+run, or the worker or `swamp serve` was stopped. It says nothing about the
+agent. The worker cannot tell these apart, so a cancel counts like a lost
+connection. The `reason` says so, and `usage.durationMs` how long the agent had
+worked, unless the worker was killed as well.
+
+- **Its cost is unknown,** and never counted as nothing. It may have cost up to
+  `usd`.
+- **It uses up an attempt, unless you set `budget.cutOffs`.** With `cutOffs: 2`,
+  two of them do not count towards `attempts`, and every further one does.
+- **`cutOffs` raises the most that a plan can cost,** to `usd` × (`attempts` +
+  `cutOffs`). With `usd: 5`, `attempts: 2` and `cutOffs: 2` that is 20 instead
+  of 10. `state` shows it as `most: { starts: 4, costUsd: 20 }`.
+
 ## On another machine
 
 To work on a [remote worker](https://github.com/swamp-club/swamp), give the
@@ -398,8 +417,8 @@ stay as they are:
   writes: true
 ```
 
-`verify` hands the label on to its own steps, so the checks and repairs run
-where the commit is.
+`verify` hands the label on to its checks and repairs, so they run where the
+commit is. Its other steps stay on the orchestrator, near the records.
 
 - **The lease's `workspace.path` must start with `/`,** and is on that machine.
 - **`writes: true` matters.** Without it swamp could run the step again
@@ -407,13 +426,36 @@ where the commit is.
 - **It needs a swamp where a remote worker can call other behaviors,** from
   2026-12-24 on. A `swamp serve --remote-only` refuses such calls, so the worker
   cannot run there.
-- **The agent's CLI is kept beside the workspace,** in `.agent-cli`, and fetched
-  once.
+- **A lost connection ends the agent, and its work is lost.** Set
+  `budget.cutOffs`, for example to 2, so that two of them do not use up your
+  attempts. [What that can cost](#attempts-that-were-cut-off) is up to `usd` for
+  each.
+- **Run the worker as a service that starts it again.** `swamp worker connect`
+  ends by itself when serve stays away for more than a few seconds, and then no
+  step runs there.
+- **`swamp serve --ws-idle-timeout 3m` rides out short drops.** In a test, the
+  agent went on through one of a minute.
 - **The commit is on that machine and not on the orchestrator,** so whatever
   checks it must run there too, with that machine's absolute path as
   `workingDir`. `checker-command` can, also with `expectedFiles`.
   **`checker-lens` cannot,** so a stage there has no review by an AI to go with
   its repairs.
+
+## Where the agent's CLI is kept
+
+Each version is fetched once for a user on a machine, and shared by all their
+workspaces. It is in `swamp-factory` in the user's cache folder:
+`$XDG_CACHE_HOME`, or else `~/Library/Caches` on macOS and `~/.cache` on Linux.
+When others can write there, or it is in a temporary folder, the CLI is kept in
+your repository's `.swamp`, or on a remote worker in `.agent-cli` beside the
+workspace, and the log says so.
+
+A CLI that you installed yourself is not used, since nothing proves which
+release it is. Codex's download is compared with the SHA-512 that npm publishes,
+and is not installed when it differs or npm has none.
+
+After an update from a version before 2026.12.25.1 each CLI is fetched once
+more. The old copies in `.agent-cli` can be removed.
 
 ## How the agent is held
 

@@ -13,16 +13,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { basename, dirname, join } from "jsr:@std/path@1.1.4";
+import { basename, dirname, isAbsolute, join } from "jsr:@std/path@1.1.4";
 import { resolveAuthKey } from "./agent_runner/auth.ts";
 import { detectPlatform } from "./agent_runner/platform.ts";
 import { getProvider } from "./agent_runner/providers/registry.ts";
 import { type AgentOutput, runAgent } from "./agent_runner/runner.ts";
 import { runSupervised } from "./agent_runner/supervise.ts";
 import { type AttemptFolder, Attempts } from "./attempts.ts";
-import { Checkout, requireNotTemporary } from "./checkout.ts";
+import { Checkout, requireNotTemporary, temporaryAround } from "./checkout.ts";
 import { parseSubject, subjectKey } from "./factory/subject.ts";
 import {
+  type Ending,
   type Job,
   type Outcome,
   type Repair,
@@ -142,18 +143,50 @@ function problemWith(output: AgentOutput): string | undefined {
 }
 
 /**
- * Where the CLI is kept. On a remote worker swamp gives each run a new
- * temporary folder, which is no place for it: it would be fetched every time,
- * and another agent's sandbox could write to it.
+ * The folder in this user's cache for the CLIs of every workspace on the
+ * machine, unless somebody else, or another agent's sandbox, could write to it.
+ */
+async function sharedFolder(): Promise<string | undefined> {
+  const home = Deno.env.get("HOME");
+  const usual = Deno.build.os === "darwin" ? "Library/Caches" : ".cache";
+  const cache = Deno.env.get("XDG_CACHE_HOME") || (home && join(home, usual));
+  if (!cache || !isAbsolute(cache)) return;
+  const folder = join(cache, "swamp-factory");
+  try {
+    await Deno.mkdir(folder, { recursive: true, mode: 0o700 });
+    // Who can write to the folder above could put another one in its place.
+    for (const dir of [folder, await Deno.realPath(cache)]) {
+      const { isDirectory, mode, uid } = await Deno.lstat(dir);
+      const isOwn = isDirectory && uid === Deno.uid() &&
+        ((mode ?? 0o777) & 0o022) === 0;
+      if (!isOwn) return undefined;
+    }
+    return await temporaryAround(folder) ? undefined : folder;
+  } catch {
+    // It cannot be used, for example because the home folder is read-only.
+    return undefined;
+  }
+}
+
+/**
+ * Where the CLI is kept. When not in the user's cache, never where swamp keeps
+ * a remote worker's run: that is a new temporary folder each time, and another
+ * agent's sandbox could write to it.
  */
 async function cliFolder(
   checkout: Checkout,
   context: WorkerContext,
 ): Promise<string> {
+  const shared = await sharedFolder();
+  if (shared) return shared;
   const repository = await Deno.realPath(context.repoDir ?? Deno.cwd());
-  return checkout.dir.startsWith(`${repository}/`)
+  const folder = checkout.dir.startsWith(`${repository}/`)
     ? repository
     : join(dirname(checkout.dir), ".agent-cli");
+  context.logger?.warning(
+    `The user's cache folder is not safe or not usable for the agent's CLI, so it is kept in "${folder}"`,
+  );
+  return folder;
 }
 
 /**
@@ -167,13 +200,29 @@ async function fetchCli(
   signal: AbortSignal,
 ): Promise<void> {
   const limit = AbortSignal.timeout(timeLimitMs);
+  const either = AbortSignal.any([signal, limit]);
+  const bin = `${folder}/.swamp/agent-runner/bin`;
   try {
-    await getProvider(agent.provider).ensureBinary(
-      agent.version,
-      `${folder}/.swamp/agent-runner/bin`,
-      detectPlatform(),
-      AbortSignal.any([signal, limit]),
+    await Deno.mkdir(bin, { recursive: true });
+    const lock = await Deno.open(
+      join(bin, `${agent.provider}-${agent.version}.lock`),
+      { create: true, write: true },
     );
+    try {
+      // One of them fetches it, and the others find it there.
+      while (!await lock.tryLock(true)) {
+        either.throwIfAborted();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      await getProvider(agent.provider).ensureBinary(
+        agent.version,
+        bin,
+        detectPlatform(),
+        either,
+      );
+    } finally {
+      lock.close();
+    }
   } catch (error) {
     if (!limit.aborted) throw error;
     throw new Error(
@@ -291,6 +340,15 @@ export async function started(
 ): Promise<number> {
   const checkout = await open(workspace);
   return await checkout.started(await subjectKey(parseSubject(subject)));
+}
+
+/** How attempts for a plan ended here, where swamp may not know. */
+export async function endings(
+  workspace: string,
+  subject: string,
+): Promise<Ending[]> {
+  const checkout = await open(workspace);
+  return await checkout.endings(await subjectKey(parseSubject(subject)));
 }
 
 /** The newest commit made for a plan here, and the one it repairs. */
@@ -424,11 +482,29 @@ export async function perform(
       },
     };
   } catch (error) {
-    const why = (error as Error).message;
+    const cut = keep && signalOf(context).aborted;
+    const why = cut
+      ? "It was cut off: the connection to swamp was lost, somebody cancelled the run, or the worker was stopped"
+      : (error as Error).message;
+    const failed = keep
+      ? `${why}. Until the next attempt, its files are in "${folder.work}"`
+      : why;
+    if (ran && keep) {
+      // Swamp may never hear of it, and the next attempt must know.
+      await checkout.ended(name, {
+        attempt: job.attempt,
+        outcome: cut ? "cut_off" : "failed",
+        reason: failed,
+        usage: used().usage,
+      }).catch((error) =>
+        context.logger?.warning(`How the attempt ended was not kept: ${error}`)
+      );
+    }
     return {
       ...used(),
       ...(limited ? { limited } : {}),
-      failed: keep ? `${why}. Its files are in "${folder.work}"` : why,
+      ...(cut ? { cut } : {}),
+      failed,
     };
   } finally {
     await endFolder(folder, keep, context);

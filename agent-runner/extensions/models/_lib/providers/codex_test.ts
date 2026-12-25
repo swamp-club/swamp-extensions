@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   assertEquals,
   assertRejects,
@@ -180,15 +181,28 @@ function packageEntries(triple: string, binaryName: string): FakeEntry[] {
   ];
 }
 
-// Serves the tarball from a local server and points the real npm registry
+const digestOf = (tarball: Uint8Array) =>
+  createHash("sha512").update(tarball).digest();
+const integrityOf = (tarball: Uint8Array) =>
+  `sha512-${digestOf(tarball).toString("base64")}`;
+/** Where a verified package is installed. */
+const installedAt = (version: string, platform: string, tarball: Uint8Array) =>
+  `codex/${version}/${platform}-${
+    digestOf(tarball).toString("hex").slice(0, 32)
+  }`;
+
+// Serves the tarball and npm's record of it from a local server and points the real npm registry
 // URLs at it, recording each requested path.
 async function withMockRegistry(
   tarball: Uint8Array,
   fn: (requested: string[]) => Promise<void>,
+  record: unknown = { dist: { integrity: integrityOf(tarball) } },
 ): Promise<void> {
   const requested: string[] = [];
   const server = Deno.serve({ port: 0, onListen: () => {} }, (req) => {
-    requested.push(new URL(req.url).pathname);
+    const { pathname } = new URL(req.url);
+    requested.push(pathname);
+    if (!pathname.endsWith(".tgz")) return Response.json(record);
     return new Response(tarball as unknown as BodyInit, {
       status: 200,
       headers: { "content-type": "application/gzip" },
@@ -232,7 +246,9 @@ Deno.test("codex: ensureBinary installs the win32 vendor tree and returns codex.
         cacheDir,
         "win32-x64",
       );
-      const vendorDir = `${cacheDir}/codex/0.163.0/vendor`;
+      const vendorDir = `${cacheDir}/${
+        installedAt("0.163.0", "win32-x64", tarball)
+      }`;
       assertEquals(binaryPath, `${vendorDir}/bin/codex.exe`);
       assertEquals(
         await Deno.readTextFile(binaryPath),
@@ -243,15 +259,16 @@ Deno.test("codex: ensureBinary installs the win32 vendor tree and returns codex.
         true,
       );
       assertEquals(requested, [
+        "/@openai/codex/0.163.0-win32-x64",
         "/@openai/codex/-/codex-0.163.0-win32-x64.tgz",
       ]);
 
-      // Only the vendor tree is left behind
+      // Only the installed tree is left behind
       const left = [];
       for await (const entry of Deno.readDir(`${cacheDir}/codex/0.163.0`)) {
         left.push(entry.name);
       }
-      assertEquals(left, ["vendor"]);
+      assertEquals(left, [vendorDir.split("/").at(-1)]);
 
       // Second call hits the cache without another download
       const binaryPath2 = await codexProvider.ensureBinary(
@@ -260,7 +277,7 @@ Deno.test("codex: ensureBinary installs the win32 vendor tree and returns codex.
         "win32-x64",
       );
       assertEquals(binaryPath2, binaryPath);
-      assertEquals(requested.length, 1);
+      assertEquals(requested.length, 2);
     });
   } finally {
     await Deno.remove(tmpDir, { recursive: true });
@@ -285,9 +302,12 @@ Deno.test({
           cacheDir,
           "linux-x64",
         );
-        const vendorDir = `${cacheDir}/codex/0.163.0/vendor`;
+        const vendorDir = `${cacheDir}/${
+          installedAt("0.163.0", "linux-x64", tarball)
+        }`;
         assertEquals(binaryPath, `${vendorDir}/bin/codex`);
         assertEquals(requested, [
+          "/@openai/codex/0.163.0-linux-x64",
           "/@openai/codex/-/codex-0.163.0-linux-x64.tgz",
         ]);
         assertEquals((await Deno.stat(binaryPath)).mode! & 0o777, 0o755);
@@ -327,7 +347,9 @@ Deno.test("codex: ensureBinary finds the binary in the older codex/ layout", asy
       );
       assertEquals(
         binaryPath,
-        `${cacheDir}/codex/0.100.0/vendor/codex/codex`,
+        `${cacheDir}/${
+          installedAt("0.100.0", "linux-x64", tarball)
+        }/codex/codex`,
       );
     });
   } finally {
@@ -444,7 +466,7 @@ Deno.test("codex: extractTarball rejects a segment naming an NTFS stream", async
   }
 });
 
-Deno.test("codex: ensureBinary replaces a vendor directory that has no binary", async () => {
+Deno.test("codex: ensureBinary replaces an installed folder that has no binary", async () => {
   const tmpDir = await Deno.makeTempDir({ prefix: "codex-test-" });
   const tarball = await buildTarball(
     packageEntries("x86_64-pc-windows-msvc", "codex.exe"),
@@ -452,7 +474,9 @@ Deno.test("codex: ensureBinary replaces a vendor directory that has no binary", 
 
   try {
     const cacheDir = `${tmpDir}/cache`;
-    const vendorDir = `${cacheDir}/codex/0.163.0/vendor`;
+    const vendorDir = `${cacheDir}/${
+      installedAt("0.163.0", "win32-x64", tarball)
+    }`;
     await Deno.mkdir(`${vendorDir}/codex-path`, { recursive: true });
     await Deno.writeTextFile(`${vendorDir}/codex-path/rg`, "stale");
 
@@ -464,6 +488,66 @@ Deno.test("codex: ensureBinary replaces a vendor directory that has no binary", 
       );
       assertEquals(binaryPath, `${vendorDir}/bin/codex.exe`);
       assertEquals(await Deno.readTextFile(`${vendorDir}/codex-path/rg`), "rg");
+    });
+  } finally {
+    await Deno.remove(tmpDir, { recursive: true });
+  }
+});
+
+Deno.test("codex: ensureBinary installs nothing that npm's checksum does not vouch for", async () => {
+  const tarball = await buildTarball(
+    packageEntries("x86_64-unknown-linux-musl", "codex"),
+  );
+  const other = integrityOf(new Uint8Array([1]));
+  const sha1 = "sha1-bPbMUsxkTnV9hkq3B68dqZMrk5M=";
+  const cases: [unknown, string][] = [
+    [{ dist: { integrity: other } }, "Checksum mismatch for Codex CLI 0.163.0"],
+    [{ dist: { integrity: sha1 } }, "npm publishes no SHA-512 checksum"],
+    [{ dist: { integrity: "sha512-" } }, "npm publishes no SHA-512 checksum"],
+    [{ dist: {} }, "npm publishes no SHA-512 checksum"],
+    ["nothing", "npm publishes no SHA-512 checksum"],
+  ];
+  for (const [record, message] of cases) {
+    const tmpDir = await Deno.makeTempDir({ prefix: "codex-test-" });
+    try {
+      await withMockRegistry(tarball, async () => {
+        await assertRejects(
+          () => codexProvider.ensureBinary("0.163.0", tmpDir, "linux-x64"),
+          Error,
+          message,
+        );
+      }, record);
+      const left = await Array.fromAsync(
+        Deno.readDir(`${tmpDir}/codex/0.163.0`),
+      ).catch(() => []);
+      assertEquals(left, []);
+    } finally {
+      await Deno.remove(tmpDir, { recursive: true });
+    }
+  }
+});
+
+Deno.test("codex: ensureBinary does not use a copy that was never compared", async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: "codex-test-" });
+  const tarball = await buildTarball(
+    packageEntries("x86_64-unknown-linux-musl", "codex"),
+  );
+  try {
+    const old = `${tmpDir}/codex/0.163.0/vendor/bin`;
+    await Deno.mkdir(old, { recursive: true });
+    await Deno.writeTextFile(`${old}/codex`, "from before", { mode: 0o755 });
+    await withMockRegistry(tarball, async (requested) => {
+      // Two at once: both end up with the same, whole copy.
+      const paths = await Promise.all(
+        [1, 2].map(() =>
+          codexProvider.ensureBinary("0.163.0", tmpDir, "linux-x64")
+        ),
+      );
+      const path = `${tmpDir}/${
+        installedAt("0.163.0", "linux-x64", tarball)
+      }/bin/codex`;
+      assertEquals(paths, [path, path]);
+      assertEquals(requested.length, 4);
     });
   } finally {
     await Deno.remove(tmpDir, { recursive: true });

@@ -169,7 +169,7 @@ groups:
         vars:
           check: .
           paths: .
-          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run --allow-sys=uid
       # Workflows only: its one test has the installed swamp validate them.
       - dir: factory/workflows
         triggers: [factory/workflows/, factory/integration/harness.ts]

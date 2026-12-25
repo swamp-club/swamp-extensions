@@ -1,5 +1,7 @@
 import { z } from "npm:zod@4.6.7";
-import { fetchGuarded } from "../download.ts";
+import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
+import { downloadBytes, fetchGuarded } from "../download.ts";
 import { dirname, join, relative } from "jsr:@std/path@1.1.4";
 import { UntarStream } from "jsr:@std/tar@0.1.10/untar-stream";
 import type {
@@ -228,6 +230,91 @@ function npmTarballUrl(platform: Platform, version: string): string {
   return `${NPM_REGISTRY}/@openai/codex/-/codex-${version}-${platform}.tgz`;
 }
 
+const PackageSchema = z.object({
+  dist: z.object({ integrity: z.string() }),
+});
+
+/** The SHA-512 that npm publishes for this version's package. */
+async function publishedDigest(
+  version: string,
+  platform: Platform,
+  what: string,
+  signal?: AbortSignal,
+): Promise<Buffer> {
+  const body = await downloadBytes(
+    `${NPM_REGISTRY}/@openai/codex/${version}-${platform}`,
+    `npm's record of ${what}`,
+    { signal },
+  );
+  let integrity = "";
+  try {
+    integrity = PackageSchema.parse(
+      JSON.parse(new TextDecoder().decode(body)),
+    ).dist.integrity;
+  } catch {
+    // Refused below, as a record without a checksum.
+  }
+  const encoded = integrity.split(/\s+/).find((one) =>
+    /^sha512-[A-Za-z0-9+/]{86}==$/.test(one)
+  );
+  if (!encoded) {
+    throw new Error(
+      `npm publishes no SHA-512 checksum for ${what}, so it was not installed`,
+    );
+  }
+  return Buffer.from(encoded.slice("sha512-".length), "base64");
+}
+
+/** Writes the body to a file, and says what its SHA-512 is. */
+async function downloadTo(
+  path: string,
+  url: string,
+  what: string,
+  signal?: AbortSignal,
+): Promise<Buffer> {
+  const hash = createHash("sha512");
+  await fetchGuarded(url, what, async (body) => {
+    const file = await Deno.create(path);
+    await body.pipeThrough(
+      new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+        transform(chunk, controller) {
+          hash.update(chunk);
+          controller.enqueue(chunk);
+        },
+      }),
+    ).pipeTo(file.writable);
+  }, { signal });
+  return hash.digest();
+}
+
+// Names a folder only, so a part of the checksum will do: Windows cannot start
+// a program whose path is long.
+const installedName = (platform: Platform, digest: Buffer) =>
+  `${platform}-${digest.toString("hex").slice(0, 32)}`;
+
+/**
+ * A CLI that was compared with npm's checksum when it was installed: its
+ * folder is named by platform and checksum. One from before, in vendor/, was
+ * never compared and is not used.
+ */
+async function findVerified(
+  dir: string,
+  platform: Platform,
+  name: string,
+): Promise<string | null> {
+  const verified = new RegExp(`^${platform}-[0-9a-f]{32}$`);
+  try {
+    for await (const entry of Deno.readDir(dir)) {
+      if (!entry.isDirectory || !verified.test(entry.name)) continue;
+      const found = await findCachedBinary(`${dir}/${entry.name}`, name);
+      if (found) return found;
+    }
+  } catch {
+    // Nothing was installed yet
+  }
+  return null;
+}
+
 export const codexProvider: AgentProvider = {
   name: "codex",
   defaultApiKeyEnvVar: CODEX_API_KEY_ENV,
@@ -260,57 +347,72 @@ export const codexProvider: AgentProvider = {
     signal?: AbortSignal,
   ): Promise<string> {
     const dir = `${cacheDir}/codex/${version}`;
-    // The whole vendor/<triple> tree is kept: next to the binary it carries
-    // the sandbox helpers (bwrap on Linux, the Windows sandbox executables)
-    // and rg.
-    const vendorDir = `${dir}/vendor`;
     const name = binaryFileName("codex", platform);
 
-    const cached = await findCachedBinary(vendorDir, name);
+    const cached = await findVerified(dir, platform, name);
     if (cached) {
       return cached;
     }
 
+    const what = `Codex CLI ${version} for ${platform}`;
+    const published = await publishedDigest(version, platform, what, signal);
     await Deno.mkdir(dir, { recursive: true });
-
-    const extractDir = `${dir}/extract.${crypto.randomUUID()}`;
-    const url = npmTarballUrl(platform, version);
+    const workDir = `${dir}/download.${crypto.randomUUID()}`;
+    const target = `${dir}/${installedName(platform, published)}`;
 
     try {
-      await Deno.mkdir(extractDir, { recursive: true });
-      // A stalled download fails here instead of hanging the run; it streams
-      // into the unpacker, so it is not retried.
-      await fetchGuarded(
-        url,
-        `Codex CLI ${version} for ${platform}`,
-        (body) => extractTarball(body, extractDir, platform),
-        { signal },
+      await Deno.mkdir(workDir, { recursive: true });
+      // Nothing is unpacked before the whole package was compared.
+      const archive = `${workDir}/package.tgz`;
+      const digest = await downloadTo(
+        archive,
+        npmTarballUrl(platform, version),
+        what,
+        signal,
       );
+      if (!digest.equals(published)) {
+        throw new Error(
+          `Checksum mismatch for ${what}, so it was not installed.\n` +
+            `  npm publishes: sha512-${published.toString("base64")}\n` +
+            `  Got:           sha512-${digest.toString("base64")}`,
+        );
+      }
+      const file = await Deno.open(archive);
+      try {
+        await extractTarball(file.readable, workDir, platform);
+      } finally {
+        try {
+          file.close();
+        } catch { /* closed once it was read to its end */ }
+      }
 
-      const tripleDir = await findVendorTriple(`${extractDir}/package/vendor`);
+      // The whole vendor/<triple> tree is kept: next to the binary it carries
+      // the sandbox helpers (bwrap on Linux, the Windows sandbox executables)
+      // and rg.
+      const tripleDir = await findVendorTriple(`${workDir}/package/vendor`);
       if (!tripleDir || !(await findBinary(tripleDir, name))) {
         throw new Error(
-          `Could not find '${name}' binary in extracted tarball at ${extractDir}`,
+          `Could not find '${name}' binary in extracted tarball at ${workDir}`,
         );
       }
 
-      // A vendor/ left without a binary (an interrupted manual edit) would
+      // A folder left without a binary (an interrupted manual edit) would
       // make the rename below fail on every run. One with a binary was just
       // installed by a concurrent call and is left alone.
-      if (!(await findCachedBinary(vendorDir, name))) {
+      if (!(await findCachedBinary(target, name))) {
         try {
-          await Deno.remove(vendorDir, { recursive: true });
+          await Deno.remove(target, { recursive: true });
         } catch { /* nothing to clear */ }
       }
 
       // Atomic install: rename the extracted tree into place. A concurrent
       // ensureBinary call may have won the race; its tree is just as good.
       try {
-        await Deno.rename(tripleDir, vendorDir);
+        await Deno.rename(tripleDir, target);
       } catch (error) {
-        if (!(await findCachedBinary(vendorDir, name))) {
+        if (!(await findCachedBinary(target, name))) {
           throw new Error(
-            `Failed to move Codex CLI from ${tripleDir} to ${vendorDir}: ${
+            `Failed to move Codex CLI from ${tripleDir} to ${target}: ${
               error instanceof Error ? error.message : String(error)
             }`,
           );
@@ -318,13 +420,13 @@ export const codexProvider: AgentProvider = {
       }
     } finally {
       try {
-        await Deno.remove(extractDir, { recursive: true });
+        await Deno.remove(workDir, { recursive: true });
       } catch { /* best-effort */ }
     }
 
-    const installed = await findCachedBinary(vendorDir, name);
+    const installed = await findCachedBinary(target, name);
     if (!installed) {
-      throw new Error(`Codex CLI binary missing from ${vendorDir}`);
+      throw new Error(`Codex CLI binary missing from ${target}`);
     }
     return installed;
   },

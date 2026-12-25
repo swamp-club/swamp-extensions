@@ -117,7 +117,9 @@ by removing it.
   `result` is `attention`, and `why` says
   `repairWith names no worker: <the name>; nothing was checked`.
 - **On a remote worker,** give the step that runs `verify` its labels and
-  `writes: true`. The checks and repairs then run there.
+  `writes: true`. The checks and repairs then run there. All other steps only
+  read and write notes, and stay on the orchestrator, so a slow connection does
+  not slow them down.
 
 [`worker-agent`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/worker-agent/README.md#repair)
 can repair a commit. For anything else, give a behavior two methods:

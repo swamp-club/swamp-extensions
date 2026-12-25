@@ -40,12 +40,20 @@ inputs:
 # A repairer with no attempt left ends the rounds too, and the result stays
 # `fail`. Its `why` says that, or that the last round was used.
 #
+# `labels: {}` keeps a step that only reads or writes notes on serve, next to
+# the records. Checks and repairs say nothing about their place, so they run
+# where the step that calls verify does: on a remote worker, if it has labels.
+#
+# The looks of the rounds are skipped once there is nothing left to repair, and
+# with them all that depends on them.
+#
 # `guard: ${{ false }}` never skips. It says that the step is safe to run again,
 # so a run a crash cut off can be recovered, and `swamp serve` continues it.
 jobs:
   - name: check
     steps:
       - name: repairer
+        labels: {}
         allowFailure: true
         guard: ${{ inputs.repairWith == '' }}
         task:
@@ -53,6 +61,7 @@ jobs:
           behavior: ${{ inputs.repairWith }}
           methodName: state
       - name: look-0
+        labels: {}
         guard: ${{ false }}
         task:
           type: behavior
@@ -82,12 +91,14 @@ jobs:
         condition: { type: succeeded }
     steps:
       - name: look-1
-        guard: ${{ false }}
+        labels: {}
+        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
           methodName: summary
       - name: outcome-1
+        labels: {}
         dependsOn:
           - step: look-1
             condition: { type: succeeded }
@@ -114,6 +125,7 @@ jobs:
           inputs:
             subject: ${{ steps['look-1'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: stopped-1
+        labels: {}
         dependsOn:
           - step: repair-1
             condition: { type: failed }
@@ -126,6 +138,7 @@ jobs:
           inputs:
             subject: ${{ steps['look-1'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: repaired-1
+        labels: {}
         dependsOn:
           - step: repair-1
             condition: { type: succeeded }
@@ -156,12 +169,14 @@ jobs:
         condition: { type: succeeded }
     steps:
       - name: look-2
-        guard: ${{ false }}
+        labels: {}
+        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps[?'outcome-1'].outputs.result.orValue('') != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-1'].outputs.exhausted.orValue('') != '' }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
           methodName: summary
       - name: outcome-2
+        labels: {}
         dependsOn:
           - step: look-2
             condition: { type: succeeded }
@@ -188,6 +203,7 @@ jobs:
           inputs:
             subject: ${{ steps['look-2'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: stopped-2
+        labels: {}
         dependsOn:
           - step: repair-2
             condition: { type: failed }
@@ -200,6 +216,7 @@ jobs:
           inputs:
             subject: ${{ steps['look-2'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: repaired-2
+        labels: {}
         dependsOn:
           - step: repair-2
             condition: { type: succeeded }
@@ -230,12 +247,14 @@ jobs:
         condition: { type: succeeded }
     steps:
       - name: look-3
-        guard: ${{ false }}
+        labels: {}
+        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps[?'outcome-2'].outputs.result.orValue('') != 'fail' || steps[?'stopped-2'].outputs.stop.orValue('') != '' || steps[?'stopped-2'].outputs.exhausted.orValue('') != '' }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
           methodName: summary
       - name: outcome-3
+        labels: {}
         dependsOn:
           - step: look-3
             condition: { type: succeeded }
@@ -262,6 +281,7 @@ jobs:
           inputs:
             subject: ${{ steps['look-3'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: stopped-3
+        labels: {}
         dependsOn:
           - step: repair-3
             condition: { type: failed }
@@ -274,6 +294,7 @@ jobs:
           inputs:
             subject: ${{ steps['look-3'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: repaired-3
+        labels: {}
         dependsOn:
           - step: repair-3
             condition: { type: succeeded }
@@ -319,12 +340,14 @@ jobs:
           conditions: [{ type: completed }, { type: skipped }]
     steps:
       - name: look
+        labels: {}
         guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}
           methodName: summary
       - name: findings
+        labels: {}
         dependsOn:
           - step: look
             condition: { type: succeeded }
@@ -336,6 +359,7 @@ jobs:
           inputs:
             subject: ${{ steps['look'].outputs.subjects[?inputs.kind].orValue('') }}
       - name: evidence
+        labels: {}
         dependsOn:
           - step: look
             condition: { type: succeeded }
@@ -349,6 +373,7 @@ jobs:
       # For whoever started this run to choose what to do next. The gate itself
       # stays in the process.
       - name: result
+        labels: {}
         dependsOn:
           - step: findings
             condition: { type: succeeded }

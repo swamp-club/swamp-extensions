@@ -13,11 +13,11 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { made, perform, started, tidy } from "./_lib/perform.ts";
+import { endings, made, perform, started, tidy } from "./_lib/perform.ts";
 import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
 import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
 
-const VERSION = "2026.12.24.7";
+const VERSION = "2026.12.25.1";
 
 const worker = workerMethods({
   schema: SettingsSchema,
@@ -25,6 +25,7 @@ const worker = workerMethods({
   kind: "agent",
   check: checkSettings,
   started,
+  endings,
   made,
   perform,
   tidy,
@@ -34,7 +35,7 @@ const worker = workerMethods({
 export const model = {
   type: "@swamp/factory/worker-agent",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.24.7",
+  version: "2026.12.25.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -64,6 +65,11 @@ export const model = {
     toVersion: "2026.12.24.7",
     description:
       "Nothing changes here; published again so that the registry lists every argument",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.25.1",
+    description:
+      "budget.cutOffs, 0 when left out, lets attempts that were cut off not count; each CLI is kept once per user and compared with its checksum. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

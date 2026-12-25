@@ -60,6 +60,7 @@ const FLAWS: Record<Exclude<Flaw, RepairFlaw>, string> = {
   "calls a failure done": "failed: work that failed must throw",
   "counts no attempts": "attempts: one too many",
   "forgets what swamp lost": "killed:",
+  "lets cut-offs go on without end": "cutOffs:",
   "follows the settings of each run": "pinned:",
 };
 

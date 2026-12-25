@@ -24,7 +24,7 @@ import type { AgentRunnerContext } from "./_lib/types.ts";
 /** Agent runner model — providers, review profiles, and execution methods. */
 export const model = {
   type: "@swamp/agent-runner",
-  version: "2026.12.24.3",
+  version: "2026.12.25.1",
 
   globalArguments: GlobalArgsSchema,
 
@@ -92,6 +92,12 @@ export const model = {
       toVersion: "2026.12.24.3",
       description:
         "Nothing changes here; published again so that the registry lists every argument",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.25.1",
+      description:
+        "Codex's download is compared with the checksum npm publishes, and fetched once more after the update",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

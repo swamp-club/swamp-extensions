@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/worker-agent"
-version: "2026.12.24.7"
+version: "2026.12.25.1"
 license: "AGPL-3.0-or-later"
 description: |
   Has a coding agent, Claude Code or Codex, carry out an approved plan as one commit.
@@ -23,7 +23,8 @@ description: |
   - `approvedWhen`: a CEL rule for when the plan is approved.
   - `scope`: the files the agent may change, such as `src/**`.
   - `budget`: `minutes` and, for Claude, `usd` for each attempt, and how many
-    `attempts`, repairs included.
+    `attempts`, repairs included. `cutOffs` lets some that were cut off, as by
+    a lost connection, not count.
   - `agent`: which CLI, its version and how it signs in.
 
   What it writes: the commit, as the item's current one, and evidence of kind

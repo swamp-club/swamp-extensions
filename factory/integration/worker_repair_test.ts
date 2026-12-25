@@ -200,8 +200,8 @@ Deno.test("verify repairs on the remote worker that a stage names", () =>
       worker: "builder",
     });
     await checksFor(repo, ITEM, 2);
-    // The CLI is kept beside the workspace there, so a repair here has none.
-    const there = join(repo.dir, "work/.agent-cli");
+    // Only that machine has the agent's CLI, so a repair here has none.
+    const there = repo.builder;
     await placeAgent(
       there,
       `wc -c <"$here/starts" | tr -d ' ' >tracked.txt; ${DONE}`,

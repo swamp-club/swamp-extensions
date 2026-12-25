@@ -292,7 +292,9 @@ To write your own, give a behavior an `open` method that saves its settings, a
 4. The same plan again is the same commit. If a run was cut off after its
    commit, the next one finishes it and pays for nothing, also when
    `budget.attempts` is used up. It counts attempts in the workspace, since what
-   a killed run saved in swamp can be lost.
+   a killed run saved in swamp can be lost. One that was cut off counts too,
+   except for as many as `budget.cutOffs` says, and its cost is unknown, never
+   nothing.
 5. `tidy` removes what a failed attempt left.
 
 To be of use as `repairWith` in [verify](workflows/README.md#repair), it also

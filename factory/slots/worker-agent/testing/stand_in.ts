@@ -22,8 +22,11 @@ export const VERSION = "2.9.9";
 export const MODEL = "stand-in";
 export const COST = 0.25;
 
+/** The user's cache in a test, which must have it in XDG_CACHE_HOME. */
+export const cacheOf = (repoDir: string) => `${repoDir}/.cache`;
+
 const folder = (repoDir: string) =>
-  `${repoDir}/.swamp/agent-runner/bin/claude/${VERSION}`;
+  `${cacheOf(repoDir)}/swamp-factory/.swamp/agent-runner/bin/claude/${VERSION}`;
 
 const answer = (extra: Record<string, unknown> = {}) =>
   JSON.stringify({

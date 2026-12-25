@@ -67,7 +67,7 @@ async function plant(
   const cache = join(repoDir, ".swamp/agent-runner/bin", provider, version);
   const path = provider === "claude"
     ? join(cache, "claude")
-    : join(cache, "vendor", detectPlatform(), "bin/codex");
+    : join(cache, `${detectPlatform()}-${"0".repeat(32)}`, "bin/codex");
   await Deno.mkdir(dirname(path), { recursive: true });
   await Deno.writeTextFile(path, `#!/bin/sh\n${script}`);
   await Deno.chmod(path, 0o755);

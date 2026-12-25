@@ -14,6 +14,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { dirname, isAbsolute, join, relative } from "jsr:@std/path@1.1.4";
+import { z } from "npm:zod@4.6.7";
+import { type Ending, EndingSchema } from "./factory_slot/worker.ts";
 import { parts, Repository } from "./git.ts";
 import { folded, inScope } from "./scope.ts";
 
@@ -62,8 +64,10 @@ const above = (path: string): string[] =>
     all.slice(0, i + 1).join("/")
   );
 
-/** Refuses a folder that a sandbox leaves open to every agent. */
-export async function requireNotTemporary(dir: string): Promise<void> {
+/** The temporary folder a path is in, where every sandbox lets an agent write. */
+export async function temporaryAround(
+  dir: string,
+): Promise<string | undefined> {
   const real = await Deno.realPath(dir);
   const named = ["TMPDIR", "TMP", "TEMP"].flatMap((name) =>
     Deno.env.get(name) ?? []
@@ -72,12 +76,17 @@ export async function requireNotTemporary(dir: string): Promise<void> {
     const temporary = await Deno.realPath(folder).catch(() => undefined);
     if (temporary === undefined) continue;
     const inside = relative(temporary, real);
-    if (!isAbsolute(inside) && inside.split("/")[0] !== "..") {
-      throw new Error(
-        `The workspace "${dir}" is in the temporary folder "${folder}", where every sandbox lets an agent write`,
-      );
-    }
+    if (!isAbsolute(inside) && inside.split("/")[0] !== "..") return folder;
   }
+}
+
+/** Refuses a folder that a sandbox leaves open to every agent. */
+export async function requireNotTemporary(dir: string): Promise<void> {
+  const folder = await temporaryAround(dir);
+  if (folder === undefined) return;
+  throw new Error(
+    `The workspace "${dir}" is in the temporary folder "${folder}", where every sandbox lets an agent write`,
+  );
 }
 
 /**
@@ -340,6 +349,30 @@ export class Checkout {
     await this.repository.run(
       ["update-ref", `${REFS}/started/${name}`, await this.#blob(attempt)],
     );
+  }
+
+  /** How attempts ended that made no commit, as far as their worker saw it. */
+  async endings(name: string): Promise<Ending[]> {
+    const ref = `${REFS}/ended/${name}`;
+    if (!await this.#at(ref)) return [];
+    try {
+      return z.array(EndingSchema).parse(JSON.parse(await this.#read(ref)));
+    } catch {
+      // Without them an attempt counts as cut off, which is never too little.
+      return [];
+    }
+  }
+
+  /** Keeps how one ended here, since swamp may never hear of it. */
+  async ended(name: string, ending: Ending): Promise<void> {
+    const others = (await this.endings(name)).filter(({ attempt }) =>
+      attempt !== ending.attempt
+    );
+    await this.repository.run([
+      "update-ref",
+      `${REFS}/ended/${name}`,
+      await this.#blob([...others, ending]),
+    ]);
   }
 
   /**

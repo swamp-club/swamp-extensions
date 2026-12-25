@@ -46,6 +46,7 @@ export type Flaw =
   | "calls a failure done"
   | "counts no attempts"
   | "forgets what swamp lost"
+  | "lets cut-offs go on without end"
   | "follows the settings of each run"
   | RepairFlaw;
 export type RepairFlaw =
@@ -128,6 +129,8 @@ function performer(flaw?: Flaw) {
     }
     if (
       flaw !== "counts no attempts" &&
+      !(flaw === "lets cut-offs go on without end" &&
+        job.settings.budget.cutOffs > 0) &&
       !(repair && flaw === "repairs without a budget")
     ) await job.requireStart();
     if (
