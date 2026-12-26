@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { dirname, isAbsolute, join, relative } from "jsr:@std/path@1.1.4";
+import { dirname, join } from "jsr:@std/path@1.1.4";
 import { z } from "npm:zod@4.6.7";
+import { temporaryAround } from "./factory_slot/own_folder.ts";
 import { type Ending, EndingSchema } from "./factory_slot/worker.ts";
 import { parts, Repository } from "./git.ts";
 import { folded, inScope } from "./scope.ts";
@@ -64,20 +65,12 @@ const above = (path: string): string[] =>
     all.slice(0, i + 1).join("/")
   );
 
-/** The temporary folder a path is in, where every sandbox lets an agent write. */
-export async function temporaryAround(
-  dir: string,
-): Promise<string | undefined> {
-  const real = await Deno.realPath(dir);
-  const named = ["TMPDIR", "TMP", "TEMP"].flatMap((name) =>
-    Deno.env.get(name) ?? []
-  );
-  for (const folder of [...named, "/tmp", "/var/tmp"]) {
-    const temporary = await Deno.realPath(folder).catch(() => undefined);
-    if (temporary === undefined) continue;
-    const inside = relative(temporary, real);
-    if (!isAbsolute(inside) && inside.split("/")[0] !== "..") return folder;
+/** Whether a folder above a path is a link, so the path is not in `dir`. */
+async function isBehindLink(dir: string, path: string): Promise<boolean> {
+  for (const folder of above(path)) {
+    if ((await lstat(join(dir, folder)))?.isSymlink) return true;
   }
+  return false;
 }
 
 /** Refuses a folder that a sandbox leaves open to every agent. */
@@ -96,8 +89,9 @@ export async function requireNotTemporary(dir: string): Promise<void> {
 export class Checkout {
   private constructor(readonly repository: Repository) {}
 
-  static async open(dir: string): Promise<Checkout> {
-    return new Checkout(await Repository.open(dir));
+  /** `place` is where git's own folders go, when not in the user's cache. */
+  static async open(dir: string, place?: string): Promise<Checkout> {
+    return new Checkout(await Repository.open(dir, place));
   }
 
   get dir(): string {
@@ -109,17 +103,8 @@ export class Checkout {
     return out.trim();
   }
 
-  /** Paths that differ from the commit it is at, also ones git doesn't track. */
-  async #changed(): Promise<string[]> {
-    const out = await this.repository.run([
-      ...["status", "--porcelain", "-z", "--untracked-files=all"],
-      "--no-renames",
-    ]);
-    return parts(out).map((line) => line.slice(3));
-  }
-
   async requireClean(): Promise<void> {
-    const changed = await this.#changed();
+    const changed = await this.repository.changed();
     if (changed.length > 0) {
       throw new Error(
         `The workspace has changes that nobody committed: ${some(changed)}`,
@@ -203,11 +188,50 @@ export class Checkout {
     }
   }
 
-  /** The tree of a folder's files, as they are at this moment. */
+  /**
+   * The tree of a folder's files, as they are at this moment. `git add` would
+   * do the same, but it runs git in every submodule, with its settings.
+   */
   async snapshot(files: string, index: string, from: string): Promise<string> {
     const { repository } = this;
+    const at = { files, index };
     await repository.run(["read-tree", from], { index });
-    await repository.run(["add", "--all"], { files, index });
+    // What is gone goes first: a folder may be where a file was, or a link.
+    const differ = parts(
+      await repository.run(
+        ["ls-files", "-z", "--stage", "--modified", "--deleted"],
+        at,
+      ),
+    );
+    const gone = new Set<string>();
+    for (const entry of differ) {
+      const path = entry.slice(entry.indexOf("\t") + 1);
+      const found = await isBehindLink(files, path)
+        ? undefined
+        : await lstat(join(files, path));
+      const isSubmodule = entry.startsWith(`${REPOSITORY} `);
+      if (!found || (found.isDirectory && !isSubmodule)) gone.add(path);
+    }
+    const update = async (how: string, paths: Iterable<string>) => {
+      const input = [...paths].map((path) => `${path}\0`).join("");
+      if (input === "") return;
+      await repository.run(["update-index", "--add", how, "-z", "--stdin"], {
+        ...at,
+        input,
+      });
+    };
+    await update("--force-remove", gone);
+    const there = new Set(parts(
+      await repository.run(
+        ["ls-files", "-z", "--others", "--modified", "--exclude-standard"],
+        at,
+      ),
+    ));
+    const nested = [...there].filter((path) => path.endsWith("/"));
+    if (nested.length > 0) {
+      throw new Error(`It made another git repository: ${some(nested)}`);
+    }
+    await update("--replace", there);
     return (await repository.run(["write-tree"], { index })).trim();
   }
 
@@ -477,7 +501,9 @@ export class Checkout {
       const found = now.get(path) ?? [];
       return state ? found.some((one) => same(one, state)) : found.length === 0;
     };
-    const theirs = (await this.#changed()).filter((path) => !byPath.has(path));
+    const theirs = (await this.repository.changed()).filter((path) =>
+      !byPath.has(path)
+    );
     for (const { path, from, to } of changes) {
       if (!isAt(path, from) && !isAt(path, to)) theirs.push(path);
       theirs.push(...await this.#inTheWay(path, byPath));
@@ -519,9 +545,7 @@ export class Checkout {
       await Deno.remove(index).catch(() => {});
     }
     if (head !== to) {
-      await repository.run(
-        ["update-ref", "-m", "factory: work", "HEAD", to, from],
-      );
+      await repository.moveHead(from, to);
     }
     await this.requireClean();
   }

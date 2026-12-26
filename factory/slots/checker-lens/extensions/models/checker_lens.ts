@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.24.5";
+const VERSION = "2026.12.26.1";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -370,7 +370,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.24.5",
+  version: "2026.12.26.1",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -420,6 +420,11 @@ export const model = {
     toVersion: "2026.12.24.5",
     description:
       "Nothing changes here; published again so that the registry lists every argument, and the Start in the README opens its own item",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.26.1",
+    description:
+      "The checker's own git commands no longer read settings from the workspace. Git LFS must be installed for the user, not only in the repository. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

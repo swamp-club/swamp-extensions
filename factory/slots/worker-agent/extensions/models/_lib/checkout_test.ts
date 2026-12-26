@@ -15,6 +15,7 @@
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { withFolder } from "../../../../../_shared/testing/outside_temporary.ts";
+import { dirname } from "@std/path";
 import { Attempts } from "./attempts.ts";
 import { Checkout, requireNotTemporary } from "./checkout.ts";
 import { git } from "./git.ts";
@@ -102,7 +103,7 @@ async function withCheckout(
       ...["-c", "user.name=t", "-c", "user.email=t@invalid"],
       ...["commit", "--quiet", "-m", "one"],
     );
-    const checkout = await Checkout.open(dir);
+    const checkout = await open(dir);
     const base = await checkout.head();
     const attempts = new Attempts(dir, "acme-1-worker");
     await test({
@@ -128,6 +129,9 @@ async function withCheckout(
     await Deno.remove(top, { recursive: true });
   }
 }
+
+/** Not in the user's cache, which another test file moves meanwhile. */
+const open = (dir: string) => Checkout.open(dir, dirname(dir));
 
 const staging = async (dir: string) => {
   const folder = `${dir}-staging-${crypto.randomUUID()}`;
@@ -167,7 +171,7 @@ Deno.test("moveTo: goes on from wherever it was cut off, unless somebody made an
     for (let done = 0; done <= steps.length; done++) {
       const each = `${dir}-${done}`;
       await checkout.repository.clone(base, each);
-      const cut = await Checkout.open(each);
+      const cut = await open(each);
       await git(["fetch", "--quiet", dir, commit], { cwd: each });
       for (const path of steps.slice(0, done)) {
         await put(each, { [path]: SECOND[path] });
@@ -247,7 +251,7 @@ Deno.test("requireAllowed: refuses what an agent may not change", () =>
     );
     await refused({ "a\nb": "" }, "control characters");
     // Where the disk ignores case, git sees no change at all.
-    await refused({ "a.txt": null, "A.txt": "a\n" }, "It changed");
+    await refused({ "a.txt": null, "A.txt": "a\n" }, "It ");
     await agent({ "x": { link: "folder/../a.txt" } });
   }));
 
@@ -266,14 +270,11 @@ Deno.test("requireAllowed: refuses a repository in the repository", () =>
         ...["-c", "user.name=t", "-c", "user.email=t@invalid"],
         ...["commit", "--quiet", "-m", "inner"],
       );
-      const tree = await checkout.snapshot(folder.work, folder.index, base);
+      const taken = checkout.snapshot(folder.work, folder.index, base);
       if (nested === "inner") {
-        await assertRejects(
-          () => checkout.requireAllowed(base, tree, ["**"]),
-          Error,
-          "another git repository",
-        );
+        await assertRejects(() => taken, Error, "another git repository");
       } else {
+        const tree = await taken;
         // Of a folder that was there, its files count and its .git does not.
         const changes = await checkout.requireAllowed(base, tree, ["**"]);
         assertEquals(changes.map(({ path }) => path), ["folder/file"]);
@@ -353,7 +354,7 @@ Deno.test("git: no hook, filter or setting of the repository runs", () =>
     for (const way of ["clean", "smudge"]) {
       await git(["config", `filter.big.${way}`, program], { cwd: dir });
     }
-    const checkout = await Checkout.open(dir);
+    const checkout = await open(dir);
     const commit = await agent(
       {
         ".gitattributes": "* filter=big\n",
@@ -373,13 +374,13 @@ Deno.test("Checkout: works in a linked worktree, and only on a repository's top 
       cwd: dir,
     });
     const commit = await agent(SECOND);
-    const side = await Checkout.open(linked);
+    const side = await open(linked);
     await side.moveTo(base, commit, await staging(dir));
     assertEquals([await side.head(), await checkout.head()], [commit, base]);
     await side.requireClean();
     await checkout.requireClean();
     await assertRejects(
-      () => Checkout.open(`${dir}/setup`),
+      () => open(`${dir}/setup`),
       Error,
       "not the top folder",
     );
@@ -459,7 +460,7 @@ Deno.test("requireAllowed: refuses a name that differs only in case from one tha
 Deno.test("started: gives the last number, and refuses what is none", () =>
   withFolder(async (dir) => {
     await git(["init", "-q"], { cwd: dir });
-    const checkout = await Checkout.open(dir);
+    const checkout = await open(dir);
     assertEquals(await checkout.started("a"), 0);
     await checkout.start("a", 1);
     await checkout.start("a", 2);

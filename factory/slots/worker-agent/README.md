@@ -468,7 +468,10 @@ more. The old copies in `.agent-cli` can be removed.
 - **What it leaves is compared with `scope`.** The worker commits exactly the
   files it compared. It refuses links that lead out of the repository and other
   git repositories inside it.
-- **No git hook or filter runs** for the clone, the commit or the move.
+- **The worker's own git commands run no program of the workspace:** no hook and
+  no filter. They read no git settings but a few plain ones, such as how the
+  repository names its objects, and none in a submodule. A `setup` command that
+  runs git itself does read them.
 
 A workspace in a temporary folder is refused, since every sandbox leaves those
 open, and so is one with changes nobody committed.
@@ -486,7 +489,9 @@ open, and so is one with changes nobody committed.
   an attempt runs, and what `setup` adds. Git's own objects are shared on one
   disk.
 - **Submodules and files kept outside git, such as with LFS, are not in the
-  clone.** `setup` has to bring them.
+  clone.** `setup` has to bring them. The checkers need Git LFS installed for
+  the user, with `git lfs install`.
+- **A repository that keeps its refs as reftable is refused.**
 - **A name that differs only in its letters' case from another one is refused.**
   Where the disk ignores case, such a rename is not seen at all.
 - **It cannot take another runner.** agent-runner's code is copied into this

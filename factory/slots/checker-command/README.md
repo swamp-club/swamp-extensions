@@ -194,6 +194,17 @@ the command, the working directory must be at that commit with no tracked file
 changed, or the result is an error. Files git does not track can still affect a
 result; the record counts them.
 
+Its own git commands read the machine's and the user's git settings. Of the
+workspace's they read only a few plain ones, such as how lines end. A change in
+a submodule that is checked out counts as a change. Files kept with Git LFS need
+`git lfs install` for the user; with `git lfs install --local` alone the result
+is an error such as "The working directory has 1 changed file(s), so it is not
+<commit>".
+
+A command that runs git itself does read the workspace's settings, and it has no
+sandbox. Where it runs code that an agent wrote, run it in a container or as
+another user.
+
 If each item has its own worktree, give each item its own checker.
 
 ## Know before you use it

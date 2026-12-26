@@ -18,6 +18,7 @@
     "@swamp-club/swamp-testing": "jsr:@swamp-club/swamp-testing@0.20261120.73",
     "@opentelemetry/api": "npm:@opentelemetry/api@1.9.0",
     "@std/tar": "jsr:@std/tar@0.1.10",
-    "@std/path": "jsr:@std/path@1.1.4"
+    "@std/path": "jsr:@std/path@1.1.4",
+    "fast-check": "npm:fast-check@3.23.2"
   }
 }

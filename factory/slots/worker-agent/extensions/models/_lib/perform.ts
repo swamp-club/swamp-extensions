@@ -13,14 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { basename, dirname, isAbsolute, join } from "jsr:@std/path@1.1.4";
+import { basename, dirname, join } from "jsr:@std/path@1.1.4";
 import { resolveAuthKey } from "./agent_runner/auth.ts";
 import { detectPlatform } from "./agent_runner/platform.ts";
 import { getProvider } from "./agent_runner/providers/registry.ts";
 import { type AgentOutput, runAgent } from "./agent_runner/runner.ts";
 import { runSupervised } from "./agent_runner/supervise.ts";
 import { type AttemptFolder, Attempts } from "./attempts.ts";
-import { Checkout, requireNotTemporary, temporaryAround } from "./checkout.ts";
+import { Checkout, requireNotTemporary } from "./checkout.ts";
 import { parseSubject, subjectKey } from "./factory/subject.ts";
 import {
   type Ending,
@@ -32,6 +32,7 @@ import {
   UsageSchema,
   type WorkerContext,
 } from "./factory_slot/worker.ts";
+import { ownFolder } from "./factory_slot/own_folder.ts";
 import type { Settings } from "./settings.ts";
 
 const TRAILER = "Factory-Subject: ";
@@ -143,32 +144,6 @@ function problemWith(output: AgentOutput): string | undefined {
 }
 
 /**
- * The folder in this user's cache for the CLIs of every workspace on the
- * machine, unless somebody else, or another agent's sandbox, could write to it.
- */
-async function sharedFolder(): Promise<string | undefined> {
-  const home = Deno.env.get("HOME");
-  const usual = Deno.build.os === "darwin" ? "Library/Caches" : ".cache";
-  const cache = Deno.env.get("XDG_CACHE_HOME") || (home && join(home, usual));
-  if (!cache || !isAbsolute(cache)) return;
-  const folder = join(cache, "swamp-factory");
-  try {
-    await Deno.mkdir(folder, { recursive: true, mode: 0o700 });
-    // Who can write to the folder above could put another one in its place.
-    for (const dir of [folder, await Deno.realPath(cache)]) {
-      const { isDirectory, mode, uid } = await Deno.lstat(dir);
-      const isOwn = isDirectory && uid === Deno.uid() &&
-        ((mode ?? 0o777) & 0o022) === 0;
-      if (!isOwn) return undefined;
-    }
-    return await temporaryAround(folder) ? undefined : folder;
-  } catch {
-    // It cannot be used, for example because the home folder is read-only.
-    return undefined;
-  }
-}
-
-/**
  * Where the CLI is kept. When not in the user's cache, never where swamp keeps
  * a remote worker's run: that is a new temporary folder each time, and another
  * agent's sandbox could write to it.
@@ -177,7 +152,7 @@ async function cliFolder(
   checkout: Checkout,
   context: WorkerContext,
 ): Promise<string> {
-  const shared = await sharedFolder();
+  const shared = await ownFolder();
   if (shared) return shared;
   const repository = await Deno.realPath(context.repoDir ?? Deno.cwd());
   const folder = checkout.dir.startsWith(`${repository}/`)

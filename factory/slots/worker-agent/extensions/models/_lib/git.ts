@@ -14,158 +14,88 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { join } from "jsr:@std/path@1.1.4";
+import {
+  git,
+  GitView,
+  parts,
+  type ViewOptions,
+} from "./factory_slot/git_view.ts";
 
-const text = new TextDecoder();
+export { git, parts };
 
-/** Nobody's git settings but the repository's own, and no GIT_ variable. */
-function environment(): Record<string, string> {
-  const own = Object.entries(Deno.env.toObject()).filter(([name]) =>
-    !name.startsWith("GIT_") && !name.startsWith("SWAMP_")
-  );
-  return {
-    ...Object.fromEntries(own),
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_TERMINAL_PROMPT: "0",
-    GIT_LITERAL_PATHSPECS: "1",
-  };
-}
-
-export interface GitOptions {
-  readonly cwd: string;
-  readonly env?: Record<string, string>;
-  readonly input?: string;
-  /** Exit codes that are answers rather than failures. */
-  readonly allow?: readonly number[];
-}
-
-/** Runs git without hooks, and gives back what it wrote. */
-export async function git(
-  args: readonly string[],
-  { cwd, env, input, allow = [] }: GitOptions,
-): Promise<{ code: number; out: string }> {
-  const child = new Deno.Command("git", {
-    args: [
-      "--no-optional-locks",
-      ...["-c", "core.hooksPath=/dev/null"],
-      ...["-c", "core.fsmonitor=false"],
-      ...["-c", "core.quotePath=false"],
-      ...["-c", "core.autocrlf=false"],
-      ...["-c", "advice.addEmbeddedRepo=false"],
-      ...["-c", "commit.gpgSign=false"],
-      ...args,
-    ],
-    cwd,
-    env: { ...environment(), ...env },
-    clearEnv: true,
-    stdin: input === undefined ? "null" : "piped",
-    stdout: "piped",
-    stderr: "piped",
-  }).spawn();
-  const output = child.output();
-  if (input !== undefined) {
-    const writer = child.stdin.getWriter();
-    try {
-      await writer.write(new TextEncoder().encode(input));
-      await writer.close();
-    } catch {
-      // It ended early; its exit code says why.
-    }
+/** Replaces a file of git's while holding git's own lock on it. */
+async function replaceLocked(
+  path: string,
+  replace: (now: string) => string,
+): Promise<void> {
+  const lock = `${path}.lock`;
+  await Deno.writeTextFile(lock, "", { createNew: true });
+  try {
+    await Deno.writeTextFile(lock, replace(await Deno.readTextFile(path)));
+    await Deno.rename(lock, path);
+  } catch (error) {
+    await Deno.remove(lock).catch(() => {});
+    throw error;
   }
-  const { code, stdout, stderr } = await output;
-  if (code !== 0 && !allow.includes(code)) {
-    const name = args.find((arg, i) =>
-      !arg.startsWith("-") && args[i - 1] !== "-c"
-    );
-    throw new Error(
-      `git ${name} failed: ${
-        text.decode(stderr).trim() || `exit code ${code}`
-      }`,
-    );
-  }
-  return { code, out: text.decode(stdout) };
 }
-
-/** Splits what git wrote with -z. */
-export const parts = (out: string): string[] => out.split("\0").slice(0, -1);
 
 /** A repository's folder, seen with any folder as its files. */
 export class Repository {
-  private constructor(
-    /** The checkout, with every link in its path resolved. */
-    readonly dir: string,
-    readonly gitDir: string,
-    private readonly options: readonly string[],
-  ) {}
+  private constructor(private readonly view: GitView) {}
 
   /** Opens the repository whose top folder this is. */
-  static async open(dir: string): Promise<Repository> {
-    const real = await Deno.realPath(dir);
-    const { out } = await git(
-      ["rev-parse", "--absolute-git-dir", "--show-toplevel"],
-      { cwd: real },
-    );
-    const [gitDir, top] = out.trimEnd().split("\n");
-    if (await Deno.realPath(top) !== real) {
+  static async open(dir: string, place?: string): Promise<Repository> {
+    const view = await GitView.open(dir, { place });
+    if (view.dir !== await Deno.realPath(dir)) {
       throw new Error(`"${dir}" is not the top folder of a git repository`);
     }
-    // Filters such as those for large files run programs, and a clone has none.
-    const names = await git(
-      ["config", "-z", "--name-only", "--get-regexp", "^filter\\."],
-      { cwd: real, allow: [1] },
-    );
-    const filters = new Set(
-      parts(names.out).map((name) => name.split(".").slice(0, -1).join(".")),
-    );
-    for (const name of filters) {
-      if (name.includes("=")) {
-        throw new Error(`The git setting "${name}" cannot be turned off`);
-      }
-    }
-    return new Repository(
-      real,
-      await Deno.realPath(gitDir),
-      [...filters].flatMap((name) => [
-        ...["-c", `${name}.clean=`, "-c", `${name}.smudge=`],
-        ...["-c", `${name}.process=`, "-c", `${name}.required=false`],
-      ]),
-    );
+    return new Repository(view);
+  }
+
+  /** The checkout, with every link in its path resolved. */
+  get dir(): string {
+    return this.view.dir;
+  }
+
+  get gitDir(): string {
+    return this.view.gitDir;
   }
 
   /** Runs git on the repository, with these files and this index. */
-  async run(
-    args: readonly string[],
-    { files = this.dir, index, ...options }: {
-      files?: string;
-      index?: string;
-      input?: string;
-      allow?: readonly number[];
-      env?: Record<string, string>;
-    } = {},
-  ): Promise<string> {
-    return (await this.ask(args, { files, index, ...options })).out;
+  run(args: readonly string[], options?: ViewOptions): Promise<string> {
+    return this.view.run(args, options);
   }
 
   /** The same, with the exit code. */
   ask(
     args: readonly string[],
-    { files = this.dir, index, env, ...options }: {
-      files?: string;
-      index?: string;
-      input?: string;
-      allow?: readonly number[];
-      env?: Record<string, string>;
-    } = {},
+    options?: ViewOptions,
   ): Promise<{ code: number; out: string }> {
-    return git([...this.options, ...args], {
-      ...options,
-      cwd: files,
-      env: {
-        ...env,
-        GIT_DIR: this.gitDir,
-        GIT_WORK_TREE: files,
-        GIT_INDEX_FILE: index ?? join(this.gitDir, "index"),
-      },
+    return this.view.ask(args, options);
+  }
+
+  /** Paths that differ from the commit it is at, also ones git doesn't track. */
+  async changed(): Promise<string[]> {
+    return (await this.view.changed("all")).map(({ path }) => path);
+  }
+
+  /** The branch HEAD names, if it names one. */
+  async #branch(): Promise<string | undefined> {
+    const { code, out } = await this.ask(["symbolic-ref", "-q", "HEAD"], {
+      allow: [1],
+    });
+    return code === 0 ? out.trim() : undefined;
+  }
+
+  /** Moves HEAD, or the branch it names, from one commit to the next. */
+  async moveHead(from: string, to: string): Promise<void> {
+    if (await this.#branch()) {
+      await this.run(["update-ref", "-m", "factory: work", "HEAD", to, from]);
+      return;
+    }
+    await replaceLocked(join(this.gitDir, "HEAD"), (now) => {
+      if (now.trim() === from) return `${to}\n`;
+      throw new Error(`The workspace is at ${now.trim()}, not ${from}`);
     });
   }
 
@@ -175,24 +105,34 @@ export class Repository {
    * would let whoever writes in the clone rewrite them here.
    */
   async clone(commit: string, into: string): Promise<void> {
-    const cwd = this.dir;
-    await git(
-      [
-        "clone",
-        "--quiet",
-        "--shared",
-        "--no-checkout",
-        "--template=",
-        cwd,
-        into,
-      ],
-      { cwd },
+    const { commonDir, objectFormat } = this.view;
+    const objects = join(commonDir, "objects");
+    if (objects.includes("\n")) {
+      throw new Error("The workspace's path has a line break in it");
+    }
+    const branch = await this.#branch();
+    const tags = await this.run(
+      ["for-each-ref", "--format=create %(refname) %(objectname)", "refs/tags"],
     );
+    await Deno.mkdir(into, { recursive: true });
     const inside = { cwd: into };
     await git(
-      [...this.options, "checkout", "--quiet", "--detach", commit],
+      ["init", "--quiet", "--template=", `--object-format=${objectFormat}`],
       inside,
     );
-    await git(["remote", "remove", "origin"], inside);
+    const own = join(into, ".git");
+    await Deno.writeTextFile(
+      join(own, "objects/info/alternates"),
+      `${objects}\n`,
+    );
+    await Deno.copyFile(join(commonDir, "shallow"), join(own, "shallow"))
+      .catch((error) => {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      });
+    await git(["update-ref", "--stdin"], {
+      ...inside,
+      input: `${tags}${branch ? `create ${branch} ${commit}\n` : ""}`,
+    });
+    await git(["checkout", "--quiet", "--detach", commit], inside);
   }
 }

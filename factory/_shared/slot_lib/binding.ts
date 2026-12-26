@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { FactoryError } from "../lib/errors.ts";
+import { GitView } from "./git_view.ts";
 
 /** What a working directory holds, as far as git can say. */
 export interface GitState {
@@ -29,36 +30,16 @@ export interface FileDigest {
   readonly sha256: string;
 }
 
-/** GIT_ variables could point git at another repository. */
-function environment(): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(Deno.env.toObject()).filter(([name]) =>
-      !name.startsWith("GIT_") && !name.startsWith("SWAMP_")
-    ),
-  );
-}
-
-async function git(dir: string, ...args: string[]): Promise<string> {
-  const { success, stdout, stderr } = await new Deno.Command("git", {
-    args: ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
-    cwd: dir,
-    env: environment(),
-    clearEnv: true,
-    stdin: "null",
-  }).output();
-  const text = new TextDecoder();
-  if (!success) {
-    throw new Error(`git ${args[0]} failed: ${text.decode(stderr).trim()}`);
-  }
-  return text.decode(stdout);
-}
-
-export async function gitState(dir: string): Promise<GitState> {
-  const head = (await git(dir, "rev-parse", "--verify", "HEAD")).trim();
-  const status = (await git(dir, "status", "--porcelain")).split("\n")
-    .filter((line) => line !== "");
-  const untracked = status.filter((line) => line.startsWith("??")).length;
-  return { head, changed: status.length - untracked, untracked };
+export async function gitState(
+  dir: string,
+  env?: Readonly<Record<string, string>>,
+): Promise<GitState> {
+  // With the machine's settings, which say how to read files kept with LFS.
+  const view = await GitView.open(dir, { machine: true, env });
+  const head = (await view.run(["rev-parse", "--verify", "HEAD"])).trim();
+  const changed = await view.changed();
+  const untracked = changed.filter((one) => one.untracked).length;
+  return { head, changed: changed.length - untracked, untracked };
 }
 
 /** Refuses a working directory that does not hold exactly this commit. */

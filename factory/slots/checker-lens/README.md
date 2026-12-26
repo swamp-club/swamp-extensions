@@ -259,6 +259,18 @@ For a plan, name its text in `files`. The record then shows exactly which text
 was judged. Nothing checks that it is the text the subject's digest stands for,
 unless you set `bind`.
 
+## Which version it checked
+
+For a commit, `workingDir` must be at that commit with no tracked file changed,
+or the result is an error.
+
+Its own git commands read the machine's and the user's git settings. Of the
+workspace's they read only a few plain ones, such as how lines end. A change in
+a submodule that is checked out counts as a change. Files kept with Git LFS need
+`git lfs install` for the user; with `git lfs install --local` alone the result
+is an error such as "The working directory has 1 changed file(s), so it is not
+<commit>".
+
 ## Know before you use it
 
 - **A pass proves your prompt was used** only when the ledgers ask for this

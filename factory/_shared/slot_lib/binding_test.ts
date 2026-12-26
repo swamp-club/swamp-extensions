@@ -45,20 +45,6 @@ Deno.test("binding: a commit must be checked out in full and unchanged", () =>
     await assertRejects(() => requireCommit(dir, head), Error, "1 changed");
   }));
 
-Deno.test("binding: inherited GIT_ variables do not point it elsewhere", () =>
-  withRepository((dir, head) =>
-    withRepository(async (other) => {
-      const before = Deno.env.get("GIT_DIR");
-      Deno.env.set("GIT_DIR", `${other}/.git`);
-      try {
-        assertEquals((await gitState(dir)).head, head);
-      } finally {
-        if (before === undefined) Deno.env.delete("GIT_DIR");
-        else Deno.env.set("GIT_DIR", before);
-      }
-    })
-  ));
-
 Deno.test("binding: a folder without a commit is refused", async () => {
   const dir = await Deno.makeTempDir();
   try {
