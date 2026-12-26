@@ -68,7 +68,7 @@ groups:
         vars:
           check: .
           paths: .
-          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=git
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=git --allow-sys=uid
         commands:
           fmt: deno fmt --check . ../README.md
           drift: deno task generate:check
@@ -153,7 +153,7 @@ groups:
         vars:
           check: .
           paths: .
-          testFlags: --allow-read --allow-write --allow-env --allow-run
+          testFlags: --allow-read --allow-write --allow-env --allow-run --allow-sys=uid
       # Its fake runner is held to agent-runner's own schemas. git is for the
       # repository checker@1 makes.
       - dir: factory/slots/checker-lens
@@ -161,7 +161,7 @@ groups:
         vars:
           check: .
           paths: .
-          testFlags: --allow-read --allow-write --allow-env --allow-run=git
+          testFlags: --allow-read --allow-write --allow-env --allow-run=git --allow-sys=uid
       # Its stand-in for the agent's CLI is a shell script, started the way the
       # real one is, so --allow-run cannot name all that runs.
       - dir: factory/slots/worker-agent

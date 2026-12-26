@@ -138,6 +138,11 @@ Deno.test("moveTo: moves a HEAD that names no branch, and nobody else's lock", (
       `${head}\n${head}`,
     );
     assertEquals(await plain("status", "--porcelain"), "");
+    assertEquals(
+      await plain("reflog", "-1", "--format=%H %gs"),
+      `${now} factory: work`,
+    );
+    assertEquals(await plain("rev-parse", "HEAD@{1}"), head);
     const { repository } = await Checkout.open(`${top}/ws`, top);
     await Deno.writeTextFile(`${top}/ws/.git/HEAD.lock`, "theirs");
     await assertRejects(() => repository.moveHead(now, head));

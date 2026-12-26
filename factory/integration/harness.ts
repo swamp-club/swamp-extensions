@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { dirname, fromFileUrl, join } from "@std/path";
+import { withFolder } from "../_shared/testing/outside_temporary.ts";
 
 const FACTORY = fromFileUrl(new URL("../", import.meta.url));
 
@@ -124,12 +125,8 @@ export class Repo {
     files?: Record<string, string>,
     datastore?: Shared,
   ): Promise<void> {
-    const dir = await Deno.makeTempDir({ prefix: "factory-it-" });
-    try {
-      await Repo.in(dir, test, files, datastore);
-    } finally {
-      await Deno.remove(dir, { recursive: true });
-    }
+    // Its cache is in it, and the kit refuses one in a temporary folder.
+    await withFolder((dir) => Repo.in(dir, test, files, datastore));
   }
 
   /** The same in a folder that is there, and stays. */

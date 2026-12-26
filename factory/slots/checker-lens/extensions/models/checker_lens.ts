@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.26.1";
+const VERSION = "2026.12.26.2";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -370,7 +370,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.26.1",
+  version: "2026.12.26.2",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -425,6 +425,11 @@ export const model = {
     toVersion: "2026.12.26.1",
     description:
       "The checker's own git commands no longer read settings from the workspace. Git LFS must be installed for the user, not only in the repository. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.26.2",
+    description:
+      "A check of a commit refuses without a cache folder that only the user can write to: set XDG_CACHE_HOME. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

@@ -32,8 +32,9 @@ import {
   UsageSchema,
   type WorkerContext,
 } from "./factory_slot/worker.ts";
-import { ownFolder } from "./factory_slot/own_folder.ts";
+import { requireOwnFolder } from "./factory_slot/git_view.ts";
 import type { Settings } from "./settings.ts";
+import { requireSignIn } from "./sign_in.ts";
 
 const TRAILER = "Factory-Subject: ";
 /** What setup gets of the environment: no secret that swamp was given. */
@@ -144,28 +145,7 @@ function problemWith(output: AgentOutput): string | undefined {
 }
 
 /**
- * Where the CLI is kept. When not in the user's cache, never where swamp keeps
- * a remote worker's run: that is a new temporary folder each time, and another
- * agent's sandbox could write to it.
- */
-async function cliFolder(
-  checkout: Checkout,
-  context: WorkerContext,
-): Promise<string> {
-  const shared = await ownFolder();
-  if (shared) return shared;
-  const repository = await Deno.realPath(context.repoDir ?? Deno.cwd());
-  const folder = checkout.dir.startsWith(`${repository}/`)
-    ? repository
-    : join(dirname(checkout.dir), ".agent-cli");
-  context.logger?.warning(
-    `The user's cache folder is not safe or not usable for the agent's CLI, so it is kept in "${folder}"`,
-  );
-  return folder;
-}
-
-/**
- * Fetches the CLI unless it is there. A slow network must not use up the lease
+ * Fetches the CLI unless it is there, and gives its path. A slow network must not use up the lease
  * while an agent is at work, so this comes before it, and counts as its time.
  */
 async function fetchCli(
@@ -173,7 +153,7 @@ async function fetchCli(
   folder: string,
   timeLimitMs: number,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<string> {
   const limit = AbortSignal.timeout(timeLimitMs);
   const either = AbortSignal.any([signal, limit]);
   const bin = `${folder}/.swamp/agent-runner/bin`;
@@ -189,7 +169,7 @@ async function fetchCli(
         either.throwIfAborted();
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
-      await getProvider(agent.provider).ensureBinary(
+      return await getProvider(agent.provider).ensureBinary(
         agent.version,
         bin,
         detectPlatform(),
@@ -382,8 +362,14 @@ export async function perform(
     return ms;
   };
 
-  const cli = await cliFolder(checkout, context);
-  await fetchCli(settings, cli, left(), signalOf(context));
+  // Every workspace of this user on the machine shares the CLIs in it.
+  const cli = await requireOwnFolder();
+  const binary = await fetchCli(settings, cli, left(), signalOf(context));
+  await requireSignIn(settings, binary, {
+    platform: detectPlatform(),
+    signal: signalOf(context),
+    warn: (message) => context.logger?.warning(message),
+  });
 
   let ran = false;
   let limited = false;

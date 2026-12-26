@@ -35,10 +35,10 @@ export interface FileDigest {
 
 export async function gitState(
   dir: string,
-  env?: Readonly<Record<string, string>>,
+  options: { env?: Readonly<Record<string, string>>; place?: string } = {},
 ): Promise<GitState> {
   // With the machine's settings, which say how to read files kept with LFS.
-  const view = await GitView.open(dir, { machine: true, env });
+  const view = await GitView.open(dir, { ...options, machine: true });
   const head = (await view.run(["rev-parse", "--verify", "HEAD"])).trim();
   const changed = await view.changed();
   const untracked = changed.filter((one) => one.untracked).length;

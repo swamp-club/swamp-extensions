@@ -34,7 +34,9 @@ import {
 import type { Try, Usage } from "../../../../_shared/slot_lib/worker.ts";
 import { LEASE, WorkerHost } from "../../../../_shared/testing/worker_host.ts";
 import {
+  answerSignIn,
   argumentsOf,
+  askedOf,
   cacheOf,
   COST,
   DONE,
@@ -42,6 +44,7 @@ import {
   LIMITED,
   MODEL,
   placeAgent,
+  SIGNED_OUT,
   startsOf,
   TOO_DEAR,
   VERSION,
@@ -612,16 +615,72 @@ Deno.test("work: without budget.cutOffs a cut-off uses up an attempt", () =>
   }, { budget: { usd: 1, minutes: 5, attempts: 1 } }));
 
 for (const open of ["", "/swamp-factory"]) {
-  Deno.test(`the CLI is kept in the repository when somebody else can write to the user's cache${open}`, () =>
+  Deno.test(`work: refuses when somebody else can write to the user's cache${open}, and uses up no attempt`, () =>
     withWorker(CHANGE, async (it) => {
-      const shared = `${cacheOf(it.repoDir)}/swamp-factory`;
-      const inside = `${shared}/.swamp`;
-      await Deno.rename(inside, `${it.repoDir}/.swamp`);
-      await Deno.chmod(`${cacheOf(it.repoDir)}${open}`, 0o777);
+      const cache = `${cacheOf(it.repoDir)}${open}`;
+      await Deno.chmod(cache, 0o777);
+      for (let n = 0; n < 2; n++) {
+        const why = (await it.work())!;
+        assertStringIncludes(why, "no folder that only this user can write to");
+        assertStringIncludes(why, "XDG_CACHE_HOME");
+      }
+      assertEquals(await startsOf(it.repoDir), 0);
+      await Deno.chmod(cache, 0o700);
       assertEquals(await it.work(), undefined);
-      await assertRejects(() => Deno.stat(inside), Deno.errors.NotFound);
+    }, { budget: { usd: 1, minutes: 5, attempts: 1 } }));
+}
+
+Deno.test("work: a CLI that is not signed in starts nothing and uses up no attempt", () =>
+  withWorker(CHANGE, async (it) => {
+    await answerSignIn(it.repoDir, SIGNED_OUT);
+    for (let n = 0; n < 2; n++) {
+      const why = (await it.work())!;
+      assertStringIncludes(why, "not signed in on this machine");
+      assertStringIncludes(why, `/${VERSION}/claude' auth login`);
+    }
+    assertEquals(await startsOf(it.repoDir), 0);
+    assertEquals(await it.attempts(), []);
+    const setupRan = `${it.repoDir}/work/setup-ran`;
+    await assertRejects(() => Deno.stat(setupRan), Deno.errors.NotFound);
+    await answerSignIn(it.repoDir);
+    assertEquals(await it.work(), undefined);
+    await Deno.stat(setupRan);
+    assertEquals(await startsOf(it.repoDir), 1);
+    const { data } = (await it.host.work(it.host.current("commit")!))!;
+    assertEquals(data.spent, { costUsd: COST, unknown: 0 });
+  }, {
+    budget: { usd: 1, minutes: 5, attempts: 1 },
+    setup: ["sh", "-c", "touch ../../setup-ran"],
+    setupInputs: [],
+  }));
+
+for (
+  const [name, script] of Object.entries({
+    "an unknown command": "echo 'unknown command: auth' >&2; exit 1",
+    "a no in other words": `echo '{"loggedIn": "false"}'; exit 1`,
+    "a no with another exit code": `echo '{"loggedIn": false}'; exit 0`,
+    "a crash": "kill -9 $$",
+  })
+) {
+  Deno.test(`work: an answer about the sign-in that is not a clear no stops nobody: ${name}`, () =>
+    withWorker(CHANGE, async (it) => {
+      await answerSignIn(it.repoDir, script);
+      assertEquals(await it.work(), undefined);
+      assertEquals([await askedOf(it.repoDir), await startsOf(it.repoDir)], [
+        1,
+        1,
+      ]);
     }));
 }
+
+Deno.test("work: with a key, nobody asks for a sign-in", () =>
+  withWorker(CHANGE, async (it) => {
+    await answerSignIn(it.repoDir, SIGNED_OUT);
+    assertEquals(await it.work(), undefined);
+    assertEquals(await askedOf(it.repoDir), 0);
+  }, {
+    agent: { version: VERSION, auth: "apiKey", apiKeyEnvVar: "PATH" },
+  }));
 
 Deno.test("settings from before budget.cutOffs stay as strict as they were, and open with them still agrees", () =>
   withWorker("sleep 60", async (it) => {

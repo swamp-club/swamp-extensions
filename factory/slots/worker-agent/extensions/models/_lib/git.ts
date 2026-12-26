@@ -23,15 +23,20 @@ import {
 
 export { git, parts };
 
+/** What the reflog says about a move. */
+const MOVED = "factory: work";
+
 /** Replaces a file of git's while holding git's own lock on it. */
 async function replaceLocked(
   path: string,
   replace: (now: string) => string,
+  before: () => Promise<void>,
 ): Promise<void> {
   const lock = `${path}.lock`;
   await Deno.writeTextFile(lock, "", { createNew: true });
   try {
     await Deno.writeTextFile(lock, replace(await Deno.readTextFile(path)));
+    await before();
     await Deno.rename(lock, path);
   } catch (error) {
     await Deno.remove(lock).catch(() => {});
@@ -90,13 +95,28 @@ export class Repository {
   /** Moves HEAD, or the branch it names, from one commit to the next. */
   async moveHead(from: string, to: string): Promise<void> {
     if (await this.#branch()) {
-      await this.run(["update-ref", "-m", "factory: work", "HEAD", to, from]);
+      await this.run(["update-ref", "-m", MOVED, "HEAD", to, from]);
       return;
     }
     await replaceLocked(join(this.gitDir, "HEAD"), (now) => {
       if (now.trim() === from) return `${to}\n`;
       throw new Error(`The workspace is at ${now.trim()}, not ${from}`);
-    });
+    }, () => this.#log(from, to));
+  }
+
+  /** Has `git reflog` show a move of HEAD, if this repository keeps one. */
+  async #log(from: string, to: string): Promise<void> {
+    const seconds = Math.floor(Date.now() / 1_000);
+    const who = `factory <worker@factory.invalid> ${seconds} +0000`;
+    try {
+      await Deno.writeTextFile(
+        join(this.gitDir, "logs/HEAD"),
+        `${from} ${to} ${who}\t${MOVED}\n`,
+        { append: true, create: false },
+      );
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
   }
 
   /**

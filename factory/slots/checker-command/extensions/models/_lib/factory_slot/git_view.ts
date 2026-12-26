@@ -17,10 +17,49 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { join } from "jsr:@std/path@1.1.4";
+import { FactoryError } from "../factory/errors.ts";
 import { ownFolder } from "./own_folder.ts";
 
 const text = new TextDecoder();
 const REPOSITORY = "160000";
+
+/** Git's folder for one call, by the name that `ask` gives it. */
+const FOLDER =
+  /^git-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** No git call lasts this long, so an older folder is of one that was killed. */
+const LEFT_MS = 24 * 60 * 60_000;
+
+/** The kit's folder in the user's cache, or a refusal without one. */
+export async function requireOwnFolder(): Promise<string> {
+  const own = await ownFolder();
+  if (own) return own;
+  throw new FactoryError(
+    "not_allowed",
+    "There is no folder that only this user can write to. Set HOME or XDG_CACHE_HOME to one that is not in a temporary folder",
+  );
+}
+
+/** Removes git's folders that a killed process left, and nothing else. */
+export async function removeLeft(place: string): Promise<void> {
+  for await (const { name, isDirectory } of Deno.readDir(place)) {
+    if (!isDirectory || !FOLDER.test(name)) continue;
+    const dir = join(place, name);
+    try {
+      const { mtime } = await Deno.lstat(dir);
+      if (!mtime || Date.now() - mtime.getTime() < LEFT_MS) continue;
+      await Deno.remove(dir, { recursive: true });
+    } catch {
+      // Another process was faster, or it stays for the next time.
+    }
+  }
+}
+
+/** The kit's folder, without what killed processes left in it. */
+async function cleanOwnFolder(): Promise<string> {
+  const own = await requireOwnFolder();
+  await removeLeft(own);
+  return own;
+}
 
 /** Of a repository's own settings, the ones that count. None names a program. */
 const PLAIN = [
@@ -222,8 +261,8 @@ export class GitView {
 
   /**
    * Opens the repository a folder is in. Git's folders go in `place`, or else in
-   * the user's cache, or else in the repository's own git folder. `env` is what
-   * git gets besides this process's own environment.
+   * the user's cache. `env` is what git gets besides this process's own
+   * environment.
    */
   static async open(
     dir: string,
@@ -257,7 +296,7 @@ export class GitView {
       settings.get("extensions.objectformat") ?? "sha1",
       ownConfig(settings),
       machine,
-      place ?? await ownFolder() ?? real,
+      place ?? await cleanOwnFolder(),
       env,
     );
   }
@@ -288,7 +327,8 @@ export class GitView {
     args: readonly string[],
     { files = this.dir, index, env, ...options }: ViewOptions = {},
   ): Promise<{ code: number; out: string }> {
-    const folder = await Deno.makeTempDir({ dir: this.place, prefix: "git-" });
+    const folder = join(this.place, `git-${crypto.randomUUID()}`);
+    await Deno.mkdir(folder, { mode: 0o700 });
     try {
       await this.#make(folder);
       return await git(args, {

@@ -267,9 +267,13 @@ or the result is an error.
 Its own git commands read the machine's and the user's git settings. Of the
 workspace's they read only a few plain ones, such as how lines end. A change in
 a submodule that is checked out counts as a change. Files kept with Git LFS need
-`git lfs install` for the user; with `git lfs install --local` alone the result
-is an error such as "The working directory has 1 changed file(s), so it is not
-<commit>".
+`git lfs install` for the user. With `git lfs install --local` alone, or with
+LFS only under an `includeIf` in the user's git settings, the result is an error
+such as "The working directory has 1 changed file(s), so it is not <commit>".
+
+To look at a commit it needs a folder in the user's cache. Where there is none,
+for example in a container without `HOME`, set `XDG_CACHE_HOME` to a folder that
+only this user can write to and that is not in a temporary folder.
 
 ## Know before you use it
 

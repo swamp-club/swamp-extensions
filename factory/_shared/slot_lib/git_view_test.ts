@@ -22,7 +22,7 @@ import {
   trap,
 } from "../testing/git_dangers.ts";
 import { gitState } from "./binding.ts";
-import { environment, git, GitView } from "./git_view.ts";
+import { environment, git, GitView, removeLeft } from "./git_view.ts";
 
 async function withFolder(test: (dir: string) => Promise<void>): Promise<void> {
   const dir = await Deno.realPath(await Deno.makeTempDir());
@@ -67,7 +67,7 @@ for (const danger of DANGERS) {
         const { files, gitDir } = await make(dir);
         await danger.set(gitDir, program);
         await editQuietly(`${files}/tracked.txt`);
-        await gitState(dir);
+        await gitState(dir, { place: top });
         assertEquals(await sprung(), false);
         await springs(files, danger);
         assert(
@@ -83,8 +83,13 @@ Deno.test("gitState: a change in a submodule still counts, however deep", () =>
     await repositoryIn(`${dir}/a/b`);
     await repositoryIn(`${dir}/a`);
     const head = await repositoryIn(dir);
-    const state = async () => (await gitState(dir)).changed;
-    assertEquals(await gitState(dir), { head, changed: 0, untracked: 0 });
+    const place = `${dir}/.git`;
+    const state = async () => (await gitState(dir, { place })).changed;
+    assertEquals(await gitState(dir, { place }), {
+      head,
+      changed: 0,
+      untracked: 0,
+    });
     await editQuietly(`${dir}/a/b/tracked.txt`);
     assertEquals(await state(), 1);
     await Deno.writeTextFile(`${dir}/a/b/tracked.txt`, "one\n");
@@ -101,7 +106,7 @@ Deno.test("gitState: a change in a submodule still counts, however deep", () =>
 Deno.test("GitView: gives git what is in each kind of repository", async (t) => {
   const plain = (cwd: string, ...args: string[]) => git(args, { cwd });
   const agrees = async (dir: string) => {
-    const view = await GitView.open(dir);
+    const view = await GitView.open(dir, { place: `${dir}/..` });
     for (
       const args of [
         ["rev-parse", "HEAD"],
@@ -206,10 +211,10 @@ Deno.test("gitState: files kept with a filter of the user's compare as unchanged
     const env = { XDG_CONFIG_HOME: top };
     await Deno.mkdir(`${top}/git`);
     await Deno.writeTextFile(user, filter);
-    assertEquals((await gitState(dir, env)).changed, 0);
+    assertEquals((await gitState(dir, { env, place: top })).changed, 0);
     await Deno.remove(user);
     await Deno.writeTextFile(`${dir}/.git/config`, filter, { append: true });
-    assertEquals((await gitState(dir, env)).changed, 1);
+    assertEquals((await gitState(dir, { env, place: top })).changed, 1);
   }));
 
 Deno.test("git: inherited GIT_ variables do not point it elsewhere", () =>
@@ -246,7 +251,7 @@ Deno.test("GitView: what the repository's own files say to ignore still counts",
     await git(["config", "core.excludesFile", file], { cwd: dir });
     await Deno.writeTextFile(`${dir}/built`, "");
     await Deno.writeTextFile(`${dir}/new`, "");
-    const view = await GitView.open(dir);
+    const view = await GitView.open(dir, { place: `${dir}/..` });
     assertEquals(await view.changed(), [{ path: "new", untracked: true }]);
   }));
 
@@ -268,7 +273,7 @@ Deno.test("GitView: an attributes file it names picks no program, and still coun
     }
     await set("merge.x.driver", program);
     await editQuietly(`${dir}/tracked.txt`);
-    const view = await GitView.open(dir);
+    const view = await GitView.open(dir, { place: `${dir}/..` });
     assertEquals(
       await view.run([
         "check-attr",
@@ -291,4 +296,55 @@ Deno.test("GitView: an attributes file it names picks no program, and still coun
     await view.run(["add", "--all"], { index });
     await view.run(["checkout-index", "--force", "--all"], { index });
     assertEquals(await sprung(), false);
+  }));
+
+Deno.test("removeLeft: removes the kit's own folders that are old, and nothing else", () =>
+  withFolder(async (top) => {
+    const id = () => `git-${crypto.randomUUID()}`;
+    const old = new Date(Date.now() - 25 * 60 * 60_000);
+    const [left, recent, file, link] = [id(), id(), id(), id()];
+    const others = [
+      ...[
+        ".swamp",
+        "workspaces",
+        "git",
+        "git-",
+        "git-mine",
+        "git-0123456789abcdef",
+      ],
+      ...[`${id()}.lock`, `x${id()}`, id().toUpperCase()],
+    ];
+    await Deno.mkdir(`${top}/repo/refs`, { recursive: true });
+    await Deno.writeTextFile(`${top}/repo/refs/one`, "");
+    const place = `${top}/place`;
+    for (const name of [left, recent, ...others]) {
+      await Deno.mkdir(`${place}/${name}`, { recursive: true });
+    }
+    // What git was shown is behind links, and stays.
+    await Deno.symlink(`${top}/repo/refs`, `${place}/${left}/refs`);
+    await Deno.writeTextFile(`${place}/${file}`, "");
+    await Deno.symlink(`${top}/repo`, `${place}/${link}`);
+    for (const name of [left, file, ...others]) {
+      await Deno.utime(`${place}/${name}`, old, old);
+    }
+    await Deno.utime(`${top}/repo`, old, old);
+    await removeLeft(place);
+    const names = async (dir: string) =>
+      (await Array.fromAsync(Deno.readDir(dir))).map(({ name }) => name).sort();
+    assertEquals(await names(place), [recent, file, link, ...others].sort());
+    assertEquals(await names(`${top}/repo/refs`), ["one"]);
+  }));
+
+Deno.test("GitView: a folder that was killed in use is one that removeLeft knows", () =>
+  withFolder(async (top) => {
+    await repositoryIn(`${top}/repo`);
+    const place = `${top}/place`;
+    await Deno.mkdir(place);
+    const view = await GitView.open(`${top}/repo`, { place });
+    const { out } = await view.ask(["rev-parse", "--absolute-git-dir"]);
+    const dir = out.trim();
+    await Deno.mkdir(dir);
+    await Deno.utime(dir, 1, 1);
+    await removeLeft(place);
+    assertEquals(await Array.fromAsync(Deno.readDir(place)), []);
   }));

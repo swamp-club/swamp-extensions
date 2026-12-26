@@ -227,7 +227,7 @@ Deno.test("moveTo: refuses a workspace that somebody moved, and an ignored file 
   }));
 
 Deno.test("requireAllowed: refuses what an agent may not change", () =>
-  withCheckout(async ({ agent }) => {
+  withCheckout(async ({ agent, dir }) => {
     const refused = async (files: Files, message: string, scope?: string[]) => {
       await assertRejects(() => agent(files, scope), Error, message);
     };
@@ -251,7 +251,14 @@ Deno.test("requireAllowed: refuses what an agent may not change", () =>
     );
     await refused({ "a\nb": "" }, "control characters");
     // Where the disk ignores case, git sees no change at all.
-    await refused({ "a.txt": null, "A.txt": "a\n" }, "It ");
+    const ignoresCase = await Deno.stat(`${dir}/A.txt`).then(
+      () => true,
+      () => false,
+    );
+    await refused(
+      { "a.txt": null, "A.txt": "a\n" },
+      ignoresCase ? "It changed nothing" : "differ only in case",
+    );
     await agent({ "x": { link: "folder/../a.txt" } });
   }));
 

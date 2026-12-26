@@ -15,7 +15,10 @@
 
 import { assert, assertEquals, assertMatch, assertRejects } from "@std/assert";
 import { GlobalArgsSchema } from "../../../../../agent-runner/extensions/models/_lib/schemas.ts";
-import { assertCheckerConformance } from "../../../../_shared/testing/checker_conformance.ts";
+import {
+  assertCheckerConformance,
+  newRepository,
+} from "../../../../_shared/testing/checker_conformance.ts";
 import {
   type Behavior,
   CheckerHost,
@@ -131,6 +134,34 @@ Deno.test("checker-lens: on a remote worker the agent is not even started", asyn
     }
   } finally {
     await Deno.remove(away, { recursive: true });
+  }
+});
+
+Deno.test("checker-lens: a commit is an error without a cache folder of the user's own, and no agent starts", async () => {
+  const repoDir = await Deno.makeTempDir();
+  const before = Deno.env.get("XDG_CACHE_HOME");
+  try {
+    const head = await newRepository(repoDir);
+    await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
+    const seen: Record<string, unknown>[] = [];
+    const host = new CheckerHost({
+      model: lens,
+      verifier: "security",
+      repoDir,
+      settings: SETTINGS,
+      behaviors: { reviewer: fakeRunner({ output: PASS }, seen) },
+    });
+    const subject = await host.item.advance("commit", head);
+    // Every agent may write in a temporary folder.
+    Deno.env.set("XDG_CACHE_HOME", `${repoDir}/.git`);
+    await host.check(subject);
+    const { verdict, reason } = host.lastRun as Record<string, unknown>;
+    assertEquals([verdict, seen], ["error", []]);
+    assertMatch(String(reason), /only this user can write to.*XDG_CACHE_HOME/);
+  } finally {
+    if (before === undefined) Deno.env.delete("XDG_CACHE_HOME");
+    else Deno.env.set("XDG_CACHE_HOME", before);
+    await Deno.remove(repoDir, { recursive: true });
   }
 });
 

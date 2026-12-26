@@ -19,7 +19,10 @@ on swamp.
 You need the process from
 [the item's Start](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/item/README.md#start),
 a repository of yours to work on, and a machine where `claude` is signed in. The
-agent costs up to the 5 dollars this gives it.
+agent costs up to the 5 dollars this gives it. The worker keeps files in your
+cache folder. Where there is none, for example in a container without `HOME`,
+set `XDG_CACHE_HOME` to a folder that only this user can write to and that is
+not in a temporary folder.
 
 The work needs an item that may hold the lease, an approved plan, an evidence
 ledger, and a clone of the repository for this item alone. The clone must not be
@@ -446,16 +449,25 @@ commit is. Its other steps stay on the orchestrator, near the records.
 Each version is fetched once for a user on a machine, and shared by all their
 workspaces. It is in `swamp-factory` in the user's cache folder:
 `$XDG_CACHE_HOME`, or else `~/Library/Caches` on macOS and `~/.cache` on Linux.
-When others can write there, or it is in a temporary folder, the CLI is kept in
-your repository's `.swamp`, or on a remote worker in `.agent-cli` beside the
-workspace, and the log says so.
+When others can write there, or it is in a temporary folder, the worker refuses
+and no attempt is used.
 
 A CLI that you installed yourself is not used, since nothing proves which
 release it is. Codex's download is compared with the SHA-512 that npm publishes,
 and is not installed when it differs or npm has none.
 
-After an update from a version before 2026.12.25.1 each CLI is fetched once
-more. The old copies in `.agent-cli` can be removed.
+Copies of older versions in `.agent-cli` beside a workspace, or in your
+repository's `.swamp`, are not used any more and can be removed.
+
+## When it is not signed in
+
+With `auth: cli` the worker first asks the CLI on the machine where the agent
+will run. If it says that it is not signed in, nothing starts, no attempt is
+used, and the error gives the command that signs it in. If it says anything
+else, the agent starts.
+
+The CLI only looks at what is stored. **A sign-in that has expired or was
+revoked is not noticed,** so the agent starts, fails, and uses up an attempt.
 
 ## How the agent is held
 
@@ -490,7 +502,8 @@ open, and so is one with changes nobody committed.
   disk.
 - **Submodules and files kept outside git, such as with LFS, are not in the
   clone.** `setup` has to bring them. The checkers need Git LFS installed for
-  the user, with `git lfs install`.
+  the user, with `git lfs install`, and not only under an `includeIf` in the
+  user's git settings.
 - **A repository that keeps its refs as reftable is refused.**
 - **A name that differs only in its letters' case from another one is refused.**
   Where the disk ignores case, such a rename is not seen at all.

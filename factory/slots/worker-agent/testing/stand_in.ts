@@ -70,6 +70,12 @@ export async function placeAgent(
     `${dir}/claude.new`,
     `#!/bin/sh
 here=\${0%/*}
+if [ "$1 $2" = "auth status" ]; then
+  printf x >>"$here/asked"
+  if [ -f "$here/sign-in" ]; then . "$here/sign-in"; fi
+  echo '{"loggedIn": true}'
+  exit 0
+fi
 printf x >>"$here/starts"
 printf '%s\\n' "$@" >"$here/arguments"
 ${script}
@@ -79,6 +85,19 @@ ${script}
   await Deno.rename(`${dir}/claude.new`, `${dir}/claude`);
 }
 
+/** What the CLI does when it is asked whether it is signed in. */
+export const SIGNED_OUT = `echo '{"loggedIn": false}'; exit 1`;
+
+/** Has it answer with this shell script, or as signed in without one. */
+export async function answerSignIn(
+  repoDir: string,
+  script?: string,
+): Promise<void> {
+  const file = `${folder(repoDir)}/sign-in`;
+  if (script) await Deno.writeTextFile(file, `${script}\n`);
+  else await Deno.remove(file);
+}
+
 const read = (path: string) => Deno.readTextFile(path).catch(() => "");
 
 export const startsOf = async (repoDir: string): Promise<number> =>
@@ -86,3 +105,7 @@ export const startsOf = async (repoDir: string): Promise<number> =>
 
 export const argumentsOf = (repoDir: string): Promise<string> =>
   read(`${folder(repoDir)}/arguments`);
+
+/** How often it was asked whether it is signed in. */
+export const askedOf = async (repoDir: string): Promise<number> =>
+  (await read(`${folder(repoDir)}/asked`)).length;
