@@ -26,6 +26,8 @@ export interface FakeRun {
   readonly output?: unknown;
   readonly exitCode?: number;
   readonly capacityStop?: boolean;
+  /** Has the runner take the argument, and not say that it did as asked. */
+  readonly withoutSandbox?: boolean;
   /** Something that happens while the agent works. */
   readonly meanwhile?: () => Promise<void>;
 }
@@ -41,7 +43,8 @@ export function fakeRunner(
 ): Behavior {
   return async (method, args) => {
     if (method !== "run") throw new Error(`No method "${method}"`);
-    const { model = "runner-default" } = RunArgsSchema.strict().parse(args);
+    const { model = "runner-default", sandbox } = RunArgsSchema.strict()
+      .parse(args);
     seen.push(args);
     await run.meanwhile?.();
     const { output = "" } = run;
@@ -52,6 +55,7 @@ export function fakeRunner(
         output: typeof output === "string" ? output : JSON.stringify(output),
         exitCode: run.exitCode ?? 0,
         usage: { model, outputTokens: 12 },
+        ...(sandbox && !run.withoutSandbox ? { sandboxed: true } : {}),
         ...(run.capacityStop ? { capacityStop: true } : {}),
       }),
     }];

@@ -718,19 +718,6 @@ Deno.test("run args default readOnly to true", () => {
 // Output instructions
 // ---------------------------------------------------------------------------
 
-Deno.test("claude output instructions reference the output path", () => {
-  const provider = getProvider("claude");
-  const instructions = provider.outputInstructions("/tmp/result.json");
-  assertEquals(instructions.includes("/tmp/result.json"), true);
-  assertEquals(instructions.includes("tee"), true);
-});
-
-Deno.test("codex output instructions mention final message", () => {
-  const provider = getProvider("codex");
-  const instructions = provider.outputInstructions("/tmp/result.json");
-  assertEquals(instructions.includes("final message"), true);
-});
-
 // ---------------------------------------------------------------------------
 // Harness smoke test
 // ---------------------------------------------------------------------------
@@ -814,7 +801,7 @@ Deno.test("ReviewResult schema still parses agent output without effort", () => 
   assertEquals(result.effort, undefined);
 });
 
-const FAKE_CLAUDE_VERSION = "0.0.0-effort-test";
+const FAKE_CLAUDE_VERSION = "9.9.9-effort-test";
 
 // Runs fn in a temp working directory holding a cached fake claude binary
 // that prints its argv one per line, then agentJson.
@@ -1146,7 +1133,7 @@ stubTest(
     };
     await withStubAgent(
       "claude/9.9.9/claude",
-      // No tee result file: the verdict comes from the reply text on stdout.
+      // The verdict comes from the reply text on stdout.
       catScript(
         JSON.stringify({ ...STUB_ENVELOPE, result: JSON.stringify(verdict) }),
       ),
@@ -1158,7 +1145,10 @@ stubTest(
           auth: "cli",
         });
         await model.methods.review.execute(
-          { promptFile: `${dir}/prompt.md`, files: ["a.ts"] },
+          model.methods.review.arguments.parse({
+            promptFile: `${dir}/prompt.md`,
+            files: ["a.ts"],
+          }),
           h.ctx,
         );
 

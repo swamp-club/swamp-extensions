@@ -217,14 +217,9 @@ Some trailing text with { braces } here.`;
 Deno.test("runner: review prompt includes template, files, and output instructions", () => {
   const template = "You are a code reviewer. Review for bugs.";
   const files = ["src/main.ts", "src/lib.ts", "test/main_test.ts"];
-  const outputInstructions =
-    "Write your result using tee /tmp/result.json <<'EOF'\n(json)\nEOF";
-  const outputPath = "/tmp/result.json";
 
   const prompt = buildReviewPrompt(
     template,
-    outputInstructions,
-    outputPath,
     { files },
   );
 
@@ -234,12 +229,11 @@ Deno.test("runner: review prompt includes template, files, and output instructio
   assertEquals(prompt.includes("test/main_test.ts"), true);
   assertEquals(prompt.includes("CHANGED FILES"), true);
   assertEquals(prompt.includes("OUTPUT INSTRUCTIONS"), true);
-  assertEquals(prompt.includes(outputPath), true);
   assertEquals(prompt.includes("verdict"), true);
 });
 
 Deno.test("runner: review prompt handles empty file list", () => {
-  const prompt = buildReviewPrompt("review", "output here", "/tmp/r.json", {
+  const prompt = buildReviewPrompt("review", {
     files: [],
   });
   assertEquals(prompt.includes("CHANGED FILES"), true);
@@ -247,7 +241,7 @@ Deno.test("runner: review prompt handles empty file list", () => {
 
 Deno.test("runner: review prompt handles large file list", () => {
   const files = Array.from({ length: 500 }, (_, i) => `src/file_${i}.ts`);
-  const prompt = buildReviewPrompt("review", "output", "/tmp/r.json", {
+  const prompt = buildReviewPrompt("review", {
     files,
   });
   assertEquals(prompt.includes("src/file_0.ts"), true);
@@ -256,7 +250,7 @@ Deno.test("runner: review prompt handles large file list", () => {
 
 Deno.test("runner: review prompt uses diff when provided", () => {
   const diff = "diff --git a/src/main.ts b/src/main.ts\n+const x = 1;";
-  const prompt = buildReviewPrompt("review", "output", "/tmp/r.json", {
+  const prompt = buildReviewPrompt("review", {
     diff,
   });
   assertEquals(prompt.includes("DIFF (review these changes"), true);

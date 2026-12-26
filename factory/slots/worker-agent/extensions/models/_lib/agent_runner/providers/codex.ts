@@ -90,6 +90,9 @@ function sandboxPolicy(
   request: AgentRunRequest,
   config: z.infer<typeof CodexConfigSchema>,
 ) {
+  // Codex reads files with commands, and where its sandbox cannot start, no
+  // command runs.
+  if (request.sandbox === "none") return "danger-full-access";
   return config.sandbox ??
     (request.readOnly ? "read-only" : "workspace-write");
 }
@@ -324,6 +327,7 @@ export const codexProvider: AgentProvider = {
   supportsCliAuth: true,
   // exec runs with --ephemeral, so codex keeps no session to resume.
   supportsResume: false,
+  readOnlyNeedsSandbox: true,
   writesFinalMessage: true,
   configSchema: CodexConfigSchema,
   supportsCostLimit: false,
@@ -399,21 +403,22 @@ export const codexProvider: AgentProvider = {
         );
       }
 
-      // A folder left without a binary (an interrupted manual edit) would
-      // make the rename below fail on every run. One with a binary was just
-      // installed by a concurrent call and is left alone.
-      if (!(await findCachedBinary(target, name))) {
-        try {
-          await Deno.remove(target, { recursive: true });
-        } catch { /* nothing to clear */ }
-      }
-
       // Atomic install: rename the extracted tree into place. A concurrent
-      // ensureBinary call may have won the race; its tree is just as good.
+      // ensureBinary call may have won the race; its tree is just as good, so
+      // nothing is cleared before a rename has failed.
+      const install = () => Deno.rename(tripleDir, target);
+      const there = () => findCachedBinary(target, name);
       try {
-        await Deno.rename(tripleDir, target);
+        await install().catch(async (error) => {
+          if (await there()) return;
+          // A folder left without a binary (an interrupted manual edit).
+          await Deno.remove(target, { recursive: true }).catch(() => {
+            throw error;
+          });
+          await install();
+        });
       } catch (error) {
-        if (!(await findCachedBinary(target, name))) {
+        if (!(await there())) {
           throw new Error(
             `Failed to move Codex CLI from ${tripleDir} to ${target}: ${
               error instanceof Error ? error.message : String(error)
@@ -495,13 +500,6 @@ export const codexProvider: AgentProvider = {
     return CODEX_API_KEY_ENV;
   },
 
-  outputInstructions(_outputPath: string): string {
-    return [
-      "Output your result as JSON as your final message.",
-      "The JSON will be captured automatically.",
-    ].join("\n");
-  },
-
   parseOutput(stdout: string, request: AgentRunRequest): ParsedAgentOutput {
     return parseCodexOutput(stdout, request.model);
   },
@@ -539,6 +537,7 @@ export function parseCodexOutput(
   let completed = false;
   let failed = false;
   const errorMessages: string[] = [];
+  const commands: JsonObject[] = [];
   for (const event of events) {
     if (
       event.type === "thread.started" && typeof event.thread_id === "string"
@@ -551,6 +550,11 @@ export function parseCodexOutput(
       typeof event.item.text === "string"
     ) {
       text = event.item.text;
+    } else if (
+      event.type === "item.completed" && isObject(event.item) &&
+      event.item.type === "command_execution"
+    ) {
+      commands.push(event.item);
     } else if (event.type === "error" && typeof event.message === "string") {
       errorMessages.push(event.message);
     } else if (event.type === "turn.failed") {
@@ -599,7 +603,22 @@ export function parseCodexOutput(
     ...(sessionId ? { sessionId } : {}),
     ...(reportsUsage(usage) ? { usage } : {}),
     ...(capacityStop ? { capacityStop: true } : {}),
+    ...(commands.length > 0 && commands.every(hasFailed)
+      ? { commandsFailed: true }
+      : {}),
   };
+}
+
+/**
+ * Codex calls every exit code but 0 failed. A search that finds nothing ends
+ * with 1 as well, but without a word, and it did look.
+ */
+function hasFailed(command: JsonObject): boolean {
+  const { status, exit_code: code, aggregated_output: said } = command;
+  if (status === "declined") return true;
+  if (code === 1 && said === "") return false;
+  return status === "failed" ||
+    (typeof code === "number" && code !== 0);
 }
 
 /**

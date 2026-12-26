@@ -37,7 +37,7 @@ swamp behavior run acme-46-evidence open \
 
 swamp behavior create @swamp/factory/checker-lens acme-46-security \
   --global-arg verifier=security \
-  --global-arg 'runner:json={"settings":{"version":"2.1.222","auth":"cli","provider":"claude"}}' \
+  --global-arg 'runner:json={"settings":{"version":"2.1.358","auth":"cli","provider":"claude"}}' \
   --global-arg model=claude-opus-5-6 \
   --global-arg prompt="Look for ways someone could read data that is not theirs." \
   --global-arg 'files:json=["plan.md"]' \
@@ -97,6 +97,22 @@ Check only when the worker has stopped, since a file that is changed and put
 back during the check goes unseen. The agent is told to read these files, as it
 is those in `files`.
 
+### The agent's sandbox
+
+The lens always runs its agent in the CLI's sandbox, without the user's or the
+project's own settings. Nothing in the lens or its runner turns that off. Where
+the sandbox does not work, the check ends as an error and your gate stays shut:
+
+- **Claude** must be 2.1.223 or later. For a lens that names an older one, put a
+  newer `version` in `runner.settings` with [`repin`](#its-settings-stay-put).
+- **On Linux,** Claude needs `bubblewrap` and `socat`. Codex needs the kernel to
+  allow user namespaces, which many containers do not.
+- **Windows** has no such sandbox, so a lens does not work there.
+
+An `apiKeyHelper` in Claude's settings does not sign it in: see below for what
+does. Do not count on a `CLAUDE.md` or the project's skills, and put what the
+agent has to know in `prompt`.
+
 ### Its runner
 
 Give `runner` the `settings` of
@@ -140,6 +156,7 @@ review, with these arguments. It must accept all of them:
 | `prompt`          | The whole task: your prompt, the subject, the files to read and how to answer. |
 | `readOnly`        | Always `true`: the agent may change nothing.                                   |
 | `persistSession`  | Always `false`: keep no session.                                               |
+| `sandbox`         | Always `required`: run the agent in a sandbox, or fail.                        |
 | `workingDir`      | Where the work is.                                                             |
 | `outputSchema`    | The JSON Schema the answer must match.                                         |
 | `model`, `effort` | Only when the lens has them in its settings.                                   |
@@ -151,6 +168,7 @@ It saves one record with:
 | -------------- | ------------------------------------------------------------------------------------ |
 | `output`       | The answer, as JSON text.                                                            |
 | `exitCode`     | `0` when the agent finished. Anything else is an error.                              |
+| `sandboxed`    | `true`: the agent ran in a sandbox. Without it the answer does not count.            |
 | `usage`        | Optional, an object: kept in the run record. Its `model` says which model answered.  |
 | `capacityStop` | Optional: `true` when a usage or rate limit stopped the agent. That is an error too. |
 
@@ -179,7 +197,8 @@ The JSON in `output` has exactly these keys:
 - `reason`, `file` and `line` can be `null`, but not left out.
 
 The check ends as an error when the method fails, when no record has `output`
-and `exitCode`, or when the answer breaks one of these rules.
+and `exitCode`, when it does not say `sandboxed: true`, or when the answer
+breaks one of these rules.
 
 ## Methods
 

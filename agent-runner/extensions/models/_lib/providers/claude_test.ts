@@ -2,7 +2,6 @@ import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import {
   claudeProvider,
   parseClaudeOutput,
-  shellPath,
   tryVerifyChecksum,
 } from "./claude.ts";
 
@@ -354,38 +353,6 @@ Deno.test("claude: buildArgs omits --effort when unset", () => {
 // ---------------------------------------------------------------------------
 // Output instructions
 // ---------------------------------------------------------------------------
-
-Deno.test("claude: shellPath quotes a Unix path", () => {
-  assertEquals(shellPath("/tmp/out/result.json"), "'/tmp/out/result.json'");
-});
-
-Deno.test("claude: shellPath turns a Windows path into a quoted forward-slash path", () => {
-  assertEquals(
-    shellPath(
-      "C:\\Users\\me\\AppData\\Local\\Temp\\agent-runner-x/result.json",
-    ),
-    "'C:/Users/me/AppData/Local/Temp/agent-runner-x/result.json'",
-  );
-});
-
-Deno.test("claude: shellPath escapes single quotes", () => {
-  assertEquals(
-    shellPath("/tmp/it's/result.json"),
-    "'/tmp/it'\\''s/result.json'",
-  );
-});
-
-Deno.test("claude: outputInstructions tee a quoted Windows path", () => {
-  const instructions = claudeProvider.outputInstructions(
-    "C:\\Temp\\agent-runner-x/result.json",
-  );
-  assertEquals(
-    instructions.includes(
-      "tee 'C:/Temp/agent-runner-x/result.json' <<'AGENT_RESULT_EOF'",
-    ),
-    true,
-  );
-});
 
 // ---------------------------------------------------------------------------
 // JSON output and usage

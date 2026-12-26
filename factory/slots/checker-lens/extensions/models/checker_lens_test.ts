@@ -209,6 +209,7 @@ Deno.test("checker-lens: runs the agent read-only, without a session", async () 
   assertEquals(rest, {
     readOnly: true,
     persistSession: false,
+    sandbox: "required",
     workingDir: repoDir,
     effort: "high",
   });
@@ -234,6 +235,54 @@ Deno.test("checker-lens: runs the agent read-only, without a session", async () 
     detail: "Use a bound parameter.",
     location: { path: "db.ts", line: 10 },
   }]);
+});
+
+Deno.test("checker-lens: an agent outside a sandbox never counts, and the reason says what to do", async () => {
+  const refuses = (message: string): Behavior => () =>
+    Promise.reject(new Error(message));
+  for (
+    const [runner, reason] of [
+      [
+        fakeRunner({ output: PASS, withoutSandbox: true }),
+        /does not say that its agent ran in a sandbox/,
+      ],
+      [
+        refuses(
+          "sandbox 'required' needs Claude Code 2.1.223 or later, not 2.1.222",
+        ),
+        /not 2\.1\.222.*newer version in runner\.settings with repin/,
+      ],
+      [
+        refuses("Unknown argument(s): sandbox. Valid arguments are: prompt"),
+        /A runner must take sandbox: required/,
+      ],
+    ] as const
+  ) {
+    const { run } = await review(runner);
+    assertEquals(run.verdict, "error");
+    assertMatch(run.reason!, reason);
+  }
+});
+
+Deno.test("checker-lens: a setting of its runner cannot open the sandbox", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const runner = fakeRunner({ output: PASS }, seen);
+  const host = new CheckerHost({
+    model: lens,
+    verifier: "security",
+    repoDir: REPOSITORY,
+    settings: {
+      ...SETTINGS,
+      model: "opus",
+      runner: { settings: { sandbox: "none", readOnly: false } },
+    },
+    behaviors: { "wi-1-security-runner": runner },
+  });
+  const subject = await host.item.advance("plan", "v1");
+  await host.check(subject);
+  assertEquals(seen.map((one) => [one.sandbox, one.readOnly]), [
+    ["required", true],
+  ]);
 });
 
 Deno.test("checker-lens: another model changes only who answered", async () => {

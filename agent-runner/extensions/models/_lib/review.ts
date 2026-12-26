@@ -1,3 +1,4 @@
+import { z } from "npm:zod@4.6.7";
 import type { AgentRunnerContext, ReviewResult } from "./types.ts";
 import {
   AgentReviewOutputSchema,
@@ -25,6 +26,10 @@ const RESULT_SCHEMA_DESCRIPTION = `{
   ],
   "highestSeverity": "critical" | "high" | "medium" | "low" | "none"
 }`;
+
+const { $schema: _, ...ANSWER_SCHEMA } = z.toJSONSchema(
+  AgentReviewOutputSchema,
+);
 
 export async function executeReview(
   args: ReviewArgs,
@@ -56,15 +61,18 @@ export async function executeReview(
         args.providerConfig,
       );
 
-      outputDir = await Deno.makeTempDir({ prefix: "agent-runner-" });
-      const outputPath = `${outputDir}/result.json`;
+      // Codex writes its last message to a file itself. Claude answers in its
+      // own output, so neither agent needs to write one.
+      let outputPath = "";
+      if (provider.writesFinalMessage) {
+        outputDir = await Deno.makeTempDir({ prefix: "agent-runner-" });
+        outputPath = `${outputDir}/result.json`;
+      }
 
       const mode = args.diff ? { diff: args.diff } : { files: args.files! };
 
       const prompt = buildReviewPrompt(
         promptTemplate,
-        provider.outputInstructions(outputPath),
-        outputPath,
         mode,
       );
 
@@ -73,6 +81,8 @@ export async function executeReview(
         : providerConfig;
 
       const repoDir = Deno.cwd();
+      // Also for a caller that did not parse its arguments.
+      const sandbox = args.sandbox ?? "required";
       const output = await runAgent({
         globalArgs,
         prompt,
@@ -80,9 +90,12 @@ export async function executeReview(
         effort: args.effort,
         repoDir,
         workingDir: args.workingDir ?? repoDir,
-        additionalDirs: [...(args.additionalDirs ?? []), outputDir],
+        additionalDirs: args.additionalDirs ?? [],
         outputPath,
         readOnly,
+        sandbox,
+        // Codex wants every field of a schema required, and some are not.
+        ...(provider.writesFinalMessage ? {} : { outputSchema: ANSWER_SCHEMA }),
         providerConfig: effectiveProviderConfig,
         logger: ctx.logger,
         signal: ctx.signal,
@@ -93,13 +106,20 @@ export async function executeReview(
       // finding a gate couldn't tell apart from a real one.
       const parsed = output.capacityStop
         ? capacityStopResult(output.stdout)
-        : await parseResult(outputPath, output.stdout, ctx);
+        : requireInspected(
+          await parseResult(outputPath, output.stdout, ctx),
+          !args.diff && output.commandsFailed === true,
+        );
       const result: ReviewResult = {
         ...parsed,
         ...(args.effort ? { effort: args.effort } : {}),
         ...(output.sessionId ? { sessionId: output.sessionId } : {}),
         ...(output.usage ? { usage: output.usage } : {}),
         ...(output.capacityStop ? { capacityStop: true } : {}),
+        sandboxed: sandbox === "required",
+        ...(sandbox === "none" && readOnly && provider.readOnlyNeedsSandbox
+          ? { readOnly: "not enforced" as const }
+          : {}),
       };
 
       span.setAttribute(Attr.VERDICT, result.verdict);
@@ -180,8 +200,6 @@ async function resolveProfile(
 
 export function buildReviewPrompt(
   template: string,
-  outputInstructions: string,
-  outputPath: string,
   mode: { files: string[] } | { diff: string },
 ): string {
   const changesSection = "diff" in mode
@@ -193,7 +211,7 @@ export function buildReviewPrompt(
   return `${template}
 
 OUTPUT INSTRUCTIONS:
-Write your review result as JSON that conforms to this schema:
+Give your review result as JSON that conforms to this schema:
 
 ${RESULT_SCHEMA_DESCRIPTION}
 
@@ -203,14 +221,13 @@ Rules for the JSON:
 - "body" must be the full review formatted as markdown.
 - Every finding must have at minimum: severity, file, and description.
 
-Output path: ${outputPath}
-
-${outputInstructions}
+Output your result as JSON as your final message. It is captured automatically,
+so write no file.
 
 ${changesSection}`;
 }
 
-const DIFF_MODE_ALLOWED_TOOLS = ["Read", "Grep", "Glob", "Bash(tee:*)"];
+const DIFF_MODE_ALLOWED_TOOLS = ["Read", "Grep", "Glob"];
 
 export function injectDiffModeTools(
   providerName: string,
@@ -256,6 +273,26 @@ function capacityStopResult(agentMessage: string): ReviewResult {
   };
 }
 
+/** A pass counts only when the agent could look at the files. */
+function requireInspected(
+  result: ReviewResult,
+  commandsFailed: boolean,
+): ReviewResult {
+  if (result.verdict !== "pass" || !commandsFailed) return result;
+  return {
+    verdict: "fail",
+    body: "Every command the agent ran failed, so it could not inspect the " +
+      `files, and its pass does not count.\n\nAgent message: ${result.body}`,
+    findings: [{
+      severity: "critical",
+      file: "N/A",
+      description:
+        "Agent could not inspect the files: every command it ran failed",
+    }],
+    highestSeverity: "critical",
+  };
+}
+
 async function parseResult(
   outputPath: string,
   stdout: string,
@@ -263,10 +300,12 @@ async function parseResult(
 ): Promise<ReviewResult> {
   let rawJson: string | null = null;
 
-  try {
-    rawJson = await Deno.readTextFile(outputPath);
-  } catch {
-    ctx.logger.warn("No result file found at output path, trying stdout");
+  if (outputPath) {
+    try {
+      rawJson = await Deno.readTextFile(outputPath);
+    } catch {
+      ctx.logger.warn("No result file found at output path, trying stdout");
+    }
   }
 
   // Try direct JSON.parse on the output file first — this handles the common

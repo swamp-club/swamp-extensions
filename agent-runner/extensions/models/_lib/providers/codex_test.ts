@@ -129,11 +129,6 @@ Deno.test("codex: apiKeyEnvName returns CODEX_API_KEY", () => {
   assertEquals(codexProvider.apiKeyEnvName({}), "CODEX_API_KEY");
 });
 
-Deno.test("codex: outputInstructions mentions final message", () => {
-  const instructions = codexProvider.outputInstructions("/tmp/result.json");
-  assertEquals(instructions.includes("final message"), true);
-});
-
 // ---------------------------------------------------------------------------
 // Binary download from mock npm registry
 // ---------------------------------------------------------------------------

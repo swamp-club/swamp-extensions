@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/worker-agent"
-version: "2026.12.26.3"
+version: "2026.12.26.4"
 license: "AGPL-3.0-or-later"
 description: |
   Has a coding agent, Claude Code or Codex, carry out an approved plan as one commit.

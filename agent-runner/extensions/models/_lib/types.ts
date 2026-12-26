@@ -15,6 +15,8 @@ export interface AgentProvider {
   readonly supportsCliAuth: boolean;
   /** Can continue an earlier session (claude --resume). */
   readonly supportsResume: boolean;
+  /** Only its sandbox keeps a readOnly agent from changing files (codex). */
+  readonly readOnlyNeedsSandbox: boolean;
   /** Writes its final reply to the request's outputPath (codex -o). */
   readonly writesFinalMessage: boolean;
   readonly configSchema: z.ZodType;
@@ -51,8 +53,6 @@ export interface AgentProvider {
 
   apiKeyEnvName(providerConfig: Record<string, unknown>): string;
 
-  outputInstructions(outputPath: string): string;
-
   /**
    * Reads the agent's reply text and usage out of the CLI's stdout. Never
    * throws: output it can't read comes back as the raw text with no usage.
@@ -78,6 +78,8 @@ export interface ParsedAgentOutput {
   readonly capacityStop?: boolean;
   /** The run reached its cost limit. */
   readonly costStop?: boolean;
+  /** The agent ran commands, and every one of them failed. */
+  readonly commandsFailed?: boolean;
 }
 
 export interface AgentRunRequest {
@@ -98,9 +100,13 @@ export interface AgentRunRequest {
   readonly outputSchemaPath?: string;
   /** false: keep no session file; absent means the CLI's default. */
   readonly persistSession?: boolean;
-  /** The agent may only run in its CLI's sandbox. */
-  readonly sandbox?: "required";
-  /** With a sandbox: the git folders nothing may write to. */
+  /**
+   * required: the agent may only run in its CLI's sandbox. none: without one.
+   * Either way it gets no settings of the user or the project, which can name
+   * programs that the CLI runs by itself. Absent, it gets them.
+   */
+  readonly sandbox?: "required" | "none";
+  /** With sandbox set: the git folders the agent may not write to. */
   readonly gitDirs?: readonly string[];
   readonly maxCostUsd?: number;
 }
@@ -114,6 +120,8 @@ export interface ReviewResult {
   readonly sessionId?: string;
   readonly usage?: AgentUsage;
   readonly capacityStop?: boolean;
+  readonly sandboxed?: boolean;
+  readonly readOnly?: "not enforced";
 }
 
 export interface Finding {

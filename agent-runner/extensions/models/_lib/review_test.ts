@@ -9,8 +9,6 @@ import { ReviewArgsSchema } from "./schemas.ts";
 Deno.test("buildReviewPrompt: file list mode includes file names", () => {
   const result = buildReviewPrompt(
     "Review template",
-    "Write JSON to the output path.",
-    "/tmp/result.json",
     { files: ["src/a.ts", "src/b.ts"] },
   );
 
@@ -33,8 +31,6 @@ Deno.test("buildReviewPrompt: diff mode includes diff content", () => {
 
   const result = buildReviewPrompt(
     "Review template",
-    "Write JSON to the output path.",
-    "/tmp/result.json",
     { diff },
   );
 
@@ -46,25 +42,22 @@ Deno.test("buildReviewPrompt: diff mode includes diff content", () => {
 Deno.test("buildReviewPrompt: template and output instructions present in both modes", () => {
   const result = buildReviewPrompt(
     "My custom template",
-    "Custom output instructions",
-    "/out/result.json",
     { diff: "some diff" },
   );
 
   assertEquals(result.includes("My custom template"), true);
-  assertEquals(result.includes("Custom output instructions"), true);
-  assertEquals(result.includes("/out/result.json"), true);
+  assertEquals(result.includes("as your final message"), true);
 });
 
 // ---------------------------------------------------------------------------
 // injectDiffModeTools
 // ---------------------------------------------------------------------------
 
-Deno.test("injectDiffModeTools: injects scoped Bash for tee output", () => {
+Deno.test("injectDiffModeTools: lets the agent read and nothing else", () => {
   const result = injectDiffModeTools("claude", {});
 
   assertEquals(result, {
-    claude: { allowedTools: ["Read", "Grep", "Glob", "Bash(tee:*)"] },
+    claude: { allowedTools: ["Read", "Grep", "Glob"] },
   });
 });
 
@@ -76,7 +69,7 @@ Deno.test("injectDiffModeTools: preserves existing provider config", () => {
   assertEquals(result, {
     claude: {
       disallowedTools: ["Write"],
-      allowedTools: ["Read", "Grep", "Glob", "Bash(tee:*)"],
+      allowedTools: ["Read", "Grep", "Glob"],
     },
   });
 });
@@ -97,7 +90,7 @@ Deno.test("injectDiffModeTools: preserves other provider keys", () => {
 
   assertEquals(result, {
     codex: { someOption: true },
-    claude: { allowedTools: ["Read", "Grep", "Glob", "Bash(tee:*)"] },
+    claude: { allowedTools: ["Read", "Grep", "Glob"] },
   });
 });
 
@@ -150,4 +143,13 @@ Deno.test("schema: rejects empty diff string", () => {
     diff: "",
   });
   assertEquals(result.success, false);
+});
+
+Deno.test("schema: a review is sandboxed unless told otherwise", () => {
+  const args = { promptFile: "review.md", files: ["a.ts"] };
+  assertEquals(ReviewArgsSchema.parse(args).sandbox, "required");
+  assertEquals(
+    ReviewArgsSchema.parse({ ...args, sandbox: "none" }).sandbox,
+    "none",
+  );
 });

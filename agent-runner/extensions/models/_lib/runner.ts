@@ -31,7 +31,7 @@ export interface RunAgentOptions {
   readonly outputSchema?: Record<string, unknown>;
   readonly outputSchemaPath?: string;
   readonly persistSession?: boolean;
-  readonly sandbox?: "required";
+  readonly sandbox?: "required" | "none";
   readonly maxCostUsd?: number;
   readonly timeLimitMinutes?: number;
   readonly providerConfig: Record<string, unknown>;
@@ -50,6 +50,8 @@ export interface AgentOutput {
   readonly workingDir: string;
   /** The run errored because of a usage limit, rate limit or overload. */
   readonly capacityStop?: boolean;
+  /** The agent ran commands, and every one of them failed. */
+  readonly commandsFailed?: boolean;
   /** The limit that ended the run. */
   readonly stoppedBy?: StoppedBy;
 }
@@ -125,7 +127,8 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
         provider.name,
         opts.providerConfig,
       );
-      if (request.sandbox) {
+      const sandboxed = request.sandbox === "required";
+      if (sandboxed) {
         if (isWindows(platform)) {
           throw new Error("sandbox 'required' is not supported on Windows");
         }
@@ -134,6 +137,8 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
           providerSpecificConfig,
           opts.globalArgs.version,
         );
+      }
+      if (request.sandbox) {
         request = {
           ...request,
           gitDirs: await protectedDirs([workingDir, ...additionalDirs]),
@@ -155,7 +160,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
       const envVarName = provider.apiKeyEnvName(providerSpecificConfig);
       const env = buildSubprocessEnv(envVarName, apiKey, opts.readOnly);
 
-      if (request.sandbox) {
+      if (sandboxed) {
         await provider.checkSandbox?.({
           binaryPath,
           cacheDir,
@@ -188,7 +193,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
 
       const { stderr, code: exitCode } = output;
       if (
-        request.sandbox && exitCode !== 0 &&
+        sandboxed && exitCode !== 0 &&
         provider.refusedWithoutSandbox?.(output.stdout, stderr)
       ) {
         throw new Error(
@@ -239,6 +244,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
         ...(parsed.usage ? { usage: parsed.usage } : {}),
         ...(capacityStop ? { capacityStop: true } : {}),
         ...(stoppedBy ? { stoppedBy } : {}),
+        ...(parsed.commandsFailed ? { commandsFailed: true } : {}),
       };
     } catch (error) {
       span.setStatus({

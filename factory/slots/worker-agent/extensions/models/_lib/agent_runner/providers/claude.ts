@@ -46,12 +46,14 @@ function olderThan(version: string, minimum: string): boolean {
 }
 
 /**
- * Settings of the user and the project are left out, since they could open the
- * sandbox. A path in a permission rule is absolute when it starts with //.
+ * Settings of the user and the project are left out: they could open the
+ * sandbox, and can name programs that run outside it. A path in a permission
+ * rule is absolute when it starts with //.
  */
-function sandboxArgs(request: AgentRunRequest): string[] {
+function isolationArgs(request: AgentRunRequest): string[] {
   const git = request.gitDirs ?? [];
-  const settings = {
+  const sandboxed = request.sandbox === "required";
+  const sandbox = {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
@@ -63,8 +65,12 @@ function sandboxArgs(request: AgentRunRequest): string[] {
           : git,
       },
     },
+  };
+  const settings = {
+    ...(sandboxed ? sandbox : {}),
     permissions: {
-      allow: ["Bash"],
+      // Without a sandbox to hold them, commands need a rule of their own.
+      allow: sandboxed ? ["Bash"] : [],
       deny: request.readOnly
         ? ["Edit", "Write", "NotebookEdit"]
         : git.flatMap((path) => [`Edit(/${path})`, `Edit(/${path}/**)`]),
@@ -168,6 +174,7 @@ export const claudeProvider: AgentProvider = {
   defaultApiKeyEnvVar: "ANTHROPIC_API_KEY",
   supportsCliAuth: true,
   supportsResume: true,
+  readOnlyNeedsSandbox: false,
   writesFinalMessage: false,
   configSchema: ClaudeConfigSchema,
   supportsCostLimit: true,
@@ -302,7 +309,7 @@ export const claudeProvider: AgentProvider = {
     }
 
     if (request.sandbox) {
-      args.push(...sandboxArgs(request));
+      args.push(...isolationArgs(request));
     }
 
     if (config.allowedTools && config.allowedTools.length > 0) {
@@ -320,17 +327,6 @@ export const claudeProvider: AgentProvider = {
 
   apiKeyEnvName(_providerConfig: Record<string, unknown>): string {
     return "ANTHROPIC_API_KEY";
-  },
-
-  outputInstructions(outputPath: string): string {
-    return [
-      "After completing your analysis, you MUST write your result as JSON using tee.",
-      "Do NOT use the Write tool. Use this exact command:",
-      "",
-      `tee ${shellPath(outputPath)} <<'AGENT_RESULT_EOF'`,
-      "(your JSON here)",
-      "AGENT_RESULT_EOF",
-    ].join("\n");
   },
 
   parseOutput(stdout: string): ParsedAgentOutput {
@@ -449,11 +445,4 @@ function mainModel(byModel: Record<string, ModelUsage>): string | undefined {
     }
   }
   return main;
-}
-
-// Quotes a path for the tee command. On Windows the agent's shell is Git Bash,
-// which strips the backslashes from an unquoted C:\... path; forward slashes
-// work there and in Win32 alike.
-export function shellPath(path: string): string {
-  return `'${path.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`;
 }

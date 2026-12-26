@@ -17,7 +17,7 @@ import { endings, made, perform, started, tidy } from "./_lib/perform.ts";
 import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
 import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
 
-const VERSION = "2026.12.26.3";
+const VERSION = "2026.12.26.4";
 
 const worker = workerMethods({
   schema: SettingsSchema,
@@ -35,7 +35,7 @@ const worker = workerMethods({
 export const model = {
   type: "@swamp/factory/worker-agent",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.26.3",
+  version: "2026.12.26.4",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -85,6 +85,11 @@ export const model = {
     toVersion: "2026.12.26.3",
     description:
       "Only the description and the README change: the Start and the stage make the workspace with @swamp/factory/workspace-git",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.26.4",
+    description:
+      "Nothing changes here; the agent-runner code it comes with is newer. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

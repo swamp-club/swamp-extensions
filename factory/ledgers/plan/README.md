@@ -138,7 +138,7 @@ This is a stage's part for the last check, with `inputs.item` as the item:
       expectedFiles: { plan: "../../plans/${{ inputs.item }}.md" }
       model: claude-opus-5-6
       runner:
-        settings: { version: "2.1.222", auth: cli, provider: claude }
+        settings: { version: "2.1.358", auth: cli, provider: claude }
 - name: conform
   dependsOn:
     - { step: open-conformance, condition: { type: succeeded } }

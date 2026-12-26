@@ -25,12 +25,19 @@ On a machine where `claude` is signed in:
 ```bash
 swamp extension pull @swamp/agent-runner
 swamp behavior create @swamp/agent-runner reviewer \
-  --global-arg provider=claude --global-arg version=2.1.222 \
+  --global-arg provider=claude --global-arg version=2.1.358 \
   --global-arg auth=cli
 swamp behavior run reviewer run --input prompt="Say what this folder is for."
 ```
 
 The answer is the `output` of the record it prints, a `runResult`.
+
+**Use `run` without `sandbox` only in a folder you trust.** Claude then loads
+the settings of that folder and of the user, as it does when you start it there
+yourself. Hooks and MCP servers in them are programs, and Claude starts them on
+your machine, outside any sandbox, even when the agent may only read. With
+[`sandbox=required`](#run-unattended-sandbox-and-limits) none of them load.
+`review` never loads them, and Codex never does.
 
 ## Settings
 
@@ -62,7 +69,7 @@ swamp vault instead:
 ```bash
 swamp model create @swamp/agent-runner reviewer \
   --global-arg provider=claude \
-  --global-arg version=2.1.222 \
+  --global-arg version=2.1.358 \
   --global-arg 'apiKey=${{ vault.get("my-vault", "anthropic-api-key") }}'
 ```
 
@@ -72,7 +79,7 @@ If you need to use a non-standard env var name (e.g. your CI injects the key as
 ```bash
 swamp model create @swamp/agent-runner reviewer \
   --global-arg provider=claude \
-  --global-arg version=2.1.222 \
+  --global-arg version=2.1.358 \
   --global-arg apiKeyEnvVar=MY_CLAUDE_KEY
 ```
 
@@ -86,7 +93,7 @@ instead:
 ```bash
 swamp model create @swamp/agent-runner reviewer \
   --global-arg provider=claude \
-  --global-arg version=2.1.222 \
+  --global-arg version=2.1.358 \
   --global-arg auth=cli
 ```
 
@@ -110,7 +117,7 @@ own token command; see [Custom model provider](#custom-model-provider).
 ```bash
 swamp model create @swamp/agent-runner reviewer \
   --global-arg provider=claude \
-  --global-arg version=2.1.222 \
+  --global-arg version=2.1.358 \
   --global-arg defaultModel=claude-sonnet-4-6
 ```
 
@@ -161,6 +168,53 @@ swamp model method run reviewer review \
   }' \
   --json
 ```
+
+#### What a review runs in
+
+What you review may have been written by somebody you do not know, so `review`
+runs the agent only in its CLI's sandbox. It refuses, and saves no result, on a
+machine where the sandbox does not work:
+
+- **Claude** needs Claude Code 2.1.223 or later. An `allowedTools` that names an
+  editing tool is refused.
+- **On Linux,** Claude needs `bubblewrap` and `socat`, and Codex needs the
+  kernel to allow user namespaces.
+- **On Windows** there is no such sandbox, so `review` is refused there unless
+  you pass `sandbox=none`, described below.
+
+The agent loads no settings of the user or the project: no hooks, MCP servers,
+skills or `apiKeyHelper`. Do not count on a `CLAUDE.md` either, and put what the
+reviewer has to know in the prompt file. To sign in, use `auth=cli`, or an API
+key as in [Authentication](#authentication).
+
+Many containers lack what the sandbox needs. Install it if you can. If you
+cannot, pass `sandbox=none`:
+
+```bash
+swamp model method run reviewer review \
+  --input promptFile=prompts/review.md \
+  --input 'files:json=["src/auth.ts"]' \
+  --input sandbox=none \
+  --json
+```
+
+**With `none` the container is the only wall.** The agent can change and run
+anything in the container. Review a throwaway checkout, never the one your
+pipeline goes on to build or deploy. The agent can also reach the container's
+network and secrets, so never use `none` on your own machine.
+
+- **With Codex, `readOnly` is not enforced,** and the result says so:
+  `readOnly: "not enforced"`.
+- **With Claude,** `readOnly` still turns off its editing tools, but a command
+  that you allow in `allowedTools` can do anything.
+
+The settings of the user and the project are left out all the same. The result
+says `sandboxed: false`, and `sandboxed: true` after any other review.
+
+With Codex, a `pass` does not count when every command the agent ran has failed,
+since it then could not look at the files. The result is a `fail` with one
+critical finding that says so. Claude does not report failed commands, so there
+is no such check for it.
 
 ### Override the Model Per-Invocation
 
@@ -345,6 +399,9 @@ its parent. A sandbox still holds for those.
 
 ### Use in CI (Forgejo / GitHub Actions)
 
+A runner on Linux needs what the sandbox needs: see
+[what a review runs in](#what-a-review-runs-in).
+
 Set `ANTHROPIC_API_KEY` (or `CODEX_API_KEY`) as a CI secret. The extension reads
 it automatically — no global argument configuration for auth.
 
@@ -407,7 +464,8 @@ The `review` method writes a `reviewResult` resource with this structure:
       "suggestion": "Use parameterized queries"
     }
   ],
-  "highestSeverity": "critical"
+  "highestSeverity": "critical",
+  "sandboxed": true
 }
 ```
 
@@ -668,12 +726,11 @@ The registry has no Windows ARM64 platform, so `manifest.yaml` declares
 `windows-x86_64` only. The extension still detects Windows ARM64 at run time and
 downloads the ARM64 builds of both agents.
 
-On Windows the `claude` provider needs
-[Git for Windows](https://git-scm.com/downloads/win): Claude Code runs its shell
-tool through Git Bash, and the review instructions write the result with `tee`.
-If Git Bash is not on `PATH`, set `CLAUDE_CODE_GIT_BASH_PATH`; the extension
-forwards it to the agent. Without it, the review falls back to reading the
-result from the agent's output.
+On Windows only `run` without `sandbox` works, and `review` with `sandbox=none`:
+see [what a review runs in](#what-a-review-runs-in). The `claude` provider needs
+[Git for Windows](https://git-scm.com/downloads/win) there, since Claude Code
+runs its shell tool through Git Bash. If Git Bash is not on `PATH`, set
+`CLAUDE_CODE_GIT_BASH_PATH`; the extension forwards it to the agent.
 
 ## Methods
 
@@ -699,6 +756,7 @@ result from the agent's output.
 | `resumeSessionId`  | `run`           | Claude only: the session to continue.                                                                 |
 | `persistSession`   | `run`           | `false` keeps no session file.                                                                        |
 | `sandbox`          | `run`           | `required` refuses to run without the CLI's sandbox.                                                  |
+| `sandbox`          | `review`        | `required`, also without it, or `none`: see [what a review runs in](#what-a-review-runs-in).          |
 | `maxCostUsd`       | `run`           | Claude only: stop at this cost.                                                                       |
 | `timeLimitMinutes` | `run`           | Stop after this many minutes.                                                                         |
 

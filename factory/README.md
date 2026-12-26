@@ -649,7 +649,7 @@ swamp behavior run @swamp/factory/checker-lens open acme-42-security \
   --input verifier=security \
   --input prompt="Could this plan expose data to someone it should not?" \
   --input 'files:json=["plan.md"]' \
-  --input 'runner:json={"settings":{"version":"2.1.222","auth":"cli","provider":"claude"}}' \
+  --input 'runner:json={"settings":{"version":"2.1.358","auth":"cli","provider":"claude"}}' \
   --input model=claude-opus-5-6
 
 # Say which plan is current, and check it.

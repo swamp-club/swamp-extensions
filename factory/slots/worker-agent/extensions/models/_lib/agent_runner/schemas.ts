@@ -116,6 +116,15 @@ export const ReviewResultSchema = AgentReviewOutputSchema.extend({
   sessionId: SessionIdSchema,
   usage: AgentUsageSchema.optional(),
   capacityStop: CapacityStopSchema,
+  sandboxed: z.boolean().optional()
+    .describe(
+      "Whether the agent ran in its CLI's sandbox. Absent before 2026.12.26.1",
+    ),
+  readOnly: z.literal("not enforced").optional()
+    .describe(
+      "not enforced: the agent was asked to change nothing, and nothing kept " +
+        "it from doing so. Codex with sandbox none",
+    ),
 });
 
 export const ReviewProfileSchema = z.object({
@@ -159,6 +168,13 @@ export const ReviewArgsSchema = z.object({
     .describe("Provider-specific config (overrides profile if both given)"),
   workingDir: WorkingDirSchema.optional(),
   additionalDirs: AdditionalDirsSchema.optional(),
+  sandbox: z.enum(["required", "none"]).default("required")
+    .describe(
+      "required: the agent runs only in its CLI's sandbox, and the review is " +
+        "refused where there is none. none: without it, for a container " +
+        "that lacks what the sandbox needs and is then the only wall. " +
+        "Neither loads settings of the user or the project",
+    ),
 });
 
 export type ReviewArgs = z.infer<typeof ReviewArgsSchema>;

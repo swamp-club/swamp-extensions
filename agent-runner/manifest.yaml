@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-runner"
-version: "2026.12.25.1"
+version: "2026.12.26.1"
 license: "AGPL-3.0-or-later"
 description: |
   Runs a coding agent, Claude Code or Codex, on a prompt and returns a structured result.
@@ -16,7 +16,7 @@ description: |
   machine where the CLI is signed in. Create a runner with a provider and a
   version, then use one of its two methods:
   - `review`: reviews files or a diff, and gives a verdict, pass or fail, with
-    findings.
+    findings. It runs the agent only in its CLI's sandbox.
   - `run`: runs any prompt. It can demand an answer that fits a JSON Schema
     (`outputSchema`), continue a Claude session, and for unattended work
     insist on the CLI's sandbox (`sandbox: required`), a time limit

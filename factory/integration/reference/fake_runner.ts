@@ -67,6 +67,7 @@ export const model = {
         prompt: z.string(),
         readOnly: z.literal(true),
         persistSession: z.literal(false),
+        sandbox: z.literal("required"),
         workingDir: z.string(),
         outputSchema: z.record(z.string(), z.unknown()),
         model: z.string().optional(),
@@ -102,6 +103,7 @@ export const model = {
               ? await compared(plan, args.workingDir)
               : await Deno.readTextFile(answers!),
             exitCode: 0,
+            sandboxed: true,
             usage: { model: args.model ?? "default" },
           },
         );

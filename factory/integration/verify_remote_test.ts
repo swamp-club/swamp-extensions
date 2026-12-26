@@ -23,8 +23,8 @@ const ITEM = "demo-1";
 /** As from Europe to the west of America. */
 const ROUND_TRIP_MS = 165;
 
-/** Which steps of a run ended, and how long each took, in milliseconds. */
-async function stepsOf(repo: Repo): Promise<Map<string, number>> {
+/** Which steps of the last run ended. */
+async function stepsOf(repo: Repo): Promise<string[]> {
   const found = await repo.must(
     ...["workflow", "history", "search", "@swamp/factory/verify", "--json"],
   );
@@ -35,14 +35,27 @@ async function stepsOf(repo: Repo): Promise<Map<string, number>> {
     ),
   ) as {
     jobs: {
-      steps: { name: string; status: string; duration?: number }[];
+      steps: { name: string; status: string }[];
     }[];
   };
-  return new Map(
-    run.jobs.flatMap(({ steps }) => steps)
-      .filter(({ status }) => status !== "skipped")
-      .map(({ name, duration }) => [name, duration ?? 0]),
-  );
+  return run.jobs.flatMap(({ steps }) => steps)
+    .filter(({ status }) => status !== "skipped")
+    .map(({ name }) => name);
+}
+
+/** Each step that serve sent to a worker, in order, from serve's own log. */
+async function sentToWorker(repo: Repo): Promise<string[]> {
+  const steps: string[] = [];
+  for await (const { name } of Deno.readDir(repo.dir)) {
+    if (!/^serve-.*\.log$/.test(name)) continue;
+    const log = await Deno.readTextFile(join(repo.dir, name));
+    for (
+      const [, step] of log.matchAll(
+        /Dispatching .*\(step "([^"]+)"\) to worker "builder"/g,
+      )
+    ) steps.push(step);
+  }
+  return steps;
 }
 
 Deno.test("verify on a remote worker far away: only checks and repairs run there", () =>
@@ -107,22 +120,22 @@ Deno.test("verify on a remote worker far away: only checks and repairs run there
         assertEquals([result, why], ["pass", "1 passed"], output);
         return await stepsOf(repo);
       };
-      const repaired = await verify();
-      const names = [...repaired.keys()];
+      const names = await verify();
       assert(names.includes("repair-1"), names.join());
       assert(names.includes("outcome-2"), names.join());
       assert(!names.some((name) => name.endsWith("-3")), names.join());
 
       const passed = await verify();
-      assertEquals([...passed.keys()].sort(), [
+      assertEquals(passed.sort(), [
         ...[`check-${ITEM}-one`, "evidence", "findings", "look", "look-0"],
         ...["look-1", "outcome-1", "repairer", "result"],
       ]);
-      // Over there, each of them would take many round trips.
-      for (const [name, duration] of passed) {
-        if (name.startsWith("check-")) continue;
-        assert(duration < 5 * ROUND_TRIP_MS, `${name} took ${duration} ms`);
-      }
+      // Every other step only reads or writes notes, next to the repository.
+      const check = `check-${ITEM}-one`;
+      assertEquals(await sentToWorker(repo), [
+        ...[check, "repair-1", `recheck-1-${ITEM}-one`],
+        check,
+      ]);
     }, { roundTripMs: ROUND_TRIP_MS });
     const ran = (await Deno.readTextFile(places)).trim().split("\n");
     assertEquals(ran, Array(3).fill(join(repo.builder, ".cache")));

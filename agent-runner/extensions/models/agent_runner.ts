@@ -24,7 +24,7 @@ import type { AgentRunnerContext } from "./_lib/types.ts";
 /** Agent runner model — providers, review profiles, and execution methods. */
 export const model = {
   type: "@swamp/agent-runner",
-  version: "2026.12.25.1",
+  version: "2026.12.26.1",
 
   globalArguments: GlobalArgsSchema,
 
@@ -98,6 +98,12 @@ export const model = {
       toVersion: "2026.12.25.1",
       description:
         "Codex's download is compared with the checksum npm publishes, and fetched once more after the update",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.26.1",
+      description:
+        "review runs the agent only in its CLI's sandbox and without settings of the user or the project, unless sandbox is none, and records sandboxed. Claude needs 2.1.223 or later for it, Linux bubblewrap and socat, and Windows has none (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

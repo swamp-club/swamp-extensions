@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.26.2";
+const VERSION = "2026.12.26.3";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -222,6 +222,7 @@ const ResultSchema = z.object({
   exitCode: z.number(),
   usage: z.looseObject({ model: z.string().optional() }).optional(),
   capacityStop: z.boolean().optional(),
+  sandboxed: z.boolean().optional(),
 });
 
 /** What the agent must answer. Codex wants every field required. */
@@ -306,6 +307,17 @@ function answerFrom(output: string, settings: Settings): Answer {
   };
 }
 
+/** What to do about a runner that cannot do what the lens asks. */
+function hintFor(message: string): string {
+  if (/needs Claude Code \S+ or later/.test(message)) {
+    return ". Give this lens a newer version in runner.settings with repin, or change the runner you made";
+  }
+  if (/Unknown argument.*\bsandbox\b/.test(message)) {
+    return ". A runner must take sandbox: required, and run its agent in one";
+  }
+  return "";
+}
+
 async function review(
   context: LensContext,
   settings: Settings,
@@ -335,6 +347,9 @@ async function review(
         prompt: promptFor(settings, subject),
         readOnly: true,
         persistSession: false,
+        // What is reviewed may hold settings that start programs. In its
+        // sandbox the agent gets none of the project's.
+        sandbox: "required",
         workingDir: dir,
         outputSchema,
         ...(model ? { model } : {}),
@@ -342,12 +357,20 @@ async function review(
       },
     });
   const called = await (own ? callOwnRunner(context, settings, call) : call());
-  if (!called.ok) throw new Error(`"${runner}": ${called.error.message}`);
+  if (!called.ok) {
+    const { message } = called.error;
+    throw new Error(`"${runner}": ${message}${hintFor(message)}`);
+  }
   const result = called.resources
     .map(({ attributes }) => ResultSchema.safeParse(attributes))
     .find(({ success }) => success);
   if (!result?.success) throw new Error(`"${runner}" left no usable result`);
-  const { output, exitCode, usage, capacityStop } = result.data;
+  const { output, exitCode, usage, capacityStop, sandboxed } = result.data;
+  if (sandboxed !== true) {
+    throw new Error(
+      `"${runner}" does not say that its agent ran in a sandbox, so its answer does not count`,
+    );
+  }
   if (capacityStop) {
     throw new Error(
       `"${runner}" stopped at a usage or rate limit; try again later`,
@@ -370,7 +393,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.26.2",
+  version: "2026.12.26.3",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -430,6 +453,11 @@ export const model = {
     toVersion: "2026.12.26.2",
     description:
       "A check of a commit refuses without a cache folder that only the user can write to: set XDG_CACHE_HOME. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.26.3",
+    description:
+      "The agent always runs in its CLI's sandbox, without the project's own settings. Claude must be 2.1.223 or later: repin a lens that names an older one. A runner of your own must take sandbox and say sandboxed",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
