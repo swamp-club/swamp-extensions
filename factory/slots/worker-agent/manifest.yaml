@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/worker-agent"
-version: "2026.12.26.2"
+version: "2026.12.26.3"
 license: "AGPL-3.0-or-later"
 description: |
   Has a coding agent, Claude Code or Codex, carry out an approved plan as one commit.
@@ -14,9 +14,10 @@ description: |
 
   What it needs: an open `@swamp/factory/item` with `@swamp/factory/plan` and
   `@swamp/factory/evidence` ledgers, a `@swamp/factory/lease` that is held,
-  and a clone of your repository for this item alone. Also an API key, or a
-  signed-in `claude` or `codex`. Create one per item, such as
-  `acme-42-worker`, then run `work` with the plan as subject.
+  and a clone of your repository for this item alone, which
+  `@swamp/factory/workspace-git` makes. Also an API key, or a signed-in
+  `claude` or `codex`. Create one per item, such as `acme-42-worker`, then run
+  `work` with the plan as subject.
 
   Main settings, all required:
   - `lease`: the lease on the workspace.
@@ -31,8 +32,9 @@ description: |
   `work` with the changed files, the attempts and their cost. A failed attempt
   leaves evidence with the reason.
 
-  Limits: it never pushes. It does not run on Windows. Codex cannot stop at a
-  cost. On an S3 or GCS datastore, run it through `swamp serve`.
+  Limits: it never pushes, which `@swamp/factory/workspace-git` does. It does
+  not run on Windows. Codex cannot stop at a cost. On an S3 or GCS datastore,
+  run it through `swamp serve`.
 
   After a pull, `swamp behavior type describe @swamp/factory/worker-agent`
   lists every method, argument and setting. To build a factory, start with the

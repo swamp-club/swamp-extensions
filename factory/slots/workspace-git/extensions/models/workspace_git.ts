@@ -1,0 +1,65 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { clones } from "./_lib/repository.ts";
+import { SettingsSchema } from "./_lib/settings.ts";
+import {
+  workspaceFiles,
+  workspaceMethods,
+  workspaceResources,
+} from "./_lib/factory_slot/workspace.ts";
+
+const workspace = workspaceMethods(clones);
+
+/** An item's own clone, on whatever machine works on it. */
+export const model = {
+  type: "@swamp/factory/workspace-git",
+  version: "2026.12.25.1",
+  globalArguments: SettingsSchema,
+  resources: workspaceResources,
+  files: workspaceFiles,
+  checks: workspace.checks,
+  methods: {
+    // The registry reads descriptions only where they are written out here.
+    open: {
+      ...workspace.open,
+      description: "Save the settings, without making a workspace",
+    },
+    prepare: {
+      ...workspace.prepare,
+      description:
+        "Make the leased workspace on this machine, from the base or from what was saved, or keep the one that is there",
+    },
+    save: {
+      ...workspace.save,
+      description:
+        "Put the work in the leased workspace into swamp, so that it outlives this machine",
+    },
+    push: {
+      ...workspace.push,
+      description:
+        "Put the item's saved commit on its branch at the remote, from any machine, and record that as evidence",
+    },
+    tidy: {
+      ...workspace.tidy,
+      description:
+        "Remove the workspace, once nothing is in it that was not saved",
+    },
+    repin: {
+      ...workspace.repin,
+      description: "Change the settings. Nothing done before changes",
+    },
+  },
+};

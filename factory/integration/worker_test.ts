@@ -21,18 +21,21 @@ import {
   placeAgent,
   startsOf,
 } from "../slots/worker-agent/testing/stand_in.ts";
+import { join } from "@std/path";
 import {
+  atForge,
   gitIn,
   openItem,
   readmeStage,
   readyToWork,
+  there,
   withRepo,
   workOn,
 } from "./worker/set_up.ts";
 
 Deno.test("the README's stage carries out a plan, checks the commit and gives the workspace back", async () => {
-  const stage = await readmeStage();
   await withRepo(async (repo) => {
+    const stage = await readmeStage(join(repo.dir, "forge"));
     await repo.workflow("stage", stage);
     const run = (item: string) =>
       repo.swamp("workflow", "run", "stage", "--input", `item=${item}`);
@@ -58,13 +61,8 @@ Deno.test("the README's stage carries out a plan, checks the commit and gives th
           settings: { requiredEvidence: { plan: [], commit: ["work"] } },
         },
       );
-      await Deno.writeTextFile(
-        `${opened.checkout}/test.sh`,
-        "test -f src/new\n",
-      );
-      await gitIn(opened.checkout, "add", ".");
-      await gitIn(opened.checkout, "commit", "-qm", "test", "--no-gpg-sign");
-      return opened;
+      const test = "test -f src/new\n";
+      return { ...opened, ...await atForge(repo, item, opened.checkout, test) };
     };
 
     await placeAgent(repo.dir, `mkdir src; echo n >src/new; ${DONE}`);
@@ -83,15 +81,27 @@ Deno.test("the README's stage carries out a plan, checks the commit and gives th
     // The agent fails: the stage does, and the workspace is free all the same.
     await placeAgent(repo.dir, FAILED);
     const other = await set("acme-43");
-    const before = await gitIn(other.checkout, "rev-parse", "HEAD");
     const second = await run("acme-43");
     assertEquals(second.ok, false);
     assertStringIncludes(second.output, "The work was not done");
-    assertEquals(await gitIn(other.checkout, "rev-parse", "HEAD"), before);
+    assertEquals(
+      await gitIn(other.checkout, "rev-parse", "HEAD"),
+      other.base,
+    );
     const spent = (await workOn(repo, "acme-43", "plan"))?.spent;
     assertEquals(spent, { costUsd: COST, unknown: 0 });
     assertEquals(await cause("acme-43"), "released");
     await repo.run("acme-43-worker", "tidy");
+    await repo.run("acme-43-workspace", "tidy");
+    assertEquals(await there(other.checkout), false);
+
+    // A workspace that cannot be made keeps nobody waiting either.
+    const third = await set("acme-44");
+    await Deno.remove(third.remote, { recursive: true });
+    const failed = await run("acme-44");
+    assertEquals(failed.ok, false);
+    assertStringIncludes(failed.output, "git ls-remote failed");
+    assertEquals(await cause("acme-44"), "released");
   });
 });
 

@@ -48,15 +48,38 @@ export const withRepo = async (
   await withFolder((dir) => Repo.in(dir, test, files, datastore));
 };
 
-/** The README's stage, with the CLI version of the stand-in. */
-export async function readmeStage(): Promise<string> {
+/**
+ * The README's stage, with the CLI version of the stand-in. Each item has its
+ * repository in this folder.
+ */
+export async function readmeStage(forge: string): Promise<string> {
   const readme = await Deno.readTextFile(
     join(FACTORY, "slots/worker-agent/README.md"),
   );
   const stage = readme.match(/^```yaml\n(inputs:[\s\S]*?)^```$/m)![1];
   const changed = stage.replace('version: "2.1.357"', `version: "${VERSION}"`);
   assert(changed !== stage, "The stage names no CLI version");
-  return changed;
+  const address = "git@example.com:acme/shop.git";
+  assert(changed.includes(address), "The stage names no repository");
+  return changed.replace(address, `${forge}/\${{ inputs.item }}.git`);
+}
+
+/** Puts an item's checkout at its forge, with this test, and nowhere else. */
+export async function atForge(
+  repo: Repo,
+  item: string,
+  checkout: string,
+  test: string,
+): Promise<{ remote: string; base: string }> {
+  await Deno.writeTextFile(`${checkout}/test.sh`, test);
+  await gitIn(checkout, "add", ".");
+  await gitIn(checkout, "commit", "-qm", "test", "--no-gpg-sign");
+  await gitIn(checkout, "branch", "-M", "main");
+  const base = await gitIn(checkout, "rev-parse", "HEAD");
+  const remote = join(repo.dir, "forge", `${item}.git`);
+  await gitIn(repo.dir, "clone", "-q", "--bare", checkout, remote);
+  await Deno.remove(checkout, { recursive: true });
+  return { remote, base };
 }
 
 /** An open item with a plan and its ledgers, and a checkout. */

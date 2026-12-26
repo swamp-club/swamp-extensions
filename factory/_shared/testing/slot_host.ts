@@ -84,7 +84,7 @@ export class SlotHost {
     const deleted = new Set<string>();
     const result = await method.execute(
       method.arguments.parse(args) as never,
-      heldToKind(method, {
+      this.adapted(heldToKind(method, {
         globalArgs: model.globalArguments.parse(this.settings),
         definition: { name: this.name },
         createCelEnvironment: () =>
@@ -138,9 +138,14 @@ export class SlotHost {
             ? this.#answers.withoutValues(called, result)
             : result;
         },
-      }) as never,
+      })) as never,
     );
     assertKept(result, written, deleted);
+  }
+
+  /** For a slot whose fillers use more of swamp than the others do. */
+  protected adapted<C extends object>(context: C): C {
+    return context;
   }
 
   /** What its last run recorded. */

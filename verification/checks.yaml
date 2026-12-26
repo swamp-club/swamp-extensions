@@ -68,7 +68,7 @@ groups:
         vars:
           check: .
           paths: .
-          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=git --allow-sys=uid
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=git --allow-sys=hostname,uid
         commands:
           fmt: deno fmt --check . ../README.md
           drift: deno task generate:check
@@ -79,69 +79,116 @@ groups:
           paths: .
           testFlags: --allow-read --allow-env
       - dir: factory/ledgers/findings
-        triggers: [factory/ledgers/findings/, factory/_shared/, factory/ledgers/item/]
+        triggers: [
+          factory/ledgers/findings/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
       - dir: factory/ledgers/evidence
-        triggers: [factory/ledgers/evidence/, factory/_shared/, factory/ledgers/item/]
+        triggers: [
+          factory/ledgers/evidence/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
       - dir: factory/ledgers/decision
-        triggers: [factory/ledgers/decision/, factory/_shared/, factory/ledgers/item/]
+        triggers: [
+          factory/ledgers/decision/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
       - dir: factory/ledgers/plan
-        triggers: [factory/ledgers/plan/, factory/_shared/, factory/ledgers/item/]
+        triggers: [
+          factory/ledgers/plan/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-write --allow-env
       - dir: factory/ledgers/lease
-        triggers: [factory/ledgers/lease/, factory/_shared/, factory/ledgers/item/]
+        triggers: [
+          factory/ledgers/lease/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
       - dir: factory/ledgers/signals
-        triggers: [factory/ledgers/signals/, factory/_shared/, factory/ledgers/item/]
+        triggers: [
+          factory/ledgers/signals/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
       - dir: factory/ledgers/outputs
-        triggers: [factory/ledgers/outputs/, factory/_shared/, factory/ledgers/item/]
+        triggers: [
+          factory/ledgers/outputs/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
       # Its tests answer it from a server on this machine.
       - dir: factory/slots/output-http
-        triggers: [factory/slots/output-http/, factory/_shared/, factory/ledgers/item/, factory/ledgers/outputs/]
+        triggers: [
+          factory/slots/output-http/,
+          factory/_shared/,
+          factory/ledgers/item/,
+          factory/ledgers/outputs/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env --allow-net=127.0.0.1
       - dir: factory/slots/source-payload
-        triggers: [factory/slots/source-payload/, factory/_shared/, factory/ledgers/item/]
+        triggers: [
+          factory/slots/source-payload/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
       - dir: factory/slots/decider-rules
-        triggers: [factory/slots/decider-rules/, factory/_shared/, factory/ledgers/]
+        triggers: [
+          factory/slots/decider-rules/,
+          factory/_shared/,
+          factory/ledgers/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
       # Its stand-in for an AI is held to typesafe-ai's own schemas.
       - dir: factory/slots/decider-method
-        triggers: [factory/slots/decider-method/, factory/_shared/, factory/ledgers/, typesafe-ai/, agent-runner/]
+        triggers: [
+          factory/slots/decider-method/,
+          factory/_shared/,
+          factory/ledgers/,
+          typesafe-ai/,
+          agent-runner/,
+        ]
         vars:
           check: .
           paths: .
@@ -149,7 +196,11 @@ groups:
       # Its tests run small local programs through the checker, so --allow-run
       # cannot name them all.
       - dir: factory/slots/checker-command
-        triggers: [factory/slots/checker-command/, factory/_shared/, factory/ledgers/]
+        triggers: [
+          factory/slots/checker-command/,
+          factory/_shared/,
+          factory/ledgers/,
+        ]
         vars:
           check: .
           paths: .
@@ -157,7 +208,12 @@ groups:
       # Its fake runner is held to agent-runner's own schemas. git is for the
       # repository checker@1 makes.
       - dir: factory/slots/checker-lens
-        triggers: [factory/slots/checker-lens/, factory/_shared/, factory/ledgers/, agent-runner/]
+        triggers: [
+          factory/slots/checker-lens/,
+          factory/_shared/,
+          factory/ledgers/,
+          agent-runner/,
+        ]
         vars:
           check: .
           paths: .
@@ -165,11 +221,27 @@ groups:
       # Its stand-in for the agent's CLI is a shell script, started the way the
       # real one is, so --allow-run cannot name all that runs.
       - dir: factory/slots/worker-agent
-        triggers: [factory/slots/worker-agent/, factory/_shared/, factory/ledgers/, agent-runner/]
+        triggers: [
+          factory/slots/worker-agent/,
+          factory/_shared/,
+          factory/ledgers/,
+          agent-runner/,
+        ]
         vars:
           check: .
           paths: .
           testFlags: --parallel --allow-read --allow-write --allow-env --allow-run --allow-sys=uid
+      # Its git server for a test is git's own, answered on this machine.
+      - dir: factory/slots/workspace-git
+        triggers: [
+          factory/slots/workspace-git/,
+          factory/_shared/,
+          factory/ledgers/,
+        ]
+        vars:
+          check: .
+          paths: .
+          testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=git --allow-sys=hostname,uid --allow-net=127.0.0.1
       # Workflows only: its one test has the installed swamp validate them.
       - dir: factory/workflows
         triggers: [factory/workflows/, factory/integration/harness.ts]

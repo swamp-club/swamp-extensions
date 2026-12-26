@@ -68,6 +68,7 @@ const SLOT_FILES: Readonly<Record<string, readonly string[]>> = {
   output: ["expressions.ts", "output.ts"],
   source: ["expressions.ts", "source.ts"],
   worker: ["git_view.ts", "own_folder.ts", "worker.ts"],
+  workspace: ["own_folder.ts", "workspace.ts"],
 };
 
 /** The folders whose children are extensions; `workflows` is one itself. */

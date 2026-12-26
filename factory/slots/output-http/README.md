@@ -198,6 +198,127 @@ text: { escape: '\*_~`|<>[]()#-@:', longest: 500 }
 The small last line of each message is its marker, which `find` looks for. It
 checks the author, since anybody could copy the line.
 
+### A pull request
+
+For a branch that is already at the forge, as
+[`workspace-git`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/workspace-git/README.md)
+delivers it. The outputs ledger's settings say what to show, and wait for the
+push:
+
+```yaml
+# pull-request-purpose
+purposes:
+  pull_request:
+    output: { type: "@swamp/factory/output-http", name: forge }
+    when: '"delivered" in notes.evidence_commit.kinds'
+    content: {
+      title: item.title,
+      item: item.name,
+      head: item.name,
+      base: '"main"',
+    }
+```
+
+`head` is the item's name, which is the branch unless you set another. These are
+the settings of `forge` for GitHub. Put in your own `acme` and `shop`. The token
+needs to read and write pull requests of that one repository, and nothing else:
+
+```yaml
+# pull-request-github
+hosts: [api.github.com]
+secrets:
+  token: ${{ vault.get(ops, forge-token) }}
+create:
+  method: POST
+  url: '"https://api.github.com/repos/acme/shop/pulls"'
+  headers: { Authorization: '"Bearer " + secrets.token' }
+  body: |
+    {
+      "title": content.title,
+      "head": content.head,
+      "base": content.base,
+      "body": "Made for `" + content.item + "`.\n\n<!-- " + marker + " -->"
+    }
+update:
+  method: PATCH
+  url: '"https://api.github.com/repos/acme/shop/pulls/" + id'
+  headers: { Authorization: '"Bearer " + secrets.token' }
+  body: '{"title": content.title}'
+find:
+  method: GET
+  url: '"https://api.github.com/repos/acme/shop/pulls?state=all&head=acme:" + content.head'
+  headers: { Authorization: '"Bearer " + secrets.token' }
+  found: |
+    body.exists(p, p.body != null && p.body.contains(marker))
+      ? body.filter(p, p.body != null && p.body.contains(marker))[0].number
+      : null
+read:
+  method: GET
+  url: '"https://api.github.com/repos/acme/shop/pulls/" + id'
+  headers: { Authorization: '"Bearer " + secrets.token' }
+  same: body.title == content.title
+id: body.number
+gone: "false"
+reason: body.message
+text: { escape: "", longest: 200 }
+```
+
+For Forgejo:
+
+```yaml
+# pull-request-forgejo
+hosts: [git.example.com]
+secrets:
+  token: ${{ vault.get(ops, forge-token) }}
+create:
+  method: POST
+  url: '"https://git.example.com/api/v1/repos/acme/shop/pulls"'
+  headers: { Authorization: '"token " + secrets.token' }
+  body: |
+    {
+      "title": content.title,
+      "head": content.head,
+      "base": content.base,
+      "body": "Made for `" + content.item + "`.\n\n<!-- " + marker + " -->"
+    }
+update:
+  method: PATCH
+  url: '"https://git.example.com/api/v1/repos/acme/shop/pulls/" + id'
+  headers: { Authorization: '"token " + secrets.token' }
+  body: '{"title": content.title}'
+find:
+  method: GET
+  url: '"https://git.example.com/api/v1/repos/acme/shop/pulls?state=all&limit=50&head=" + content.head'
+  headers: { Authorization: '"token " + secrets.token' }
+  found: |
+    body.exists(p, p.body.contains(marker))
+      ? body.filter(p, p.body.contains(marker))[0].number
+      : null
+read:
+  method: GET
+  url: '"https://git.example.com/api/v1/repos/acme/shop/pulls/" + id'
+  headers: { Authorization: '"token " + secrets.token' }
+  same: body.title == content.title
+id: body.number
+gone: "false"
+reason: body.message
+text: { escape: "", longest: 200 }
+```
+
+- **The forge itself adds later commits** to the pull request when they are
+  pushed. An update only changes the title.
+- **`gone` is never true:** no forge deletes a pull request, so a 404 means that
+  something else is wrong, such as a token's rights. A person looks then.
+- **It finds its own by the marker** in the text, which readers don't see. Leave
+  that line in. An older Forgejo takes no branch to look for, and gives the
+  newest 50.
+- **If somebody already opened one for the branch,** the forge refuses another.
+  The purpose is `stuck`, and you give it that one's number with
+  [`retry`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md#when-it-is-stuck).
+- **It doesn't merge,** and a merge does not tell the factory. A webhook can,
+  through a
+  [source](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/source-payload/README.md).
+
 ## When an attempt was cut off
 
 A process can be killed, or a connection can break, after the target made the

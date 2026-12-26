@@ -82,12 +82,13 @@ export async function filesInReadme(
   );
 }
 
-/** Waits until `done`, and fails after a minute and a half. */
+/** Waits until `done`, and fails after a minute and a half, or `seconds`. */
 export async function until(
   what: string,
   done: () => boolean | Promise<boolean>,
+  seconds = 90,
 ): Promise<void> {
-  const end = Date.now() + 90_000;
+  const end = Date.now() + seconds * 1_000;
   while (!await done()) {
     if (Date.now() > end) throw new Error(`Timed out: ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -225,6 +226,7 @@ export class Repo {
         "slots/source-payload",
         "slots/output-http",
         "slots/worker-agent",
+        "slots/workspace-git",
         "workflows",
       ]
     ) {
@@ -525,8 +527,48 @@ export class Repo {
   }
 
   /**
+   * Starts a server without sign-in and waits until it is ready. It picks a
+   * free port itself: one picked here could be taken before it listens. It is
+   * not ready while its datastore does not answer, so this waits that out.
+   */
+  async #startServe(
+    started: (process: Deno.ChildProcess) => void,
+  ): Promise<{ process: Deno.ChildProcess; port: number }> {
+    const log = join(this.dir, `serve-${crypto.randomUUID()}.log`);
+    const process = this.startInto(
+      log,
+      ...["serve", "--port", "0", "--auth-mode", "none"],
+    );
+    started(process);
+    let ended: Deno.CommandStatus | undefined;
+    process.status.then((status) => ended = status);
+    let port = 0;
+    try {
+      await until("serve is ready", async () => {
+        if (ended) throw new Error(`serve ended with ${ended.code}`);
+        const said = await Deno.readTextFile(log);
+        port = Number(
+          said.match(/listening on "ws:\/\/[^"]*:(\d+)"/)?.[1] ?? 0,
+        );
+        return port > 0 &&
+          await fetch(`http://127.0.0.1:${port}/ready`).then(
+            async (response) => {
+              await response.body?.cancel();
+              return response.ok;
+            },
+            () => false,
+          );
+      }, 300);
+    } catch (error) {
+      const said = (await Deno.readTextFile(log)).slice(-8_000);
+      throw new Error(`${(error as Error).message}. It said:\n${said}`);
+    }
+    return { process, port };
+  }
+
+  /**
    * Runs `test` against a server without sign-in, which `restart` kills the
-   * hard way before starting another on the same port. `client` runs swamp
+   * hard way before starting another, on a port of its own. `client` runs swamp
    * through it without waiting.
    */
   async crashing(
@@ -537,39 +579,22 @@ export class Repo {
       },
     ) => Promise<void>,
   ): Promise<void> {
-    const free = Deno.listen({ hostname: "127.0.0.1", port: 0 });
-    const { port } = free.addr;
-    free.close();
-    const serve = async () => {
-      const server = this.start(
-        ...["serve", "--port", String(port), "--auth-mode", "none"],
-      );
-      started.push(server);
-      await until(
-        "serve is ready",
-        () =>
-          fetch(`http://127.0.0.1:${port}/ready`).then(async (response) => {
-            await response.body?.cancel();
-            return response.ok;
-          }, () => false),
-      );
-      return server;
-    };
     const started: Deno.ChildProcess[] = [];
     try {
+      const serve = () => this.#startServe((process) => started.push(process));
       let server = await serve();
       await test({
         client: (...args) => {
           const client = this.start(
             ...args,
-            ...["--server", `ws://127.0.0.1:${port}`],
+            ...["--server", `ws://127.0.0.1:${server.port}`],
           );
           started.push(client);
           return client;
         },
         restart: async (between) => {
-          server.kill("SIGKILL");
-          await server.status;
+          server.process.kill("SIGKILL");
+          await server.process.status;
           await between?.();
           server = await serve();
         },
@@ -590,7 +615,8 @@ export class Repo {
    * Serves the repo without sign-in and connects a worker with this label to
    * it, on this machine. `run` runs swamp through the server. What the worker
    * and serve send each other takes `roundTripMs`, and goes through `line`.
-   * `restart` kills serve and starts another.
+   * `restart` kills serve and starts another. `connect` adds a worker of that
+   * name, on a machine of that name, and returns what kills it.
    */
   async withRemote(
     label: string,
@@ -598,62 +624,71 @@ export class Repo {
       run: (...args: string[]) => Promise<Result>,
       line: Line,
       restart: () => Promise<void>,
+      connect: (name: string, label: string) => Promise<() => Promise<void>>,
     ) => Promise<void>,
     { roundTripMs = 0 } = {},
   ): Promise<void> {
-    const free = Deno.listen({ hostname: "127.0.0.1", port: 0 });
-    const { port } = free.addr;
-    free.close();
-    const url = `ws://127.0.0.1:${port}`;
-    const line = new Line(port, roundTripMs);
-    const serve = () =>
-      this.start("serve", "--port", String(port), "--auth-mode", "none");
-    const started = [serve()];
-    let hasEnded = false;
-    let connect = () => {};
-    const isReady = () =>
-      fetch(`http://127.0.0.1:${port}/ready`).then(async (response) => {
-        await response.body?.cancel();
-        return response.ok;
-      }, () => false);
-    const isThere = async () =>
-      (await this.must("worker", "list", "--server", url, "--json"))
-        .includes("builder");
+    const started: Deno.ChildProcess[] = [];
+    const line = new Line(roundTripMs);
+    let server: Deno.ChildProcess;
+    const serve = async () => {
+      const { process, port } = await this.#startServe((process) =>
+        started.push(process)
+      );
+      server = process;
+      line.port = port;
+    };
+    const direct = () => ["--server", `ws://127.0.0.1:${line.port}`];
+    const isThere = async (name = "builder") =>
+      (await this.must("worker", "list", ...direct(), "--json"))
+        .includes(name);
+    /** What starts a worker that has ended, by name. */
+    const again = new Map<string, () => void>();
+    const connect = async (name: string, label: string) => {
+      const minted = await this.must(
+        ...["worker", "token", "create", name, "--duration", "1h"],
+        ...[...direct(), "--json"],
+      );
+      const token = minted.match(new RegExp(`${name}\\.[\\w-]+`))?.[0];
+      if (!token) throw new Error("No token for the worker");
+      let worker: Deno.ChildProcess;
+      const start = () => {
+        worker = this.#startOn(join(this.dir, name), [
+          ...["worker", "connect", line.url, "--token", token],
+          ...["--label", label],
+          ...["--cache-dir", join(this.dir, `remote-${name}`)],
+        ]);
+        started.push(worker);
+        const { status } = worker;
+        again.delete(name);
+        status.then(() => again.set(name, start));
+      };
+      start();
+      await until("the worker is there", () => isThere(name));
+      return async () => {
+        worker.kill("SIGKILL");
+        await worker.status;
+      };
+    };
     /** Kills serve as a crash would, and has the worker come back to a new one. */
     const restart = async () => {
-      started[0].kill("SIGKILL");
-      await started[0].status;
-      started[0] = serve();
-      await until("serve is ready again", isReady);
+      server.kill("SIGKILL");
+      await server.status;
+      await serve();
       await until("the worker is back", async () => {
         // It gives up after a few seconds, and a service manager starts it again.
-        if (hasEnded) connect();
+        again.get("builder")?.();
         return await isThere();
       });
     };
     try {
-      await until("serve is ready", isReady);
-      const minted = await this.must(
-        ...["worker", "token", "create", "builder", "--duration", "1h"],
-        ...["--server", url, "--json"],
-      );
-      const token = minted.match(/builder\.[\w-]+/)?.[0];
-      if (!token) throw new Error("No token for the worker");
-      connect = () => {
-        const worker = this.#startOn(this.builder, [
-          ...["worker", "connect", line.url, "--token", token],
-          ...["--label", label, "--cache-dir", join(this.dir, "remote")],
-        ]);
-        hasEnded = false;
-        worker.status.then(() => hasEnded = true);
-        started[1] = worker;
-      };
-      connect();
-      await until("the worker is there", isThere);
+      await serve();
+      await connect("builder", label);
       await test(
-        (...args) => this.swamp(...args, "--server", url),
+        (...args) => this.swamp(...args, ...direct()),
         line,
         restart,
+        connect,
       );
     } finally {
       line.end();
@@ -700,7 +735,10 @@ export class Line {
   readonly #open = new Set<Deno.TcpConn>();
   #down = false;
 
-  constructor(readonly port: number, readonly roundTripMs: number) {
+  /** Where new connections go: a server that starts again has another. */
+  port = 0;
+
+  constructor(readonly roundTripMs: number) {
     this.#accept();
   }
 

@@ -13,13 +13,14 @@ one your team actually runs.
 
 > **Status.** Ready: the **item**, **signals**, **plan**, **findings**,
 > **evidence**, **decision**, **lease** and **outputs** ledgers; the **source**
-> slot for any webhook; the **worker** slot with a coding agent; the **checker**
-> slot with a command and an AI reviewer; the **decider** slot with your own
-> rules or any behavior you have; the **output** slot for any HTTP API; and the
-> **verify** workflow. So are the `ledger@1`, `source@1`, `worker@1`,
-> `repair@1`, `checker@1`, `decider@1`, `output@1` and `process@1` suites. Every
-> other `@swamp/factory/...` named below is planned, and this page changes as
-> each one lands.
+> slot for any webhook; the **workspace** slot with git clones on any machine;
+> the **worker** slot with a coding agent; the **checker** slot with a command
+> and an AI reviewer; the **decider** slot with your own rules or any behavior
+> you have; the **output** slot for any HTTP API; and the **verify** workflow.
+> So are the `ledger@1`, `source@1`, `workspace@1`, `worker@1`, `repair@1`,
+> `checker@1`, `decider@1`, `output@1` and `process@1` suites. Every other
+> `@swamp/factory/...` named below is planned, and this page changes as each one
+> lands.
 
 ## Contents
 
@@ -57,6 +58,7 @@ Codex, a linter for your own tests), nothing else has to change.
 | Slot (the job)                | writes into | Ledger (the score) |
 | ----------------------------- | ----------- | ------------------ |
 | source: bring work in         | →           | signals, item      |
+| workspace: a place to work    | →           | evidence           |
 | worker: do the work           | →           | plan, evidence     |
 | checker: check it             | →           | findings, evidence |
 | decider: choose automatically | →           | decision           |
@@ -189,6 +191,7 @@ secret:
 | `checker-command` | In a variable that `env` names.                                                   |
 | `checker-lens`    | In a runner you make, or in the variable that `apiKeyEnvVar` names.               |
 | `decider-method`  | In a behavior you make.                                                           |
+| `workspace-git`   | Nowhere: git signs in as it does on the machine.                                  |
 | `worker-agent`    | For `setup` only, in a file its tools read under `HOME`.                          |
 | `source-payload`  | Nowhere: let `swamp serve` verify the sender's signature.                         |
 | `decider-rules`   | Nowhere: what a rule compares is saved in the clear.                              |
@@ -220,6 +223,7 @@ the method and passes the slot's conformance suite can fill it.
 | Slot          | Contract      | Fillers in this folder                   | Other fillers that fit                           |
 | ------------- | ------------- | ---------------------------------------- | ------------------------------------------------ |
 | **source**    | `source@1`    | any webhook's payload, by settings       | GitHub issues, Linear, Jira, schedules           |
+| **workspace** | `workspace@1` | git clones, on any machine               | git worktrees, a machine made for the item       |
 | **worker**    | `worker@1`    | coding agent (Claude Code, Codex)        | scripts, HTTP calls, runbooks                    |
 | **checker**   | `checker@1`   | command (tests, lint), LLM lens reviewer | scanners, policy checks, community review lenses |
 | **decider**   | `decider@1`   | CEL rules, any behavior's method         | Jev, any classifier, both through a method       |
@@ -269,6 +273,35 @@ To write your own, give a behavior an `open` method that saves its settings, a
 `assertSourceConformance` in `_shared/testing/` (`source@1`) checks all of it,
 also with the source killed before each of its writes. In this folder, `takeIn`
 in `_shared/slot_lib/` does everything but read the payload.
+
+### Workspaces
+
+One is ready: [`workspace-git`](slots/workspace-git/README.md) makes an item's
+own clone on whatever machine works on it, saves the commit in swamp, and pushes
+it from any machine that may.
+
+To write your own, give a behavior an `open` method that saves its settings, a
+`repin` method that changes them, and these:
+
+1. `prepare` takes the `subject` of the item's current plan, whose lease it
+   holds, and makes the workspace in the folder that the lease names. One that
+   it made before stays exactly as it is. It refuses a folder it did not make.
+2. `save` puts all commits into swamp, with what a worker keeps under
+   `refs/factory/`. It never saves a part.
+3. On another machine `prepare` makes the workspace from the last save, with
+   everything that was in it. When something may be only on the first machine it
+   refuses, and names that machine. `abandon`, with the id that the refusal
+   says, is a person's way on.
+4. `push` takes the item's current `commit`, once it is saved and `pushWhen`
+   allows it. It never removes anybody's commit at the remote. It records
+   evidence of kind `delivered` on that commit, as a receipt for its own record.
+5. `tidy` removes the workspace, never one with something that was not saved.
+6. Each can be killed anywhere and run again, also when swamp lost what the
+   killed run had saved.
+
+`assertWorkspaceConformance` in `_shared/testing/` (`workspace@1`) checks all of
+it, with each method killed before each of its writes. In this folder,
+`workspaceMethods` in `_shared/slot_lib/` does everything but the git.
 
 ### Workers
 
@@ -432,6 +465,7 @@ repository, only an empty folder for each step:
 | Ledgers, deciders, outputs, source | Yes. A plan ledger whose settings name a `file` refuses `write`, `export` and `repin`.               |
 | `checker-command`                  | With an absolute `workingDir`. It and `expectedFiles` are on the worker's machine.                   |
 | `checker-lens`                     | No. Its agent would run where the repository is and read other files, so it ends as an error.        |
+| `workspace-git`                    | Yes. It makes the workspace there, and `save` brings the commit back.                                |
 | `worker-agent`                     | With a workspace on that machine. See its [README](slots/worker-agent/README.md#on-another-machine). |
 
 - **Give each such step `writes: true`.** Without it swamp could run the step
@@ -971,9 +1005,10 @@ factory/
   `integration/` checks that notes and ledgers agree under load. It is off by
   default because it takes minutes.
 - A new ledger passes `ledger@1`, a checker `checker@1`, a decider `decider@1`,
-  a source `source@1`, a worker `worker@1` and, if it repairs, `repair@1`, and a
-  factory's process `process@1`. They are in `_shared/testing/` and will move to
-  `@swamp-club/swamp-testing`, so you can run them on your own extensions too.
+  a source `source@1`, a workspace `workspace@1`, a worker `worker@1` and, if it
+  repairs, `repair@1`, and a factory's process `process@1`. They are in
+  `_shared/testing/` and will move to `@swamp-club/swamp-testing`, so you can
+  run them on your own extensions too.
 - Never change a ledger's fixed core or a slot's contract in place. A breaking
   change is a new contract version.
 - Shared code lives in `_shared/lib/` and is copied into each extension, as each

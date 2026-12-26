@@ -1,9 +1,9 @@
 manifestVersion: 1
 name: "@swamp/factory/output-http"
-version: "2026.12.24.7"
+version: "2026.12.24.8"
 license: "AGPL-3.0-or-later"
 description: |
-  Keeps one object in another system, such as a chat message or a ticket, showing what your factory wants shown.
+  Keeps one object in another system, such as a chat message, a ticket or a pull request, showing what your factory wants shown.
 
   Fills the output slot (`output@1`) of a swamp factory. It creates the
   object, updates it when the content changes and makes it again when somebody

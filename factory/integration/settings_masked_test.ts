@@ -87,6 +87,12 @@ const SLOTS: Record<string, [Settings, string[]]> = {
     gone: "status == 404",
     text: { escape: "", longest: 500 },
   }, ["create.url", "secrets"]],
+  "workspace-git": [{
+    lease: "lease-lab-1",
+    remote: "/srv/shop.git",
+    base: "main",
+    pushWhen: `subject.digest == "${REF}"`,
+  }, ["pushWhen", "credential helper"]],
 };
 
 const LEDGERS: Record<string, [Settings, string]> = {

@@ -1,0 +1,57 @@
+manifestVersion: 1
+name: "@swamp/factory/workspace-git"
+version: "2026.12.25.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Makes an item's own git clone on whatever machine works on it, and brings the commit from there to a branch at your remote.
+
+  Fills the workspace slot (`workspace@1`) of a swamp factory. `prepare` clones
+  your repository into the folder that the item's lease names, on the item's
+  own branch. `save` puts the commit into swamp, so losing the machine does not
+  lose the work: the next run goes on from there on another one. `push` puts
+  the saved commit on its branch at the remote, from any machine, so the one
+  with the agent needs no right to push. `tidy` removes the clone.
+
+  What it needs: an open `@swamp/factory/item` with a plan and an
+  `@swamp/factory/evidence` ledger, a `@swamp/factory/lease` that is held, and
+  git, signed in to your repository with an SSH key or a credential helper.
+  Create one per item, such as `acme-42-workspace`, then run `prepare` with the
+  plan as subject.
+
+  Main settings, all required:
+  - `lease`: the lease that names the folder.
+  - `remote` and `base`: the repository, and the branch to start from.
+  - `pushWhen`: a CEL rule for when a commit may leave for the remote.
+
+  What it writes: the saved work, and evidence of kind `delivered` on the
+  commit that was pushed, for a gate to wait for.
+
+  Limits: it never resets a workspace, never forces a push, and never removes
+  what was not saved. A save takes at most 100 MB. No submodules and no LFS. It
+  opens no pull request: `@swamp/factory/output-http` has settings for that.
+
+  After a pull, `swamp behavior type describe @swamp/factory/workspace-git`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - workspace_git.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - slot
+  - workspace
+  - git
+  - remote-worker
+platforms:
+  - darwin-aarch64
+  - darwin-x86_64
+  - linux-aarch64
+  - linux-x86_64
+dependencies:
+  - "@swamp/factory/item"
+  - "@swamp/factory/plan"
+  - "@swamp/factory/lease"
+  - "@swamp/factory/evidence"

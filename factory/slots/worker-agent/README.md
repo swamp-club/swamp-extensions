@@ -25,13 +25,14 @@ set `XDG_CACHE_HOME` to a folder that only this user can write to and that is
 not in a temporary folder.
 
 The work needs an item that may hold the lease, an approved plan, an evidence
-ledger, and a clone of the repository for this item alone. The clone must not be
-in a temporary folder, nor tracked by the repository your factory is in:
+ledger, and a clone of the repository for this item alone, which
+[`workspace-git`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/workspace-git/README.md)
+makes. Put your repository's address in place of the one below. The clone must
+not be in a temporary folder, nor tracked by the repository your factory is in:
 
 ```sh
 swamp extension pull @swamp/factory/worker-agent
-git clone git@example.com:acme/shop.git work/acme-44
-git -C work/acme-44 switch -c acme-44
+swamp extension pull @swamp/factory/workspace-git
 
 swamp behavior create @swamp/factory/item acme-44 \
   --global-arg 'leases:json=["lease-acme-44"]'
@@ -51,6 +52,12 @@ swamp behavior create @swamp/factory/lease lease-acme-44
 swamp behavior run lease-acme-44 open \
   --input 'settings:json={"workspace":{"path":"work/acme-44"},"term":40}'
 swamp behavior run lease-acme-44 acquire --input "subject=$plan"
+swamp behavior create @swamp/factory/workspace-git acme-44-workspace \
+  --global-arg lease=lease-acme-44 \
+  --global-arg remote=git@example.com:acme/shop.git \
+  --global-arg base=main \
+  --global-arg 'pushWhen=notes.evidence.kinds.work.ran'
+swamp behavior run acme-44-workspace prepare --input "subject=$plan"
 swamp behavior create @swamp/factory/worker-agent acme-44-worker \
   --global-arg lease=lease-acme-44 \
   --global-arg 'approvedWhen=notes.plan.missing == []' \
@@ -143,8 +150,8 @@ Arguments in brackets are optional.
 
 ## In your process
 
-This stage takes the workspace, has the plan carried out, checks the commit, and
-gives the workspace back, also after a failure:
+This stage makes the workspace, has the plan carried out, saves and checks the
+commit, and gives the workspace back, also after a failure:
 
 ```yaml
 inputs:
@@ -178,6 +185,18 @@ jobs:
             agent: { version: "2.1.357", auth: cli }
             scope: ["src/**"]
             budget: { usd: 5, minutes: 30, attempts: 5 }
+      - name: open-workspace
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/workspace-git"
+          behaviorName: ${{ inputs.item }}-workspace
+          methodName: open
+          globalArgs:
+            lease: lease-${{ inputs.item }}
+            remote: git@example.com:acme/shop.git
+            base: main
+            pushWhen: notes.findings.blocking == 0 && notes.findings.missingVerifiers == 0
       - name: open-tests
         guard: ${{ false }}
         task:
@@ -199,6 +218,7 @@ jobs:
         dependsOn:
           - { step: open-lease, condition: { type: succeeded } }
           - { step: open-worker, condition: { type: succeeded } }
+          - { step: open-workspace, condition: { type: succeeded } }
           - { step: open-tests, condition: { type: succeeded } }
           - { step: look, condition: { type: succeeded } }
         guard: ${{ false }}
@@ -208,9 +228,19 @@ jobs:
           methodName: acquire
           inputs:
             subject: ${{ steps.look.outputs.subjects.plan }}
-      - name: work
+      - name: prepare
         dependsOn:
           - { step: acquire, condition: { type: succeeded } }
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-workspace
+          methodName: prepare
+          inputs:
+            subject: ${{ steps.acquire.outputs.subject }}
+      - name: work
+        dependsOn:
+          - { step: prepare, condition: { type: succeeded } }
         guard: ${{ false }}
         task:
           type: behavior
@@ -218,9 +248,19 @@ jobs:
           methodName: work
           inputs:
             subject: ${{ steps.acquire.outputs.subject }}
-      - name: verify
+      - name: save-work
         dependsOn:
           - { step: work, condition: { type: succeeded } }
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-workspace
+          methodName: save
+          inputs:
+            subject: ${{ steps.acquire.outputs.subject }}
+      - name: verify
+        dependsOn:
+          - { step: save-work, condition: { type: succeeded } }
         guard: ${{ false }}
         task:
           type: workflow
@@ -230,10 +270,31 @@ jobs:
             kind: commit
             checkers: ["${{ inputs.item }}-tests"]
             repairWith: ${{ inputs.item }}-worker
+      - name: save
+        dependsOn:
+          - { step: prepare, condition: { type: succeeded } }
+          - { step: verify, condition: { type: always } }
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-workspace
+          methodName: save
+          inputs:
+            subject: ${{ steps.acquire.outputs.subject }}
+      - name: release-unused
+        dependsOn:
+          - { step: prepare, condition: { type: failed } }
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: lease-${{ inputs.item }}
+          methodName: release
+          inputs:
+            subject: ${{ steps.acquire.outputs.subject }}
+            turn: ${{ steps.acquire.outputs.turn }}
       - name: release
         dependsOn:
-          - { step: acquire, condition: { type: succeeded } }
-          - { step: verify, condition: { type: always } }
+          - { step: save, condition: { type: succeeded } }
         guard: ${{ false }}
         task:
           type: behavior
@@ -259,16 +320,21 @@ jobs:
       - { kind: check_run, name: tests }
   ```
 
-- **`release` waits for `verify` with `always`,** since `verify` is skipped when
-  `work` fails, and a skipped step does not count as completed.
+- **`save` waits for `verify` with `always`,** since `verify` is skipped when
+  `work` fails, and a skipped step does not count as completed. It takes in what
+  was repaired, and the count of attempts that failed.
+- **`release` waits for a `save` that succeeded.** A released lease says that
+  nothing is only on that machine, so that the next run may get another. When
+  the last save fails, the lease runs out by itself after its `term`.
 - **On an S3 or GCS datastore, run it through `swamp serve`.** Without a server,
   whatever writes to such a datastore waits until the agent has ended, in every
   clone and for every item. Through a server the rest goes on meanwhile.
 - **When the item is done or rejected, run `tidy`** on the worker. It removes
-  what the last failed attempt left. The checkout itself is yours to remove.
+  what the last failed attempt left. Then run `tidy` on the workspace, which
+  removes the checkout.
 
-Nothing here pushes. The commit is on your checkout's branch, for a later stage
-or a person to push.
+Nothing here pushes. The commit is saved, for
+[a stage that delivers it](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/workspace-git/README.md#in-your-process).
 
 ## Repair
 
@@ -411,14 +477,20 @@ worked, unless the worker was killed as well.
 ## On another machine
 
 To work on a [remote worker](https://github.com/swamp-club/swamp), give the
-`work` and `verify` steps of the stage a label and `writes`. The other steps
-stay as they are:
+`prepare`, `work`, `save-work`, `verify` and `save` steps of the stage a label
+and `writes`, and the job `affinity`. The other steps stay as they are:
 
 ```yaml
-- name: work
-  labels: { role: builder }
-  writes: true
+jobs:
+  - name: build
+    affinity: true
+    steps:
+      - name: work
+        labels: { role: builder }
+        writes: true
 ```
+
+- **`affinity: true` keeps them on one machine,** when several have the label.
 
 `verify` hands the label on to its checks and repairs, so they run where the
 commit is. Its other steps stay on the orchestrator, near the records.
@@ -438,8 +510,8 @@ commit is. Its other steps stay on the orchestrator, near the records.
   step runs there.
 - **`swamp serve --ws-idle-timeout 3m` rides out short drops.** In a test, the
   agent went on through one of a minute.
-- **The commit is on that machine and not on the orchestrator,** so whatever
-  checks it must run there too, with that machine's absolute path as
+- **The commit is checked out on that machine and not on the orchestrator,** so
+  whatever checks it must run there too, with that machine's absolute path as
   `workingDir`. `checker-command` can, also with `expectedFiles`.
   **`checker-lens` cannot,** so a stage there has no review by an AI to go with
   its repairs.
