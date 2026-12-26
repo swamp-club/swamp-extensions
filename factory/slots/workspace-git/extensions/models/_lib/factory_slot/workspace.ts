@@ -45,7 +45,7 @@ import {
   type Subject,
   subjectKey,
 } from "../factory/subject.ts";
-import { ownFolder } from "./own_folder.ts";
+import { requireOwnFolder } from "./git_view.ts";
 
 const PLAN = "plan";
 const COMMIT = "commit";
@@ -116,6 +116,8 @@ const PlaceSchema = z.object({
   id: z.string(),
   /** The name of the machine it is on, for a person to find it. */
   host: z.string(),
+  /** Tells machines of one name apart. The first release did not write it. */
+  machine: z.string().optional(),
   path: z.string(),
   /** `making` and `removing` mean that a run was cut off there. */
   state: z.enum(["making", "ready", "removing", "removed", "abandoned"]),
@@ -496,14 +498,7 @@ export async function removeLeft(all: string): Promise<void> {
 export async function withFolder<T>(
   use: (dir: string) => Promise<T>,
 ): Promise<T> {
-  const own = await ownFolder();
-  if (!own) {
-    throw new FactoryError(
-      "not_allowed",
-      "There is no folder that only this user can write to. Set HOME or XDG_CACHE_HOME to one that is not in a temporary folder",
-    );
-  }
-  const all = `${own}/workspaces`;
+  const all = `${await requireOwnFolder()}/workspaces`;
   await Deno.mkdir(all, { recursive: true, mode: 0o700 });
   await removeLeft(all);
   const dir = `${all}/run-${crypto.randomUUID()}`;
@@ -516,6 +511,39 @@ export async function withFolder<T>(
     await remove(dir);
     await remove(lockOf(dir));
   }
+}
+
+/** This machine's own random id, made when it is first asked for. */
+export async function machineId(): Promise<string> {
+  const file = `${await requireOwnFolder()}/workspaces/machine-id`;
+  const read = async () => {
+    try {
+      return await Deno.readTextFile(file);
+    } catch (error) {
+      if (isMissing(error)) return undefined;
+      throw error;
+    }
+  };
+  const id = await read() ?? await withFolder(async (dir) => {
+    const made = `${dir}/machine-id`;
+    {
+      using one = await Deno.open(made, { createNew: true, write: true });
+      await one.write(new TextEncoder().encode(crypto.randomUUID()));
+      await one.syncData();
+    }
+    try {
+      // In place whole, and never over the id that another run made.
+      await Deno.link(made, file);
+    } catch (error) {
+      if (!(error instanceof Deno.errors.AlreadyExists)) throw error;
+    }
+    return await read();
+  });
+  if (z.uuid().safeParse(id).success) return id!;
+  throw new FactoryError(
+    "data_invalid",
+    `"${file}" does not hold this machine's id. Delete it, and a new one is made`,
+  );
 }
 
 /** Folders beside the workspace that only an unfinished run leaves. */
@@ -783,6 +811,7 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         await write({
           id: mark.id,
           host: Deno.hostname(),
+          machine: await machineId(),
           path,
           state: "ready",
         }),
@@ -842,7 +871,12 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         ...(place ? { after: place.id } : {}),
         origin,
       };
-      const about = { id, host: Deno.hostname(), path };
+      const about = {
+        id,
+        host: Deno.hostname(),
+        machine: await machineId(),
+        path,
+      };
       await write({ ...about, state: "making" });
       const aside = besides(path).making + id;
       await Deno.mkdir(path.slice(0, path.lastIndexOf("/")) || "/", {
@@ -1086,14 +1120,30 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
     const write = (changes: Partial<Place>) =>
       context.writeResource("place", "place-main", { ...place, ...changes });
     const { id } = place;
-    const path = placeOf(last?.workspace?.path ?? place.path, context);
+    const isMadeHere = async () =>
+      place.machine !== undefined && place.machine === await machineId();
+    const leased = placeOf(last?.workspace?.path ?? place.path, context);
+    // The lease may name another folder by now than the one it was made in.
+    const paths = [...new Set([place.path, leased])];
+    const removeAllLeftovers = async () => {
+      await removeLeftovers(leased);
+      // On another machine, that path may be somebody else's.
+      if (paths.length > 1 && await isMadeHere()) {
+        await removeLeftovers(place.path);
+      }
+    };
     if (["removed", "abandoned"].includes(place.state)) {
-      return await removeLeftovers(path);
+      return await removeAllLeftovers();
     }
     const origin = await stored(OriginSchema, context, "origin-main");
-    const found = await filler.look(path, origin?.branch ?? "");
-    const mark = markOf(found, context);
-    if (mark?.id !== id) {
+    let path: string | undefined;
+    for (const one of paths) {
+      const found = await filler.look(one, origin?.branch ?? "");
+      if (markOf(found, context)?.id !== id) continue;
+      path = one;
+      break;
+    }
+    if (path === undefined) {
       if (abandon === id) {
         await write({
           state: "abandoned",
@@ -1102,11 +1152,18 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         return;
       }
       // Cut off after it was moved aside, or before it was put in its place.
-      const isHere = await wasMovedAside(path, id) ||
-        place.state !== "ready" && Deno.hostname() === place.host;
+      const aside = await Promise.all(
+        paths.map((one) => wasMovedAside(one, id)),
+      );
+      const isHere = aside.includes(true) ||
+        place.state !== "ready" && await isMadeHere();
       if (!isHere) throw elsewhere(place, "it is still there");
       await write({ state: "removed" });
-      return await removeLeftovers(path);
+      // Where it was moved aside it was here, whoever made it.
+      for (const [i, one] of paths.entries()) {
+        if (aside[i]) await removeLeftovers(one);
+      }
+      return await removeAllLeftovers();
     }
     if (abandon !== undefined) {
       throw new FactoryError(
@@ -1130,6 +1187,7 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
     await Deno.rename(path, besides(path).removing + id);
     await write({ state: "removed" });
     await removeLeftovers(path);
+    await removeAllLeftovers();
   }
 
   const done = (dataHandles: ResourceHandle[] = []) => ({ dataHandles });

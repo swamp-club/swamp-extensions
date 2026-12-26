@@ -71,7 +71,9 @@ Deno.test("a run keeps its folder while another process cleans up, however old i
       await until("the push reaches the remote", () => isThere(asked));
       const all = join(repo.dir, ".cache/swamp-factory/workspaces");
       const names = (await Array.fromAsync(Deno.readDir(all)))
-        .map(({ name }) => name).filter((name) => !name.endsWith(".lock"));
+        .map(({ name }) => name).filter((name) =>
+          name.startsWith("run-") && !name.endsWith(".lock")
+        );
       // One with what was saved, and git's own.
       assertEquals(names.length, 2, `${names}`);
       const held = names.map((name) => join(all, name));

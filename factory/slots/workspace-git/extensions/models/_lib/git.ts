@@ -77,16 +77,12 @@ export interface GitOptions {
   readonly online?: { readonly signal?: AbortSignal };
   /** Exit codes that are answers rather than failures. */
   readonly allow?: readonly number[];
-  /** More of git's `-c` settings. */
-  readonly config?: readonly string[];
-  /** More variables, for a repository that is not at `cwd`. */
-  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** Runs git without hooks, and gives back what it wrote. */
 export async function git(
   args: readonly string[],
-  { cwd, online, allow = [], config = [], env = {} }: GitOptions,
+  { cwd, online, allow = [] }: GitOptions,
 ): Promise<{ code: number; out: string }> {
   const timeout = AbortSignal.timeout(LONGEST_MS);
   const { code, stdout, stderr } = await new Deno.Command("git", {
@@ -104,12 +100,11 @@ export async function git(
         // A connection that says nothing for a minute is given up.
         "http.lowSpeedLimit=1",
         "http.lowSpeedTime=60",
-        ...config,
       ].flatMap((one) => ["-c", one]),
       ...args,
     ],
     cwd,
-    env: { ...online ? await signedIn() : alone(), ...env },
+    env: online ? await signedIn() : alone(),
     clearEnv: true,
     stdin: "null",
     signal: online?.signal

@@ -241,7 +241,18 @@ async function push(
       });
     // With its history: what was saved can build on any commit of it. Not
     // every server gives a commit that no branch is at.
-    await fetch(base).catch(() => fetch(refOf(settings.base)));
+    try {
+      await fetch(base);
+    } catch (error) {
+      const why = (one: unknown) => (one as Error).message;
+      await fetch(refOf(settings.base)).catch((second) => {
+        throw new Error(
+          `The base cannot be fetched from "${remote}", neither ${base}: ${
+            why(error)
+          }, nor "${settings.base}": ${why(second)}`,
+        );
+      });
+    }
     await unpack(cwd, from.file, [commit], base);
     const isOurs = !before || await hasCommit(inOwn(cwd), before) &&
         (await git(["merge-base", "--is-ancestor", before, commit], {

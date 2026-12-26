@@ -13,7 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { dirname } from "@std/path";
 import { gitIn } from "../../../../_shared/testing/checker_conformance.ts";
 import type { LedgerModel } from "../../../../_shared/testing/ledger_host.ts";
@@ -29,10 +34,15 @@ import {
   type WorkspaceCase,
   World,
 } from "../../../../_shared/testing/workspace_conformance.ts";
-import { temporaryAround } from "./_lib/factory_slot/own_folder.ts";
-import { removeLeft, withFolder } from "./_lib/factory_slot/workspace.ts";
+import { ownFolder, temporaryAround } from "./_lib/factory_slot/own_folder.ts";
+import {
+  machineId,
+  removeLeft,
+  withFolder,
+} from "./_lib/factory_slot/workspace.ts";
 import { git, machine } from "./_lib/git.ts";
 import { checkSettings } from "./_lib/settings.ts";
+import { SEES_ALL } from "./_lib/view.ts";
 import { model } from "./workspace_git.ts";
 
 const test: WorkspaceCase = {
@@ -247,7 +257,7 @@ Deno.test("goes on from the base it began with, and says so when that is gone", 
     };
     await gitIn(it.dir, "clone", "--quiet", it.remote, other);
     await change("main");
-    it.move("two");
+    await it.move("two");
     assertEquals(await it.prepare(), undefined);
     assertEquals(await gitIn(it.host.path, "rev-parse", "HEAD^"), it.base);
     assertEquals(await it.push(), undefined);
@@ -262,7 +272,7 @@ Deno.test("goes on from the base it began with, and says so when that is gone", 
     await gitIn(other, "checkout", "--quiet", "--orphan", "new");
     await change("new:main");
     await gitIn(it.remote, "gc", "--quiet", "--prune=now");
-    it.move("one");
+    await it.move("one");
     assertStringIncludes(await it.prepare() ?? "", "does not give any more");
   }));
 
@@ -457,6 +467,216 @@ Deno.test("a change is seen, also when git was told not to look or cannot tell",
   }
 });
 
+/** Work that was saved, then `hide`, and what tidy says to it. */
+const afterSave = (
+  hide: (path: string, it: World) => Promise<unknown>,
+  says: (said: string, it: World) => void,
+) =>
+  World.with(test, async (it) => {
+    assertEquals(await it.prepare(), undefined);
+    await it.work("first");
+    assertEquals(await it.save(), undefined);
+    const { path } = it.host;
+    await hide(path, it);
+    await it.host.release(it.plan);
+    says(await it.tries("tidy") ?? "", it);
+    assert(await Deno.stat(path), "It must still be there");
+  });
+
+Deno.test("what git's own files in a workspace hide is seen", async (t) => {
+  const isNew = (path: string) => Deno.writeTextFile(`${path}/mine.txt`, "x");
+  const info = async (path: string, name: string, content: string) => {
+    await Deno.mkdir(`${path}/.git/info`, { recursive: true });
+    await Deno.writeTextFile(`${path}/.git/info/${name}`, content);
+  };
+  /** Changes only what git leaves out of a commit where `ident` is set. */
+  const editIdent = async (path: string, it: World) => {
+    await it.work("$Id: aaaa $\n");
+    assertEquals(await it.save(), undefined);
+    await Deno.writeTextFile(`${path}/tracked.txt`, "$Id: bbbb $\n");
+    // Otherwise it proves nothing: git itself does not see it.
+    assertEquals(await gitIn(path, "status", "--porcelain"), "");
+  };
+  const commit = (path: string) =>
+    gitIn(
+      path,
+      ...["-c", "user.name=t", "-c", "user.email=t@t"],
+      ...["commit", "--quiet", "--allow-empty", "--message", "only here"],
+    );
+  const cases: [
+    string,
+    string,
+    (path: string, it: World) => Promise<unknown>,
+  ][] = [
+    ["a new file, by info/exclude", "mine.txt", async (path) => {
+      await info(path, "exclude", "*\n");
+      await isNew(path);
+    }],
+    ["a new file, by core.excludesFile", "mine.txt", async (path) => {
+      await Deno.writeTextFile(`${path}/.git/ignored`, "*\n");
+      await gitIn(path, "config", "core.excludesFile", `${path}/.git/ignored`);
+      await isNew(path);
+    }],
+    ["a commit in a repository in it", "inner", async (path, it) => {
+      const inner = `${path}/inner`;
+      const at = await repositoryIn(inner);
+      await it.work("with it");
+      assertEquals(await it.save(), undefined);
+      await gitIn(inner, "checkout", "--quiet", "-b", "side");
+      await commit(inner);
+      await gitIn(inner, "checkout", "--quiet", "--detach", at);
+    }],
+    ["a changed file, by info/attributes", "attributes", async (path, it) => {
+      await info(path, "attributes", "* ident\n");
+      await editIdent(path, it);
+    }],
+    [
+      "a changed file, by core.attributesFile",
+      "tracked.txt",
+      async (path, it) => {
+        const file = `${path}/.git/attributes`;
+        await Deno.writeTextFile(file, "* ident\n");
+        await gitIn(path, "config", "core.attributesFile", file);
+        await editIdent(path, it);
+      },
+    ],
+    ["who may run a file, by core.fileMode", "tracked.txt", async (path) => {
+      await gitIn(path, "config", "core.fileMode", "false");
+      await Deno.chmod(`${path}/tracked.txt`, 0o755);
+    }],
+    ["a commit, by info/grafts", "refs/heads/more", async (path) => {
+      const at = await gitIn(path, "rev-parse", "HEAD");
+      await gitIn(path, "branch", "more");
+      await gitIn(path, "checkout", "--quiet", "more");
+      await commit(path);
+      const more = await gitIn(path, "rev-parse", "HEAD");
+      await gitIn(path, "checkout", "--quiet", "wi-1");
+      await info(path, "grafts", `${at} ${more}\n`);
+    }],
+  ];
+  for (const [name, seen, hide] of cases) {
+    await t.step(
+      name,
+      () => afterSave(hide, (said) => assertStringIncludes(said, seen)),
+    );
+  }
+});
+
+Deno.test("no setting that the kit's git takes from a workspace counts", async () => {
+  const kit = await Deno.readTextFile(
+    new URL("./_lib/factory_slot/git_view.ts", import.meta.url),
+  );
+  const taken = [...kit.matchAll(/^const (?:PLAIN|FILES) = \[(.*?)\];/gms)]
+    .flatMap(([, names]) => [...names.matchAll(/"(core\.\w+)"/g)])
+    .map(([, name]) => name);
+  assert(taken.length >= 8, `${taken}`);
+  const ours = SEES_ALL.map((one) => one.split("=")[0].toLowerCase());
+  assertEquals(taken.filter((name) => !ours.includes(name)), []);
+});
+
+Deno.test("a workspace whose git looks elsewhere is not trusted", async (t) => {
+  await t.step("HEAD is a link", () =>
+    afterSave(async (path) => {
+      await Deno.remove(`${path}/.git/HEAD`);
+      await Deno.symlink("refs/heads/wi-1", `${path}/.git/HEAD`);
+    }, (said) => assertStringIncludes(said, '.git/HEAD" is a link')));
+  await t.step("its files, by core.worktree", () =>
+    afterSave(
+      (path, { dir }) => gitIn(path, "config", "core.worktree", `${dir}/two`),
+      (said) => assertStringIncludes(said, "another folder"),
+    ));
+  await t.step("its commits, by commondir", () =>
+    afterSave(
+      (path, { remote }) =>
+        Deno.writeTextFile(`${path}/.git/commondir`, `${remote}\n`),
+      (said) => assertStringIncludes(said, "another folder"),
+    ));
+});
+
+Deno.test("push says why neither way to the base worked", () =>
+  World.with(test, async (it) => {
+    assertEquals(await it.prepare(), undefined);
+    await it.work("first");
+    assertEquals(await it.save(), undefined);
+    await gitIn(it.remote, "update-ref", "-d", "refs/heads/main");
+    await gitIn(it.remote, "gc", "--quiet", "--prune=now");
+    const said = await it.push() ?? "";
+    assertStringIncludes(said, it.base);
+    assertStringIncludes(said, "refs/heads/main");
+  }));
+
+/** Runs `run` as on a machine of its own, with a cache folder of its own. */
+async function onMachine<T>(
+  cache: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  const { get } = Deno.env;
+  // Of this test file only: each has a `Deno` of its own.
+  Deno.env.get = (name) =>
+    name === "XDG_CACHE_HOME" ? cache : get.call(Deno.env, name);
+  try {
+    return await run();
+  } finally {
+    Deno.env.get = get;
+  }
+}
+
+Deno.test("machines of one name are told apart", async () => {
+  const own = await ownFolder();
+  assert(own);
+  // Not in a temporary folder, which would be refused.
+  const caches = await Deno.makeTempDir({ dir: own, prefix: "test-" });
+  const [one, two] = [`${caches}/one`, `${caches}/two`];
+  try {
+    for (const dir of [one, two]) await Deno.mkdir(dir, { mode: 0o700 });
+    const cutOff = async (it: World) => {
+      const place = () => it.host.records.get("place-main")?.attributes;
+      for (let n = 0; n < 9 && place()?.state !== "making"; n++) {
+        await it.host.killed("prepare", { subject: it.plan }, 3, true);
+      }
+      assertEquals(place()?.state, "making");
+      // As if it was killed a moment earlier, before the clone was in place.
+      await Deno.remove(it.host.path, { recursive: true });
+      await it.host.release(it.plan);
+      return place()!;
+    };
+    await World.with(test, async (it) => {
+      await onMachine(one, () => cutOff(it));
+      await onMachine(two, async () => {
+        assertStringIncludes(await it.tries("tidy") ?? "", "abandon=");
+      });
+      await onMachine(one, async () => {
+        assertEquals(await it.tries("tidy"), undefined);
+      });
+    });
+    // The first release did not say which machine it was.
+    await World.with(test, async (it) => {
+      const place = await onMachine(one, () => cutOff(it));
+      delete place.machine;
+      await onMachine(one, async () => {
+        assertStringIncludes(await it.tries("tidy") ?? "", "abandon=");
+        assertEquals(await it.tries("tidy", { abandon: place.id }), undefined);
+      });
+    });
+    await onMachine(one, async () => {
+      const ids = await Promise.all([machineId(), machineId()]);
+      assertEquals(ids[0], ids[1]);
+    });
+    await onMachine(two, async () => {
+      const file = `${two}/swamp-factory/workspaces/machine-id`;
+      const id = await machineId();
+      await Deno.remove(file);
+      const made = await Promise.all([1, 2, 3, 4].map(() => machineId()));
+      assertEquals(new Set(made).size, 1);
+      assert(made[0] !== id);
+      await Deno.writeTextFile(file, "");
+      await assertRejects(machineId, Error, "Delete it");
+    });
+  } finally {
+    await Deno.remove(caches, { recursive: true });
+  }
+});
+
 Deno.test("works in no temporary folder, where an agent could write", () =>
   World.with(test, async (it) => {
     const { mkdir, makeTempDir } = Deno;
@@ -545,15 +765,9 @@ Deno.test("a run holds its folder until it ends", async () => {
 
 Deno.test("refuses when no folder is only this user's", () =>
   World.with(test, async (it) => {
-    const { get } = Deno.env;
-    // Of this test file only, as above.
-    Deno.env.get = (name) =>
-      name === "XDG_CACHE_HOME" ? it.dir : get.call(Deno.env, name);
-    try {
+    await onMachine(it.dir, async () => {
       assertStringIncludes(await it.prepare() ?? "", "Set HOME or XDG_CACHE");
-    } finally {
-      Deno.env.get = get;
-    }
+    });
   }));
 
 Deno.test("a commit that only a ref of the remote names here was not saved", () =>

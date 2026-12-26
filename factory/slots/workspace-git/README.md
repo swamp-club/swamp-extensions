@@ -249,7 +249,8 @@ The id is another one for each workspace, so no workflow can do this by habit.
 - **Without submodules and files kept outside git,** such as with LFS. A
   submodule that somebody filled counts as something that is not saved.
 - **It never reads the workspace's own git settings.** Git works there with
-  settings of this extension, and runs no hook and no filter.
+  settings of this extension, and runs no hook and no filter. What those
+  settings or files in `.git` hide, such as `info/exclude`, counts as not saved.
 - **It needs a folder that only its user can write to,** for git to work in:
   `swamp-factory` in that user's cache folder. Without one it refuses and names
   `HOME` and `XDG_CACHE_HOME`.
@@ -257,6 +258,11 @@ The id is another one for each workspace, so no workflow can do this by habit.
   repository.
 - **It reads every file to see what changed,** and not only the files' times, so
   this takes longer in a very large repository.
+- **`tidy` knows this machine by an id in that same folder.** It matters only
+  after a `prepare` or `tidy` that was cut off. If the folder was emptied, or
+  the run was one of version 2026.12.25.1, `tidy` refuses until you give the
+  clone up with `abandon`. Machines copied from one image, with that folder in
+  it, share an id: delete `swamp-factory/workspaces/machine-id` on the copies.
 - **An older workspace can stay on another machine.** When the work moved on,
   `tidy` removes the last one only. A machine that gets the item back replaces
   its own.

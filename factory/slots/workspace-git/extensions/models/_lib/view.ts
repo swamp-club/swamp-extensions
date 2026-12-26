@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { FactoryError } from "./factory/errors.ts";
+import { GitView } from "./factory_slot/git_view.ts";
 import { withFolder } from "./factory_slot/workspace.ts";
 import { git, lines } from "./git.ts";
 
@@ -52,46 +54,66 @@ export async function settingOf(
   return code === 0 ? out.trimEnd() : undefined;
 }
 
+/** What git's own files in a workspace could say to it, taken back. */
+const PLAINLY = {
+  GIT_ALLOW_PROTOCOL: "",
+  // Commits have the parents that are in them.
+  GIT_GRAFT_FILE: "/dev/null",
+  LC_ALL: "C",
+};
 /**
- * Shows git a workspace without the settings in it. Git gets a folder of its
- * own, with its own settings, that has only the workspace's commits, refs,
- * index and files.
+ * The same for settings that could hide a change: each one that `GitView` takes
+ * from the workspace, and others that git has by itself.
+ */
+export const SEES_ALL = [
+  "core.fileMode=true",
+  "core.symlinks=true",
+  "core.ignoreCase=false",
+  `core.precomposeUnicode=${Deno.build.os === "darwin"}`,
+  "core.autocrlf=false",
+  "core.eol=native",
+  "core.excludesFile=/dev/null",
+  "core.attributesFile=/dev/null",
+  "core.splitIndex=false",
+  "core.untrackedCache=false",
+].flatMap((one) => ["-c", one]);
+
+const split = (out: string) => out.split("\0").filter((one) => one !== "");
+
+/**
+ * Shows git a workspace without the settings in it, and with an index of its
+ * own that `distrust` has been through.
  */
 export async function viewing<T>(
   path: string,
   look: (run: Run) => Promise<T>,
 ): Promise<T> {
-  const from = `${path}/.git`;
-  return await withFolder(async (dir) => {
-    const format = await settingOf(path, "extensions.objectformat");
-    await git([
-      ...["init", "--quiet", "--template="],
-      `--object-format=${format === "sha256" ? format : "sha1"}`,
-      ...["--", dir],
-    ], { cwd: "/" });
-    const own = `${dir}/.git`;
-    for (const name of ["objects", "refs"]) {
-      await Deno.remove(`${own}/${name}`, { recursive: true });
-      await Deno.symlink(`${from}/${name}`, `${own}/${name}`);
+  if (!await isKind(`${path}/.git/HEAD`, "isFile")) {
+    throw new FactoryError(
+      "not_allowed",
+      `"${path}/.git/HEAD" is a link or missing, so what the workspace is at cannot be trusted. Make it a file again, as git writes it`,
+    );
+  }
+  return await withFolder(async (place) => {
+    const view = await GitView.open(path, { place, env: PLAINLY });
+    const dir = await Deno.realPath(path);
+    // Git follows these to files, commits and refs that are not the workspace's.
+    if (
+      view.dir !== dir || view.gitDir !== `${dir}/.git` ||
+      view.commonDir !== view.gitDir
+    ) {
+      throw new FactoryError(
+        "not_allowed",
+        `The git settings in "${path}" name another folder for its files or its commits, so it is not looked at`,
+      );
     }
-    for (const name of ["HEAD", "index", "packed-refs"]) {
-      if (await isKind(`${from}/${name}`, "isFile")) {
-        await Deno.copyFile(`${from}/${name}`, `${own}/${name}`);
-      }
+    const index = `${place}/index`;
+    if (await isKind(`${view.gitDir}/index`, "isFile")) {
+      await Deno.copyFile(`${view.gitDir}/index`, index);
     }
-    const env = {
-      GIT_DIR: own,
-      GIT_WORK_TREE: path,
-      GIT_NO_REPLACE_OBJECTS: "1",
-    };
     const run: Run = (args, allow) =>
-      git(args, {
-        cwd: path,
-        allow,
-        env,
-        config: ["core.untrackedCache=false"],
-      });
-    await distrust(`${own}/index`, path, run);
+      view.ask([...SEES_ALL, ...args], { index, allow });
+    await distrust(index, run);
     return await look(run);
   });
 }
@@ -101,18 +123,14 @@ export async function viewing<T>(
  * file's size and time, which are the same after a quick edit, and it leaves
  * out what somebody told it to take as unchanged.
  */
-async function distrust(
-  index: string,
-  path: string,
-  run: Run,
-): Promise<void> {
+async function distrust(index: string, run: Run): Promise<void> {
   if (!await isKind(index, "isFile")) return;
   // Git reads what is not older than its index, so all is newer than this.
   const age = () => Deno.utime(index, 1, 1);
   await age();
   const { out } = await run(["ls-files", "-v", "-z"]);
-  const skipped = out.split("\0").filter((entry) => /^[a-zS] /.test(entry))
-    .map((entry) => `${path}/${entry.slice(2)}`);
+  const skipped = split(out).filter((entry) => /^[a-zS] /.test(entry))
+    .map((entry) => entry.slice(2));
   for (const bit of ["--no-assume-unchanged", "--no-skip-worktree"]) {
     for (let i = 0; i < skipped.length; i += 100) {
       await run(["update-index", bit, "--", ...skipped.slice(i, i + 100)]);
@@ -121,17 +139,29 @@ async function distrust(
   await age();
 }
 
-/** The files that no commit has as they are, by name. */
+/**
+ * The files that no commit has as they are, by name. Stricter than
+ * `GitView.changed()`, which leaves out what a file or a setting in `.git`
+ * hides, because `tidy` removes what is not named here.
+ */
 export async function changedFiles(path: string, run: Run): Promise<string[]> {
-  // A repository inside this one is named below, and not looked into.
   const { out } = await run([
     ...["status", "--porcelain", "-z", "--no-renames"],
-    ...["--untracked-files=all", "--ignore-submodules=dirty"],
+    // A repository inside this one is named below, and not looked into.
+    ...["--untracked-files=no", "--ignore-submodules=dirty"],
   ]);
-  const changed = out.split("\0").filter((entry) => entry !== "")
-    .map((entry) => entry.slice(3));
+  const changed = split(out).map((entry) => entry.slice(3));
+  // Only the .gitignore files hide a new one: those are part of the work.
+  const { out: added } = await run(
+    ["ls-files", "--others", "-z", "--exclude-per-directory=.gitignore"],
+  );
+  changed.push(...split(added));
+  // It can have git take a changed file for the same.
+  if (await isKind(`${path}/.git/info/attributes`, "isFile")) {
+    changed.push(".git/info/attributes");
+  }
   const { out: index } = await run(["ls-files", "--stage", "-z"]);
-  for (const entry of index.split("\0")) {
+  for (const entry of split(index)) {
     const [, inner] = entry.match(/^160000 [^\t]*\t(.*)$/s) ?? [];
     if (inner === undefined || changed.includes(inner)) continue;
     // What it holds is in no commit of this one.

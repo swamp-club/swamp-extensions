@@ -79,6 +79,12 @@ export class WorkspaceHost extends SlotHost {
     return `${this.machine}/work/wi-1`;
   }
 
+  /** Has the lease name another folder from its next turn on. */
+  async leaseFolder(path: string): Promise<void> {
+    const settings = { workspace: { path } };
+    await this.lease.run({ method: "repin", arguments: { settings } });
+  }
+
   #die: (error: Error) => void = () => {};
 
   protected override adapted<C extends object>(context: C): C {

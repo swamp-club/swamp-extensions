@@ -138,9 +138,17 @@ export class World {
     return Object.fromEntries(out.split("\n").map((line) => line.split(" ")));
   }
 
-  /** Goes on on another machine, which has its own folders. */
-  move(machine: "one" | "two"): void {
-    this.host.machine = `${this.dir}/${machine}`;
+  /** Goes on on another machine, which cannot see the folders of this one. */
+  async move(machine: "one" | "two"): Promise<void> {
+    const to = `${this.dir}/${machine}`;
+    const from = this.host.machine;
+    if (from === to) return;
+    await Deno.rename(from, `${from}.away`);
+    if (await there(`${to}.away`)) {
+      await Deno.remove(to, { recursive: true }).catch(() => {});
+      await Deno.rename(`${to}.away`, to);
+    }
+    this.host.machine = to;
   }
 
   /** The end of one run and the start of the next. */
@@ -344,7 +352,7 @@ export async function assertWorkspaceConformance(
       await it.work("first");
       await it.must("save: it must save the workspace", it.save());
       const saved = await it.held();
-      it.move("two");
+      await it.move("two");
       const refused = await it.prepare();
       assert(
         refused,
@@ -369,7 +377,7 @@ export async function assertWorkspaceConformance(
       await it.must("save: it must save the workspace", it.save());
       const more = await it.held();
       await it.nextTurn();
-      it.move("one");
+      await it.move("one");
       await it.must("elsewhere: the way back must work", it.prepare());
       assertEquals(
         await it.held(),
@@ -379,7 +387,7 @@ export async function assertWorkspaceConformance(
 
       // abandon: the way out for a person, who must name what is given up.
       await it.work("lost");
-      it.move("two");
+      await it.move("two");
       await it.nextTurn();
       const last = await it.prepare();
       assert(last, "elsewhere: a commit that was not saved must stop it");
@@ -407,7 +415,7 @@ export async function assertWorkspaceConformance(
     }
     assertEquals(place()?.state, "making", "making: it must say so before");
     const { id } = place()!;
-    it.move("two");
+    await it.move("two");
     await it.nextTurn();
     const args = { subject: plan, abandon: id };
     assert(await host.killed("prepare", args, 2, true));
@@ -441,10 +449,9 @@ export async function assertWorkspaceConformance(
     await Deno.remove(file);
     await it.must("save: it must save the workspace", it.save());
     await host.release(it.plan);
-    const { machine } = host;
-    it.move("two");
+    await it.move("two");
     assert(await it.tries("tidy"), "tidy: it must not claim it elsewhere");
-    host.machine = machine;
+    await it.move("one");
     await it.must("tidy: a saved workspace must be removed", it.tries("tidy"));
     assertEquals(
       await Array.fromAsync(Deno.readDir(`${host.machine}/work`)),
@@ -454,6 +461,15 @@ export async function assertWorkspaceConformance(
     await it.must("tidy: again", it.tries("tidy"));
     await host.acquire(it.plan);
     await it.must("tidy: it can be made again after that", it.prepare());
+    // By then the lease may name another folder than the one it was made in.
+    const { path } = host;
+    await it.must("save: it must save the workspace", it.save());
+    await host.release(it.plan);
+    await host.leaseFolder("moved/wi-1");
+    await host.acquire(it.plan);
+    await host.release(it.plan);
+    await it.must("tidy: where it was made counts", it.tries("tidy"));
+    assertEquals(await there(path), false, "tidy: the first folder must go");
   });
 
   // killed: before any write, and whatever swamp lost, the next run goes on.
@@ -519,7 +535,7 @@ export async function assertWorkspaceConformance(
     host.files.at(-1)!.content = new Uint8Array();
     await it.must("kept: a lost file must be saved anew", it.save());
     await it.nextTurn();
-    it.move("two");
+    await it.move("two");
     await it.must("kept: another machine must get it", it.prepare());
     assertEquals(
       await gitIn(host.path, "rev-parse", "HEAD"),
@@ -583,7 +599,7 @@ export async function assertWorkspaceConformance(
     }
     assert(made >= 7, `in use: only ${made} killed saves had made a file`);
 
-    it.move("two");
+    await it.move("two");
     await it.nextTurn();
     const refused = await it.prepare();
     const id = refused?.match(/abandon=(\S+?)[\s[]/)?.[1];

@@ -51,7 +51,7 @@ Deno.test("takes a large commit whole, and refuses one over the limit", async (t
         const commit = await committed(it, "large.bin", large);
         assertEquals(await it.save(), undefined);
         await it.nextTurn();
-        it.move("two");
+        await it.move("two");
         assertEquals(await it.prepare(), undefined);
         const restored = await Deno.readFile(`${it.host.path}/large.bin`);
         assert(

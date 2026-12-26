@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/workspace-git"
-version: "2026.12.25.1"
+version: "2026.12.26.1"
 license: "AGPL-3.0-or-later"
 description: |
   Makes an item's own git clone on whatever machine works on it, and brings the commit from there to a branch at your remote.
