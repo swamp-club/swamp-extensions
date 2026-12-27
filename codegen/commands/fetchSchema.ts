@@ -4,6 +4,7 @@ import { fetchAwsSchema } from "../aws/pipeline.ts";
 import { fetchAzureSchema } from "../azure/pipeline.ts";
 import { fetchCloudflareSchema } from "../cloudflare/pipeline.ts";
 import { fetchDigitalOceanSchema } from "../digitalocean/pipeline.ts";
+import { fetchExeDevSchema } from "../exe-dev/pipeline.ts";
 import { fetchGcpSchema } from "../gcp/pipeline.ts";
 import { fetchHetznerSchema } from "../hetzner/pipeline.ts";
 import { fetchTailscaleSchema } from "../tailscale/pipeline.ts";
@@ -42,9 +43,12 @@ export async function fetchSchema(options: {
     case "tailscale":
       await fetchTailscaleSchema({ outputPath: options.outputPath });
       break;
+    case "exe-dev":
+      await fetchExeDevSchema({ outputPath: options.outputPath });
+      break;
     default:
       throw new Error(
-        `Unsupported provider: ${options.provider}. Supported: "aws", "azure", "cloudflare", "gcp", "hetzner", "digitalocean", "vercel", "tailscale".`,
+        `Unsupported provider: ${options.provider}. Supported: "aws", "azure", "cloudflare", "gcp", "hetzner", "digitalocean", "vercel", "tailscale", "exe-dev".`,
       );
   }
 }

@@ -1,0 +1,941 @@
+// Integration tests: run the generated exe.dev models against a stateful fake
+// of the API. No test talks to exe.dev.
+
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
+import {
+  generateExeDevModel,
+  type ModelName,
+} from "./extensionModelGenerator.ts";
+import { type FakeExeDev, lex, startFakeExeDev } from "./fakeServer.ts";
+import { generateExeDevLibFile, LIB_FILES } from "./libGenerator.ts";
+import { commandLine, flagWords, quote, redact } from "./runtime/exe_dev.ts";
+import { userChanges } from "./runtime/share.ts";
+import { parseSize } from "./runtime/vm.ts";
+import { fixtureSchema } from "./testFixtures.ts";
+
+// deno-lint-ignore no-explicit-any
+type Json = any;
+
+const dir = await Deno.makeTempDir();
+await Deno.mkdir(`${dir}/_lib`);
+for (const name of LIB_FILES) {
+  await Deno.writeTextFile(`${dir}/_lib/${name}`, generateExeDevLibFile(name));
+}
+const models: Record<string, Json> = {};
+for (const model of ["vm", "share"] as ModelName[]) {
+  await Deno.writeTextFile(
+    `${dir}/${model}.ts`,
+    generateExeDevModel({ model, schema: fixtureSchema(), version: "1" }),
+  );
+  models[model] = (await import(`file://${dir}/${model}.ts`)).model;
+}
+// The generated copy has its own module state, separate from ./runtime.
+const { timing } = await import(`file://${dir}/_lib/exe_dev.ts`);
+Object.assign(timing, {
+  retryDelayMs: 1,
+  settleDelayMs: 1,
+  settleAttempts: 3,
+  unreachableDelayMs: 1,
+  settleForMs: {},
+});
+await Deno.remove(dir, { recursive: true });
+
+interface Harness {
+  fake: FakeExeDev;
+  written: Map<string, Json>;
+  warnings: string[];
+  warningProps: unknown[];
+  call: (
+    model: ModelName,
+    method: string,
+    globalArgs: Json,
+    args?: Json,
+  ) => Promise<unknown>;
+}
+
+function withFake(name: string, body: (h: Harness) => Promise<void>) {
+  Deno.test(name, async () => {
+    const saved = Deno.env.get("EXE_TOKEN");
+    const fake = startFakeExeDev();
+    const written = new Map<string, Json>();
+    const warnings: string[] = [];
+    const warningProps: unknown[] = [];
+    try {
+      Deno.env.delete("EXE_TOKEN");
+      await body({
+        fake,
+        written,
+        warnings,
+        warningProps,
+        call(model, method, globalArgs, args = {}) {
+          const def = models[model];
+          const schema = def.methods[method].arguments;
+          // Like swamp: a method argument that was not given takes the global
+          // argument of the same name.
+          const all = { token: fake.token, baseUrl: fake.url, ...globalArgs };
+          const filled = Object.fromEntries(
+            Object.entries(all).filter(([key]) => key in schema.shape),
+          );
+          return def.methods[method].execute(
+            schema.parse({ ...filled, ...args }),
+            {
+              globalArgs: def.globalArguments.parse({
+                token: fake.token,
+                baseUrl: fake.url,
+                ...globalArgs,
+              }),
+              logger: {
+                warning: (text: string, props?: unknown) => {
+                  warnings.push(text);
+                  warningProps.push(props);
+                },
+              },
+              writeResource(spec: string, name: string, data: unknown) {
+                def.resources[spec].schema.parse(data);
+                // Like swamp, refuse a name another resource already uses.
+                for (const key of written.keys()) {
+                  const [otherSpec, otherName] = key.split("/");
+                  assert(
+                    otherName !== name || otherSpec === spec,
+                    `duplicate instance name ${name}`,
+                  );
+                }
+                written.set(`${spec}/${name}`, data);
+                return Promise.resolve({ name });
+              },
+            },
+          );
+        },
+      });
+    } finally {
+      await fake.close();
+      if (saved === undefined) Deno.env.delete("EXE_TOKEN");
+      else Deno.env.set("EXE_TOKEN", saved);
+    }
+  });
+}
+
+const count = (fake: FakeExeDev, command: string) =>
+  fake.lines.filter((l) => l === command || l.startsWith(`${command} `)).length;
+
+// --- Command lines ---
+
+Deno.test("quoting survives the server's shell-style parser", () => {
+  for (
+    const value of [
+      "plain",
+      "",
+      "two words",
+      "it's",
+      `"double" and $HOME and \`id\``,
+      "a; rm -rf / && b | c > d",
+      "line\nbreak\\n",
+      "'''",
+      "naïve ☃",
+      "*",
+    ]
+  ) {
+    assertEquals(lex(quote(value)), [value]);
+    assertEquals(
+      lex(commandLine({ path: "comment", args: ["web", value] })),
+      ["comment", "web", value],
+    );
+  }
+  assertThrows(() => quote("a\0b"), Error, "null byte");
+});
+
+Deno.test("a value that looks like a flag stays an argument", () => {
+  assertEquals(
+    commandLine({ path: "tag", args: ["web", "-d"] }),
+    "tag -- web -d",
+  );
+});
+
+Deno.test("a command over the server's limit is refused before sending", () => {
+  assertThrows(
+    () => commandLine({ path: "ssh", args: ["web", "x".repeat(70_000)] }),
+    Error,
+    "at most 65536",
+  );
+});
+
+Deno.test("flagWords writes each kind of flag", () => {
+  assertEquals(
+    flagWords(
+      {
+        a: true,
+        b: false,
+        n: 4,
+        t: ["x", "y z"],
+        e: { K: "v w" },
+        u: undefined,
+      },
+      [
+        { arg: "a", flag: "a", kind: "bool" },
+        { arg: "b", flag: "b", kind: "bool" },
+        { arg: "n", flag: "cpu", kind: "number" },
+        { arg: "t", flag: "tag", kind: "repeated" },
+        { arg: "e", flag: "env", kind: "env" },
+        { arg: "u", flag: "u", kind: "string" },
+      ],
+    ),
+    ["--a", "--b=false", "--cpu=4", "--tag=x", "--tag='y z'", "--env='K=v w'"],
+  );
+  assertThrows(
+    () =>
+      flagWords({ e: { "A B": "1" } }, [{
+        arg: "e",
+        flag: "env",
+        kind: "env",
+      }]),
+    Error,
+    "Invalid environment variable name",
+  );
+});
+
+Deno.test("redact removes raw and quoted forms, longest first", () => {
+  assertEquals(
+    redact("bad pa'ss and 'pa'\"'\"'ss'", ["pa'ss"]),
+    "bad *** and ***",
+  );
+  assertEquals(redact("abcdef", ["abc", "abcdef"]), "***");
+});
+
+Deno.test("parseSize reads exe.dev's size forms", () => {
+  assertEquals(parseSize("8"), 8 * 1024 ** 3);
+  assertEquals(parseSize("8GB"), 8 * 1024 ** 3);
+  assertEquals(parseSize("8g"), 8 * 1024 ** 3);
+  assertEquals(parseSize("512MB"), 512 * 1024 ** 2);
+  assertEquals(parseSize("lots"), null);
+});
+
+// --- vm ---
+
+withFake("vm create sends the arguments and stores the VM", async (h) => {
+  await h.call("vm", "create", {
+    name: "web",
+    cpu: 4,
+    egress: "integrations",
+    env: { GREETING: "it's me; $HOME" },
+    tags: ["prod", "blue team"],
+    setupScript: "#!/bin/sh\necho 'hi'",
+  });
+  const vm = h.fake.vms.get("web")!;
+  assertEquals(vm.created.env, ["GREETING=it's me; $HOME"]);
+  assertEquals(vm.created["setup-script"], ["#!/bin/sh\necho 'hi'"]);
+  assertEquals(vm.tags, ["prod", "blue team"]);
+  const state = h.written.get("state/web");
+  assertEquals(state.allocated_cpus, 4);
+  assertEquals(state.egress_policy, "integrations");
+  assert(!JSON.stringify([...h.written]).includes("$HOME"), "env in state");
+});
+
+withFake("vm create refuses a taken name and a missing one", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await assertRejects(
+    () => h.call("vm", "create", { name: "web" }),
+    Error,
+    "already exists",
+  );
+  await assertRejects(() => h.call("vm", "create", {}), Error, "No VM named");
+  assertEquals(count(h.fake, "new"), 1);
+});
+
+withFake("vm create finds the VM after a lost response", async (h) => {
+  h.fake.intercept = (words) => words[0] === "new" ? "drop" : undefined;
+  await h.call("vm", "create", { name: "web" });
+  assertEquals(count(h.fake, "new"), 1);
+  assertEquals(h.written.get("state/web").status, "running");
+  assertStringIncludes(h.warnings[0], "was lost");
+});
+
+withFake(
+  "vm create never repeats a request it cannot account for",
+  async (h) => {
+    h.fake.intercept = (words) =>
+      words[0] === "new" ? new Response("oops", { status: 502 }) : undefined;
+    const error = await assertRejects(
+      () => h.call("vm", "create", { name: "web" }),
+      Error,
+      "run get to check",
+    );
+    assertStringIncludes(error.message, "No VM named");
+    assertEquals(count(h.fake, "new"), 1);
+    assertEquals(h.written.size, 0);
+  },
+);
+
+withFake("vm create stores a VM whose setup step failed", async (h) => {
+  h.fake.intercept = (words) => {
+    if (words[0] !== "new") return undefined;
+    return Response.json({
+      vm_name: "web",
+      status: "x",
+      error: "prompt failed",
+    });
+  };
+  await h.call("vm", "create", { name: "web" });
+  assertEquals(h.written.get("state/web").create_error, "prompt failed");
+  assertEquals(h.warnings.length, 1);
+});
+
+withFake("errors carry the server's text without secrets", async (h) => {
+  h.fake.intercept = (words, line) =>
+    words[0] === "new"
+      ? Response.json({ error: `bad command: ${line} exe1.TESTTOKEN` }, {
+        status: 422,
+      })
+      : undefined;
+  const error = await assertRejects(() =>
+    h.call("vm", "create", {
+      name: "web",
+      registryAuth: "octocat:hunter2 x",
+      env: { KEY: "s3cr3t" },
+    }), Error);
+  assertStringIncludes(error.message, "exe.dev new failed (422): bad command");
+  for (const secret of ["hunter2", "s3cr3t", "TESTTOKEN"]) {
+    assert(!error.message.includes(secret), error.message);
+  }
+});
+
+withFake("a refused command says what the token needs", async (h) => {
+  h.fake.intercept = () =>
+    Response.json({ error: "command not allowed by token permissions" }, {
+      status: 403,
+    });
+  await assertRejects(
+    () => h.call("vm", "list", {}),
+    Error,
+    `--cmds must include "ls"`,
+  );
+});
+
+withFake("429 is retried, other failures are not", async (h) => {
+  let refusals = 2;
+  h.fake.intercept = () =>
+    refusals-- > 0
+      ? new Response("slow down", {
+        status: 429,
+        headers: { "Retry-After": "0" },
+      })
+      : undefined;
+  await h.call("vm", "list", {});
+  assertEquals(h.fake.lines.length, 3);
+});
+
+withFake("a missing token is explained", async (h) => {
+  await assertRejects(
+    () => h.call("vm", "list", { token: undefined }),
+    Error,
+    "No exe.dev API token",
+  );
+});
+
+withFake("vm get and list store VMs; sync records a missing one", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await h.call("vm", "create", { name: "web-2" });
+  h.written.clear();
+  await h.call("vm", "get", {}, { name: "web" });
+  assertEquals([...h.written.keys()], ["state/web"]);
+  await h.call("vm", "list", {}, { pattern: "web*" });
+  assertEquals([...h.written.keys()], ["state/web", "state/web-2"]);
+  await h.call("vm", "sync", { name: "gone" });
+  assertEquals(h.written.get("state/gone").status, "not_found");
+  await assertRejects(
+    () => h.call("vm", "get", { name: "gone" }),
+    Error,
+    "not found",
+  );
+});
+
+withFake("a pattern is never taken for a VM name", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await assertRejects(
+    () => h.call("vm", "delete", {}, { name: "*" }),
+    Error,
+    "Invalid VM name",
+  );
+  assertEquals(h.fake.vms.size, 1);
+});
+
+withFake("vm update sends only what differs", async (h) => {
+  const g = {
+    name: "web",
+    cpu: 2,
+    memory: "4GB",
+    disk: "20",
+    egress: "all",
+    tags: ["a", "b"],
+  };
+  await h.call("vm", "create", g);
+  h.fake.lines.length = 0;
+  await h.call("vm", "update", g);
+  assertEquals(h.fake.lines, ["ls -l web", "ls -l web"]);
+
+  await h.call("vm", "update", {
+    ...g,
+    memory: "8GB",
+    egress: "integrations",
+    comment: "brand new",
+    tags: ["b", "c"],
+  });
+  const vm = h.fake.vms.get("web")!;
+  assertEquals(vm.memory, 8 * 1024 ** 3);
+  assertEquals(vm.egress, "integrations");
+  assertEquals(vm.comment, "brand new");
+  assertEquals(vm.tags, ["b", "c"]);
+  assert(h.fake.lines.includes("resize --memory=8GB web"));
+  assertEquals(h.written.get("resize/web.resize").restart_required, true);
+  assertStringIncludes(h.warnings[0], "must restart");
+  assertEquals(count(h.fake, "restart"), 0);
+});
+
+withFake("vm update restarts when asked, and clears a comment", async (h) => {
+  await h.call("vm", "create", { name: "web", comment: "old" });
+  await h.call(
+    "vm",
+    "update",
+    { name: "web", memory: "8", comment: "" },
+    { restart: true },
+  );
+  assertEquals(count(h.fake, "restart"), 1);
+  assertEquals(h.fake.vms.get("web")!.comment, "");
+  assertEquals(h.warnings, []);
+});
+
+withFake("vm update refuses to shrink a disk", async (h) => {
+  await h.call("vm", "create", { name: "web", disk: "50" });
+  await assertRejects(
+    () =>
+      h.call("vm", "update", {
+        name: "web",
+        disk: "20GB",
+        egress: "integrations",
+      }),
+    Error,
+    "can only grow",
+  );
+  assertEquals(h.fake.vms.get("web")!.egress, "all");
+});
+
+withFake(
+  "vm delete is safe to repeat and survives a lost response",
+  async (h) => {
+    await h.call("vm", "create", { name: "web" });
+    h.fake.intercept = (words) => words[0] === "rm" ? "drop" : undefined;
+    await h.call("vm", "delete", { name: "web" });
+    const record = h.written.get("state/web");
+    assertEquals([record.status, record.existed], ["deleted", true]);
+    assertEquals(record.region, "lon", "the last known details are kept");
+    // Kind "delete" would make swamp mark every other VM's record deleted too.
+    assertEquals(models.vm.methods.delete.kind, "action");
+    await h.call("vm", "delete", { name: "web" });
+    assertEquals(h.written.get("state/web").status, "not_found");
+    assertEquals(count(h.fake, "rm"), 1);
+  },
+);
+
+withFake("vm delete reports a VM that is still there", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  h.fake.intercept = (words) =>
+    words[0] === "rm"
+      ? Response.json({
+        deleted: [],
+        failed: ["web"],
+        errors: { web: "host is down" },
+      })
+      : undefined;
+  await assertRejects(
+    () => h.call("vm", "delete", { name: "web" }),
+    Error,
+    "host is down",
+  );
+});
+
+withFake("vm copy, rename, pause and resume", async (h) => {
+  await h.call("vm", "create", { name: "web", tags: ["prod"] });
+  await h.call("vm", "copy", { name: "web" }, {
+    newName: "web-copy",
+    copyTags: false,
+  });
+  assertEquals(h.fake.vms.get("web-copy")!.tags, []);
+  assertEquals(h.written.get("state/web-copy").vm_name, "web-copy");
+  await assertRejects(
+    () => h.call("vm", "rename", { name: "web" }, { newName: "web-copy" }),
+    Error,
+    "already exists",
+  );
+  await h.call("vm", "rename", { name: "web" }, { newName: "site" });
+  assertEquals(h.written.get("state/web").renamedTo, "site");
+  assertEquals(h.written.get("state/site").vm_name, "site");
+  await h.call("vm", "pause", {}, { name: "site" });
+  assertEquals(h.written.get("state/site").status, "paused");
+  await h.call("vm", "resume", {}, { name: "site" });
+  assertEquals(h.written.get("state/site").status, "running");
+  assert(h.warnings.some((w) => w.includes("booted from disk")));
+});
+
+withFake("vm stat stores samples beside the VM's state", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await h.call("vm", "stat", { name: "web" }, { range: "7d" });
+  assertEquals(h.written.get("stat/web.stat").range, "7d");
+});
+
+withFake("vm exec passes the command through both parsers", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  const command = `echo "it's" | grep -c '$x' > /tmp/out; exit 0`;
+  await h.call("vm", "exec", { name: "web" }, { command });
+  const result = h.written.get("exec/web.exec");
+  assertEquals(result.stdout, `ran: ${command}\n`);
+  assertEquals(result.exitCode, 0);
+  assertEquals(result.truncated, false);
+});
+
+withFake("vm exec stores output, then fails on a bad exit code", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  h.fake.shell = () => ({ stdout: "héllo", stderr: "oops", exit: 3 });
+  const exec = (args: Json) =>
+    h.call("vm", "exec", { name: "web" }, { command: "x", ...args });
+  await assertRejects(() => exec({}), Error, "exited 3");
+  assertEquals(h.written.get("exec/web.exec").stderr, "oops");
+  await exec({ okExitCodes: [0, 3] });
+  await exec({ okExitCodes: "any", maxOutputBytes: 1 });
+  const cut = h.written.get("exec/web.exec");
+  assertEquals([cut.stdout, cut.stderr, cut.truncated], ["h", "o", true]);
+});
+
+withFake(
+  "vm exec waits for a booting VM and retries nothing else",
+  async (h) => {
+    await h.call("vm", "create", { name: "web" });
+    let booting = 2;
+    h.fake.intercept = (words) =>
+      words[0] === "ssh" && booting-- > 0
+        ? Response.json({ error: "cannot reach VM", code: "vm_unreachable" }, {
+          status: 422,
+        })
+        : undefined;
+    const exec = (args = {}) =>
+      h.call("vm", "exec", { name: "web" }, { command: "true", ...args });
+    await exec();
+    assertEquals(count(h.fake, "ssh"), 3);
+
+    booting = 1;
+    await assertRejects(
+      () => exec({ waitSeconds: 0 }),
+      Error,
+      "cannot reach VM",
+    );
+
+    h.fake.lines.length = 0;
+    h.fake.intercept = () =>
+      new Response('{"stdout":"aGk="}\n', {
+        headers: { "Content-Type": "application/x-ndjson" },
+      });
+    await assertRejects(() => exec(), Error, "is unknown");
+    assertEquals(h.fake.lines.length, 1);
+  },
+);
+
+// --- share ---
+
+Deno.test("userChanges removes access before granting it", () => {
+  assertEquals(
+    userChanges(
+      [
+        { email: "a@x.io", level: "web" },
+        { email: "b@x.io", level: "root" },
+        { email: "C@x.io", level: "web" },
+      ],
+      [
+        { email: "b@x.io", level: "web" },
+        { email: "c@x.io", level: "web" },
+        { email: "d@x.io", level: "root" },
+      ],
+    ),
+    [
+      { path: "share remove", email: "a@x.io", root: false },
+      { path: "share remove", email: "b@x.io", root: true },
+      { path: "share add", email: "d@x.io", root: true },
+    ],
+  );
+});
+
+withFake(
+  "share applies settings once, and leaves unset ones alone",
+  async (h) => {
+    await h.call("vm", "create", { name: "web" });
+    h.fake.vms.get("web")!.users.set("old@x.io", "web");
+    h.written.clear();
+    await h.call("share", "create", { vm: "web", port: 3000 });
+    assertEquals([...h.fake.vms.get("web")!.users.keys()], ["old@x.io"]);
+
+    const g = {
+      vm: "web",
+      visibility: "public",
+      users: [{ email: "new@x.io", level: "root" }],
+      team: "web",
+      message: "come and see",
+    };
+    await h.call("share", "update", g);
+    const vm = h.fake.vms.get("web")!;
+    assertEquals([...vm.users], [["new@x.io", "root"]]);
+    assertEquals([vm.public, vm.teamWeb, vm.port], [true, true, 3000]);
+    assert(
+      h.fake.lines.includes(
+        "share add --root --message='come and see' web new@x.io",
+      ),
+    );
+    // Opening the VM up comes last.
+    assertEquals(
+      h.fake.lines.filter((l) => !l.startsWith("share show")).at(-1),
+      "share set-public web",
+    );
+    h.fake.lines.length = 0;
+    await h.call("share", "update", g);
+    assertEquals(h.fake.lines, ["share show web", "share show web"]);
+  },
+);
+
+withFake("share moves the team between levels", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  h.written.clear();
+  const vm = h.fake.vms.get("web")!;
+  const levels = [];
+  for (const team of ["root", "web", "root", "none"]) {
+    await h.call("share", "update", { vm: "web", team });
+    levels.push([vm.teamSsh && vm.teamShelley, vm.teamWeb]);
+  }
+  assertEquals(levels, [
+    [true, false],
+    [false, true],
+    [true, true],
+    [false, false],
+  ]);
+});
+
+withFake("share links: tokens stay out of state", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  h.written.clear();
+  await h.call("share", "add_link", { vm: "web" });
+  await h.call("share", "add_link", { vm: "web" });
+  assertEquals(h.written.get("link/web.link").token, "LINKTOKEN2");
+  assert(!JSON.stringify(h.written.get("state/web")).includes("LINKTOKEN"));
+  const remove = (args: Json) =>
+    h.call("share", "remove_links", { vm: "web" }, args);
+  await assertRejects(() => remove({}), Error, "Pass either");
+  const error = await assertRejects(
+    () => remove({ linkToken: "WRONGTOKEN" }),
+    Error,
+  );
+  assert(!error.message.includes("WRONGTOKEN"));
+  await remove({ linkToken: "LINKTOKEN1" });
+  assertEquals(h.fake.vms.get("web")!.links, ["LINKTOKEN2"]);
+  await remove({ all: true });
+  assertEquals(h.fake.vms.get("web")!.links, []);
+});
+
+withFake("share delete takes back every way in", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  h.written.clear();
+  await h.call("share", "create", {
+    vm: "web",
+    visibility: "public",
+    users: [{ email: "a@x.io" }],
+    team: "root",
+  });
+  await h.call("share", "add_link", { vm: "web" });
+  await h.call("share", "delete", { vm: "web" });
+  const vm = h.fake.vms.get("web")!;
+  assertEquals(
+    [vm.public, vm.users.size, vm.links.length, vm.teamSsh, vm.teamWeb],
+    [false, 0, 0, false, false],
+  );
+  assertEquals(h.written.get("state/web").status, "deleted");
+  h.fake.vms.clear();
+  await h.call("share", "sync", { vm: "web" });
+  assertEquals(h.written.get("state/web").status, "not_found");
+  await h.call("share", "delete", { vm: "web" });
+});
+
+withFake("share set_receive_email writes its own record", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  h.written.clear();
+  await h.call("share", "set_receive_email", { vm: "web" }, {
+    enabled: true,
+    replyPolicy: "known",
+  });
+  assertEquals(h.written.get("email/web.email").email_enabled, true);
+  assert(
+    h.fake.lines.includes("share receive-email --reply-policy=known web on"),
+  );
+});
+
+withFake("vm state never holds share link tokens", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  h.fake.vms.get("web")!.links.push("LINKTOKEN9");
+  for (const method of ["get", "list", "sync", "pause", "restart", "delete"]) {
+    await h.call("vm", method, { name: "web" });
+    const stored = JSON.stringify([...h.written]);
+    assert(!stored.includes("LINKTOKEN"), method);
+  }
+  assertEquals(h.written.get("state/web").share_link_count, 1);
+});
+
+withFake(
+  "the token can come from EXE_TOKEN, and the argument wins",
+  async (h) => {
+    Deno.env.set("EXE_TOKEN", h.fake.token);
+    await h.call("vm", "list", { token: undefined });
+    Deno.env.set("EXE_TOKEN", "wrong");
+    await h.call("vm", "list", {});
+    await assertRejects(
+      () => h.call("vm", "list", { token: undefined }),
+      Error,
+      "401",
+    );
+  },
+);
+
+Deno.test("no method argument is filled with the API token", () => {
+  for (const [name, model] of Object.entries(models)) {
+    for (const [method, def] of Object.entries<Json>(model.methods)) {
+      for (const arg of ["token", "baseUrl"]) {
+        assert(!(arg in def.arguments.shape), `${name}.${method} takes ${arg}`);
+      }
+    }
+  }
+});
+
+/** Runs the VM's commands for real, in a temporary directory. */
+async function withShell(h: Harness, body: (dir: string) => Promise<void>) {
+  const dir = await Deno.makeTempDir();
+  h.fake.shell = (_vm, command) => {
+    const out = new Deno.Command("sh", { args: ["-c", command], cwd: dir })
+      .outputSync();
+    return { stdout: out.stdout, stderr: out.stderr, exit: out.code };
+  };
+  try {
+    await body(dir);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+withFake("vm upload and download carry any bytes, in chunks", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await withShell(h, async (dir) => {
+    const content = crypto.getRandomValues(new Uint8Array(60_000));
+    const bytes = new Uint8Array([...content, 0, 10, 39, ...content]);
+    await Deno.writeFile(`${dir}/local`, bytes);
+    const name = "it's $HOME; -n.bin";
+    await h.call("vm", "upload", { name: "web" }, {
+      source: `${dir}/local`,
+      destination: name,
+      mode: "750",
+    });
+    assertEquals(count(h.fake, "ssh"), 6); // prepare, 4 chunks, finish
+    assertEquals(await Deno.readFile(`${dir}/${name}`), bytes);
+    const mode = async () => (await Deno.stat(`${dir}/${name}`)).mode! & 0o777;
+    assertEquals(await mode(), 0o750);
+    assertEquals(h.written.get("file/web.file").size, bytes.length);
+
+    await h.call("vm", "download", { name: "web" }, {
+      source: name,
+      destination: `${dir}/back`,
+    });
+    assertEquals(await Deno.readFile(`${dir}/back`), bytes);
+
+    // Replacing keeps the mode; an empty file works.
+    await Deno.writeTextFile(`${dir}/local`, "");
+    await h.call("vm", "upload", { name: "web" }, {
+      source: `${dir}/local`,
+      destination: name,
+    });
+    assertEquals((await Deno.readFile(`${dir}/${name}`)).length, 0);
+    assertEquals(await mode(), 0o750);
+  });
+});
+
+withFake(
+  "a failed upload leaves the old file and no temporary one",
+  async (h) => {
+    await h.call("vm", "create", { name: "web" });
+    await withShell(h, async (dir) => {
+      await Deno.mkdir(`${dir}/remote`);
+      await Deno.writeTextFile(`${dir}/remote/app`, "old");
+      await Deno.writeFile(`${dir}/local`, new Uint8Array(100_000));
+      const upload = (destination: string) =>
+        h.call("vm", "upload", { name: "web" }, {
+          source: `${dir}/local`,
+          destination,
+        });
+      let chunks = 0;
+      h.fake.intercept = (_words, line) =>
+        line.includes("base64 -d") && ++chunks === 2
+          ? new Response("bad gateway", { status: 502 })
+          : undefined;
+      await assertRejects(() => upload("remote/app"), Error);
+      assertEquals(chunks, 2, "a chunk is never sent twice");
+      h.fake.intercept = undefined;
+      assertEquals(await Deno.readTextFile(`${dir}/remote/app`), "old");
+      assertEquals([...Deno.readDirSync(`${dir}/remote`)].length, 1);
+
+      await assertRejects(() => upload("remote"), Error, "is a directory");
+      await assertRejects(() => upload("~/x"), Error, "not expanded");
+      await assertRejects(() => upload("missing/x"), Error, "failed");
+      await assertRejects(
+        () =>
+          h.call("vm", "download", { name: "web" }, {
+            source: "nope",
+            destination: `${dir}/out`,
+          }),
+        Error,
+        "is not a file",
+      );
+    });
+  },
+);
+
+withFake("vm install_shelley stores what it did", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await h.call("vm", "install_shelley", { name: "web" });
+  assertEquals(h.written.get("shelley/web.shelley").status, "installed");
+});
+
+withFake("a failed setup step is reported without secrets", async (h) => {
+  h.fake.intercept = (words, line) =>
+    words[0] === "new"
+      ? Response.json({
+        vm_name: "web",
+        status: "running",
+        error: `setup failed: ${line} exe1.TESTTOKEN`,
+      })
+      : undefined;
+  await h.call("vm", "create", {
+    name: "web",
+    env: { KEY: "s3cr3t" },
+    registryAuth: "octocat:hunter2",
+    setupScript: "curl -H 'Auth: abc123'",
+  });
+  const seen = JSON.stringify([...h.written]) + h.warnings.join() +
+    JSON.stringify(h.warningProps);
+  assertStringIncludes(seen, "setup failed");
+  for (const secret of ["s3cr3t", "hunter2", "abc123", "TESTTOKEN"]) {
+    assert(!seen.includes(secret), secret);
+  }
+});
+
+withFake(
+  "share completes a team's partial root access, or removes it",
+  async (h) => {
+    await h.call("vm", "create", { name: "web" });
+    h.written.clear();
+    const vm = h.fake.vms.get("web")!;
+    vm.teamSsh = true;
+    await h.call("share", "update", { vm: "web", team: "root" });
+    assertEquals([vm.teamSsh, vm.teamShelley], [true, true]);
+    vm.teamSsh = false;
+    await h.call("share", "update", { vm: "web", team: "none" });
+    assertEquals([vm.teamSsh, vm.teamShelley], [false, false]);
+  },
+);
+
+withFake("a download keeps modes and is not cut short by stderr", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await withShell(h, async (dir) => {
+    const shell = h.fake.shell;
+    h.fake.shell = (vm, command) => ({
+      ...shell(vm, command),
+      stderr: "a login banner ".repeat(500),
+    });
+    await Deno.writeTextFile(`${dir}/tool`, "#!/bin/sh\n");
+    await Deno.chmod(`${dir}/tool`, 0o775);
+    const download = () =>
+      h.call("vm", "download", { name: "web" }, {
+        source: "tool",
+        destination: `${dir}/local`,
+      });
+    const mode = async () => (await Deno.stat(`${dir}/local`)).mode! & 0o777;
+    await download();
+    // The VM's mode, but never writable by others.
+    assertEquals(await mode() & 0o722, 0o700);
+    await Deno.chmod(`${dir}/local`, 0o640);
+    await download();
+    assertEquals(await mode(), 0o640);
+  });
+});
+
+withFake("a long wait after a 429 is not an unknown outcome", async (h) => {
+  timing.commandTimeoutMs = 300;
+  try {
+    let refusals = 1;
+    h.fake.intercept = () =>
+      refusals-- > 0
+        ? new Response("slow down", {
+          status: 429,
+          headers: { "Retry-After": "0.5" },
+        })
+        : undefined;
+    await h.call("vm", "list", {});
+    assertEquals(h.fake.lines.length, 2);
+  } finally {
+    timing.commandTimeoutMs = 45_000;
+  }
+});
+
+withFake("exec reads combined lines and skips unknown ones", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  const reply = (...lines: string[]) => {
+    h.fake.intercept = (words) =>
+      words[0] === "ssh"
+        ? new Response(lines.join("\n"), {
+          headers: { "Content-Type": "application/x-ndjson" },
+        })
+        : undefined;
+    return h.call("vm", "exec", { name: "web" }, { command: "x" });
+  };
+  await reply(
+    '{"progress":1}',
+    '{"stdout":"aGk=","stderr":"eQ==","exit_code":0}',
+  );
+  const { stdout, stderr, exitCode } = h.written.get("exec/web.exec");
+  assertEquals([stdout, stderr, exitCode], ["hi", "y", 0]);
+  await assertRejects(
+    () => reply('{"stdout":"aGk="}', '{"error":"host went away"}'),
+    Error,
+    "host went away",
+  );
+  await assertRejects(() => reply('{"progress":1}'), Error, "is unknown");
+  await assertRejects(() => reply("<html>"), Error, "could not be read");
+});
+
+withFake(
+  "create keeps looking for as long as the server may take",
+  async (h) => {
+    try {
+      timing.settleForMs = { new: 5_000 };
+      // The VM appears only after the minimum number of checks.
+      let checks = 0;
+      h.fake.intercept = (words) => {
+        if (words[0] === "new") return new Response("oops", { status: 502 });
+        if (words[0] === "ls" && ++checks > 8) {
+          return Response.json({
+            vms: [{ vm_name: "web", status: "running" }],
+          });
+        }
+      };
+      await h.call("vm", "create", { name: "web" });
+      assertEquals(h.written.get("state/web").status, "running");
+      assertStringIncludes(h.warnings[0], "looking for it");
+    } finally {
+      timing.settleForMs = {};
+    }
+  },
+);

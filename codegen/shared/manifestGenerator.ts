@@ -40,7 +40,12 @@ export function generateManifest(input: ManifestInput): string {
     `name: "${input.name}"`,
     `version: "${input.version}"`,
     `license: "${input.license}"`,
-    `description: "${input.description}"`,
+    ...(input.description.includes("\n")
+      ? [
+        `description: |`,
+        ...input.description.split("\n").map((l) => l ? `  ${l}` : ""),
+      ]
+      : [`description: "${input.description}"`]),
   ];
 
   if (input.repository) {

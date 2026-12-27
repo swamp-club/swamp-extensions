@@ -1,0 +1,220 @@
+// What the exe.dev provider generates, and what it deliberately does not.
+// Every command in the schema must be claimed by a model or listed in
+// SKIPPED_COMMANDS; every flag of a claimed command must be accounted for.
+// See codegen/designs/exe-dev.md.
+
+/** What a model does with one command. */
+export interface CommandUse {
+  /**
+   * Flags that become arguments, generated from the schema so that a new one
+   * needs no change here. `args` puts them on the model, or on the method.
+   */
+  generated?: boolean;
+  /** Flags the runtime code writes itself; each must exist */
+  used?: string[];
+  /** Flags left out, with the reason */
+  ignored?: Record<string, string>;
+  /** Response fields the runtime code reads; each must exist */
+  reads?: string[];
+}
+
+export const MODELS = {
+  vm: {
+    "new": {
+      generated: true,
+      ignored: { sandbox: "alias of --standalone" },
+      reads: ["vm_name", "error"],
+    },
+    "ls": {
+      used: ["l"],
+      ignored: { group: "changes how the CLI prints the list" },
+      reads: ["vms"],
+    },
+    "cp": {
+      generated: true,
+      ignored: { sandbox: "alias of --standalone" },
+    },
+    "rm": { reads: ["deleted", "errors"] },
+    "resize": {
+      used: ["cpu", "memory", "disk"],
+      reads: ["restart_required", "disk_resize_pending_approval"],
+    },
+    "egress": {},
+    "comment": {},
+    "tag": { used: ["d"] },
+    "pause": {},
+    "resume": { reads: ["cold_booted"] },
+    "restart": {},
+    "rename": {},
+    "stat": { generated: true },
+    "ssh": {},
+    "shelley install": { reads: ["error"] },
+  },
+  share: {
+    "share show": {
+      ignored: { qr: "prints a QR code" },
+      reads: [
+        "status",
+        "port",
+        "users",
+        "links",
+        "teams",
+        "team_access",
+        "team_ssh",
+        "team_shelley",
+      ],
+    },
+    "share port": {},
+    "share set-public": {},
+    "share set-private": {},
+    "share add": {
+      used: ["message", "root"],
+      ignored: { qr: "prints a QR code" },
+    },
+    "share remove": { used: ["root"] },
+    "share add-link": {
+      ignored: { qr: "prints a QR code" },
+      reads: ["token", "url"],
+    },
+    "share remove-link": {},
+    "share receive-email": { used: ["reply-policy"] },
+  },
+} satisfies Record<string, Record<string, CommandUse>>;
+
+/** Global argument names that differ from the flag's camelCase form. */
+export const ARG_NAMES: Record<string, string> = {
+  tag: "tags",
+  integration: "integrations",
+};
+
+/** Flags written from a KEY/value record. */
+export const ENV_FLAGS = ["env"];
+
+/** Text for flags whose own help is about typing them on a command line. */
+export const FLAG_DESCRIPTIONS: Record<string, string> = {
+  env: "Environment variables. Supply secret values with vault.get(...) " +
+    "expressions",
+  cpu: "Number of CPUs (default 2)",
+  integration: "Names of the integrations to attach",
+  name: "VM name, needed by create",
+  tag: "Tags on the VM",
+  "registry-auth": "Credentials for a private container registry, as " +
+    "USERNAME:PASSWORD, for the registry hosting image",
+  "setup-script": "Script to run on first boot (max 10KiB)",
+};
+
+/** Flags holding credentials: marked sensitive in the schema. */
+export const SENSITIVE_FLAGS = ["registry-auth"];
+
+/**
+ * Flags whose value may hold a secret the user put there. They are kept out
+ * of error messages, but not marked sensitive: swamp refuses literal values
+ * for sensitive arguments, and most of these are not secret.
+ */
+export const REDACTED_FLAGS = [
+  ...SENSITIVE_FLAGS,
+  "env",
+  "setup-script",
+  "prompt",
+];
+
+const NO_RESPONSE_TYPE =
+  "Planned; the SDK publishes no response type, so it needs recorded responses";
+const TEAM = "Planned; needs a team plan to record and test responses";
+const BILLING = "Billing and payment, not infrastructure";
+const PERSONAL = "Personal account feature, not infrastructure";
+
+/** Commands with no model, and why. */
+export const SKIPPED_COMMANDS: Record<string, string> = {
+  "domain add": "Planned with domain ls, which it needs to read state back",
+  "domain rm": "Planned with domain ls, which it needs to read state back",
+  "domain ls": NO_RESPONSE_TYPE,
+  "ssh-key add": NO_RESPONSE_TYPE,
+  "ssh-key generate-api-key":
+    "Planned with ssh-key list, which it needs to read state back",
+  "ssh-key list": NO_RESPONSE_TYPE,
+  "ssh-key remove": NO_RESPONSE_TYPE,
+  "ssh-key rename": NO_RESPONSE_TYPE,
+  "integrations add": NO_RESPONSE_TYPE,
+  "integrations attach": NO_RESPONSE_TYPE,
+  "integrations catalog": NO_RESPONSE_TYPE,
+  "integrations detach": NO_RESPONSE_TYPE,
+  "integrations edit": NO_RESPONSE_TYPE,
+  "integrations list": NO_RESPONSE_TYPE,
+  "integrations remove": NO_RESPONSE_TYPE,
+  "integrations rename": NO_RESPONSE_TYPE,
+  "integrations setup chatgpt": NO_RESPONSE_TYPE,
+  "integrations setup execonnect": NO_RESPONSE_TYPE,
+  "integrations setup github": NO_RESPONSE_TYPE,
+  "integrations show": NO_RESPONSE_TYPE,
+  "integrations test": NO_RESPONSE_TYPE,
+  "pool adopt": TEAM,
+  "pool delete": TEAM,
+  "pool detach": TEAM,
+  "pool list": TEAM,
+  "pool new": TEAM,
+  "pool rename": TEAM,
+  "pool resize": TEAM,
+  "team": TEAM,
+  "team add": TEAM,
+  "team auth": TEAM,
+  "team auth require-oidc": TEAM,
+  "team auth set": TEAM,
+  "team disable": TEAM,
+  "team members": TEAM,
+  "team remove": TEAM,
+  "team rename": TEAM,
+  "team role": TEAM,
+  "team settings": TEAM,
+  "team settings auto-join": TEAM,
+  "team settings core-sharing": TEAM,
+  "team settings llm-gateway": TEAM,
+  "team settings public-sharing": TEAM,
+  "team settings session-length": TEAM,
+  "team settings standalone": TEAM,
+  "team settings vm-placement": TEAM,
+  "team settings vm-placement default": TEAM,
+  "team settings vm-placement member-pool": TEAM,
+  "team settings vm-placement pool": TEAM,
+  "team settings vm-placement poolless": TEAM,
+  "team settings vm-sharing": TEAM,
+  "team transfer": TEAM,
+  "team usage": TEAM,
+  "team vm ls": TEAM,
+  "team billing plan": BILLING,
+  "team billing update": BILLING,
+  "billing activate": BILLING,
+  "billing capacity": BILLING,
+  "billing credits": BILLING,
+  "billing credits buy": BILLING,
+  "billing credits transactions": BILLING,
+  "billing credits usage": BILLING,
+  "billing invoices": BILLING,
+  "billing invoices list": BILLING,
+  "billing invoices show": BILLING,
+  "billing manage": BILLING,
+  "billing payment": BILLING,
+  "billing payment default": BILLING,
+  "billing payment list": BILLING,
+  "billing payment remove": BILLING,
+  "billing plan": BILLING,
+  "billing provider link": BILLING,
+  "billing receipts": BILLING,
+  "billing rewards": BILLING,
+  "billing statement": BILLING,
+  "billing update": BILLING,
+  "billing usage": BILLING,
+  "invite": PERSONAL,
+  "invite activity": PERSONAL,
+  "invite link": PERSONAL,
+  "invite manage": PERSONAL,
+  "invite request": PERSONAL,
+  "invite rewards": PERSONAL,
+  "invite set-reward": PERSONAL,
+  "invite show": PERSONAL,
+  "browser": "Creates a browser login link for a person",
+  "doc": "Prints documentation",
+  "grant-support-root": "Lets exe.dev staff into a VM: a person's decision",
+  "set-region": "Account preference; no command reads it back on its own",
+  "whoami": "Account identity, not a managed resource",
+};

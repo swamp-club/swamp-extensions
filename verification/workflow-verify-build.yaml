@@ -237,19 +237,22 @@ jobs:
               set -e
               cd codegen
 
-              echo "=== Fetching schemas (Hetzner + DigitalOcean + Tailscale) ==="
+              echo "=== Fetching schemas (Hetzner + DigitalOcean + Tailscale + exe.dev) ==="
               deno task fetch-schema:hetzner
               deno task fetch-schema:digitalocean
               deno task fetch-schema:tailscale
+              deno task fetch-schema:exe-dev
 
-              echo "=== First generation (Hetzner + DigitalOcean + Tailscale) ==="
+              echo "=== First generation (Hetzner + DigitalOcean + Tailscale + exe.dev) ==="
               deno task generate:hetzner
               deno task generate:digitalocean
               # Exit 2 means generation finished but the coverage gate found
-              # spec operations not in codegen/tailscale/resources.ts. That
+              # spec operations not in codegen/tailscale/resources.ts (or
+              # commands not in codegen/exe-dev/resources.ts). That
               # is reported by the nightly regeneration; here only
               # determinism matters, so it must not fail unrelated PRs.
               deno task generate:tailscale || [ "$?" -eq 2 ]
+              deno task generate:exe-dev || [ "$?" -eq 2 ]
 
               echo "=== Checking for diffs after first generation ==="
               FIRST_DIFF=$(git diff --name-only)
@@ -262,6 +265,7 @@ jobs:
               deno task generate:hetzner
               deno task generate:digitalocean
               deno task generate:tailscale || [ "$?" -eq 2 ]
+              deno task generate:exe-dev || [ "$?" -eq 2 ]
 
               echo "=== Checking for NEW diffs after second generation ==="
               SECOND_DIFF=$(git diff --name-only)

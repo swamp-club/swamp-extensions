@@ -1,0 +1,202 @@
+# exe.dev Provider Design
+
+## 1. Purpose
+
+Clover's exe.dev provider generates swamp extension models for
+[exe.dev](https://exe.dev), which runs persistent Linux VMs. The output is one
+package, `model/exe-dev/` (`@swamp/exe-dev`), with two models: `vm` and `share`.
+
+**How to run**:
+
+```sh
+deno task fetch-schema:exe-dev   # read the schema out of exe.dev's SDK
+deno task generate:exe-dev       # generate models from it
+```
+
+---
+
+## 2. The API
+
+There is one endpoint, `POST https://exe.dev/exec`. The body is a command line,
+as typed after `ssh exe.dev`; the answer is JSON. There are no resource paths,
+no verbs and no request schema, so the path-grouping other providers use has
+nothing to work on.
+
+| Property      | Value                                                                     |
+| ------------- | ------------------------------------------------------------------------- |
+| Auth          | Bearer token, limited by command name, VM tag, client IP range and expiry |
+| Request limit | 64KB, no stdin                                                            |
+| Time limits   | 30 seconds; `new` 9 minutes, `cp` 5.5 minutes, `ssh` none                 |
+| Errors        | `{error, code?, trace_id}`; 422 when a command fails                      |
+
+---
+
+## 3. Schema Source
+
+exe.dev publishes no OpenAPI spec. The schema is read from the source of their
+official TypeScript SDK
+([boldsoftware/exe-sdk-js](https://github.com/boldsoftware/exe-sdk-js)), whose
+`commands.gen.ts` and `types.ts` are generated from the server's own command
+tree. `schemaParser.ts` parses both with the TypeScript compiler, not with
+regular expressions, and writes `codegen/schemas/exe-dev.json`:
+
+- **commands**: each `transport.call("<path>", ...)` gives a command, its flags
+  and their kinds; the method's options interface gives help text and allowed
+  values.
+- **types**: each response type in `CommandResults`, with references resolved,
+  unions merged and literals widened, so a status exe.dev adds later does not
+  make stored state fail to validate.
+
+Only the structure and help text are used; no SDK code is copied or shipped.
+
+The newest commit is always used, since finding changes is the point. Both files
+come from the same commit, and the release notes name it.
+
+The source has two limits:
+
+- **It lags.** exe.dev syncs the SDK by hand, so a new command appears here only
+  after they do that.
+- **It types 27 commands' responses**, nearly all about VMs and sharing. The
+  rest are `unknown`.
+
+Sources considered and not used: the API explorer's `command-tree.js` (older
+than the SDK, and it has no response types), and `<command> --help` over the API
+(current, but it needs a token; see section 9).
+
+---
+
+## 4. Generated and Hand-Written Parts
+
+What a method has to do cannot be derived from a command list: that `create`
+must look for a VM after a lost response, or that `update` spans four commands.
+So the work is split:
+
+| Part                                                     | Where                         |
+| -------------------------------------------------------- | ----------------------------- |
+| Arguments of `create`, `copy` and `stat`; stored state   | Generated from the schema     |
+| Which methods exist                                      | `extensionModelGenerator.ts`  |
+| Behaviour, quoting, HTTP                                 | `runtime/`, copied to `_lib/` |
+| Which commands and flags are used, skipped or not wanted | `resources.ts`                |
+
+A new flag on `new`, `cp` or `stat` becomes an argument with no change here.
+
+### Coverage gate
+
+As for Tailscale, drift is a generation error (exit `2`: the output is kept, the
+nightly run fails). It is reported when:
+
+- a command is neither used by a model nor in `SKIPPED_COMMANDS`;
+- a command with hand-written flags gains one that is neither used nor ignored;
+- a command, flag or response field the runtime relies on is gone.
+
+---
+
+## 5. The `vm` Model
+
+A VM's name is its identity, so it is also the instance name of its state. A
+definition's global arguments describe one VM, and methods that take `name` can
+act on any VM the token sees.
+
+- **`create` and `copy`** refuse a name that is taken. Because the name was free
+  just before, a VM found under it after a lost response is the one just made:
+  the runtime looks for it, for as long as the server may take, rather than
+  repeating the request. If none appears, the error says the outcome is unknown.
+- **`update`** reads the live VM and sends only differences: size, egress,
+  comment, tags. Egress is tightened first and loosened last. A disk cannot
+  shrink, which is checked before anything is changed. Sizes come from `ls -l`,
+  whose size fields are not in the published types; when they are missing, the
+  size is sent regardless.
+- **`rename`** is its own method, since the name is the key.
+- **`delete`** is declared as kind `action`. After a method of kind `delete`,
+  swamp marks every record of the definition as deleted, which would include
+  other VMs stored by `list` or `copy` (swamp-club#6454). It writes the one VM's
+  record itself, keeping the last known details. The cost is that swamp's own
+  `lifecycle` field stays `active` for a deleted VM, so queries must check
+  `status`. Go back to kind `delete` once the core fix is released.
+- **`exec`** asks for the line-per-chunk response format, the only one that
+  separates stderr and carries the exit code where `fetch` can read it. It
+  retries only `vm_unreachable`, which the server reports before the command
+  starts. A lost connection does not stop the command on the VM.
+
+- **`upload` and `download`** are built on `ssh`, as exe.dev has no command for
+  copying files. An upload sends base64 chunks that fit the 64KB limit to a
+  temporary file, checks its SHA-256, then moves it into place; a chunk is never
+  sent twice. Expect about 1MB in 25 seconds up; downloads are one stream.
+- **State drops `share_links`** at any depth. The types do not mention the
+  field, but `ls -l` returns the links' tokens in it.
+- **`copy`** has arguments named like global ones (`cpu`, `disk`, `egress`).
+  Swamp fills those not given from the definition, so a copy follows the
+  definition's sizes, not those of the live source.
+
+Records other than state are named `<vm>.<record>` (`web.exec`). A VM name
+cannot hold a dot, so they never meet another VM's state.
+
+## 6. The `share` Model
+
+Sharing always exists for a VM, so `create` and `update` both apply the global
+arguments that are set, tightening access before loosening it. `users` is the
+exact list. `delete` makes the VM private and removes every user, link and team
+share.
+
+A share link's token admits whoever holds it. Swamp does not vault values inside
+lists (swamp-club#3038), so stored state lists links without tokens, and
+`add_link` writes the new one to a separate record with sensitive fields.
+`remove_links` calls its argument `linkToken`, because swamp would fill one
+called `token` with the API token.
+
+---
+
+## 7. Command Lines and Secrets
+
+- Every value is quoted with single quotes for the server's shell-style parser.
+  Values starting with `-` are put after `--`. The command given to `exec` is
+  one quoted word, so the VM's shell sees it exactly as written.
+- With no stdin, secrets travel in the command line. Errors name the command but
+  never its arguments, and server text is redacted: the token, `registryAuth`,
+  `env`, `setupScript`, `prompt` and link tokens, raw and quoted.
+- Only `registryAuth` and `token` are marked sensitive. Swamp refuses literal
+  values for sensitive arguments, and most environment variables and setup
+  scripts hold none.
+- VM names are checked, because `ls` treats its argument as a pattern.
+
+## 8. Retries
+
+Only 429 is retried, since the server refuses those before running anything. A
+5xx or a lost connection means the outcome is unknown: `new`, `cp`, `rm` and
+`rename` look for their effect, and other commands fail.
+
+---
+
+## 9. Not Covered
+
+`SKIPPED_COMMANDS` holds the reason for each command. In short:
+
+| Commands                            | Why                                                         |
+| ----------------------------------- | ----------------------------------------------------------- |
+| `integrations`, `domain`, `ssh-key` | Planned; reading state back has no published response type  |
+| `pool`, `team`                      | Planned; also need a team plan to test                      |
+| `billing`, `invite`, `browser`      | Account and personal features                               |
+| `backup`, `git`, `look`, `enroll`   | Documented, but not in the SDK, so the gate cannot see them |
+
+Checking flags against `--help` on the live server would remove the lag in
+section 3. It needs a CI token, and it is not known whether a token may read the
+help of commands it cannot run.
+
+---
+
+## 10. Testing
+
+No test talks to exe.dev. `fakeServer.ts` is a stateful stand-in that parses
+command lines with a shell-style lexer, so a quoting mistake shows up as a wrong
+or refused command. Run it by itself to drive the generated package with the
+swamp CLI:
+
+```sh
+deno run --allow-net exe-dev/fakeServer.ts 8787
+```
+
+Both models were also run by hand against the real service on 2026-12-27. That
+confirmed that `ls` of a missing VM returns an empty list, the size fields in
+`ls -l`, and that sizes are powers of 1024. It also showed two things the
+published types and docs do not say, which the fake now copies: `ls -l` returns
+share link tokens, and comments may not hold `< > & " '` or a backtick.

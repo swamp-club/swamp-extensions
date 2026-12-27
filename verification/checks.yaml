@@ -538,6 +538,9 @@ groups:
       - dir: model/tailscale
         triggers: [model/, codegen/]
         commands: *single-dir
+      - dir: model/exe-dev
+        triggers: [model/, codegen/]
+        commands: *single-dir
       - dir: model/aws/healthimaging
         triggers: &generated [model/, codegen/]
       - dir: model/aws/quicksight

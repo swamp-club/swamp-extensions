@@ -34,6 +34,8 @@
     "generate:vercel": "deno run --allow-read --allow-write --allow-env --allow-net --allow-run=deno main.ts generate-models --provider vercel",
     "fetch-schema:tailscale": "deno run --allow-read --allow-write --allow-env --allow-net main.ts fetch-schema --provider tailscale",
     "generate:tailscale": "deno run --allow-read --allow-write --allow-env --allow-net --allow-run=deno main.ts generate-models --provider tailscale",
+    "fetch-schema:exe-dev": "deno run --allow-read --allow-write --allow-env --allow-net main.ts fetch-schema --provider exe-dev",
+    "generate:exe-dev": "deno run --allow-read --allow-write --allow-env --allow-net --allow-run=deno main.ts generate-models --provider exe-dev",
     "generate:aws-credentials": "deno run --allow-read --allow-write scripts/generate-aws-credentials.ts"
   },
   "imports": {
@@ -42,9 +44,11 @@
     "@std/path": "jsr:@std/path@1.1.4",
     "@std/assert": "jsr:@std/assert@1.0.13",
     "@std/testing": "jsr:@std/testing@1.0.17",
+    "@std/yaml": "jsr:@std/yaml@1.0.10",
     "@zip-js/zip-js": "jsr:@zip-js/zip-js@2.8.22",
     "@swamp-club/swamp-testing": "jsr:@swamp-club/swamp-testing@0.20261120.73",
     "pluralize": "npm:pluralize@8.0.0",
+    "typescript": "npm:typescript@5.9.3",
     "zod": "npm:zod@4.6.7"
   }
 }

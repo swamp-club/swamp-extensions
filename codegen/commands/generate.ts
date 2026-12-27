@@ -6,6 +6,7 @@ import { generateAzureModels } from "../azure/pipeline.ts";
 import { isBreaking, renderChangeReport } from "../azure/changeReport.ts";
 import { generateCloudflareModels } from "../cloudflare/pipeline.ts";
 import { generateDigitalOceanModels } from "../digitalocean/pipeline.ts";
+import { generateExeDevModels } from "../exe-dev/pipeline.ts";
 import { generateGcpModels, SKIP_APIS } from "../gcp/pipeline.ts";
 import { GCP_MEDIA_LIB_PATH } from "../gcp/mediaLibGenerator.ts";
 import { generateHetznerModels } from "../hetzner/pipeline.ts";
@@ -159,9 +160,12 @@ export async function generateModels(options: {
     case "tailscale":
       await generateTailscaleProvider(options);
       break;
+    case "exe-dev":
+      await generateExeDevProvider(options);
+      break;
     default:
       throw new Error(
-        `Unsupported provider: ${options.provider}. Supported: "aws", "azure", "cloudflare", "gcp", "hetzner", "digitalocean", "vercel", "tailscale".`,
+        `Unsupported provider: ${options.provider}. Supported: "aws", "azure", "cloudflare", "gcp", "hetzner", "digitalocean", "vercel", "tailscale", "exe-dev".`,
       );
   }
 }
@@ -1180,6 +1184,73 @@ async function generateTailscaleProvider(options: {
   }
   console.log(`  Version: ${version}`);
   console.log(`  Output directory: ${outputDir}`);
+}
+
+async function generateExeDevProvider(options: {
+  outputDir: string;
+  schemaPath?: string;
+}): Promise<void> {
+  const outputDir = `${options.outputDir}/exe-dev`;
+  console.log(`Generating exe.dev models...`);
+  console.log(`Output directory: ${outputDir}`);
+
+  const { version, models, supportFiles, manifest, errors, modelChanges } =
+    await generateExeDevModels({ outputDir, schemaPath: options.schemaPath });
+
+  for (const file of [...supportFiles, ...models]) {
+    const path = `${outputDir}/${file.filePath}`;
+    await Deno.mkdir(path.substring(0, path.lastIndexOf("/")), {
+      recursive: true,
+    });
+    await Deno.writeTextFile(path, file.sourceCode);
+  }
+  if (errors.length === 0) {
+    await pruneOrphanModels(
+      `${outputDir}/extensions/models`,
+      modelFileNames(models),
+      "exe-dev",
+    );
+  }
+
+  // Write the manifest only when its content (minus per-run release notes)
+  // differs from disk, as for Hetzner.
+  const manifestPath = `${outputDir}/${manifest.filePath}`;
+  let previousManifest = "";
+  try {
+    previousManifest = await Deno.readTextFile(manifestPath);
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  if (
+    stripReleaseNotes(previousManifest) !==
+      stripReleaseNotes(manifest.sourceCode)
+  ) {
+    await Deno.writeTextFile(manifestPath, manifest.sourceCode);
+  }
+
+  const fmtResult = await new Deno.Command("deno", {
+    args: ["fmt", "--no-config", outputDir],
+  }).output();
+  if (!fmtResult.success) {
+    console.warn(
+      `  Warning: deno fmt failed: ${
+        new TextDecoder().decode(fmtResult.stderr)
+      }`,
+    );
+  }
+
+  console.log(`\nGeneration complete!`);
+  for (const { fileName, status } of modelChanges) {
+    console.log(`  ${fileName}: ${status}`);
+  }
+  console.log(`  Version: ${version}`);
+  if (errors.length > 0) {
+    console.log(`  Errors: ${errors.length}`);
+    for (const err of errors) console.log(`    ${err}`);
+    // Everything that generated is written above; exit 2 so the nightly
+    // regeneration keeps the output but fails the run (see the AWS provider).
+    Deno.exitCode = 2;
+  }
 }
 
 async function generateAzureProvider(options: {

@@ -1,0 +1,110 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/exe-dev"
+version: "2026.12.27.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Create and run [exe.dev](https://exe.dev) virtual machines from swamp: persistent
+  Linux VMs that start in seconds, each with its own HTTPS address. Use them as
+  sandboxes for jobs and AI agents, as development machines, or to host small
+  services.
+
+  Everything goes over exe.dev's HTTPS API with a bearer token. There is no
+  `ssh` binary, SSH key or CLI to install, so it works in CI and on remote
+  workers, and the token can be limited by command, VM tag, IP range and expiry.
+
+  ## Highlights
+
+  - **A VM's whole life**: create, copy, resize, pause, resume, restart, rename
+    and delete, with its size, tags and outbound network access kept as declared.
+  - **Run commands** with stdout, stderr and the exit code stored as data. A
+    failing command fails the step, unless you accept its exit code.
+  - **Copy files** up to 100MB either way, checked by SHA-256 and swapped into
+    place only when complete.
+  - **Control who gets in**: public or private web access, people by email, your
+    team, share links and inbound email.
+  - **Safe to run again**: a lost connection never creates a second VM, deleting
+    a missing VM succeeds, and updates send only what differs.
+  - **Careful with secrets**: tokens come from a vault or the environment, share
+    link tokens stay out of plain state, and errors are redacted.
+
+  ## Models
+
+  ### `@swamp/exe-dev/vm`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Create the VM. Refuses a name that is already taken |
+  | `get` | Read a VM and store it; also adopts an existing one |
+  | `sync` | Refresh the stored VM, recording it as not_found when it is gone |
+  | `list` | Store every VM the token sees |
+  | `update` | Apply size, egress, comment and tags. Tags not listed are removed |
+  | `delete` | Delete a VM and its disk |
+  | `copy` | Copy a VM, disk included, to a new name |
+  | `rename` | Rename a VM |
+  | `pause` | Save a VM's memory to disk and free its CPU and memory |
+  | `resume` | Resume a paused VM |
+  | `restart` | Restart a VM |
+  | `stat` | Store a VM's CPU, memory, disk and network usage |
+  | `exec` | Run a shell command on a VM and store its output |
+  | `upload` | Copy a local file to a VM, replacing the destination once complete |
+  | `download` | Copy a file from a VM to a local file, replacing it once complete |
+  | `install_shelley` | Install or upgrade Shelley, exe.dev's coding agent, on a VM |
+
+  ### `@swamp/exe-dev/share`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Apply the sharing settings |
+  | `get` | Read the sharing settings |
+  | `sync` | Refresh the stored settings, recording a VM that is gone as not_found |
+  | `update` | Apply the sharing settings |
+  | `delete` | Make the VM private and take back every share and link |
+  | `add_link` | Create a link that gives web access to whoever signs in with it |
+  | `remove_links` | Revoke one link, or all of them. People who already used one keep access |
+  | `set_receive_email` | Turn inbound email on or off, or read the settings when given nothing |
+
+  ## Quick start
+
+  ```bash
+  swamp extension pull @swamp/exe-dev
+  swamp model create @swamp/exe-dev/vm sandbox \
+    --global-arg name=my-sandbox \
+    --global-arg 'token=${{ vault.get(exe, EXE_TOKEN) }}'
+  swamp model method run sandbox create
+  swamp model method run sandbox exec --input command='uname -a'
+  ```
+
+  The README covers creating a token, a complete workflow that cleans up after
+  itself, and how each method behaves when something goes wrong.
+
+  Not covered yet: integrations, custom domains, SSH and API keys, backups, pools
+  and teams.
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - exe-dev
+  - vm
+  - virtual-machine
+  - sandbox
+  - cloud
+  - compute
+  - linux
+  - dev-environment
+  - ai-agents
+  - remote-exec
+  - file-transfer
+  - sharing
+releaseNotes: |
+  First release. Manage exe.dev VMs from swamp over the HTTPS API.
+  - `vm`: create, copy, resize, pause, restart, rename and delete VMs; run
+    commands; upload and download files; read usage.
+  - `share`: web visibility and port, people, team, share links and inbound
+    email.
+  - Generated from boldsoftware/exe-sdk-js@62a60a512f7f
+models:
+  - share.ts
+  - vm.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

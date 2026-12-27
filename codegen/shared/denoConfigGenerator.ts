@@ -138,6 +138,22 @@ export function generateTailscaleDenoConfig(): string {
   ) + "\n";
 }
 
+/**
+ * Generates a deno.json with import mappings for the exe.dev extension package.
+ */
+export function generateExeDevDenoConfig(): string {
+  return JSON.stringify(
+    {
+      lint: LINT_CONFIG,
+      imports: {
+        "zod": "npm:zod@4.6.7",
+      },
+    },
+    null,
+    2,
+  ) + "\n";
+}
+
 export function generateAzureDenoConfig(): string {
   return JSON.stringify(
     {

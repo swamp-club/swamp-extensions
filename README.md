@@ -82,6 +82,7 @@ end-to-end with a single `swamp workflow run`.
 | [`@swamp/hetzner-cloud`](model/hetzner-cloud/) | Hetzner Cloud infrastructure models |
 | [`@swamp/digitalocean`](model/digitalocean/)   | DigitalOcean infrastructure models  |
 | [`@swamp/tailscale`](model/tailscale/)         | Tailscale tailnet management models |
+| [`@swamp/exe-dev`](model/exe-dev/)             | exe.dev VM and sharing models       |
 
 AWS, Azure, Cloudflare, and GCP models are published per-service (e.g.,
 `@swamp/aws/ec2`, `@swamp/azure/compute`, `@swamp/cloudflare/dns`,
@@ -257,7 +258,7 @@ and `close`. See `sinks/sumologic/` for the canonical example.
 **Model extensions** under `model/` are auto-generated — never edit by hand.
 AWS models are structured as `model/aws/<service>/` (one directory per service,
 ~249 services). Cloudflare uses the same per-service layout (~69 services).
-Hetzner, DigitalOcean and Tailscale each have a single directory.
+Hetzner, DigitalOcean, Tailscale and exe.dev each have a single directory.
 
 **Workflow extensions** live in `workflows/<name>/` and list a workflow YAML
 under `extensions/workflows/` plus any helper models under `extensions/models/`
@@ -290,6 +291,7 @@ deno task fetch-schema:gcp
 deno task fetch-schema:hetzner
 deno task fetch-schema:digitalocean
 deno task fetch-schema:tailscale
+deno task fetch-schema:exe-dev
 deno task generate:aws
 deno task generate:azure
 deno task generate:cloudflare
@@ -297,6 +299,7 @@ deno task generate:gcp
 deno task generate:hetzner
 deno task generate:digitalocean
 deno task generate:tailscale
+deno task generate:exe-dev
 ```
 
 AWS, Cloudflare, and GCP support service filtering:
@@ -314,6 +317,7 @@ Design documents explain how each provider's schema is mapped to swamp models:
 - [Hetzner Cloud](codegen/designs/hetzner.md)
 - [DigitalOcean](codegen/designs/digitalocean.md)
 - [Tailscale](codegen/designs/tailscale.md)
+- [exe.dev](codegen/designs/exe-dev.md)
 
 ## Publishing
 
