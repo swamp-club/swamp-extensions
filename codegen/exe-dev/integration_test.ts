@@ -52,6 +52,8 @@ await Deno.remove(dir, { recursive: true });
 interface Harness {
   fake: FakeExeDev;
   written: Map<string, Json>;
+  /** Records whose latest version is marked as deleted, by name */
+  marked(): string[];
   warnings: string[];
   warningProps: unknown[];
   call: (
@@ -67,6 +69,7 @@ function withFake(name: string, body: (h: Harness) => Promise<void>) {
     const saved = Deno.env.get("EXE_TOKEN");
     const fake = startFakeExeDev();
     const written = new Map<string, Json>();
+    const marked = new Set<string>();
     const warnings: string[] = [];
     const warningProps: unknown[] = [];
     try {
@@ -74,6 +77,7 @@ function withFake(name: string, body: (h: Harness) => Promise<void>) {
       await body({
         fake,
         written,
+        marked: () => [...marked].sort(),
         warnings,
         warningProps,
         call(model, method, globalArgs, args = {}) {
@@ -99,7 +103,18 @@ function withFake(name: string, body: (h: Harness) => Promise<void>) {
                   warningProps.push(props);
                 },
               },
-              writeResource(spec: string, name: string, data: unknown) {
+              readResource(name: string) {
+                const entry = [...written].find(([key]) =>
+                  key.split("/")[1] === name
+                );
+                return Promise.resolve(entry?.[1] ?? null);
+              },
+              writeResource(
+                spec: string,
+                name: string,
+                data: unknown,
+                options?: { lifecycle?: string },
+              ) {
                 def.resources[spec].schema.parse(data);
                 // Like swamp, refuse a name another resource already uses.
                 for (const key of written.keys()) {
@@ -110,6 +125,8 @@ function withFake(name: string, body: (h: Harness) => Promise<void>) {
                   );
                 }
                 written.set(`${spec}/${name}`, data);
+                if (options?.lifecycle === "deleted") marked.add(name);
+                else marked.delete(name);
                 return Promise.resolve({ name });
               },
             },
@@ -266,7 +283,7 @@ withFake(
     const error = await assertRejects(
       () => h.call("vm", "create", { name: "web" }),
       Error,
-      "run get to check",
+      "run list to check",
     );
     assertStringIncludes(error.message, "No VM named");
     assertEquals(count(h.fake, "new"), 1);
@@ -436,7 +453,7 @@ withFake(
     const record = h.written.get("state/web");
     assertEquals([record.status, record.existed], ["deleted", true]);
     assertEquals(record.region, "lon", "the last known details are kept");
-    // Kind "delete" would make swamp mark every other VM's record deleted too.
+    // Kind "delete" would make older swamp mark every other VM's record too.
     assertEquals(models.vm.methods.delete.kind, "action");
     await h.call("vm", "delete", { name: "web" });
     assertEquals(h.written.get("state/web").status, "not_found");
@@ -1400,3 +1417,100 @@ withFake(
     });
   },
 );
+
+// --- Records marked as deleted ---
+
+withFake("vm delete marks that VM's state and nothing else", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await h.call("vm", "create", { name: "db" });
+  await h.call("vm", "exec", { name: "web" }, { command: "true" });
+  await h.call("vm", "delete", { name: "web" });
+  // The output is still read after a throwaway VM is gone.
+  assert(h.written.has("exec/web.exec"));
+  assertEquals(h.marked(), ["web"]);
+  await h.call("vm", "delete", {}, { name: "web" });
+  assertEquals(h.marked(), ["web"]);
+  await h.call("vm", "create", { name: "web" });
+  assertEquals(h.marked(), []);
+  h.fake.vms.delete("web");
+  await h.call("vm", "sync", { name: "web" });
+  assertEquals(h.marked(), ["web"]);
+});
+
+withFake("a delete that fails marks nothing", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  h.fake.intercept = (words) =>
+    words[0] === "rm"
+      ? Response.json({ deleted: [], failed: ["web"], errors: { web: "no" } })
+      : undefined;
+  await assertRejects(() => h.call("vm", "delete", { name: "web" }));
+  assertEquals(h.marked(), []);
+});
+
+withFake("integration delete and sync mark the one that is gone", async (h) => {
+  await h.call("integration", "create", API);
+  await h.call("integration", "create", { ...API, name: "other" });
+  await h.call("integration", "delete", API);
+  assertEquals(h.marked(), ["api"]);
+  h.fake.integrations.delete("other");
+  await h.call("integration", "sync", { name: "other" });
+  assertEquals(h.marked(), ["api", "other"]);
+});
+
+withFake("api-key delete marks its state and its token", async (h) => {
+  await h.call("api-key", "create", { name: "ci" });
+  await h.call("api-key", "create", { name: "other" });
+  await h.call("api-key", "delete", { name: "ci" });
+  assertEquals(h.marked(), ["ci", "ci.key"]);
+  assertEquals("token" in h.written.get("key/ci.key"), false);
+  await h.call("api-key", "delete", { name: "ci" });
+  assertEquals(h.marked(), ["ci", "ci.key"]);
+});
+
+withFake("a renamed api-key keeps its token's record", async (h) => {
+  await h.call("api-key", "create", { name: "ci" });
+  const { token } = h.written.get("key/ci.key");
+  await h.call("api-key", "rename", { name: "ci" }, { newName: "ci2" });
+  for (const method of ["sync", "delete"]) {
+    await h.call("api-key", method, { name: "ci" });
+    assertEquals(h.marked(), ["ci"], method);
+    assertEquals(h.written.get("key/ci.key").token, token);
+  }
+});
+
+withFake("ssh-key delete marks the record of a second key", async (h) => {
+  await h.call("ssh-key", "create", LAPTOP);
+  h.fake.keys.push({ ...h.fake.keys[0], fingerprint: "SHA256:twin" });
+  await h.call("ssh-key", "list", {});
+  h.fake.keys.shift();
+  await h.call("ssh-key", "delete", LAPTOP);
+  assertEquals(h.marked(), ["laptop", "laptop.SHA256twin"]);
+});
+
+withFake("a token without a fingerprint is never dropped", async (h) => {
+  await h.call("api-key", "create", { name: "ci" });
+  delete h.written.get("key/ci.key").fingerprint;
+  await h.call("api-key", "rename", { name: "ci" }, { newName: "ci2" });
+  await h.call("api-key", "delete", { name: "ci" });
+  assertEquals(h.marked(), ["ci"]);
+  assert(h.written.get("key/ci.key").token);
+});
+
+withFake("api-key delete succeeds when the token check fails", async (h) => {
+  await h.call("api-key", "create", { name: "ci" });
+  let removed = false;
+  h.fake.intercept = (words) => {
+    if (words[1] === "remove") removed = true;
+    else if (removed && words[1] === "list") {
+      return new Response("down", { status: 500 });
+    }
+    return undefined;
+  };
+  await h.call("api-key", "delete", { name: "ci" });
+  assertEquals(h.fake.keys, []);
+  assertEquals(h.marked(), ["ci"]);
+  assertStringIncludes(h.warnings.join(), "run delete again");
+  h.fake.intercept = undefined;
+  await h.call("api-key", "delete", { name: "ci" });
+  assertEquals(h.marked(), ["ci", "ci.key"]);
+});

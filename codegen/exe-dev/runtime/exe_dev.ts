@@ -17,9 +17,21 @@ export interface ExeDevArgs {
 export interface MethodContext {
   globalArgs: Record<string, unknown>;
   logger: { warning(message: string, props?: Record<string, unknown>): void };
-  // deno-lint-ignore no-explicit-any
-  writeResource(spec: string, name: string, data: unknown): Promise<any>;
+  writeResource(
+    spec: string,
+    name: string,
+    data: unknown,
+    options?: { lifecycle: "deleted" },
+    // deno-lint-ignore no-explicit-any
+  ): Promise<any>;
+  readResource(name: string): Promise<Record<string, unknown> | null>;
 }
+
+/**
+ * Marks one record as deleted in swamp, and no other record of the
+ * definition. Swamp before 20261227 ignores it.
+ */
+export const GONE = { lifecycle: "deleted" } as const;
 
 /** A method's result: handles to the data it wrote. */
 export interface MethodResult {

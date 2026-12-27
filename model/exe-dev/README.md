@@ -367,7 +367,7 @@ taken, the VM belongs to something else and must not be deleted.
   24 hours, then anyone can take it.
 - **`create` and `copy` never run twice.** If the connection drops, they look
   for the VM instead of asking for another one. If they cannot find it, the
-  error says so; run `get` before trying again.
+  error says so; run `list` before trying again.
 - **A bigger VM may need a restart.** `update` warns when it does, or restarts
   it with `--input restart=true`. Disks can only grow.
 - **`tags` is the complete list** for `update`, like `users` for sharing.
@@ -377,8 +377,15 @@ taken, the VM belongs to something else and must not be deleted.
   RAM; `resume` picks up where it left off.
 - **`egress: integrations`** stops a VM reaching the internet, except through
   the exe.dev integrations attached to it. It suits untrusted code.
-- **Deleted VMs keep their record**, with `status: deleted`. Filter on `status`
-  when you query for running VMs.
+- **Deleted items keep their record**, with `status: deleted` and their last
+  known details. Since swamp 20261227.224248.0, `delete` also marks the record
+  as deleted in swamp, so `lifecycle == "active"` finds what is left. On older
+  versions, filter on `status`.
+- **What a VM did stays readable.** Output of `exec`, copied files and usage
+  samples are not marked as deleted with the VM.
+- **If `get` says the resource was deleted**, run `sync` or `list` instead.
+  Swamp refuses `get` once everything a model stored has been deleted, even if
+  the item exists again.
 - **Put secrets for `env` and `setupScript` in a vault** and refer to them with
   `vault.get(...)`. They are not stored in the VM's record.
 
@@ -388,7 +395,7 @@ taken, the VM belongs to something else and must not be deleted.
 | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `No exe.dev API token`                         | Set the `token` argument or `EXE_TOKEN`.                                             |
 | `command not allowed by token permissions`     | Create a token whose `--cmds` includes the command named in the error.               |
-| `VM "..." already exists`                      | Run `get` to track that VM, or pick another name.                                    |
+| `VM "..." already exists`                      | Run `sync` or `list` to track that VM, or pick another name.                         |
 | `comment must not contain HTML metacharacters` | exe.dev refuses quotes, `&`, `<` and `>` in comments.                                |
 | `name "..." is already in use`                 | Another integration, perhaps a team one, has that name.                              |
 | `flag provided but not defined`                | That integration type has no such option. Check its page in exe.dev's documentation. |

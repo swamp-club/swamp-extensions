@@ -90,8 +90,14 @@ const StateSchema = z.object({
 /** Swamp extension model for exe.dev API key. Registered at `@swamp/exe-dev/api-key`. */
 export const model = {
   type: "@swamp/exe-dev/api-key",
-  version: "2026.12.27.1",
-
+  version: "2026.12.27.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.27.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -104,7 +110,7 @@ export const model = {
     key: {
       description: "The token, as create returned it",
       schema: z.object({
-        token: z.string().meta({ sensitive: true }),
+        token: z.string().optional().meta({ sensitive: true }),
         "name": z.string().optional(),
         "label": z.string().optional(),
         "namespace": z.string().describe(

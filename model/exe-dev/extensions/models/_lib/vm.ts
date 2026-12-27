@@ -21,6 +21,7 @@ import {
   ExeDevError,
   type FlagArg,
   flagWords,
+  GONE,
   type MethodContext,
   type MethodResult,
   run,
@@ -95,6 +96,24 @@ async function writeState(
   return { dataHandles: [await context.writeResource("state", name, vm)] };
 }
 
+/**
+ * Marks only the VM's state. Records of what it did, such as the output of
+ * exec, are still read once the VM is gone.
+ */
+async function writeGone(
+  context: MethodContext,
+  name: string,
+  live: Vm | null,
+): Promise<MethodResult> {
+  const handle = await context.writeResource(
+    "state",
+    name,
+    goneRecord(name, live),
+    GONE,
+  );
+  return { dataHandles: [handle] };
+}
+
 /** Reads a VM and stores it. */
 async function refresh(
   context: MethodContext,
@@ -134,7 +153,7 @@ async function provision(
   const g = context.globalArgs;
   if (await findVm(g, name)) {
     throw new Error(
-      `VM "${name}" already exists; run get to track it, or pick another name`,
+      `VM "${name}" already exists; run sync or list to track it, or pick another name`,
     );
   }
   let response: Vm | null;
@@ -154,7 +173,7 @@ async function provision(
   } catch (error) {
     if (error instanceof ExeDevError && error.outcomeUnknown) {
       throw new Error(
-        `${error.message}. No VM named "${name}" has appeared yet; run get ` +
+        `${error.message}. No VM named "${name}" has appeared yet; run list ` +
           `to check for it before creating it again`,
         { cause: error },
       );
@@ -216,7 +235,9 @@ export async function getVm(
 export async function syncVm(context: MethodContext): Promise<MethodResult> {
   const name = vmName(context.globalArgs.name);
   const vm = await findVm(context.globalArgs, name);
-  return await writeState(context, name, vm ?? goneRecord(name, null));
+  return vm
+    ? await writeState(context, name, vm)
+    : await writeGone(context, name, null);
 }
 
 export async function listAndStore(
@@ -353,7 +374,7 @@ export async function deleteVm(
   const g = context.globalArgs;
   const name = target(context, args);
   const live = await findVm(g, name);
-  if (!live) return await writeState(context, name, goneRecord(name, null));
+  if (!live) return await writeGone(context, name, null);
   const gone = async () => await findVm(g, name) ? null : true;
   const { response } = await runSettled(g, { path: "rm", args: [name] }, gone);
   const deleted = response?.deleted;
@@ -367,7 +388,7 @@ export async function deleteVm(
       );
     }
   }
-  return await writeState(context, name, goneRecord(name, live));
+  return await writeGone(context, name, live);
 }
 
 /** Runs pause, resume or restart and stores the VM afterwards. */

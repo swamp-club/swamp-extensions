@@ -6,7 +6,10 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
-import { extractGlobalArgsFieldNames } from "../shared/upgradesGenerator.ts";
+import {
+  extractGlobalArgsFieldNames,
+  stripUpgradesBlock,
+} from "../shared/upgradesGenerator.ts";
 import {
   generateExeDevModel,
   globalArgNames,
@@ -150,5 +153,15 @@ Deno.test("a flag that collides with a connection argument is refused", () => {
     () => generateExeDevModel({ model: "vm", schema, version: "1" }),
     Error,
     "collides",
+  );
+});
+
+Deno.test("an upgrades block does not count as a change to the model", () => {
+  const input = { model: "vm", schema: fixtureSchema(), version: "1" } as const;
+  const upgradesBlock = '  upgrades: [\n    { toVersion: "1" },\n  ],';
+  // Otherwise every run after the first upgrade would publish a new version.
+  assertEquals(
+    stripUpgradesBlock(generateExeDevModel({ ...input, upgradesBlock })),
+    generateExeDevModel(input),
   );
 });

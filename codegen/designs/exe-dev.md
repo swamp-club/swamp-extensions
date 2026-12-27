@@ -110,12 +110,16 @@ act on any VM the token sees.
   whose size fields are not in the published types; when they are missing, the
   size is sent regardless.
 - **`rename`** is its own method, since the name is the key.
-- **`delete`** is declared as kind `action`. After a method of kind `delete`,
-  swamp marks every record of the definition as deleted, which would include
-  other VMs stored by `list` or `copy` (swamp-club#6454). It writes the one VM's
-  record itself, keeping the last known details. The cost is that swamp's own
-  `lifecycle` field stays `active` for a deleted VM, so queries must check
-  `status`. Go back to kind `delete` once the core fix is released.
+- **`delete`** marks the VM's state as deleted with the `lifecycle` option of
+  `writeResource`, as does a `sync` that finds the VM gone. Records of what the
+  VM did (`exec`, `file`, `stat`, `resize`, `shelley`) stay active, as they are
+  still read once a throwaway VM is gone.
+- **`delete` is of kind `action`.** Swamp before 20261227.224248.0 ignores the
+  option, and after a method of kind `delete` would mark every record of the
+  definition, including other VMs stored by `list` or `copy` (swamp-club#6454).
+- **`get` can be refused.** Once every record of a definition is marked, swamp
+  refuses `get` and `update` until something is stored again. `sync` and `list`
+  still run, so errors that tell the user to track something name those.
 - **`exec`** asks for the line-per-chunk response format, the only one that
   separates stderr and carries the exit code where `fetch` can read it. It
   retries only `vm_unreachable`, which the server reports before the command
@@ -166,7 +170,7 @@ on the real service and lets the rest through.
   200 with an empty body, though `edit` answers with JSON for type `llm`.
 - **`list`** leaves out team integrations, as the other methods act on personal
   ones and the two can share a name.
-- **`delete`** is of kind `action`, for the reason given for `vm`.
+- **`delete`** and `sync` mark the record as for `vm`.
 
 ## 6b. The `ssh-key` and `api-key` Models
 
@@ -185,6 +189,11 @@ models because they have different inputs, and only API keys have a secret.
 - **Limits.** A key added with an API key gets that key's commands and expiry.
   Only the response to `add` shows them.
 - **`delete`** refuses the key the model signs in with (`current`).
+- **A key that is gone** has its state marked, the record `list` made for it as
+  a second key of the same name, and the record of its token. The token's record
+  is left alone while any key has its fingerprint, or if it has none: after a
+  rename the token still works, but its record keeps the old name. Deleting the
+  key under its new name therefore leaves that record active.
 
 ---
 

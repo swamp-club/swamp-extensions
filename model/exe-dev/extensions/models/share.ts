@@ -134,8 +134,14 @@ const StateSchema = z.object({
 /** Swamp extension model for who can reach an exe.dev VM. Registered at `@swamp/exe-dev/share`. */
 export const model = {
   type: "@swamp/exe-dev/share",
-  version: "2026.12.27.1",
-
+  version: "2026.12.27.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.27.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

@@ -7,6 +7,7 @@ import {
   type ExeDevArgs,
   type FlagArg,
   flagWords,
+  GONE,
   type MethodContext,
   type MethodResult,
   run,
@@ -77,11 +78,12 @@ async function store(
   context: MethodContext,
   name: string,
   key: Key,
+  options?: typeof GONE,
 ): Promise<MethodResult> {
   const handle = await context.writeResource("state", name, {
     status: "active",
     ...key,
-  });
+  }, options);
   return { dataHandles: [handle] };
 }
 
@@ -89,7 +91,7 @@ async function store(
 async function requireFree(g: ExeDevArgs, name: string): Promise<void> {
   if ((await listAll(g)).some((key) => key.name === name)) {
     throw new Error(
-      `A key named "${name}" already exists; run get to track it, or pick ` +
+      `A key named "${name}" already exists; run sync to track it, or pick ` +
         "another name",
     );
   }
@@ -189,6 +191,63 @@ const goneRecord = (name: string, live: Key | null): Key => ({
   deletedAt: new Date().toISOString(),
 });
 
+/** The record `list` uses for a second key of the same name. */
+const twinRecord = (name: string, key: Key) =>
+  `${name}.${String(key.fingerprint).replace(/[^A-Za-z0-9]/g, "")}`;
+
+/** Marks every record of a key that is gone. */
+async function storeGone(
+  context: MethodContext,
+  kind: KeyKind,
+  name: string,
+  live: Key | null,
+): Promise<MethodResult> {
+  const { dataHandles } = await store(
+    context,
+    name,
+    goneRecord(name, live),
+    GONE,
+  );
+  try {
+    const twin = live && twinRecord(name, live);
+    if (twin && await context.readResource(twin)) {
+      const stored = await store(context, twin, goneRecord(name, live), GONE);
+      dataHandles.push(...stored.dataHandles);
+    }
+    if (kind === "api" && await tokenIsDead(context, name)) {
+      dataHandles.push(
+        await context.writeResource("key", `${name}.key`, {
+          name,
+          status: "deleted",
+        }, GONE),
+      );
+    }
+  } catch (error) {
+    // The key is gone already, so this must not report a failed delete.
+    context.logger.warning(
+      "{name} is gone, but not all of its records could be marked as " +
+        "deleted; run delete again to finish: {error}",
+      { name, error: error instanceof Error ? error.message : String(error) },
+    );
+  }
+  return { dataHandles };
+}
+
+/**
+ * Whether a token is stored under the name and no key has it any more. After
+ * a rename it still works, for a key of another name. exe.dev shows a token
+ * once, so one that cannot be matched to a key counts as alive.
+ */
+async function tokenIsDead(
+  context: MethodContext,
+  name: string,
+): Promise<boolean> {
+  const stored = await context.readResource(`${name}.key`);
+  if (typeof stored?.fingerprint !== "string") return false;
+  return !(await listAll(context.globalArgs))
+    .some((key) => key.fingerprint === stored.fingerprint);
+}
+
 /** Like get, but records a missing key instead of failing. */
 export async function syncKey(
   context: MethodContext,
@@ -196,7 +255,9 @@ export async function syncKey(
 ): Promise<MethodResult> {
   const name = keyName(context.globalArgs.name);
   const live = await find(context.globalArgs, kind, name);
-  return await store(context, name, live ?? goneRecord(name, null));
+  return live
+    ? await store(context, name, live)
+    : await storeGone(context, kind, name, null);
 }
 
 /** Stores every key of the kind. */
@@ -211,9 +272,7 @@ export async function listKeys(
   for (const key of keys) {
     const name = String(key.name);
     // Two keys can share a name; the fingerprint tells the second one apart.
-    const record = seen.has(name)
-      ? `${name}.${String(key.fingerprint).replace(/[^A-Za-z0-9]/g, "")}`
-      : name;
+    const record = seen.has(name) ? twinRecord(name, key) : name;
     seen.add(name);
     dataHandles.push(...(await store(context, record, key)).dataHandles);
   }
@@ -277,5 +336,5 @@ export async function deleteKey(
           : true,
     );
   }
-  return await store(context, name, goneRecord(name, live));
+  return await storeGone(context, kind, name, live);
 }

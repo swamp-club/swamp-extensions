@@ -341,9 +341,9 @@ import { downloadFile, uploadFile } from "./_lib/files.ts";`,
         "Delete a VM and its disk",
         NAME_ARG,
         "deleteVm(context, args)",
-        // Swamp marks every record of a definition as deleted after a method
-        // of kind "delete". This one deletes a single VM of the many a
-        // definition may have stored, and marks that one itself.
+        // It marks the one VM's record itself. Swamp before 20261227 ignores
+        // that, and after a method of kind "delete" would mark every record of
+        // the definition.
         "action",
       ),
       method(
@@ -818,7 +818,7 @@ import {
       `key: ${
         resource(
           "The token, as create returned it",
-          `z.object({token: z.string().meta({ sensitive: true }), ${keyFields}}).passthrough()`,
+          `z.object({token: z.string().optional().meta({ sensitive: true }), ${keyFields}}).passthrough()`,
         )
       }`,
     ].join(",\n    "),
@@ -892,8 +892,7 @@ ${parts.declarations}
 /** Swamp extension model for ${parts.title}. Registered at \`${type}\`. */
 export const model = {
   type: ${str(type)},
-  version: ${str(version)},
-${upgradesBlock ?? ""}
+  version: ${str(version)},${upgradesBlock ? `\n${upgradesBlock}` : ""}
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

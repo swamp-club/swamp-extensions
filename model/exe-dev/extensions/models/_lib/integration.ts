@@ -22,6 +22,7 @@ import {
   ExeDevError,
   type FlagArg,
   flagWords,
+  GONE,
   maskUrls,
   type MethodContext,
   type MethodResult,
@@ -99,11 +100,12 @@ async function store(
   context: MethodContext,
   name: string,
   integration: Integration,
+  options?: typeof GONE,
 ): Promise<MethodResult> {
   const handle = await context.writeResource("state", name, {
     status: "active",
     ...masked(integration) as Integration,
-  });
+  }, options);
   return { dataHandles: [handle] };
 }
 
@@ -213,7 +215,7 @@ export async function createIntegration(
   };
   if (await find(g, name)) {
     throw new Error(
-      `Integration "${name}" already exists; run get to track it, or pick ` +
+      `Integration "${name}" already exists; run sync to track it, or pick ` +
         "another name",
     );
   }
@@ -241,7 +243,9 @@ export async function syncIntegration(
 ): Promise<MethodResult> {
   const name = integrationName(context.globalArgs.name);
   const live = await find(context.globalArgs, name);
-  return await store(context, name, live ?? goneRecord(name, null));
+  return live
+    ? await store(context, name, live)
+    : await store(context, name, goneRecord(name, null), GONE);
 }
 
 export async function listIntegrations(
@@ -421,5 +425,5 @@ export async function deleteIntegration(
       async () => await find(g, name) ? null : true,
     );
   }
-  return await store(context, name, goneRecord(name, live));
+  return await store(context, name, goneRecord(name, live), GONE);
 }
