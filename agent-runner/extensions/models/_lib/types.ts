@@ -58,6 +58,16 @@ export interface AgentProvider {
    * throws: output it can't read comes back as the raw text with no usage.
    */
   parseOutput(stdout: string, request: AgentRunRequest): ParsedAgentOutput;
+
+  /**
+   * With `sandbox` set: a shell script to run before each command of the agent,
+   * and the variable that names it to the CLI. For what the CLI loads of the
+   * user's shell without a setting to turn it off.
+   */
+  readonly beforeCommands?: {
+    readonly envVar: string;
+    readonly script: string;
+  };
 }
 
 export interface SandboxCheck {

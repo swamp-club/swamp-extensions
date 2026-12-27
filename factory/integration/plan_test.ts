@@ -406,7 +406,7 @@ for (const guarded of [false, true]) {
       await shut("acme_finish", NOT_CONFORMED);
     }, {
       conformance: {
-        runner: { type: "@demo/runner", settings: { plan } },
+        runner: { type: "@demo/runner", settings: { plan: true } },
         ...(guarded ? {} : { expectedFiles: {}, files: [plan] }),
       },
     });
@@ -426,7 +426,7 @@ Deno.test("the README's part of a stage opens the lens and checks the work", asy
     // The live agent is all that is swapped.
     const steps = part.replace(
       /runner:\n.*$/m,
-      `runner: { type: "@demo/runner", settings: { plan: "../../${FILE}" } }`,
+      `runner: { type: "@demo/runner", settings: { plan: true } }`,
     );
     assert(steps !== part);
     await repo.must("behavior", "delete", `${ITEM}-conformance`, "--force");

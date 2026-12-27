@@ -485,3 +485,50 @@ test("a review says when nothing keeps its agent from changing files", async (pl
   assertEquals(await said("codex", writes), undefined);
   assertEquals(await said("claude", { sandbox: "none" }), undefined);
 });
+
+test("claude's commands start without the user's aliases, in both shells", async (places) => {
+  await plant(
+    places,
+    "claude",
+    `cp "$CLAUDE_ENV_FILE" before.sh 2>/dev/null; echo "$CLAUDE_ENV_FILE" > named
+echo '{"type":"result","subtype":"success","result":"done"}'
+`,
+  );
+  const named = () => Deno.readTextFile(join(places.work, "named"));
+  // Only an isolated run leaves the user's settings out.
+  await runAgent(options(places, "claude", { sandbox: undefined }));
+  assertEquals(await named(), "\n");
+  for (const sandbox of ["required", "none"] as const) {
+    await runAgent(options(places, "claude", { sandbox }));
+    const path = (await named()).trim();
+    assert(path.startsWith("/"), path);
+    // It is only there for the run.
+    await assertRejects(() => Deno.stat(path), Deno.errors.NotFound);
+  }
+  await Deno.writeTextFile(join(places.work, "file"), "text");
+  for (const shell of ["bash", "zsh"]) {
+    const run = async (before: string) => {
+      const { stdout } = await new Deno.Command(shell, {
+        args: [
+          "-c",
+          `[ -z "$BASH_VERSION" ] || shopt -s expand_aliases
+alias cat=missing-program
+mine() { echo function; }
+${before}
+eval 'cat file; mine'`,
+        ],
+        cwd: places.work,
+        env: { ZDOTDIR: places.work },
+      }).output();
+      return new TextDecoder().decode(stdout);
+    };
+    const there = await run(":").catch((error) => {
+      // CI has no zsh.
+      if (shell === "zsh" && error instanceof Deno.errors.NotFound) return;
+      throw error;
+    });
+    if (there === undefined) continue;
+    assertEquals(there, "function\n", shell);
+    assertEquals(await run(". ./before.sh"), "textfunction\n", shell);
+  }
+});

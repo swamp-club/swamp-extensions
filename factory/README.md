@@ -706,9 +706,10 @@ these conditions for you are planned.
   reported, or when one failed to run, so also require `missingVerifiers` and
   `errored` to be 0, or a pass by name from each check the stage relies on.
 - **Keep what the work is checked against out of the worker's reach.** A worker
-  that can edit the plan can pass any check against it. Keep the plan outside
-  its folder, and name it in the checker's `expectedFiles`, so an edited one
-  ends the check as an error. See
+  that can edit the plan can pass any check against it. Give a `checker-lens`
+  the plan from its ledger with `documents: [plan]`. For another checker, keep
+  the plan outside the worker's folder and name it in `expectedFiles`, so an
+  edited one ends the check as an error. See
   [the plan ledger](ledgers/plan/README.md#have-it-reviewed).
 - **Leave notes to the ledgers.** The item refuses a workflow that calls its
   `note`. Have the workflow record on a ledger instead.

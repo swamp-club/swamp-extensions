@@ -363,7 +363,10 @@ shared git folder. Commands have no network access.
 
 - claude needs Claude Code 2.1.223 or later. It runs without the settings and
   MCP servers of the user and the project, and `allowedTools` cannot name its
-  editing tools, since such a rule would let them write anywhere.
+  editing tools, since such a rule would let them write anywhere. The aliases of
+  the user's shell do not reach its commands, but functions from the shell
+  startup file do: Claude Code gives it both, and its own `rg`, `grep` and
+  `find` are functions.
 - For codex a harmless command runs in the sandbox first, without a model. It
   must not be able to write outside the folder or to git's folder.
   `danger-full-access` is refused.

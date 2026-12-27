@@ -169,7 +169,11 @@ export async function fetchCli(
       either,
     );
   } catch (error) {
-    if (signal.aborted || !late.aborted) throw error;
+    // Something else can go wrong after the limit too, and has its own reason.
+    if (
+      signal.aborted || !late.aborted ||
+      (error as Error).name !== "TimeoutError"
+    ) throw error;
     throw new Error(
       `Fetching the ${provider} CLI ${version} ${limit.reason}. No agent was started`,
     );

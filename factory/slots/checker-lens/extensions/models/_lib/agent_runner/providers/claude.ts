@@ -178,6 +178,10 @@ export const claudeProvider: AgentProvider = {
   writesFinalMessage: false,
   configSchema: ClaudeConfigSchema,
   supportsCostLimit: true,
+  // It gives its commands the aliases of the user's shell. With cat an alias of
+  // a program that is not on this PATH, the agent sees every file as empty. The
+  // functions stay: rg, grep and find are Claude's own.
+  beforeCommands: { envVar: "CLAUDE_ENV_FILE", script: "unalias -a\n" },
 
   requireSandboxSupport(
     _request: AgentRunRequest,

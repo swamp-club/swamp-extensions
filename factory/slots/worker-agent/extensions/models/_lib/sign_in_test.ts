@@ -13,9 +13,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { detectPlatform } from "./agent_runner/platform.ts";
-import { requireSignIn, saysSignedOut } from "./factory_slot/agent_cli.ts";
+import {
+  fetchCli,
+  requireSignIn,
+  saysSignedOut,
+} from "./factory_slot/agent_cli.ts";
 
 const NO = {
   claude: { code: 1, stdout: '{\n  "loggedIn": false\n}\n', stderr: "" },
@@ -118,4 +122,29 @@ Deno.test("requireSignIn: a run that is stopped meanwhile stops", async () => {
     AbortSignal.timeout(300),
   );
   assertStringIncludes(refusal!, "aborted due to timeout");
+});
+
+Deno.test("fetchCli: only the limit itself is reported as the limit", async () => {
+  const folder = await Deno.makeTempDir();
+  const { timeout } = AbortSignal;
+  try {
+    // The limit is over from the start.
+    AbortSignal.timeout = () =>
+      AbortSignal.abort(new DOMException("late", "TimeoutError"));
+    const fetching = () =>
+      fetchCli({ provider: "claude", version: "2.9.9" }, folder, {
+        signal: new AbortController().signal,
+        limit: { ms: 1000, reason: "took too long" },
+      });
+    const bin = `${folder}/.swamp/agent-runner/bin`;
+    await Deno.mkdir(bin, { recursive: true });
+    await Deno.writeTextFile(`${bin}/claude`, "not a folder");
+    const other = await assertRejects(fetching, Error);
+    assertEquals(other.message.includes("took too long"), false);
+    await Deno.remove(`${bin}/claude`);
+    await assertRejects(fetching, Error, "took too long. No agent was started");
+  } finally {
+    AbortSignal.timeout = timeout;
+    await Deno.remove(folder, { recursive: true });
+  }
 });

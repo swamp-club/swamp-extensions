@@ -47,6 +47,7 @@ export interface HereResult {
   readonly exitCode: number;
   readonly usage?: AgentUsage;
   readonly capacityStop?: boolean;
+  readonly stoppedBy?: string;
   readonly sandboxed: boolean;
 }
 
@@ -123,12 +124,13 @@ export async function runHere(
     const last = outputPath
       ? await Deno.readTextFile(outputPath).catch(() => "")
       : "";
-    const { stdout, exitCode, usage, capacityStop } = result;
+    const { stdout, exitCode, usage, capacityStop, stoppedBy } = result;
     return {
       output: last || stdout,
       exitCode,
       ...(usage ? { usage } : {}),
       ...(capacityStop ? { capacityStop } : {}),
+      ...(stoppedBy ? { stoppedBy } : {}),
       sandboxed: args.sandbox === "required",
     };
   } finally {

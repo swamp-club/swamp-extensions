@@ -73,6 +73,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
       span.setAttribute(Attr.EFFORT, opts.effort);
     }
 
+    let scripts: string | undefined;
     try {
       // Checked before anything is resolved, built or downloaded.
       if (opts.resumeSessionId && !provider.supportsResume) {
@@ -159,6 +160,12 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
 
       const envVarName = provider.apiKeyEnvName(providerSpecificConfig);
       const env = buildSubprocessEnv(envVarName, apiKey, opts.readOnly);
+      if (request.sandbox && provider.beforeCommands) {
+        const { envVar, script } = provider.beforeCommands;
+        scripts = await Deno.makeTempDir({ prefix: "agent-runner-" });
+        env[envVar] = `${scripts}/before-commands.sh`;
+        await Deno.writeTextFile(env[envVar], script);
+      }
 
       if (sandboxed) {
         await provider.checkSandbox?.({
@@ -253,6 +260,9 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
       });
       throw error;
     } finally {
+      if (scripts) {
+        await Deno.remove(scripts, { recursive: true }).catch(() => {});
+      }
       span.end();
     }
   });

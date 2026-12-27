@@ -26,7 +26,7 @@ import {
 } from "./_lib/factory_slot/checker.ts";
 import { runCommand } from "./_lib/run_command.ts";
 
-const VERSION = "2026.12.27.2";
+const VERSION = "2026.12.27.3";
 /** What a command always gets; `env` names anything more. */
 const ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** A longer line is not a linter's, and could stall a careless pattern. */
@@ -238,7 +238,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-command",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.27.2",
+  version: "2026.12.27.3",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -308,6 +308,11 @@ export const model = {
     toVersion: "2026.12.27.2",
     description:
       "The clean-up of what killed checks left never removes the copy of a check that still runs. Update checker-lens too, which shares the folder. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.27.3",
+    description:
+      "Nothing changes here; the shared code it comes with is newer. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

@@ -26,6 +26,7 @@ export interface FakeRun {
   readonly output?: unknown;
   readonly exitCode?: number;
   readonly capacityStop?: boolean;
+  readonly stoppedBy?: "cost" | "time";
   /** Has the runner take the argument, and not say that it did as asked. */
   readonly withoutSandbox?: boolean;
   /** Something that happens while the agent works. */
@@ -59,6 +60,7 @@ export function fakeRunner(
         usage: { model, outputTokens: 12 },
         ...(sandbox && !run.withoutSandbox ? { sandboxed: true } : {}),
         ...(run.capacityStop ? { capacityStop: true } : {}),
+        ...(run.stoppedBy ? { stoppedBy: run.stoppedBy } : {}),
       }),
     }];
   };

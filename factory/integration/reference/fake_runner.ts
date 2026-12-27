@@ -19,26 +19,20 @@ const Settings = z.object({
   /** The file its next answer is read from. */
   answers: z.string().optional(),
   /**
-   * Compares the work with this plan instead, relative to the working
-   * directory: every step needs a file named after it.
+   * Compares the work with the plan in its task instead: every step needs a
+   * file named after it.
    */
-  plan: z.string().optional(),
+  plan: z.literal(true).optional(),
   /** Waits to answer until this many runs are under way at once. */
   together: z.object({ dir: z.string(), runs: z.number() }).optional(),
 });
 
-async function compared(
-  plan: string,
-  prompt: string,
-  dir: string,
-): Promise<string> {
-  // It reads what it is told to, as an agent would.
-  const name = `/${plan.split("/").pop()}`;
-  const [, path] = [...prompt.matchAll(/^- (.*)$/gm)]
-    .find(([, path]) => path.endsWith(name))!;
-  const text = await Deno.readTextFile(
-    path.startsWith("/") ? path : `${dir}/${path}`,
-  );
+function compared(prompt: string, dir: string): string {
+  // A real agent may not read outside its folder, where the plan is.
+  const [, , text] = prompt.match(
+    /two lines that say "(.*)":\n\1\n([^]*?)\n\1\n/,
+  ) ?? [];
+  if (text === undefined) throw new Error("The task has no plan in it");
   const done = [...Deno.readDirSync(dir)].map(({ name }) => name);
   const findings = [...text.matchAll(/^\d+\. \*\*(.+?)\*\*/gm)]
     .filter(([, id]) => !done.includes(`${id}.txt`))
@@ -110,7 +104,7 @@ export const model = {
           `run-${crypto.randomUUID()}`,
           {
             output: plan
-              ? await compared(plan, args.prompt, args.workingDir)
+              ? compared(args.prompt, args.workingDir)
               : await Deno.readTextFile(answers!),
             exitCode: 0,
             sandboxed: true,

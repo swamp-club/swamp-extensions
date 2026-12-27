@@ -107,7 +107,7 @@ const datastores: [string, () => Shared | undefined][] = [
     { config, ...rest },
   ): [string, () => Shared] => [`, ${rest.type}`, () => ({
     ...rest,
-    // One for each test, since they can run at the same time.
+    // One for each test, which must not see what the one before it left.
     config: { ...config, prefix: crypto.randomUUID() },
   })]),
 ];

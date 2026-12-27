@@ -117,10 +117,12 @@ pass. So:
 1. **Keep the plan outside the worker's folder.** Here the item is worked on in
    `work/acme-42`, and its plan is `plans/acme-42.md`. That alone stops nobody
    who can write elsewhere on the machine.
-2. **Name the plan in the checker's `expectedFiles`.** The checker then asks the
-   item which plan is current, and compares the file with it before and after
-   its work. An edited or missing plan ends the check as an error: there is no
-   evidence, and the gate stays shut.
+2. **Have the checker take the plan from the ledger, or compare the file.** A
+   `checker-lens` with `documents: [plan]` gets the text from the ledger and
+   needs no file. For a `checker-command`, name the file in `expectedFiles`. It
+   asks the item which plan is current, and compares the file with it before and
+   after its work. An edited or missing plan ends the check as an error: there
+   is no evidence, and the gate stays shut.
 
 This is a stage's part for the last check, with `inputs.item` as the item:
 
@@ -135,7 +137,7 @@ This is a stage's part for the last check, with `inputs.item` as the item:
       verifier: conformance
       prompt: Does the commit do every step of the plan? Report each one it does not.
       workingDir: work/${{ inputs.item }}
-      expectedFiles: { plan: "../../plans/${{ inputs.item }}.md" }
+      documents: [plan]
       model: claude-opus-5-6
       runner:
         settings: { version: "2.1.358", auth: cli, provider: claude }
@@ -155,8 +157,9 @@ A
 [`checker-lens`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/checker-lens/README.md)
 and a
 [`checker-command`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/checker-command/README.md)
-both have the setting, from 2026.12.23.5 and 2026.12.23.4 on. The review of the
-plan itself is the same with `kind: plan`.
+both have `expectedFiles`, from 2026.12.23.5 and 2026.12.23.4 on, and
+`checker-lens` has `documents` from 2026.12.27.1 on. The review of the plan
+itself is the same with `kind: plan`.
 
 - **An edited plan needs a person.** `export` does not repair it: it is refused
   when anything but the current plan is there. Somebody changed their own

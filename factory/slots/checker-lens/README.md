@@ -71,18 +71,20 @@ answer about a kind it leaves out, and the check then ends as an error.
 | `documents`     | `[plan]` gives the agent the item's current plan, from its plan ledger. See below.                                         | It gets none                  |
 | `model`         | The model to use. Needed when `runner` is `settings`.                                                                      | The runner's own              |
 | `effort`        | `low`, `medium`, `high`, `xhigh` or `max`.                                                                                 | The agent's own               |
+| `maxCostUsd`    | Stop a review that costs more than this many dollars. It is then an error. Not for Codex, which has no such limit.         | No limit                      |
 | `severities`    | Your findings ledger's scale, worst first.                                                                                 | `critical, high, medium, low` |
 | `workingDir`    | Where the work is.                                                                                                         | The swamp repository          |
 | `bind`          | `git` reviews a copy of the commit that the subject's digest names. Always so for a commit.                                | `none`                        |
-| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-46.md`. See below.        | No file is compared           |
+| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `design: ../../designs/acme-46.md`. See below.    | No file is compared           |
 
 To try another model or agent, change `model` or `runner`. Nothing else in your
 factory changes, and every answer says which model gave it.
 
-### Compare the work with the plan
+### Give it the plan
 
-With `documents: [plan]` the agent gets the text of the plan in its task. No
-file or path is needed, and it works on every machine:
+Use this to compare the work with the plan, and to review the plan itself. With
+`documents: [plan]` the agent gets the text of the plan in its task. No file or
+path is needed, and it works on every machine:
 
 ```yaml
 prompt: Does the commit do all of the plan, and nothing else?
@@ -100,22 +102,32 @@ about 128 KB for one. With a longer plan the check ends as an error.
 
 ### Files nobody may have changed
 
-A check that compares the work with a plan is worth nothing if the worker can
-edit the plan. Name the plan in `expectedFiles`, relative to `workingDir`:
+For the plan, use `documents`. When the agent needs another file that must be
+the item's current version of a kind, and that the worker could edit, name it in
+`expectedFiles`, relative to `workingDir`:
 
 ```yaml
-expectedFiles: { plan: ../../plans/acme-46.md }
+expectedFiles: { design: ../../designs/acme-46.md }
 ```
 
-Before its work and after it, the checker asks the item for its current `plan`
+Before its work and after it, the checker asks the item for its current `design`
 and compares that version's digest with the file's SHA-256. When they differ, or
 the file or the version is not there, the check ends as an error, leaves no
 evidence and your gate stays shut. It works for any kind whose digest is
 `sha256:` and the SHA-256 of the file, as with the
 [plan ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/plan/README.md#have-it-reviewed).
 Check only when the worker has stopped, since a file that is changed and put
-back during the check goes unseen. The agent is told to read these files, as it
-is those in `files`.
+back during the check goes unseen.
+
+### Files outside its folder
+
+The agent works in `workingDir`, or in a copy of the commit, and may not read
+elsewhere. So of a file in `files` or `expectedFiles` that is not in that folder
+it gets the text in its task, as with `documents`: just the text that was
+compared and recorded. In a check of a commit that is every file in
+`expectedFiles`. A link counts by where it leads. The text must be UTF-8 and the
+whole task at most 131,071 bytes, or the check ends as an error that names the
+file, and no agent starts.
 
 ### The agent's sandbox
 
@@ -128,6 +140,10 @@ the sandbox does not work, the check ends as an error and your gate stays shut:
 - **On Linux,** Claude needs `bubblewrap` and `socat`. Codex needs the kernel to
   allow user namespaces, which many containers do not.
 - **Windows** has no such sandbox, so a lens does not work there.
+
+The aliases of the user's shell do not reach the agent either. With Claude, a
+function that the user's shell startup file defines still does, so do not name
+one like a command, such as `cat`. With Codex, variables set there do.
 
 An `apiKeyHelper` in Claude's settings does not sign it in: see below for what
 does. Do not count on a `CLAUDE.md` or the project's skills, and put what the
@@ -171,16 +187,16 @@ is sent with every review, so change it here and not on the runner.
 A runner is a behavior type with a method `run`. The lens calls it once for each
 review, with these arguments. It must accept all of them:
 
-| Argument          | Is                                                                             |
-| ----------------- | ------------------------------------------------------------------------------ |
-| `prompt`          | The whole task: your prompt, the subject, the files to read and how to answer. |
-| `readOnly`        | Always `true`: the agent may change nothing.                                   |
-| `persistSession`  | Always `false`: keep no session.                                               |
-| `sandbox`         | Always `required`: run the agent in a sandbox, or fail.                        |
-| `workingDir`      | Where the work is.                                                             |
-| `outputSchema`    | The JSON Schema the answer must match.                                         |
-| `model`, `effort` | Only when the lens has them in its settings.                                   |
-| yours             | With a runner of its own, everything in `runner.settings` as well.             |
+| Argument                        | Is                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------ |
+| `prompt`                        | The whole task: your prompt, the subject, the files to read and how to answer. |
+| `readOnly`                      | Always `true`: the agent may change nothing.                                   |
+| `persistSession`                | Always `false`: keep no session.                                               |
+| `sandbox`                       | Always `required`: run the agent in a sandbox, or fail.                        |
+| `workingDir`                    | Where the work is.                                                             |
+| `outputSchema`                  | The JSON Schema the answer must match.                                         |
+| `model`, `effort`, `maxCostUsd` | Only when the lens has them in its settings.                                   |
+| yours                           | With a runner of its own, everything in `runner.settings` as well.             |
 
 It saves one record with:
 
@@ -190,6 +206,7 @@ It saves one record with:
 | `exitCode`     | `0` when the agent finished. Anything else is an error.                              |
 | `sandboxed`    | `true`: the agent ran in a sandbox. Without it the answer does not count.            |
 | `usage`        | Optional, an object: kept in the run record. Its `model` says which model answered.  |
+| `stoppedBy`    | Optional: the limit that ended the run, such as `cost`. That is an error.            |
 | `capacityStop` | Optional: `true` when a usage or rate limit stopped the agent. That is an error too. |
 
 The JSON in `output` has exactly these keys:
@@ -312,9 +329,9 @@ limit, its answer was not usable, or it said fail without a finding. So is a
 file in `files` that changed during the review, and a commit that the repository
 in `workingDir` does not have.
 
-For a plan, name its text in `files`. The record then shows exactly which text
-was judged. Nothing checks that it is the text the subject's digest stands for.
-With `documents: [plan]` instead, the lens does.
+For a plan, use `documents: [plan]`. The lens then checks that the text is what
+the subject's digest stands for, and the record names it. With the text in
+`files` the record shows which text was judged, and nothing checks that.
 
 ## Which version it checked
 
@@ -334,7 +351,7 @@ files and 320 MB took about 5 seconds.
 
 The files in `files` that are in the repository are read from the copy, so they
 must be in the commit. The others, and those in `expectedFiles`, are read where
-they are, relative to `workingDir`.
+they are, relative to `workingDir`, and the agent gets their text.
 
 Git reads the machine's and the user's settings for this, and none of the
 workspace's that name a program. Files kept with Git LFS need `git lfs install`

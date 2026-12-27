@@ -154,6 +154,8 @@ export interface Place {
   readonly isCopy: boolean;
   /** Where to read each file that the settings name. */
   readonly files: ReadonlyMap<string, string>;
+  /** The SHA-256 of each of them, as compared and recorded. */
+  readonly digests: ReadonlyMap<string, string>;
   /** The item's current documents that it asked for. */
   readonly documents: readonly ItemDocument[];
   /** Whether the swamp repository is here, and not on another machine. */
@@ -429,6 +431,7 @@ async function perform(
     const answer = await check.work(dir, {
       isCopy: bound,
       files,
+      digests: new Map(before.map(({ path, sha256 }) => [path, sha256])),
       documents,
       atRepository,
     });
