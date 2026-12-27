@@ -44,6 +44,8 @@ export interface CheckerCase {
   readonly swapped: CheckerSetUp;
   /** It cannot check on a remote worker, and must say so with an error. */
   readonly refusesRemote?: boolean;
+  /** What `open` saves besides its settings, when it has to. */
+  readonly alsoSaved?: readonly string[];
   /** The model that must be named, when an AI answers. */
   readonly aiModel?: string;
 }
@@ -186,7 +188,7 @@ async function assertIn(
       [...opened.records.keys()].filter((name) => name !== SETTINGS_NAME),
       opened.called,
     ],
-    [[], []],
+    [checker.alsoSaved ?? [], []],
     "open: it must call nothing, and save nothing but its settings",
   );
 
@@ -397,20 +399,27 @@ async function assertIn(
     accepted.success &&
     (accepted.data as Record<string, unknown>).expectedFiles !== undefined
   ) {
+    // A remote worker gives each step an empty folder.
+    const away = `${outside}/step`;
+    await Deno.mkdir(away);
     const against = async (
       text: string | null,
       plan: string | null,
       remote = false,
     ) => {
-      const h = host({
-        ...checker.pass,
-        // On a remote worker there is no repository to start from.
-        settings: {
-          ...checker.pass.settings,
-          expectedFiles,
-          ...remote ? { workingDir: repoDir } : {},
+      const h = host(
+        {
+          ...checker.pass,
+          // On a remote worker there is no repository to start from.
+          settings: {
+            ...checker.pass.settings,
+            expectedFiles,
+            ...remote ? { workingDir: repoDir } : {},
+          },
         },
-      });
+        false,
+        remote ? away : repoDir,
+      );
       h.remote = remote;
       if (plan !== null) await h.item.advance("plan", plan);
       const subject = await h.item.advance("commit", head);

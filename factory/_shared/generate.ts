@@ -41,7 +41,7 @@ export const COPY_DIR = "extensions/models/_lib/factory";
 export const SLOT_COPY_DIR = "extensions/models/_lib/factory_slot";
 export const RUNNER_COPY_DIR = "extensions/models/_lib/agent_runner";
 
-/** agent-runner's code, from `factory/`, and what a worker needs of it. */
+/** agent-runner's code, from `factory/`, and what running an agent needs of it. */
 const RUNNER = "../agent-runner/extensions/models/_lib";
 const RUNNER_FILES: Readonly<Record<string, readonly string[]>> = {
   ".": [
@@ -76,6 +76,11 @@ const SLOT_FILES: Readonly<Record<string, readonly string[]>> = {
   worker: ["git_view.ts", "own_folder.ts", "worker.ts"],
   workspace: ["git_view.ts", "own_folder.ts", "workspace.ts"],
 };
+
+/** What only a filler that runs an agent itself gets, with agent-runner's code. */
+const AGENT_FILES = ["agent_cli.ts"];
+const runsAgent = (extension: string) =>
+  extension.startsWith("slots/worker-") || extension === "slots/checker-lens";
 
 /** The folders whose children are extensions; `workflows` is one itself. */
 const GROUPS = ["ledgers", "slots", "reference"];
@@ -137,7 +142,9 @@ async function sources(
     const text = await Deno.readTextFile(join(dir, name));
     copies.set(
       name,
-      header(source) + text.replaceAll('from "../lib/', 'from "../factory/'),
+      header(source) +
+        text.replaceAll('from "../lib/', 'from "../factory/')
+          .replaceAll(`from "../../${RUNNER}/`, 'from "../agent_runner/'),
     );
   }
   if (copies.size === 0) throw new Error(`No shared source in ${dir}`);
@@ -153,8 +160,12 @@ function slotFiles(
   if (!Object.hasOwn(SLOT_FILES, slot)) {
     throw new Error(`SLOT_FILES has no "${slot}", which ${extension} fills`);
   }
+  const wanted = [
+    ...SLOT_FILES[slot],
+    ...(runsAgent(extension) ? AGENT_FILES : []),
+  ];
   return new Map(
-    SLOT_FILES[slot].flatMap((name) => {
+    wanted.flatMap((name) => {
       const text = all.get(name);
       return text === undefined ? [] : [[name, text] as const];
     }),
@@ -194,7 +205,7 @@ async function expected(
   const slotLib = extensions.some((extension) => extension.startsWith("slots/"))
     ? await sources(factoryDir, "slot_lib")
     : new Map<string, string>();
-  const claimed = Object.values(SLOT_FILES).flat();
+  const claimed = [...Object.values(SLOT_FILES).flat(), ...AGENT_FILES];
   for (const name of slotLib.keys()) {
     if (!claimed.includes(name)) {
       throw new Error(`SLOT_FILES gives ${name} to no slot`);
@@ -209,7 +220,7 @@ async function expected(
         ? slotFiles(extension, slotLib)
         : new Map(),
     );
-    if (extension.startsWith("slots/worker-")) {
+    if (runsAgent(extension)) {
       for (const [folder, copies] of await runnerFiles(factoryDir)) {
         folders.set(`${extension}/${folder}`, copies);
       }

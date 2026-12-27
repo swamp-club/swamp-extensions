@@ -32,9 +32,9 @@ import {
   UsageSchema,
   type WorkerContext,
 } from "./factory_slot/worker.ts";
+import { fetchCli, requireSignIn } from "./factory_slot/agent_cli.ts";
 import { requireOwnFolder } from "./factory_slot/git_view.ts";
 import type { Settings } from "./settings.ts";
-import { requireSignIn } from "./sign_in.ts";
 
 const TRAILER = "Factory-Subject: ";
 /** What setup gets of the environment: no secret that swamp was given. */
@@ -145,39 +145,18 @@ function problemWith(output: AgentOutput): string | undefined {
 }
 
 /**
- * Fetches the CLI unless it is there, and gives its path. A slow network must not use up the lease
+ * Fetches the CLI unless it is there. A slow network must not use up the lease
  * while an agent is at work, so this comes before it, and counts as its time.
  */
-async function fetchCli(
+async function fetchInTime(
   { agent }: Settings,
   folder: string,
   timeLimitMs: number,
   signal: AbortSignal,
 ): Promise<string> {
   const limit = AbortSignal.timeout(timeLimitMs);
-  const either = AbortSignal.any([signal, limit]);
-  const bin = `${folder}/.swamp/agent-runner/bin`;
   try {
-    await Deno.mkdir(bin, { recursive: true });
-    const lock = await Deno.open(
-      join(bin, `${agent.provider}-${agent.version}.lock`),
-      { create: true, write: true },
-    );
-    try {
-      // One of them fetches it, and the others find it there.
-      while (!await lock.tryLock(true)) {
-        either.throwIfAborted();
-        await new Promise((resolve) => setTimeout(resolve, 200));
-      }
-      return await getProvider(agent.provider).ensureBinary(
-        agent.version,
-        bin,
-        detectPlatform(),
-        either,
-      );
-    } finally {
-      lock.close();
-    }
+    return await fetchCli(agent, folder, AbortSignal.any([signal, limit]));
   } catch (error) {
     if (!limit.aborted) throw error;
     throw new Error(
@@ -364,8 +343,8 @@ export async function perform(
 
   // Every workspace of this user on the machine shares the CLIs in it.
   const cli = await requireOwnFolder();
-  const binary = await fetchCli(settings, cli, left(), signalOf(context));
-  await requireSignIn(settings, binary, {
+  const binary = await fetchInTime(settings, cli, left(), signalOf(context));
+  await requireSignIn(settings.agent, binary, {
     platform: detectPlatform(),
     signal: signalOf(context),
     warn: (message) => context.logger?.warning(message),

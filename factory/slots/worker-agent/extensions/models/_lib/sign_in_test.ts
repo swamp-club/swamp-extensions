@@ -15,8 +15,7 @@
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { detectPlatform } from "./agent_runner/platform.ts";
-import type { Settings } from "./settings.ts";
-import { requireSignIn, saysSignedOut } from "./sign_in.ts";
+import { requireSignIn, saysSignedOut } from "./factory_slot/agent_cli.ts";
 
 const NO = {
   claude: { code: 1, stdout: '{\n  "loggedIn": false\n}\n', stderr: "" },
@@ -60,9 +59,9 @@ async function ask(
   try {
     const binary = `${dir}/${provider}`;
     await Deno.writeTextFile(binary, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-    const settings = { agent: { provider, version: "1", auth: "cli" } };
+    const agent = { provider, version: "1", auth: "cli" } as const;
     const refusal = await requireSignIn(
-      settings as unknown as Settings,
+      agent,
       binary,
       {
         platform: detectPlatform(),
@@ -83,7 +82,7 @@ Deno.test("requireSignIn: a clear no is refused, with the command that signs in"
     `[ "$*" = "auth status" ] && echo '{"loggedIn": false}'; exit 1`,
   );
   assertStringIncludes(claude.refusal!, `'${claude.binary}' auth login`);
-  assertStringIncludes(claude.refusal!, "no attempt was used");
+  assertStringIncludes(claude.refusal!, "no agent was started");
   const codex = await ask(
     "codex",
     `[ "$*" = "login status" ] && echo 'Not logged in' >&2; exit 1`,

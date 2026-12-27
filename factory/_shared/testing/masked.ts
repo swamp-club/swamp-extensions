@@ -92,6 +92,9 @@ export async function assertNeverMasked(
           },
           readModelData: () => Promise.resolve([]),
           queryData: () => Promise.resolve([]),
+          definitionRepository: {
+            findByNameGlobal: () => Promise.resolve(null),
+          },
         } as never);
         return undefined;
       } catch (error) {

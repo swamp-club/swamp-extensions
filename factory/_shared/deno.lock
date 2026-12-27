@@ -5,8 +5,11 @@
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "jsr:@std/path@1.1.4": "1.1.4",
     "jsr:@std/path@^1.1.4": "1.1.4",
+    "jsr:@std/streams@^1.0.17": "1.2.0",
+    "jsr:@std/tar@0.1.10": "0.1.10",
     "jsr:@swamp-club/swamp-testing@0.20261120.73": "0.20261120.73",
     "npm:@marcbachmann/cel-js@7.6.1": "7.6.1",
+    "npm:@opentelemetry/api@1.9.0": "1.9.0",
     "npm:fast-check@3.23.2": "3.23.2",
     "npm:zod@4.6.7": "4.6.7",
     "npm:zod@^4.6.7": "4.6.7"
@@ -27,6 +30,15 @@
         "jsr:@std/internal"
       ]
     },
+    "@std/streams@1.2.0": {
+      "integrity": "256b934254778f2bf45f5713b934209ff29e9b4b7fd4ec095219966813758c5f"
+    },
+    "@std/tar@0.1.10": {
+      "integrity": "6bf907f3a4bc8bfef42973ba132d946756a6161ef6b914a9e1c06debe664db17",
+      "dependencies": [
+        "jsr:@std/streams"
+      ]
+    },
     "@swamp-club/swamp-testing@0.20261120.73": {
       "integrity": "7674dc89301bce7e251564417c7001aed9912edec4d932c6f501c62973771792",
       "dependencies": [
@@ -41,6 +53,9 @@
     "@marcbachmann/cel-js@7.6.1": {
       "integrity": "sha512-YyY8yiDU07ByKb2rJUoNgMAkYeeDvkdrONBREV2MP9siAW7yNft0KfbIoonWTIMY0fGtv8og0EhzKx3Xsi1Nmg==",
       "bin": true
+    },
+    "@opentelemetry/api@1.9.0": {
+      "integrity": "sha512-3giAOQvZiH5F9bMlMiv8+GSPMeqg0dbaeo58/0SlA9sxSqZhnUtxzX9/2FzyhS9sWQf5S0GJE0AKBrFqjpeYcg=="
     },
     "fast-check@3.23.2": {
       "integrity": "sha512-h5+1OzzfCC3Ef7VbtKdcv7zsstUQwUDlYpUTvjeUsJAssPgLn7QzbboPtL5ro04Mq0rPOsMzl7q5hIbRs2wD1A==",

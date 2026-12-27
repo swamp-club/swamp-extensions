@@ -512,9 +512,28 @@ commit is. Its other steps stay on the orchestrator, near the records.
   agent went on through one of a minute.
 - **The commit is checked out on that machine and not on the orchestrator,** so
   whatever checks it must run there too, with that machine's absolute path as
-  `workingDir`. `checker-command` can, also with `expectedFiles`.
-  **`checker-lens` cannot,** so a stage there has no review by an AI to go with
-  its repairs.
+  `workingDir`. `checker-command` and `checker-lens` both can.
+
+To have an AI compare each commit with the plan, also the repaired ones, open a
+lens in the stage and name it in the `checkers` of `verify`. This step needs no
+label. The `acquire` step waits for it, as for the others:
+
+```yaml
+- name: open-conforming
+  guard: ${{ false }}
+  task:
+    type: behavior
+    behaviorType: "@swamp/factory/checker-lens"
+    behaviorName: ${{ inputs.item }}-conforming
+    methodName: open
+    globalArgs:
+      verifier: conforming
+      prompt: Does the commit do all of the plan, and nothing else?
+      documents: [plan]
+      model: claude-opus-5-6
+      runner: { settings: { version: "2.1.358", auth: cli } }
+      workingDir: /srv/work/${{ inputs.item }}
+```
 
 ## Where the agent's CLI is kept
 

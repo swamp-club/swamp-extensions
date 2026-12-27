@@ -279,10 +279,14 @@ export class Repo {
 
   /** The same, keeping its output in a file for a test to watch. */
   startInto(file: string, ...args: string[]): Deno.ChildProcess {
+    return this.#into(file, ["swamp", ...args]);
+  }
+
+  #into(file: string, command: string[]): Deno.ChildProcess {
     Deno.writeTextFileSync(file, "");
     return new Deno.Command("sh", {
-      args: ["-c", 'file=$1; shift; exec swamp "$@" >"$file" 2>&1', "sh", file]
-        .concat(args),
+      args: ["-c", 'file=$1; shift; exec "$@" >"$file" 2>&1', "sh", file]
+        .concat(command),
       cwd: this.dir,
       env: environment(this.dir),
       clearEnv: true,
@@ -533,12 +537,22 @@ export class Repo {
    */
   async #startServe(
     started: (process: Deno.ChildProcess) => void,
+    hidden?: string,
   ): Promise<{ process: Deno.ChildProcess; port: number }> {
     const log = join(this.dir, `serve-${crypto.randomUUID()}.log`);
-    const process = this.startInto(
-      log,
-      ...["serve", "--port", "0", "--auth-mode", "none"],
-    );
+    // Only a Mac has a way to hide a folder that needs nothing installed.
+    const without = hidden && Deno.build.os === "darwin"
+      ? [
+        ...["sandbox-exec", "-p"],
+        `(version 1)(allow default)(deny file-read* file-write* (subpath ${
+          JSON.stringify(hidden)
+        }))`,
+      ]
+      : [];
+    const process = this.#into(log, [
+      ...without,
+      ...["swamp", "serve", "--port", "0", "--auth-mode", "none"],
+    ]);
     started(process);
     let ended: Deno.CommandStatus | undefined;
     process.status.then((status) => ended = status);
@@ -626,14 +640,19 @@ export class Repo {
       restart: () => Promise<void>,
       connect: (name: string, label: string) => Promise<() => Promise<void>>,
     ) => Promise<void>,
-    { roundTripMs = 0 } = {},
+    { roundTripMs = 0, hidden }: {
+      roundTripMs?: number;
+      /** A folder of the worker's machine alone, which serve cannot see. */
+      hidden?: string;
+    } = {},
   ): Promise<void> {
     const started: Deno.ChildProcess[] = [];
     const line = new Line(roundTripMs);
     let server: Deno.ChildProcess;
     const serve = async () => {
-      const { process, port } = await this.#startServe((process) =>
-        started.push(process)
+      const { process, port } = await this.#startServe(
+        (process) => started.push(process),
+        hidden,
       );
       server = process;
       line.port = port;

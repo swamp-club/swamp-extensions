@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/checker-lens"
-version: "2026.12.26.4"
+version: "2026.12.27.1"
 license: "AGPL-3.0-or-later"
 description: |
   Has an AI agent review a plan, a commit or anything else from one angle, such as security or performance.
@@ -24,14 +24,16 @@ description: |
     yourself and give its name.
   - `model`: required, unless `runner` names a runner of yours.
   - `files`: what to read first. Without it the agent finds its own way.
+  - `documents`: `[plan]` gives the agent the item's current plan to compare
+    the work with.
   - `workingDir`: where the work is. The swamp repository without it.
 
   What it writes: its result on the item's findings and evidence ledgers,
   whose notes your process gates on.
 
-  Limits: every check costs money. It does not run on a remote worker. What it
-  reads can try to talk it round, so where it matters also require a check
-  that is not AI, or a person.
+  Limits: every check costs money. On a remote worker it needs `settings` in
+  `runner`. What it reads can try to talk it round, so where it matters also
+  require a check that is not AI, or a person.
 
   After a pull, `swamp behavior type describe @swamp/factory/checker-lens`
   lists every method, argument and setting. To build a factory, start with the

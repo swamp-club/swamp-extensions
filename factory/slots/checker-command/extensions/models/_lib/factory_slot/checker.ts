@@ -39,6 +39,7 @@ import {
 } from "../factory/settings.ts";
 import { isRepository } from "../factory/place.ts";
 import {
+  formatSubject,
   ledgerInstanceName,
   parseSubject,
   type Subject,
@@ -153,6 +154,16 @@ export interface Place {
   readonly isCopy: boolean;
   /** Where to read each file that the settings name. */
   readonly files: ReadonlyMap<string, string>;
+  /** The item's current documents that it asked for. */
+  readonly documents: readonly ItemDocument[];
+  /** Whether the swamp repository is here, and not on another machine. */
+  readonly atRepository: boolean;
+}
+
+/** The text of the item's current version of a kind, as its ledger holds it. */
+export interface ItemDocument {
+  readonly subject: string;
+  readonly text: string;
 }
 
 /** One check, by the settings in force. */
@@ -161,6 +172,8 @@ export interface Check {
   readonly by: Pick<By, "kind" | "version" | "model">;
   /** The files it is told to read, relative to the working directory. */
   readonly files?: readonly string[];
+  /** The kinds whose current text it is given, each from the item's ledger. */
+  readonly documents?: readonly string[];
   /** Worst first, to keep the worst when there are too many findings. */
   readonly severities?: readonly string[];
   /** Why it cannot check away from the swamp repository, when it cannot. */
@@ -187,11 +200,10 @@ async function placeOf(
   workingDir: string | undefined,
   repoDir = Deno.cwd(),
   onlyAtRepository?: string,
-): Promise<string> {
+): Promise<{ dir: string; atRepository: boolean }> {
   const isAbsolute = workingDir?.startsWith("/") ?? false;
-  if (
-    (!isAbsolute || onlyAtRepository) && !await isRepository(repoDir)
-  ) {
+  const atRepository = await isRepository(repoDir);
+  if ((!isAbsolute || onlyAtRepository) && !atRepository) {
     throw new Error(
       `The swamp repository is not here, as on a remote worker. ${
         onlyAtRepository ??
@@ -199,8 +211,12 @@ async function placeOf(
       }`,
     );
   }
-  if (!workingDir) return repoDir;
-  return isAbsolute ? workingDir : `${repoDir}/${workingDir}`;
+  const dir = !workingDir
+    ? repoDir
+    : isAbsolute
+    ? workingDir
+    : `${repoDir}/${workingDir}`;
+  return { dir, atRepository };
 }
 
 /** Keeps the worst findings, and says how many it left out. */
@@ -232,7 +248,7 @@ async function currentSubjects(
 ): Promise<Record<string, string>> {
   if (!context.runModel) {
     throw new Error(
-      "A checker with expectedFiles must be able to ask the item",
+      "A checker with expectedFiles or documents must be able to ask the item",
     );
   }
   const result = await context.runModel({
@@ -286,6 +302,78 @@ export async function requireExpected(
   }));
 }
 
+const DocumentsSchema = z.object({
+  subjects: z.array(z.object({
+    subject: z.string(),
+    entries: z.array(z.object({ document: z.string() })).min(1),
+  })),
+});
+
+async function sha256(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * The item's current text of each kind, from the ledger that holds it. Only a
+ * text with the digest that the item names counts, so nobody can have the work
+ * compared with another one.
+ */
+async function currentDocuments(
+  context: ItemContext & RecordsContext,
+  checked: Subject,
+  kinds: readonly string[] = [],
+): Promise<(ItemDocument & { path: string; sha256: string })[]> {
+  if (kinds.length === 0) return [];
+  const item = checked.id;
+  const subjects = await currentSubjects(context, item);
+  return await Promise.all(kinds.map(async (kind) => {
+    if (!Object.hasOwn(subjects, kind)) {
+      throw new Error(`"${item}" has no ${kind} to read`);
+    }
+    const subject = subjects[kind];
+    if (kind === checked.kind && subject !== formatSubject(checked)) {
+      throw new Error(`The item's current ${kind} is "${subject}" by now`);
+    }
+    const ledger = ledgerInstanceName(item, kind);
+    const result = await context.runModel!({
+      definition: ledger,
+      method: "show",
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    const view = DocumentsSchema.safeParse(
+      await valuesNamed(context, ledger, result.resources, "view-main"),
+    );
+    const text = view.data?.subjects.find((one) => one.subject === subject)
+      ?.entries[0].document;
+    if (text === undefined) {
+      throw new Error(`"${ledger}" has no text of "${subject}"`);
+    }
+    const digest = await sha256(text);
+    if (`sha256:${digest}` !== parseSubject(subject).digest) {
+      throw new Error(`The text in "${ledger}" is not that of "${subject}"`);
+    }
+    return { path: ledger, sha256: digest, subject, text };
+  }));
+}
+
+/** Refuses a document that the item replaced with another text meanwhile. */
+async function requireCurrent(
+  context: ItemContext & RecordsContext,
+  { id }: Subject,
+  documents: readonly ItemDocument[],
+): Promise<void> {
+  const subjects = await currentSubjects(context, id);
+  for (const { subject } of documents) {
+    const { kind, digest } = parseSubject(subject);
+    const now = Object.hasOwn(subjects, kind) ? subjects[kind] : undefined;
+    if (now === undefined || parseSubject(now).digest !== digest) {
+      throw new Error(`"${subject}" was replaced during the check`);
+    }
+  }
+}
+
 /**
  * Does the work, with the subject held still around it. A commit is checked in a
  * fresh copy: in a folder that others work in, git does not report every file
@@ -296,12 +384,13 @@ async function perform(
   check: Check,
   { bind, expectedFiles = {} }: CommonSettings,
   subject: Subject,
-  live: string,
+  { dir: live, atRepository }: { dir: string; atRepository: boolean },
 ): Promise<Omit<Run, "subject" | "evidence">> {
   const expected = new Set(Object.values(expectedFiles));
   const others = (check.files ?? []).filter((path) => !expected.has(path));
   // Before a copy is made, since most refusals come from here.
   await requireExpected(context, subject.id, live, expectedFiles);
+  const documents = await currentDocuments(context, subject, check.documents);
   const bound = subject.kind === "commit" || bind === "git";
   const copy = bound ? await CommitCopy.make(live, subject.digest) : undefined;
   try {
@@ -337,11 +426,21 @@ async function perform(
     // Without setup, the copy is as git just made it.
     if (check.setup) await copy?.requireUnchanged();
     const before = await look();
-    const answer = await check.work(dir, { isCopy: bound, files });
+    const answer = await check.work(dir, {
+      isCopy: bound,
+      files,
+      documents,
+      atRepository,
+    });
     const state = await copy?.requireUnchanged();
     const after = await look();
     const moved = before.find((file, i) => file.sha256 !== after[i].sha256);
     if (moved) throw new Error(`"${moved.path}" changed during the check`);
+    if (documents.length > 0) await requireCurrent(context, subject, documents);
+    const read = [
+      ...after,
+      ...documents.map(({ text: _, ...document }) => document),
+    ];
     const { reason, findings } = bounded(answer, check.severities ?? []);
     return {
       verdict: answer.verdict,
@@ -354,7 +453,7 @@ async function perform(
       },
       bound,
       ...(state ? { untracked: state.untracked } : {}),
-      ...(after.length > 0 ? { files: after } : {}),
+      ...(read.length > 0 ? { files: read } : {}),
       ...(answer.details ? { details: answer.details } : {}),
     };
   } finally {
@@ -480,12 +579,12 @@ export async function runCheck<S extends CommonSettings>(
   });
   let run: Run;
   try {
-    const dir = await placeOf(
+    const place = await placeOf(
       settings.workingDir,
       context.repoDir,
       check.onlyAtRepository,
     );
-    const result = await perform(context, check, settings, subject, dir);
+    const result = await perform(context, check, settings, subject, place);
     run = {
       ...base,
       ...result,

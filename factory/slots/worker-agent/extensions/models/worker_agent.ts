@@ -17,7 +17,7 @@ import { endings, made, perform, started, tidy } from "./_lib/perform.ts";
 import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
 import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
 
-const VERSION = "2026.12.26.5";
+const VERSION = "2026.12.27.1";
 
 const worker = workerMethods({
   schema: SettingsSchema,
@@ -35,7 +35,7 @@ const worker = workerMethods({
 export const model = {
   type: "@swamp/factory/worker-agent",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.26.5",
+  version: "2026.12.27.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -95,6 +95,11 @@ export const model = {
     toVersion: "2026.12.26.5",
     description:
       "On a disk that ignores case, work in a folder whose name changed only its case is no longer refused. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.27.1",
+    description:
+      "Nothing changes here but the README, since checker-lens can now review on a remote worker. The shared code it comes with is newer. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

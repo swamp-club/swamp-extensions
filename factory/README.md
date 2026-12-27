@@ -462,13 +462,13 @@ A step with `labels` runs on a `swamp worker` that has them, perhaps on another
 machine. The kit's behaviors work there too, but a worker has no swamp
 repository, only an empty folder for each step:
 
-| There                              | Works                                                                                                |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Ledgers, deciders, outputs, source | Yes. A plan ledger whose settings name a `file` refuses `write`, `export` and `repin`.               |
-| `checker-command`                  | With an absolute `workingDir`. It and `expectedFiles` are on the worker's machine.                   |
-| `checker-lens`                     | No. Its agent would run where the repository is and read other files, so it ends as an error.        |
-| `workspace-git`                    | Yes. It makes the workspace there, and `save` brings the commit back.                                |
-| `worker-agent`                     | With a workspace on that machine. See its [README](slots/worker-agent/README.md#on-another-machine). |
+| There                              | Works                                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Ledgers, deciders, outputs, source | Yes. A plan ledger whose settings name a `file` refuses `write`, `export` and `repin`.                |
+| `checker-command`                  | With an absolute `workingDir`. It and `expectedFiles` are on the worker's machine.                    |
+| `checker-lens`                     | With an absolute `workingDir`, and `runner.settings` for `@swamp/agent-runner`. Its agent runs there. |
+| `workspace-git`                    | Yes. It makes the workspace there, and `save` brings the commit back.                                 |
+| `worker-agent`                     | With a workspace on that machine. See its [README](slots/worker-agent/README.md#on-another-machine).  |
 
 - **Give each such step `writes: true`.** Without it swamp could run the step
   again elsewhere after a lost connection.

@@ -132,7 +132,7 @@ Deno.test("generate: slot code goes to slots only, and imports the copied lib", 
     await assertRejects(() => findDrift(dir), Error, 'has no "tool"');
   }));
 
-Deno.test("generate: a worker, and nothing else, gets agent-runner's code", () =>
+Deno.test("generate: a worker and the lens, and nothing else, get agent-runner's code", () =>
   withFactory(async (dir) => {
     const factory = join(dir, "factory");
     for (const part of ["_shared", "ledgers"]) {
@@ -156,14 +156,37 @@ Deno.test("generate: a worker, and nothing else, gets agent-runner's code", () =
     }
     await write("factory/_shared/slot_lib/worker.ts", "");
     await write("factory/_shared/slot_lib/decider.ts", "");
-    for (const slot of ["worker-demo", "decider-demo"]) {
+    await write("factory/_shared/slot_lib/checker.ts", "");
+    await write(
+      "factory/_shared/slot_lib/agent_cli.ts",
+      `import { a } from "../../../${runner}/runner.ts";\n`,
+    );
+    const slots = [
+      "worker-demo",
+      "checker-lens",
+      "checker-demo",
+      "decider-demo",
+    ];
+    for (const slot of slots) {
       await write(`factory/slots/${slot}/manifest.yaml`, "");
       await write(`factory/slots/${slot}/extensions/models/demo.ts`, "");
     }
     const copies = (await generate(factory)).map(({ path }) => path)
       .filter((path) => path.includes(RUNNER_COPY_DIR));
     const mine = `slots/worker-demo/${RUNNER_COPY_DIR}`;
-    assertEquals(copies.every((path) => path.startsWith(`${mine}/`)), true);
+    assertEquals(
+      [...new Set(copies.map((path) => path.split("/")[1]))].sort(),
+      ["checker-lens", "worker-demo"],
+    );
+    for (const slot of slots) {
+      const text = await Deno.readTextFile(
+        join(factory, "slots", slot, SLOT_COPY_DIR, "agent_cli.ts"),
+      ).catch(() => undefined);
+      assertEquals(
+        text?.includes('from "../agent_runner/runner.ts"'),
+        /^worker-|-lens$/.test(slot) ? true : undefined,
+      );
+    }
     assertEquals(copies.includes(`${mine}/runner.ts`), true);
     assertEquals(copies.includes(`${mine}/providers/claude.ts`), true);
     assertEquals(copies.some((path) => path.endsWith("_test.ts")), false);
@@ -174,6 +197,10 @@ Deno.test("generate: a worker, and nothing else, gets agent-runner's code", () =
     await Deno.remove(join(factory, mine, "providers/codex.ts"));
     await write(`factory/${mine}/providers/stray.ts`, "");
     assertEquals(await generate(factory), [
+      {
+        path: `slots/checker-lens/${RUNNER_COPY_DIR}/runner.ts`,
+        problem: "edited",
+      },
       { path: `${mine}/runner.ts`, problem: "edited" },
       { path: `${mine}/providers/codex.ts`, problem: "missing" },
       { path: `${mine}/providers/stray.ts`, problem: "unexpected" },

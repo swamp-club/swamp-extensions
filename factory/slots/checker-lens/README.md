@@ -68,6 +68,7 @@ answer about a kind it leaves out, and the check then ends as an error.
 | `runner`        | `settings` for a runner of its own, or the name of one you made. It chooses the agent and how it signs in. See below.      | Refused                       |
 | `prompt`        | What to look for, and what makes something a problem.                                                                      | Refused                       |
 | `files`         | Files to read first, relative to `workingDir`. The record keeps the SHA-256 of each, which stops nobody from changing one. | The agent finds its way       |
+| `documents`     | `[plan]` gives the agent the item's current plan, from its plan ledger. See below.                                         | It gets none                  |
 | `model`         | The model to use. Needed when `runner` is `settings`.                                                                      | The runner's own              |
 | `effort`        | `low`, `medium`, `high`, `xhigh` or `max`.                                                                                 | The agent's own               |
 | `severities`    | Your findings ledger's scale, worst first.                                                                                 | `critical, high, medium, low` |
@@ -77,6 +78,25 @@ answer about a kind it leaves out, and the check then ends as an error.
 
 To try another model or agent, change `model` or `runner`. Nothing else in your
 factory changes, and every answer says which model gave it.
+
+### Compare the work with the plan
+
+With `documents: [plan]` the agent gets the text of the plan in its task. No
+file or path is needed, and it works on every machine:
+
+```yaml
+prompt: Does the commit do all of the plan, and nothing else?
+documents: [plan]
+```
+
+The lens asks the item for its current `plan`, takes that version's text from
+the
+[plan ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/plan/README.md),
+which must be named `<item>-plan`, and compares its SHA-256 with the digest in
+the item's subject. If they differ, or the item has no plan, or it gets another
+one during the review, the check ends as an error. The run record names the plan
+under `files`. The text is an argument of the agent's CLI, and Linux allows
+about 128 KB for one. With a longer plan the check ends as an error.
 
 ### Files nobody may have changed
 
@@ -235,10 +255,25 @@ next pins it anew. Have the stage run `open` before the first check.
 
 ### On a remote worker
 
-A lens does not run on a `swamp worker`: the check ends as an error, before the
-agent starts. Swamp runs the agent where the repository is, so it would read
-that machine's files and not the worker's. Leave the worker's labels off the
-step that reviews, and have the work on the machine with the repository.
+A lens can review on a `swamp worker`, in the same `verify` that repairs. It
+makes its copy of the commit from the workspace on that machine, runs the agent
+there and removes the copy. The
+[worker's README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/worker-agent/README.md#on-another-machine)
+shows it in a stage.
+
+- **`workingDir` must start with `/`,** and is on that machine. So are the files
+  in `files` and `expectedFiles`. `documents` needs none.
+- **`runner` must be `settings`** for `@swamp/agent-runner`. Swamp runs every
+  behavior that a lens calls where the repository is, so there the lens starts
+  the agent itself, with agent-runner's own code. With the name of a runner, or
+  another type, the check ends as an error before an agent starts.
+- **The agent signs in on that machine:** with `auth: cli`, as the user the
+  worker runs as, or with a key in the worker's environment. If its CLI says
+  that it is not signed in, no agent starts and the reason gives the command.
+- **No runner's record is saved there.** What the review used and cost is in the
+  check's own record, under `details.usage`.
+- **It uses the CLI that `worker-agent` keeps** in the user's cache folder, and
+  fetches it once if it is not there.
 
 ### Who may run it
 
@@ -264,7 +299,8 @@ either.
   `acme-46-security-runner` and `model:@swamp/agent-runner`, and the last lets
   them run any agent runner. Someone who can `record` can also make claims
   there, so keep `type` and `checker` in the ledgers' settings. With
-  `expectedFiles` they need `run` for `summary` on `acme-46` as well.
+  `expectedFiles` or `documents` they need `run` for `summary` on `acme-46` as
+  well, and with `documents` for `show` on `acme-46-plan`.
 
 ## What counts as what
 
@@ -275,8 +311,8 @@ file in `files` that changed during the review, and a commit that the repository
 in `workingDir` does not have.
 
 For a plan, name its text in `files`. The record then shows exactly which text
-was judged. Nothing checks that it is the text the subject's digest stands for,
-unless you set `bind`.
+was judged. Nothing checks that it is the text the subject's digest stands for.
+With `documents: [plan]` instead, the lens does.
 
 ## Which version it checked
 

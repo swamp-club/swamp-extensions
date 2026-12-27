@@ -13,18 +13,22 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { dirname } from "jsr:@std/path@1.1.4";
-import type { Platform } from "./agent_runner/types.ts";
-import { getProvider } from "./agent_runner/providers/registry.ts";
-import { buildSubprocessEnv } from "./agent_runner/runner.ts";
-import { runSupervised } from "./agent_runner/supervise.ts";
-import { FactoryError } from "./factory/errors.ts";
-import type { Settings } from "./settings.ts";
+import { dirname, join } from "jsr:@std/path@1.1.4";
+import { detectPlatform } from "../../../agent-runner/extensions/models/_lib/platform.ts";
+import type { GlobalArgs } from "../../../agent-runner/extensions/models/_lib/schemas.ts";
+import type { Platform } from "../../../agent-runner/extensions/models/_lib/types.ts";
+import { getProvider } from "../../../agent-runner/extensions/models/_lib/providers/registry.ts";
+import { buildSubprocessEnv } from "../../../agent-runner/extensions/models/_lib/runner.ts";
+import { runSupervised } from "../../../agent-runner/extensions/models/_lib/supervise.ts";
+import { FactoryError } from "../lib/errors.ts";
 
 /** A CLI only reads what is stored, so an answer that takes longer is none. */
 const LONGEST_MS = 15_000;
 
-type Provider = Settings["agent"]["provider"];
+type Provider = GlobalArgs["provider"];
+
+/** Which CLI, and how it signs in. */
+export type Agent = Pick<GlobalArgs, "provider" | "version" | "auth">;
 
 interface Answer {
   readonly code: number;
@@ -75,7 +79,7 @@ export const saysSignedOut = (provider: Provider, answer: Answer): boolean =>
  * answer, or none, stops nobody: a CLI may change what it says.
  */
 export async function requireSignIn(
-  { agent }: Settings,
+  agent: Agent,
   binary: string,
   { platform, signal, warn, timeLimitMs = LONGEST_MS }: {
     readonly platform: Platform;
@@ -115,8 +119,41 @@ export async function requireSignIn(
   if (saysSignedOut(agent.provider, answer)) {
     throw new FactoryError(
       "not_allowed",
-      `The ${agent.provider} CLI is not signed in on this machine, so no agent was started and no attempt was used. Sign in there, as the user the worker runs as: '${binary}' ${signIn}`,
+      `The ${agent.provider} CLI is not signed in on this machine, so no agent was started. Sign in there, as the user the worker runs as: '${binary}' ${signIn}`,
     );
   }
   if (answer.code !== 0) unknown(`exit code ${answer.code}`);
+}
+
+/**
+ * Fetches the CLI unless it is there, and gives its path. `folder` is shared by
+ * every run of this user on the machine, and the agent's own start finds it
+ * there too.
+ */
+export async function fetchCli(
+  { provider, version }: Pick<Agent, "provider" | "version">,
+  folder: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const bin = `${folder}/.swamp/agent-runner/bin`;
+  await Deno.mkdir(bin, { recursive: true });
+  const lock = await Deno.open(
+    join(bin, `${provider}-${version}.lock`),
+    { create: true, write: true },
+  );
+  try {
+    // One of them fetches it, and the others find it there.
+    while (!await lock.tryLock(true)) {
+      signal.throwIfAborted();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return await getProvider(provider).ensureBinary(
+      version,
+      bin,
+      detectPlatform(),
+      signal,
+    );
+  } finally {
+    lock.close();
+  }
 }
