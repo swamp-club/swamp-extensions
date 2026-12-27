@@ -322,6 +322,67 @@ export async function assertWorkspaceConformance(
     }, { pushWhen });
   }
 
+  // checked: a rule on the findings does not let out what no check has seen.
+  const [blocking, missing] = ["blocking", "missingVerifiers"].map((field) =>
+    `notes.findings.${field} == 0`
+  );
+  const named = `${blocking} && notes.findings.verifiers["tests"] == "pass"`;
+  for (
+    const [pushWhen, verdicts, asksFor] of [
+      [
+        `${blocking} && ${missing}`,
+        { tests: "error" },
+        '1 ("tests"). Add notes.findings.errored == 0',
+      ],
+      [blocking, { tests: "error" }, "errored == 0"],
+      [blocking, { tests: "pass", style: "none" }, "missingVerifiers == 0"],
+      // What reads like a pass by name, or like a count, and is not one.
+      [
+        `${blocking} && notes.findings.verifiers["tests"] != "fail"`,
+        { tests: "error" },
+        "errored == 0",
+      ],
+      [
+        `${blocking} && ${missing} && notes.findings.errored >= 0`,
+        { tests: "error" },
+        "errored == 0",
+      ],
+      [
+        `${blocking} && notes.findings.verifiers.tests == 'pass'`,
+        { tests: "pass", style: "error" },
+        undefined,
+      ],
+      [
+        `notes.findings["blocking"]==0 && ${missing} && notes.findings.errored < 1`,
+        { tests: "pass" },
+        undefined,
+      ],
+      [`${blocking} && ${missing}`, { tests: "pass" }, undefined],
+      [named, { tests: "pass", style: "error" }, undefined],
+      ["true", { tests: "error" }, undefined],
+    ] as const
+  ) {
+    await world(async (it) => {
+      const rule = `checked: ${pushWhen} with ${JSON.stringify(verdicts)}`;
+      await it.must("prepare: it must make a workspace", it.prepare());
+      const commit = await it.work("first");
+      await it.must("save: it must save the workspace", it.save());
+      await it.host.checked(verdicts);
+      const refused = await it.push();
+      assertEquals(
+        refused === undefined,
+        asksFor === undefined,
+        `${rule}: ${refused ?? "it was pushed"}`,
+      );
+      if (asksFor) assertStringIncludes(refused!, asksFor, rule);
+      assertEquals(
+        await it.branches(),
+        { main: it.base, ...(asksFor ? {} : { "wi-1": commit }) },
+        `${rule}: what is at the remote`,
+      );
+    }, { pushWhen });
+  }
+
   // lease: held for the plan, from the start to the end.
   await world(async (it) => {
     assert(await it.prepare(), "lease: prepare without it must be refused");

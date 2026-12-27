@@ -64,6 +64,12 @@ questions:
         clean:
           check: "notes.findings.blocking == 0"
           value: notes.findings.blocking
+        all_reported:
+          check: "notes.findings.missingVerifiers == 0"
+          value: notes.findings.missingVerifiers
+        all_ran:
+          check: "notes.findings.errored == 0"
+          value: notes.findings.errored
 ```
 
 A rule without `when` always holds, so put it last. `check` is a CEL expression

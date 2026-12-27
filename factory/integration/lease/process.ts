@@ -43,6 +43,7 @@ export const extension = {
           ]).concat(
             `${summary(found)}.blocking == 0`,
             `${summary(found)}.missingVerifiers == 0`,
+            `${summary(found)}.errored == 0`,
             `size(${summary(proven)}.missing) == 0`,
           ).join(" && ") + " }}",
           message: "The commit needs clean checks.",

@@ -355,6 +355,51 @@ const TurnSchema = z.object({
 });
 type Turn = z.infer<typeof TurnSchema>;
 
+/**
+ * What a rule that goes by the findings overlooks. `pushWhen` is saved when a
+ * workspace is opened, so one with a gap stays in use however the docs change.
+ * A rule that asks for a check's pass by its name goes by that check.
+ *
+ * It reads the rule's text, so this is a safety net for rules that people
+ * copied and no proof: somebody can always write one that it misreads.
+ */
+function overlooked(rule: string, findings: unknown): string | undefined {
+  const text = rule.replaceAll(/\s+/g, "").replaceAll("'", '"');
+  if (!/\bfindings\b/.test(text)) return;
+  if (/\bverifiers(\["[^"]+"\]|\.\w+)=="pass"/.test(text)) return;
+  const asksFor = (field: string) =>
+    new RegExp(`\\b${field}("\\])?([=<]=0|<1)(?![\\d.])`).test(text);
+  const summary = (findings ?? {}) as Record<string, unknown>;
+  const gaps = Object.entries({
+    missingVerifiers: [
+      "Required checks that have not reported",
+      "nothing blocks when a check has not reported",
+    ],
+    errored: [
+      "Required checks that could not run",
+      "an errored check counts in neither blocking nor missingVerifiers",
+    ],
+  }).flatMap(([field, [what, why]]) => {
+    const count = Number(summary[field]);
+    if (asksFor(field) || !(count > 0)) return [];
+    const names = field === "errored" ? erroredIn(summary, count) : "";
+    return `${what}: ${count}${names}. Add notes.findings.${field} == 0 to ` +
+      `pushWhen, since ${why}.`;
+  });
+  if (gaps.length === 0) return;
+  return `${
+    gaps.join(" ")
+  } This workspace keeps the rule it was opened with, ` +
+    "so change it there with repin";
+}
+
+/** Which checks errored, unless one that is not required did so too. */
+function erroredIn(summary: Record<string, unknown>, count: number): string {
+  const names = Object.entries(summary.verifiers ?? {})
+    .filter(([, verdict]) => verdict === "error").map(([name]) => `"${name}"`);
+  return names.length === count ? ` (${names.join(", ")})` : "";
+}
+
 const LeaseViewSchema = z.object({ turns: z.array(TurnSchema) });
 
 const turnsOf = async (context: WorkspaceContext, lease: string) =>
@@ -1002,12 +1047,13 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
     const about = Object.values(item.notes).filter((note) =>
       note.current && note.subject === text && note.summary
     );
+    const notes = Object.fromEntries(
+      about.map(({ source, summary }) => [source, summary]),
+    );
     const allowed = rules.evaluate("pushWhen", {
       subject,
       item: { title: item.title ?? null, fields: item.fields },
-      notes: Object.fromEntries(
-        about.map(({ source, summary }) => [source, summary]),
-      ),
+      notes,
     });
     if (!allowed?.value) {
       throw new FactoryError(
@@ -1015,6 +1061,13 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         `"${text}" may not be pushed: ${
           allowed?.failure ?? "pushWhen does not hold"
         }`,
+      );
+    }
+    const gap = overlooked(settings.pushWhen, notes.findings);
+    if (gap) {
+      throw new FactoryError(
+        "not_allowed",
+        `"${text}" may not be pushed. ${gap}`,
       );
     }
     const save = await stored(SaveSchema, context, "save-main");

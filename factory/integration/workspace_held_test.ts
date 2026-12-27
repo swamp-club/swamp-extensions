@@ -14,33 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import { type Repo, until } from "./harness.ts";
-import { atForge, gitIn, openItem, withRepo } from "./worker/set_up.ts";
+import { until } from "./harness.ts";
+import { committed, gitIn, prepared, withRepo } from "./worker/set_up.ts";
 
 const isThere = (path: string) => Deno.stat(path).then(() => true, () => false);
-
-/** An item with a workspace, as it is before the first commit in it. */
-async function prepared(repo: Repo, item: string) {
-  const { plan, checkout } = await openItem(repo, item);
-  const { remote } = await atForge(repo, item, checkout, "true\n");
-  await repo.run(`${item}-evidence`, "repin", {
-    settings: { requiredEvidence: { plan: [], commit: ["delivered"] } },
-  });
-  await repo.runType("@swamp/factory/lease", "open", `lease-${item}`, {
-    settings: { workspace: { path: checkout }, term: 30 },
-  });
-  await repo.run(`lease-${item}`, "acquire", { subject: plan });
-  await repo.create("@swamp/factory/workspace-git", `${item}-workspace`, {
-    lease: `lease-${item}`,
-    remote,
-    base: "main",
-    pushWhen: "true",
-  });
-  const prepare = () =>
-    repo.run(`${item}-workspace`, "prepare", { subject: plan });
-  await prepare();
-  return { plan, checkout, remote, prepare };
-}
 
 Deno.test("a run keeps its folder while another process cleans up, however old it is", () =>
   withRepo(async (repo) => {
@@ -48,11 +25,7 @@ Deno.test("a run keeps its folder while another process cleans up, however old i
       await prepared(repo, "acme-1"),
       await prepared(repo, "acme-2"),
     ];
-    await Deno.writeTextFile(join(one.checkout, "tracked.txt"), "first\n");
-    await gitIn(one.checkout, "commit", "-qam", "first", "--no-gpg-sign");
-    const commit = await gitIn(one.checkout, "rev-parse", "HEAD");
-    await repo.advance("acme-1", "commit", commit);
-    await repo.run("acme-1-workspace", "save", { subject: one.plan });
+    const commit = await committed(repo, "acme-1", one);
 
     // The remote takes the push, and answers when it is told to.
     const [asked, go] = [join(repo.dir, "asked"), join(repo.dir, "go")];

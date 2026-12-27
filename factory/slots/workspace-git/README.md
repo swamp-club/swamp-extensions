@@ -187,8 +187,22 @@ jobs:
   ```
 
 - **`pushWhen` cannot ask that no evidence is missing,** since `delivered` is
-  missing until it has pushed. Go by the findings:
-  `notes.findings.blocking == 0 && notes.findings.missingVerifiers == 0`.
+  missing until it has pushed. Go by the findings, and ask for all three:
+
+  ```yaml
+  pushWhen: >-
+    notes.findings.blocking == 0 && notes.findings.missingVerifiers == 0
+    && notes.findings.errored == 0
+  ```
+
+  A check that could not run counts only in `errored`. To go by one check while
+  a later one is still open, name it:
+  `notes.findings.blocking == 0 && notes.findings.verifiers["tests"] == "pass"`.
+
+  When a required check is missing or could not run, `push` also refuses by
+  itself if the rule reads the findings without asking for that, and says what
+  to add. The refusal reads the rule's text, so it can miss a gap: name each
+  check as `pass`, or ask for all three counts.
 - **When the item is done or rejected,** run `tidy` on the worker first, and
   then on this, where the workspace is.
 

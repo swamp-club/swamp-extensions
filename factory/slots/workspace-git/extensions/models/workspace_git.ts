@@ -26,7 +26,7 @@ const workspace = workspaceMethods(clones);
 /** An item's own clone, on whatever machine works on it. */
 export const model = {
   type: "@swamp/factory/workspace-git",
-  version: "2026.12.27.1",
+  version: "2026.12.27.2",
   upgrades: [{
     toVersion: "2026.12.26.1",
     description:
@@ -36,6 +36,11 @@ export const model = {
     toVersion: "2026.12.27.1",
     description:
       "Settings stay as they are. Where a prepare of an earlier release failed or was cut off and left no folder, tidy refuses until the next prepare, or until a person gives that clone up with abandon",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.27.2",
+    description:
+      "Settings stay as they are. When a required check is missing or could not run, push refuses if pushWhen reads the findings without asking for missingVerifiers == 0 and errored == 0, or for a pass by name; add that with repin",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

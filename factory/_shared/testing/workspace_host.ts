@@ -16,6 +16,7 @@
 import type { ResourceHandle, RunModelResult } from "../lib/context.ts";
 import { SETTINGS_NAME } from "../lib/settings.ts";
 import { model as evidence } from "../../ledgers/evidence/extensions/models/evidence.ts";
+import { model as findings } from "../../ledgers/findings/extensions/models/findings.ts";
 import { model as lease } from "../../ledgers/lease/extensions/models/lease.ts";
 import { model as plan } from "../../ledgers/plan/extensions/models/plan.ts";
 import { LedgerHost, type LedgerModel } from "./ledger_host.ts";
@@ -183,6 +184,25 @@ export class WorkspaceHost extends SlotHost {
     });
     if (!result.ok) throw new Error(result.error.message);
     return this.current("commit")!;
+  }
+
+  /** Has required checks of the commit answer this; `none` did not report. */
+  async checked(verdicts: Record<string, string>): Promise<void> {
+    const ledger = new LedgerHost(
+      findings as unknown as LedgerModel,
+      "wi-1-findings",
+      { requiredVerifiers: { plan: [], commit: Object.keys(verdicts) } },
+      this.item,
+    );
+    const subject = this.current("commit")!;
+    for (const [verifier, verdict] of Object.entries(verdicts)) {
+      if (verdict === "none") continue;
+      const reason = verdict === "error" ? { reason: "it did not start" } : {};
+      await ledger.run({
+        method: "record",
+        arguments: { subject, verifier, verdict, ...reason },
+      });
+    }
   }
 
   async acquire(subject: string): Promise<void> {

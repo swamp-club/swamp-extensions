@@ -111,6 +111,43 @@ export async function openItem(
   return { plan: String(subject), checkout, base };
 }
 
+/** An item with a workspace that this rule guards, before its first commit. */
+export async function prepared(repo: Repo, item: string, pushWhen = "true") {
+  const { plan, checkout } = await openItem(repo, item);
+  const { remote } = await atForge(repo, item, checkout, "true\n");
+  await repo.run(`${item}-evidence`, "repin", {
+    settings: { requiredEvidence: { plan: [], commit: ["delivered"] } },
+  });
+  await repo.runType("@swamp/factory/lease", "open", `lease-${item}`, {
+    settings: { workspace: { path: checkout }, term: 30 },
+  });
+  await repo.run(`lease-${item}`, "acquire", { subject: plan });
+  await repo.create("@swamp/factory/workspace-git", `${item}-workspace`, {
+    lease: `lease-${item}`,
+    remote,
+    base: "main",
+    pushWhen,
+  });
+  const prepare = () =>
+    repo.run(`${item}-workspace`, "prepare", { subject: plan });
+  await prepare();
+  return { plan, checkout, remote, prepare };
+}
+
+/** Commits in an item's workspace and saves it. Returns the commit. */
+export async function committed(
+  repo: Repo,
+  item: string,
+  { plan, checkout }: { plan: string; checkout: string },
+): Promise<string> {
+  await Deno.writeTextFile(join(checkout, "tracked.txt"), "first\n");
+  await gitIn(checkout, "commit", "-qam", "first", "--no-gpg-sign");
+  const commit = await gitIn(checkout, "rev-parse", "HEAD");
+  await repo.advance(item, "commit", commit);
+  await repo.run(`${item}-workspace`, "save", { subject: plan });
+  return commit;
+}
+
 /** The same, with the lease held and a worker of these settings. */
 export async function readyToWork(
   repo: Repo,

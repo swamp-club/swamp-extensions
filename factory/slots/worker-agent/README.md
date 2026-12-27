@@ -196,7 +196,9 @@ jobs:
             lease: lease-${{ inputs.item }}
             remote: git@example.com:acme/shop.git
             base: main
-            pushWhen: notes.findings.blocking == 0 && notes.findings.missingVerifiers == 0
+            pushWhen: >-
+              notes.findings.blocking == 0 && notes.findings.missingVerifiers == 0
+              && notes.findings.errored == 0
       - name: open-tests
         guard: ${{ false }}
         task:
