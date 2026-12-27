@@ -85,6 +85,7 @@ export async function requireSignIn(
     readonly platform: Platform;
     readonly signal: AbortSignal;
     readonly warn: (message: string) => void;
+    /** What the caller has left, when that is less. */
     readonly timeLimitMs?: number;
   },
 ): Promise<void> {
@@ -107,7 +108,7 @@ export async function requireSignIn(
       ),
       platform,
       signal,
-      timeLimitMs,
+      timeLimitMs: Math.min(timeLimitMs, LONGEST_MS),
       endLeftovers: true,
     });
   } catch (error) {
@@ -125,16 +126,27 @@ export async function requireSignIn(
   if (answer.code !== 0) unknown(`exit code ${answer.code}`);
 }
 
+/** How long fetching a CLI may take, and what to say when it took longer. */
+export interface FetchLimit {
+  readonly ms: number;
+  readonly reason: string;
+}
+
 /**
  * Fetches the CLI unless it is there, and gives its path. `folder` is shared by
  * every run of this user on the machine, and the agent's own start finds it
- * there too.
+ * there too. Waiting for another run that fetches it counts as well.
  */
 export async function fetchCli(
   { provider, version }: Pick<Agent, "provider" | "version">,
   folder: string,
-  signal: AbortSignal,
+  { signal, limit }: {
+    readonly signal: AbortSignal;
+    readonly limit: FetchLimit;
+  },
 ): Promise<string> {
+  const late = AbortSignal.timeout(limit.ms);
+  const either = AbortSignal.any([signal, late]);
   const bin = `${folder}/.swamp/agent-runner/bin`;
   await Deno.mkdir(bin, { recursive: true });
   const lock = await Deno.open(
@@ -144,14 +156,19 @@ export async function fetchCli(
   try {
     // One of them fetches it, and the others find it there.
     while (!await lock.tryLock(true)) {
-      signal.throwIfAborted();
+      either.throwIfAborted();
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
     return await getProvider(provider).ensureBinary(
       version,
       bin,
       detectPlatform(),
-      signal,
+      either,
+    );
+  } catch (error) {
+    if (signal.aborted || !late.aborted) throw error;
+    throw new Error(
+      `Fetching the ${provider} CLI ${version} ${limit.reason}. No agent was started`,
     );
   } finally {
     lock.close();

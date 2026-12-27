@@ -273,7 +273,9 @@ shows it in a stage.
 - **No runner's record is saved there.** What the review used and cost is in the
   check's own record, under `details.usage`.
 - **It uses the CLI that `worker-agent` keeps** in the user's cache folder, and
-  fetches it once if it is not there.
+  fetches it once if it is not there. That may take 30 minutes, with the wait
+  for another run that is fetching it. After that the check is an error, and no
+  agent was started.
 
 ### Who may run it
 

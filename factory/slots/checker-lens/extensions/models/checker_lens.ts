@@ -30,7 +30,7 @@ import {
 } from "./_lib/factory_slot/checker.ts";
 
 const AGENT_RUNNER = "@swamp/agent-runner";
-const VERSION = "2026.12.27.1";
+const VERSION = "2026.12.27.2";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -448,7 +448,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.27.1",
+  version: "2026.12.27.2",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -523,6 +523,11 @@ export const model = {
     toVersion: "2026.12.27.1",
     description:
       "On a remote worker it reviews a commit of the workspace there, and starts its agent on that machine, when runner is settings for @swamp/agent-runner. New: documents, which gives the agent the item's current plan. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.27.2",
+    description:
+      "The clean-up of what killed checks left never removes the copy of a review that still runs. Update checker-command too, which shares the folder. On a remote worker, fetching the agent's CLI ends after 30 minutes. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

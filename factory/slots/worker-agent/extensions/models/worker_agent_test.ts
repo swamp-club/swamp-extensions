@@ -565,8 +565,10 @@ Deno.test("work: a failure that swamp never heard of is still a failure, with it
 /** Runs \`work\` and ends the run from outside once its agent works. */
 async function cutOff(it: It, starts: number): Promise<string | undefined> {
   const cut = new AbortController();
-  const run = it.work(undefined, cut.signal);
+  let ended = false;
+  const run = it.work(undefined, cut.signal).finally(() => ended = true);
   while (await startsOf(it.repoDir) < starts) {
+    if (ended) throw new Error(`No agent was started: ${await run}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   cut.abort();
@@ -629,6 +631,22 @@ for (const open of ["", "/swamp-factory"]) {
       assertEquals(await it.work(), undefined);
     }, { budget: { usd: 1, minutes: 5, attempts: 1 } }));
 }
+
+Deno.test("work: a CLI that hangs when it is asked for a sign-in gets no longer than the budget, and uses up no attempt", () =>
+  withWorker(CHANGE, async (it) => {
+    await answerSignIn(it.repoDir, "sleep 30");
+    const start = performance.now();
+    assertStringIncludes((await it.work())!, "budget.minutes was used up");
+    const took = performance.now() - start;
+    assert(took < 10_000, `It took ${took} ms`);
+    assertEquals([await askedOf(it.repoDir), await startsOf(it.repoDir)], [
+      1,
+      0,
+    ]);
+    assertEquals(await it.attempts(), []);
+    await answerSignIn(it.repoDir);
+    assertEquals(await it.work(), undefined);
+  }, { budget: { usd: 1, minutes: 0.05, attempts: 1 } }));
 
 Deno.test("work: a CLI that is not signed in starts nothing and uses up no attempt", () =>
   withWorker(CHANGE, async (it) => {

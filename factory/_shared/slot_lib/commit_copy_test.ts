@@ -21,7 +21,7 @@ import {
   springs,
   trap,
 } from "../testing/git_dangers.ts";
-import { CommitCopy } from "./commit_copy.ts";
+import { CommitCopy, removeLeft } from "./commit_copy.ts";
 import { git } from "./git_view.ts";
 
 const ME = ["-c", "user.name=t", "-c", "user.email=t@invalid"];
@@ -637,9 +637,85 @@ Deno.test("CommitCopy: removes what is read-only, and what a killed check left",
       await Deno.utime(`${place}/${name}`, then, then);
     }
     const copy = await CommitCopy.make(ws, head, { place });
-    assertEquals([names(place).length, names(place).includes(old)], [3, false]);
+    // The two others, and the new one with its lock.
+    assertEquals([names(place).length, names(place).includes(old)], [4, false]);
     await write(`${copy.dir}/cache/a`, "");
     await Deno.chmod(`${copy.dir}/cache`, 0o500);
     await copy.remove();
     assertEquals(names(place).length, 2);
+  }));
+
+/** Dates a copy, and its lock if it has one, so many hours back. */
+async function age(copy: string, hours: number): Promise<void> {
+  const then = Date.now() / 1000 - hours * 60 * 60;
+  for (const path of [copy, `${copy}.lock`]) {
+    await Deno.utime(path, then, then).catch(() => {});
+  }
+}
+
+Deno.test("removeLeft: a copy that another process checks stays, however old, until that process ends", () =>
+  withFolder(async (top) => {
+    const [ws, place] = [`${top}/ws`, `${top}/place`];
+    const head = await repositoryIn(ws);
+    await using other = new Deno.Command("deno", {
+      args: [
+        ...["run", "--quiet", "--allow-read", "--allow-write", "--allow-env"],
+        ...["--allow-run=git", "--allow-sys=hostname,uid"],
+        new URL("../testing/hold_copy.ts", import.meta.url).pathname,
+        ...[ws, head, place],
+      ],
+      stdout: "piped",
+    }).spawn();
+    const lines = other.stdout.pipeThrough(new TextDecoderStream()).getReader();
+    const { value } = await lines.read();
+    const dir = value!.trim();
+    const held = dir.slice(0, dir.lastIndexOf("/"));
+    await age(held, 72);
+    await removeLeft(place);
+    assertEquals(await Deno.readTextFile(`${dir}/tracked.txt`), "one\n");
+    // A whole check beside it, with its own clean-up, takes nothing either.
+    await (await CommitCopy.make(ws, head, { place })).remove();
+    assertEquals(names(place).length, 2);
+
+    other.kill("SIGKILL");
+    await other.status;
+    await lines.cancel();
+    await removeLeft(place);
+    assertEquals(names(place), []);
+  }));
+
+Deno.test("removeLeft: what is recent or not the kit's own stays, and a check holds its lock to its end", () =>
+  withFolder(async (top) => {
+    const place = `${top}/place`;
+    const id = () => `copy-${crypto.randomUUID()}`;
+    const [recent, killed, file, link, loose] = [id(), id(), id(), id(), id()];
+    const others = ["copy-mine", `x${id()}`, `git-${crypto.randomUUID()}`];
+    for (const name of [recent, killed, ...others]) {
+      await write(`${place}/${name}/files/a`, "");
+      await write(`${place}/${name}.lock`, "");
+      await age(`${place}/${name}`, name === recent ? 47 : 49);
+    }
+    // Without a lock, only a folder can be a copy of an older version.
+    await write(`${place}/${file}`, "");
+    await age(`${place}/${file}`, 49);
+    await Deno.symlink(`${top}/place/copy-mine`, `${place}/${link}`);
+    // A check that was killed before its folder was there.
+    await write(`${place}/${loose}.lock`, "");
+    await age(`${place}/${loose}`, 49);
+    await removeLeft(place);
+    const stay = [recent, ...others].flatMap((name) => [name, `${name}.lock`]);
+    assertEquals(names(place), [...stay, file, link].sort());
+
+    const ws = `${top}/ws`;
+    const mine = `${top}/mine`;
+    await Deno.mkdir(mine);
+    const copy = await CommitCopy.make(ws, await repositoryIn(ws), {
+      place: mine,
+    });
+    const [, lockFile] = names(mine);
+    using lock = await Deno.open(`${mine}/${lockFile}`, { write: true });
+    assertEquals(await lock.tryLock(true), false);
+    await copy.remove();
+    assertEquals(names(mine), []);
+    assertEquals(await lock.tryLock(true), true);
   }));

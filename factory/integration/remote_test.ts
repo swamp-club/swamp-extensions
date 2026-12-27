@@ -99,19 +99,20 @@ async function sha256(text: string): Promise<string> {
  * The local datastore, and whatever this variable names as a JSON list, such as
  * S3 and GCS emulators. See `output_clones_test.ts`.
  */
-const datastores: [string, Shared?][] = [
-  [""],
+const datastores: [string, () => Shared | undefined][] = [
+  ["", () => undefined],
   ...(JSON.parse(
     Deno.env.get("FACTORY_TEST_DATASTORES") ?? "[]",
   ) as Exclude<Shared, { path: string }>[]).map((
     { config, ...rest },
-  ): [string, Shared] => [`, ${rest.type}`, {
+  ): [string, () => Shared] => [`, ${rest.type}`, () => ({
     ...rest,
+    // One for each test, since they can run at the same time.
     config: { ...config, prefix: crypto.randomUUID() },
-  }]),
+  })]),
 ];
 
-for (const [place, shared] of datastores) {
+for (const [place, ownShared] of datastores) {
   Deno.test(`on a remote worker: checks, decisions, plans and leases${place}`, async () => {
     await Repo.with(
       async (repo) => {
@@ -276,7 +277,7 @@ for (const [place, shared] of datastores) {
         });
       },
       undefined,
-      shared,
+      ownShared(),
     );
   });
 
@@ -311,7 +312,7 @@ for (const [place, shared] of datastores) {
         });
       },
       {},
-      shared,
+      ownShared(),
     );
   });
 
@@ -336,6 +337,6 @@ for (const [place, shared] of datastores) {
         assertEquals([firing, count], [0, 2]);
         assertEquals(await alerts.items(), [item]);
       });
-    }, shared);
+    }, ownShared());
   });
 }

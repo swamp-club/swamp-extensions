@@ -25,7 +25,9 @@ import { git, GitView, parts, requireOwnFolder } from "./git_view.ts";
 
 const FOLDER =
   /^copy-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** A check lasts a day at most, so an older copy is of one that was killed. */
+/** The file beside a copy that its check holds a lock on. */
+const lockOf = (dir: string) => `${dir}.lock`;
+/** How long what a killed check left stays. */
 const LEFT_MS = 48 * 60 * 60_000;
 
 export interface CopyOptions {
@@ -53,14 +55,51 @@ async function remove(dir: string): Promise<void> {
   });
 }
 
-async function removeLeft(place: string): Promise<void> {
-  for await (const { name, isDirectory } of Deno.readDir(place)) {
-    if (!isDirectory || !FOLDER.test(name)) continue;
+/** Whether it is older than anything that a killed check left should get. */
+const isOld = ({ mtime }: Deno.FileInfo): boolean =>
+  mtime !== null && Date.now() - mtime.getTime() > LEFT_MS;
+
+/**
+ * Removes what killed checks left. Never a copy whose check still holds its
+ * lock, however old: a review has no time limit. The system gives a lock back
+ * when the process that held it ends, in whatever way. A copy without a lock
+ * is of a version that made none, so its age has to do.
+ */
+export async function removeLeft(place: string): Promise<void> {
+  const names = new Set<string>();
+  for await (const { name } of Deno.readDir(place)) {
+    names.add(name.endsWith(".lock") ? name.slice(0, -".lock".length) : name);
+  }
+  for (const name of names) {
+    if (!FOLDER.test(name)) continue;
     const dir = join(place, name);
-    const found = await Deno.lstat(dir).catch(() => undefined);
-    if (found?.mtime && Date.now() - found.mtime.getTime() > LEFT_MS) {
-      await remove(dir);
+    let lock: Deno.FsFile | undefined;
+    try {
+      lock = await Deno.open(lockOf(dir), { write: true });
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) continue;
     }
+    try {
+      const found = await (lock ? lock.stat() : Deno.lstat(dir));
+      if (!isOld(found) || !(lock || found.isDirectory)) continue;
+      if (lock && !await lock.tryLock(true)) continue;
+      await remove(dir);
+      if (lock) await Deno.remove(lockOf(dir)).catch(() => {});
+    } catch {
+      // Its own check, or another clean-up, was faster.
+    } finally {
+      lock?.close();
+    }
+  }
+}
+
+/** Removes a check's own copy, and then gives its lock back. */
+async function letGo(dir: string, lock: Deno.FsFile): Promise<void> {
+  try {
+    await remove(dir);
+    await Deno.remove(lockOf(dir)).catch(() => {});
+  } finally {
+    lock.close();
   }
 }
 
@@ -157,6 +196,7 @@ export class CommitCopy {
     /** The same folder in the copy as the one that was asked for. */
     readonly dir: string,
     private readonly folder: string,
+    private readonly lock: Deno.FsFile,
     private readonly options: CopyOptions,
   ) {}
 
@@ -173,17 +213,22 @@ export class CommitCopy {
     const place = options.place ?? await requireOwnFolder();
     await removeLeft(place);
     const folder = join(place, `copy-${crypto.randomUUID()}`);
-    await Deno.mkdir(folder, { mode: 0o700 });
+    const lock = await Deno.open(lockOf(folder), {
+      createNew: true,
+      write: true,
+    });
     try {
+      await lock.lock(true);
+      await Deno.mkdir(folder, { mode: 0o700 });
       const real = await Deno.realPath(folder);
       const top = join(real, basename(view.dir) || "files");
       const copy = new CommitCopy(
-        ...[commit, from, top, join(top, way), real, options] as const,
+        ...[commit, from, top, join(top, way), real, lock, options] as const,
       );
       await copy.#fill(view);
       return copy;
     } catch (error) {
-      await remove(folder);
+      await letGo(folder, lock);
       throw error;
     }
   }
@@ -407,6 +452,6 @@ export class CommitCopy {
   }
 
   remove(): Promise<void> {
-    return remove(this.folder);
+    return letGo(this.folder, this.lock);
   }
 }

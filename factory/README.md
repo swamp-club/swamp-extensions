@@ -381,8 +381,32 @@ takes a `subject` (`<kind>:<item>@<digest>#<round>`). `check` must:
 
 `assertCheckerConformance` in `_shared/testing/` (`checker@1`) checks all of it
 against the real ledgers. If yours has an `expectedFiles` setting, it also
-checks that a changed file ends as an error. In this folder, `runCheck` in
-`_shared/slot_lib/` does everything but the work itself.
+checks that a changed file ends as an error. You give it a set-up, the settings
+of your checker and the behaviors it calls, for each case. Two are about the
+folder with the commit's files:
+
+- **`looks`** passes when `tracked.txt` there says "one" and there is no
+  `extra.txt`. The suite hides changes from git in the workspace, and a checker
+  that looks there and not in a fresh copy fails.
+- **`moves`** passes, but changes `tracked.txt` there while it works. That must
+  end as an error.
+
+For a checker that runs a command:
+
+```ts
+looks: {
+  settings: {
+    verifier: "tests",
+    command: ["sh", "-c", 'test "$(cat tracked.txt)" = one && test ! -e extra.txt'],
+  },
+},
+moves: {
+  settings: { verifier: "tests", command: ["sh", "-c", "echo two >tracked.txt"] },
+},
+```
+
+Before 2026-12-26 there was no `looks`, and `moves` was a function. In this
+folder, `runCheck` in `_shared/slot_lib/` does everything but the work itself.
 
 ### Deciders
 
@@ -805,6 +829,9 @@ these conditions for you are planned.
   continues a run only from a guarded step. In a workflow that takes a person's
   answer the guard must never skip, or a crash drops an approval that was
   accepted.
+- **In a new clone, run `swamp extension install` first.** What you pulled is in
+  `.swamp/`, which git leaves out, so until then `@swamp/factory/verify` and the
+  types of your items are missing there.
 - **On an S3 or GCS datastore, run long methods through `swamp serve`,** such as
   a worker's. Without a server every other write waits until the method ends, in
   every clone and for every item.

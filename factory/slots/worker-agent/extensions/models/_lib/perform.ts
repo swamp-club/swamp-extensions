@@ -144,27 +144,6 @@ function problemWith(output: AgentOutput): string | undefined {
   }
 }
 
-/**
- * Fetches the CLI unless it is there. A slow network must not use up the lease
- * while an agent is at work, so this comes before it, and counts as its time.
- */
-async function fetchInTime(
-  { agent }: Settings,
-  folder: string,
-  timeLimitMs: number,
-  signal: AbortSignal,
-): Promise<string> {
-  const limit = AbortSignal.timeout(timeLimitMs);
-  try {
-    return await fetchCli(agent, folder, AbortSignal.any([signal, limit]));
-  } catch (error) {
-    if (!limit.aborted) throw error;
-    throw new Error(
-      `Fetching the ${agent.provider} CLI ${agent.version} used up all of budget.minutes. No agent was started`,
-    );
-  }
-}
-
 async function runTheAgent(
   job: AgentJob,
   cli: string,
@@ -343,12 +322,20 @@ export async function perform(
 
   // Every workspace of this user on the machine shares the CLIs in it.
   const cli = await requireOwnFolder();
-  const binary = await fetchInTime(settings, cli, left(), signalOf(context));
+  // A slow network must not use up the lease while an agent is at work, so this
+  // comes before it, and counts as its time.
+  const binary = await fetchCli(settings.agent, cli, {
+    signal: signalOf(context),
+    limit: { ms: left(), reason: "used up all of budget.minutes" },
+  });
   await requireSignIn(settings.agent, binary, {
     platform: detectPlatform(),
     signal: signalOf(context),
     warn: (message) => context.logger?.warning(message),
+    timeLimitMs: left(),
   });
+  // Before the attempt starts, so that it does not count as one.
+  left();
 
   let ran = false;
   let limited = false;

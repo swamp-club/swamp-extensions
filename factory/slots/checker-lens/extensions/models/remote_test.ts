@@ -463,6 +463,41 @@ Deno.test("checker-lens on a worker: an answer it cannot use is never a pass", a
   }
 });
 
+Deno.test("checker-lens on a worker: a CLI that is not there after 30 minutes is an error, also while another run fetches it", () =>
+  onWorker({ answer: PASS }, async (worker) => {
+    const { path } = worker.cli;
+    const bin = path.slice(0, path.indexOf("/claude/"));
+    using other = await Deno.open(`${bin}/claude-${VERSION}.lock`, {
+      create: true,
+      write: true,
+    });
+    await other.lock(true);
+    const { timeout } = AbortSignal;
+    const asked: number[] = [];
+    AbortSignal.timeout = (ms) => {
+      asked.push(ms);
+      return timeout.call(AbortSignal, 300);
+    };
+    try {
+      const { verdict, reason } = await worker.review();
+      assertEquals(verdict, "error");
+      assertMatch(
+        reason!,
+        /CLI 2\.9\.9 took longer than 30 minutes\. No agent was started/,
+      );
+    } finally {
+      AbortSignal.timeout = timeout;
+    }
+    assertEquals(asked, [30 * 60_000]);
+    // A step that is stopped meanwhile says that, and not the limit.
+    const host = worker.lens();
+    host.signal = AbortSignal.abort(new Error("The connection was lost"));
+    const { reason } = await worker.review(host);
+    assertMatch(reason!, /connection was lost/);
+    await other.unlock();
+    assertEquals((await worker.review()).verdict, "pass");
+  }));
+
 Deno.test("checker-lens on a worker: a review that is stopped is an error, and leaves no copy or agent", () =>
   onWorker(
     { answer: PASS, first: `pwd >"$here/dir"; echo $$ >"$here/pid"; sleep 60` },
@@ -471,8 +506,12 @@ Deno.test("checker-lens on a worker: a review that is stopped is an error, and l
       const stop = new AbortController();
       const host = worker.lens();
       host.signal = stop.signal;
-      const review = worker.review(host);
+      let ended = false;
+      const review = worker.review(host).finally(() => ended = true);
       while (!await there(`${here}/pid`)) {
+        if (ended) {
+          throw new Error(`No agent was started: ${(await review).reason}`);
+        }
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
       const pid = (await Deno.readTextFile(`${here}/pid`)).trim();

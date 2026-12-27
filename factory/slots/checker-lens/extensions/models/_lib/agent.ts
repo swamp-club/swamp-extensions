@@ -25,6 +25,12 @@ import {
 import { fetchCli, requireSignIn } from "./factory_slot/agent_cli.ts";
 import { requireOwnFolder } from "./factory_slot/git_view.ts";
 
+/**
+ * Only ends a hang: the CLI is about 250 MB, which a slow line must still get
+ * through. A download that sends nothing at all fails much sooner by itself.
+ */
+const FETCH_MINUTES = 30;
+
 /** What agent-runner's `run` takes, as swamp gives it: settings and arguments. */
 const ArgumentsSchema = GlobalArgsSchema.extend(RunArgsSchema.shape).strict();
 
@@ -69,7 +75,13 @@ export async function runHere(
   ) => logger?.[level]?.(message);
   // Every review and worker of this user on the machine shares the CLIs in it.
   const cli = await requireOwnFolder();
-  const binary = await fetchCli(args, cli, signal);
+  const binary = await fetchCli(args, cli, {
+    signal,
+    limit: {
+      ms: FETCH_MINUTES * 60_000,
+      reason: `took longer than ${FETCH_MINUTES} minutes`,
+    },
+  });
   await requireSignIn(args, binary, {
     platform: detectPlatform(),
     signal,
