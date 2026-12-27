@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/exe-dev"
-version: "2026.12.27.2"
+version: "2026.12.27.3"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [exe.dev](https://exe.dev) virtual machines from swamp: persistent
@@ -138,7 +138,6 @@ labels:
   - ssh-key
   - api-key
 releaseNotes: |
-  - Added: integration, ssh-key, api-key
   - Generated from boldsoftware/exe-sdk-js@62a60a512f7f
 models:
   - api_key.ts

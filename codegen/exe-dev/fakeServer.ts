@@ -151,16 +151,26 @@ export function startFakeExeDev(
   };
   const integrationRecord = (name: string) => {
     const { type, flags, comment, attachments } = needIntegration(name);
+    const full = flags.target?.[0] ?? "";
+    const [, user, password] = full.match(/\/\/([^/@:]*)(:[^/@]*)?@/) ?? [];
+    const shown = password ? full.replace(`${password}@`, ":***@") : full;
     return {
       name,
       type,
-      // Like the real service, without the user name and password.
-      target: (flags.target?.[0] ?? "").replace(/\/\/[^/@]*@/, "//"),
+      // Like the real service: the login is left out of target, but the other
+      // fields repeat the user name, and only the password is masked.
+      target: full.replace(/\/\/[^/@]*@/, "//"),
+      ...(user === undefined ? {} : {
+        authDisplay: shown,
+        basicAuthDisplay: shown,
+        basicAuthUsername: user,
+      }),
+      config: { target: shown },
+      config_summary: `target=${shown}`,
       authHeaders: (flags.header ?? []).map((h) => `${h.split(":")[0]}:***`),
       attachments: [...attachments].map(([a, end]) => end ? `${a}@${end}` : a),
       isTeam: false,
       comment,
-      config: {},
     };
   };
   const checkAttachment = (spec: string) => {

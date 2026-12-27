@@ -8,6 +8,7 @@ import {
   ExeDevError,
   type FlagArg,
   flagWords,
+  maskUrls,
   type MethodContext,
   type MethodResult,
   quote,
@@ -62,6 +63,24 @@ async function need(g: ExeDevArgs, name: string): Promise<Integration> {
   return live;
 }
 
+/**
+ * exe.dev masks keys and passwords, but not a user name or a query in the
+ * target, and either can be a token.
+ */
+function masked(value: unknown, key?: string): unknown {
+  if (key === "comment") return value;
+  if (typeof value === "string") {
+    return key === "basicAuthUsername" && value ? "***" : maskUrls(value);
+  }
+  if (Array.isArray(value)) return value.map((item) => masked(item));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, masked(v, k)]),
+    );
+  }
+  return value;
+}
+
 async function store(
   context: MethodContext,
   name: string,
@@ -69,7 +88,7 @@ async function store(
 ): Promise<MethodResult> {
   const handle = await context.writeResource("state", name, {
     status: "active",
-    ...integration,
+    ...masked(integration) as Integration,
   });
   return { dataHandles: [handle] };
 }
@@ -120,15 +139,25 @@ function secrets(g: Record<string, unknown>, table: FlagArg[]): string[] {
   for (const header of Array.isArray(g.headers) ? g.headers.map(String) : []) {
     values.push(header.slice(header.indexOf(":") + 1).trim());
   }
-  const password = String(g.target ?? "").match(/^[a-z]+:\/\/[^/@]*?:([^/]*)@/i)
-    ?.[1];
-  if (password) {
-    values.push(password);
-    try {
-      values.push(decodeURIComponent(password));
-    } catch { /* not URL-encoded */ }
-  }
+  values.push(...targetSecrets(String(g.target ?? "")));
   return values;
+}
+
+/** Parts of the target that can hold a credential, as written and decoded. */
+function targetSecrets(target: string): string[] {
+  const login = target.match(/^[a-z]+:\/\/(.*)@/is)?.[1] ?? "";
+  const [, user, password = ""] = login.match(/^([^:]*):?(.*)$/s)!;
+  const query = target.match(/\?([^#]*)/)?.[1] ?? "";
+  // Short ones are ordinary words, and hiding those would garble the message.
+  const long = [user, ...query.split("&").map((p) => p.replace(/^[^=]*=/, ""))]
+    .filter((part) => part.length >= 8);
+  return [login, password, query, ...long].flatMap((part) => {
+    try {
+      return [part, decodeURIComponent(part)];
+    } catch {
+      return [part]; // not URL-encoded
+    }
+  });
 }
 
 /** Splits `tag:web@2026-01-01T00:00:00Z` into the target and when it lapses. */

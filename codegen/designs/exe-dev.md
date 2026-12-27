@@ -196,7 +196,8 @@ models because they have different inputs, and only API keys have a secret.
 - With no stdin, secrets travel in the command line. Errors name the command but
   never its arguments, and server text is redacted: the token, `registryAuth`,
   `env`, `setupScript`, `prompt`, link tokens, `bearer`, `headers`,
-  `secretOptions` and a password in `target`, raw and quoted.
+  `secretOptions` and the user name, password and query of `target`, raw and
+  quoted. The login and query of any web address in the text go too.
 - Only `registryAuth`, `bearer`, `secretOptions` and `token` are marked
   sensitive. Swamp refuses literal values for sensitive arguments, and most
   environment variables and setup scripts hold none.
@@ -248,6 +249,7 @@ share link tokens, and comments may not hold `< > & " '` or a backtick.
 `integration`, `ssh-key` and `api-key` were run the same way that day. Observed
 there, and copied by the fake: a missing integration is a 422 whose message says
 `integration "x" not found`; `edit --header` replaces every header; `show` masks
-credentials, and drops the user name and password from `target`; attaching with
-`--for` puts a limit on a permanent attachment; and `ssh-key rename` and
-`ssh-key remove` accept a fingerprint.
+keys, headers and passwords, but leaves a user name from `target` readable in
+five other fields, and a query in `target` itself, so the model masks both
+before storing the record; attaching with `--for` puts a limit on a permanent
+attachment; and `ssh-key rename` and `ssh-key remove` accept a fingerprint.

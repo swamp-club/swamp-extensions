@@ -230,10 +230,20 @@ function resolveToken(g: ExeDevArgs): string {
   return token;
 }
 
+/** Hides the user name, password and query of every web address in the text. */
+export function maskUrls(text: string): string {
+  return text.replace(
+    /https?:\/\/[^\s"'<>]+/gi,
+    (url) =>
+      url.replace(/^(https?:\/\/)[^/?#]*@/i, "$1***@")
+        .replace(/\?[^#]+/, "?***"),
+  );
+}
+
 /**
- * Removes secrets from server text: exact values, and the quoted form a
- * value takes in the command line. Longest first, so a secret containing
- * another is removed whole.
+ * Removes secrets from server text: exact values, the quoted form a value
+ * takes in the command line, and the parts of web addresses that can hold
+ * one. Longest first, so a secret containing another is removed whole.
  */
 export function redact(text: string, secrets: string[]): string {
   const forms = secrets.filter((s) => s !== "")
@@ -241,7 +251,7 @@ export function redact(text: string, secrets: string[]): string {
     .sort((a, b) => b.length - a.length);
   let out = text;
   for (const form of forms) out = out.replaceAll(form, "***");
-  return out;
+  return maskUrls(out);
 }
 
 function parseJson(text: string): unknown {

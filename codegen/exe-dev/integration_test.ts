@@ -1056,6 +1056,63 @@ withFake("integration errors hold no secrets", async (h) => {
 });
 
 withFake(
+  "integration records hold no credentials from the target",
+  async (h) => {
+    for (
+      const target of [
+        "https://t0kenvalue@api.example.com",
+        "https://t0kenvalue:@api.example.com",
+        "https://bob:t0kenvalue@api.example.com",
+        "https://t0kenvalue:x-oauth-basic@api.example.com",
+        "https://api.example.com?key=t0kenvalue",
+        "https://api.example.com?t0kenvalue",
+      ]
+    ) {
+      const args = { ...API, target, comment: "see https://x.test/?id=5" };
+      await h.call("integration", "create", args);
+      for (const method of ["get", "list", "sync", "update", "delete"]) {
+        if (method !== "get") h.written.clear();
+        await h.call("integration", method, args);
+        const state = h.written.get("state/api");
+        const text = JSON.stringify(state);
+        assert(!text.includes("t0kenvalue"), `${method} ${target}: ${text}`);
+        assert(text.includes("***"), `${method} ${target}: ${text}`);
+        assertEquals(state.comment, "see https://x.test/?id=5");
+      }
+    }
+  },
+);
+
+withFake(
+  "integration errors hold no credentials from the target",
+  async (h) => {
+    for (
+      const [target, quoted] of [
+        ["https://t0kenvalue@h.example", "bad user t0kenvalue"],
+        ["https://t0ken%40value@h.example", "bad user t0ken@value"],
+        ["https://t0ken@value@h.example", "at https://t0ken%40value@h.example"],
+        ["https://t0ken/value@h.example", "bad path t0ken/value"],
+        ["https://h.example?key=t0kenvalue", "bad key t0kenvalue"],
+      ]
+    ) {
+      h.fake.intercept = (words, line) =>
+        words[1] === "add"
+          ? Response.json({ error: `bad: ${line} / ${quoted}` }, {
+            status: 422,
+          })
+          : undefined;
+      const error = await assertRejects(
+        () => h.call("integration", "create", { ...API, target }),
+        Error,
+        "bad:",
+      );
+      assert(!/t0ken/.test(error.message), error.message);
+      assert(error.message.includes("name=api"), error.message);
+    }
+  },
+);
+
+withFake(
   "integration options cannot repeat or replace an argument",
   async (h) => {
     for (

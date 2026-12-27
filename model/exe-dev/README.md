@@ -246,7 +246,9 @@ swamp model method run orders attach --input to=vm:my-sandbox --input duration=2
   and credentials such as `openai-key` in `secretOptions`, where swamp accepts
   only vault expressions.
 - **Always take credentials from a vault**, with `vault.get(...)`. exe.dev masks
-  them when `get` reads the integration back, so the record holds none.
+  them when `get` reads the integration back, and the record leaves out any user
+  name, password or query in `target`. Prefer `bearer` or `headers` to a
+  credential in `target`: the definition keeps that address as you wrote it.
 - **`github` needs your GitHub account connected first**, once, with
   `ssh exe.dev integrations setup github`.
 - **The token needs these commands**, besides any others it has:
