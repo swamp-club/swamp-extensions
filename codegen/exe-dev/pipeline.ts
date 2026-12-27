@@ -8,6 +8,7 @@ import {
   EXTENSION_NAME,
   generateExeDevModel,
   globalArgNames,
+  modelFile,
   type ModelName,
   responseType,
 } from "./extensionModelGenerator.ts";
@@ -197,7 +198,7 @@ export async function generateExeDevModels(options: {
   const modelFiles: string[] = [];
 
   for (const model of Object.keys(MODELS) as ModelName[]) {
-    const fileName = `${model}.ts`;
+    const fileName = modelFile(model);
     const filePath = `extensions/models/${fileName}`;
     try {
       const { version, status, existingContent } = await computeModelVersion(
@@ -260,7 +261,7 @@ export async function generateExeDevModels(options: {
 
   const notes = (["new", "changed"] as const).flatMap((status) => {
     const names = modelChanges.filter((c) => c.status === status)
-      .map((c) => c.fileName.replace(".ts", ""));
+      .map((c) => c.fileName.replace(".ts", "").replaceAll("_", "-"));
     const label = status === "new" ? "Added" : "Updated";
     return names.length ? [`- ${label}: ${names.join(", ")}`] : [];
   });

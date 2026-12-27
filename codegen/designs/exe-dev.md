@@ -4,7 +4,8 @@
 
 Clover's exe.dev provider generates swamp extension models for
 [exe.dev](https://exe.dev), which runs persistent Linux VMs. The output is one
-package, `model/exe-dev/` (`@swamp/exe-dev`), with two models: `vm` and `share`.
+package, `model/exe-dev/` (`@swamp/exe-dev`), with five models: `vm`, `share`,
+`integration`, `ssh-key` and `api-key`.
 
 **How to run**:
 
@@ -78,7 +79,9 @@ So the work is split:
 | Behaviour, quoting, HTTP                                 | `runtime/`, copied to `_lib/` |
 | Which commands and flags are used, skipped or not wanted | `resources.ts`                |
 
-A new flag on `new`, `cp` or `stat` becomes an argument with no change here.
+A new flag on `new`, `cp`, `stat`, `integrations add`, `integrations edit`,
+`ssh-key add` or `ssh-key generate-api-key` becomes an argument with no change
+here.
 
 ### Coverage gate
 
@@ -144,6 +147,45 @@ lists (swamp-club#3038), so stored state lists links without tokens, and
 `remove_links` calls its argument `linkToken`, because swamp would fill one
 called `token` with the API token.
 
+## 6a. The `integration` Model
+
+The SDK types no integration response, so the state schema names the fields seen
+on the real service and lets the rest through.
+
+- **Flags.** Common flags are generated from `integrations add`. The SDK leaves
+  out those of single types (`--bucket`, `--openai-key`), so they are given by
+  name in `options` and `secretOptions`. Every value of `secretOptions` is
+  marked sensitive, so swamp refuses a literal one. Flags that have their own
+  argument or method are refused there. `edit` accepting a flag that `add` lacks
+  is a generation error, unless it is ignored in `resources.ts`.
+- **`update`** sends every setting each time, as stored secrets come back masked
+  and cannot be compared. `attachments` is exact: detach first, attach last. A
+  time-limited attachment that the model lists is attached again, which makes it
+  permanent.
+- **Empty answers.** `attach`, `detach`, `edit`, `rename` and `remove` answer
+  200 with an empty body, though `edit` answers with JSON for type `llm`.
+- **`list`** leaves out team integrations, as the other methods act on personal
+  ones and the two can share a name.
+- **`delete`** is of kind `action`, for the reason given for `vm`.
+
+## 6b. The `ssh-key` and `api-key` Models
+
+exe.dev keeps both in one list; `api_key_source` tells them apart. They are two
+models because they have different inputs, and only API keys have a secret.
+
+- **Names are not unique.** `ssh-key add` accepts a name another key has, and
+  `ssh-key remove <name>` then refuses. `create` checks that the name is free,
+  `delete` removes by fingerprint, and two keys of one kind and name are an
+  error rather than a guess.
+- **`create` of an SSH key** replaces the comment in the public key with the
+  name, since exe.dev takes the name from there.
+- **An API key's token** is shown once. It is stored in a record with a
+  sensitive field before anything else is read. If the response is lost, the
+  error says to delete the key and create it again.
+- **Limits.** A key added with an API key gets that key's commands and expiry.
+  Only the response to `add` shows them.
+- **`delete`** refuses the key the model signs in with (`current`).
+
 ---
 
 ## 7. Command Lines and Secrets
@@ -153,17 +195,18 @@ called `token` with the API token.
   one quoted word, so the VM's shell sees it exactly as written.
 - With no stdin, secrets travel in the command line. Errors name the command but
   never its arguments, and server text is redacted: the token, `registryAuth`,
-  `env`, `setupScript`, `prompt` and link tokens, raw and quoted.
-- Only `registryAuth` and `token` are marked sensitive. Swamp refuses literal
-  values for sensitive arguments, and most environment variables and setup
-  scripts hold none.
+  `env`, `setupScript`, `prompt`, link tokens, `bearer`, `headers`,
+  `secretOptions` and a password in `target`, raw and quoted.
+- Only `registryAuth`, `bearer`, `secretOptions` and `token` are marked
+  sensitive. Swamp refuses literal values for sensitive arguments, and most
+  environment variables and setup scripts hold none.
 - VM names are checked, because `ls` treats its argument as a pattern.
 
 ## 8. Retries
 
 Only 429 is retried, since the server refuses those before running anything. A
-5xx or a lost connection means the outcome is unknown: `new`, `cp`, `rm` and
-`rename` look for their effect, and other commands fail.
+5xx or a lost connection means the outcome is unknown: commands that create,
+rename or remove something look for their effect, and other commands fail.
 
 ---
 
@@ -171,12 +214,13 @@ Only 429 is retried, since the server refuses those before running anything. A
 
 `SKIPPED_COMMANDS` holds the reason for each command. In short:
 
-| Commands                            | Why                                                         |
-| ----------------------------------- | ----------------------------------------------------------- |
-| `integrations`, `domain`, `ssh-key` | Planned; reading state back has no published response type  |
-| `pool`, `team`                      | Planned; also need a team plan to test                      |
-| `billing`, `invite`, `browser`      | Account and personal features                               |
-| `backup`, `git`, `look`, `enroll`   | Documented, but not in the SDK, so the gate cannot see them |
+| Commands                          | Why                                                          |
+| --------------------------------- | ------------------------------------------------------------ |
+| `domain`                          | Planned; needs a domain with editable DNS to record and test |
+| `integrations setup`, `catalog`   | Interactive sign-in, and browsing                            |
+| `pool`, `team`                    | Planned; also need a team plan to test                       |
+| `billing`, `invite`, `browser`    | Account and personal features                                |
+| `backup`, `git`, `look`, `enroll` | Documented, but not in the SDK, so the gate cannot see them  |
 
 Checking flags against `--help` on the live server would remove the lag in
 section 3. It needs a CI token, and it is not known whether a token may read the
@@ -195,8 +239,15 @@ swamp CLI:
 deno run --allow-net exe-dev/fakeServer.ts 8787
 ```
 
-Both models were also run by hand against the real service on 2026-12-27. That
-confirmed that `ls` of a missing VM returns an empty list, the size fields in
-`ls -l`, and that sizes are powers of 1024. It also showed two things the
+`vm` and `share` were also run by hand against the real service on 2026-12-27.
+That confirmed that `ls` of a missing VM returns an empty list, the size fields
+in `ls -l`, and that sizes are powers of 1024. It also showed two things the
 published types and docs do not say, which the fake now copies: `ls -l` returns
 share link tokens, and comments may not hold `< > & " '` or a backtick.
+
+`integration`, `ssh-key` and `api-key` were run the same way that day. Observed
+there, and copied by the fake: a missing integration is a 422 whose message says
+`integration "x" not found`; `edit --header` replaces every header; `show` masks
+credentials, and drops the user name and password from `target`; attaching with
+`--for` puts a limit on a permanent attachment; and `ssh-key rename` and
+`ssh-key remove` accept a fingerprint.

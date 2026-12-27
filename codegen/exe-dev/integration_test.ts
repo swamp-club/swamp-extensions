@@ -14,7 +14,10 @@ import {
 } from "./extensionModelGenerator.ts";
 import { type FakeExeDev, lex, startFakeExeDev } from "./fakeServer.ts";
 import { generateExeDevLibFile, LIB_FILES } from "./libGenerator.ts";
+import { MODELS } from "./resources.ts";
 import { commandLine, flagWords, quote, redact } from "./runtime/exe_dev.ts";
+import { parseAttachment } from "./runtime/integration.ts";
+import { publicKeyBody } from "./runtime/keys.ts";
 import { userChanges } from "./runtime/share.ts";
 import { parseSize } from "./runtime/vm.ts";
 import { fixtureSchema } from "./testFixtures.ts";
@@ -28,7 +31,7 @@ for (const name of LIB_FILES) {
   await Deno.writeTextFile(`${dir}/_lib/${name}`, generateExeDevLibFile(name));
 }
 const models: Record<string, Json> = {};
-for (const model of ["vm", "share"] as ModelName[]) {
+for (const model of Object.keys(MODELS) as ModelName[]) {
   await Deno.writeTextFile(
     `${dir}/${model}.ts`,
     generateExeDevModel({ model, schema: fixtureSchema(), version: "1" }),
@@ -914,6 +917,11 @@ withFake("exec reads combined lines and skips unknown ones", async (h) => {
   );
   await assertRejects(() => reply('{"progress":1}'), Error, "is unknown");
   await assertRejects(() => reply("<html>"), Error, "could not be read");
+  await assertRejects(
+    () => reply('{"stdout":"%%%"}'),
+    Error,
+    "could not be read",
+  );
 });
 
 withFake(
@@ -937,5 +945,401 @@ withFake(
     } finally {
       timing.settleForMs = {};
     }
+  },
+);
+
+withFake("copying through a link replaces the file it points to", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await withShell(h, async (dir) => {
+    await Deno.mkdir(`${dir}/real`);
+    await Deno.writeTextFile(`${dir}/real/file`, "old");
+    await Deno.symlink(`${dir}/real/file`, `${dir}/link`);
+    await Deno.writeTextFile(`${dir}/new`, "new content");
+    const copy = (method: string) =>
+      h.call("vm", method, { name: "web" }, {
+        source: method === "upload" ? `${dir}/new` : "new",
+        destination: method === "upload" ? "link" : `${dir}/link`,
+      });
+    for (const method of ["upload", "download"]) {
+      await Deno.writeTextFile(`${dir}/real/file`, "old");
+      await copy(method);
+      assert((await Deno.lstat(`${dir}/link`)).isSymlink, method);
+      assertEquals(await Deno.readTextFile(`${dir}/real/file`), "new content");
+      const left = [...Deno.readDirSync(`${dir}/real`)].map((e) => e.name);
+      assertEquals(left, ["file"], method);
+    }
+  });
+});
+
+withFake("a blank Retry-After falls back to the usual wait", async (h) => {
+  timing.retryDelayMs = 100;
+  try {
+    let refusals = 1;
+    h.fake.intercept = () =>
+      refusals-- > 0
+        ? new Response("", { status: 429, headers: { "Retry-After": "" } })
+        : undefined;
+    const start = Date.now();
+    await h.call("vm", "list", {});
+    assert(Date.now() - start >= 95);
+  } finally {
+    timing.retryDelayMs = 1;
+  }
+});
+
+// --- Integrations ---
+
+Deno.test("parseAttachment splits off the time access lapses", () => {
+  assertEquals(parseAttachment("vm:web"), { spec: "vm:web" });
+  assertEquals(parseAttachment("tag:a@2026-12-27T17:40:42Z"), {
+    spec: "tag:a",
+    until: "2026-12-27T17:40:42Z",
+  });
+});
+
+const API = {
+  name: "api",
+  type: "http-proxy",
+  target: "https://api.example.com",
+};
+
+withFake(
+  "integration create sends every setting, and get reads it",
+  async (h) => {
+    await h.call("integration", "create", {
+      ...API,
+      headers: ["X-Auth:it's secret"],
+      comment: "one",
+      attachments: ["tag:web", "auto:all"],
+      options: { region: "auto", "path-style": true },
+      secretOptions: { "app-key": "k3y" },
+    });
+    const { flags } = h.fake.integrations.get("api")!;
+    assertEquals(flags.header, ["X-Auth:it's secret"]);
+    assertEquals(
+      [flags.region, flags["path-style"], flags["app-key"]],
+      [["auto"], ["true"], ["k3y"]],
+    );
+    const state = h.written.get("state/api");
+    assertEquals(state.status, "active");
+    assertEquals(state.attachments, ["tag:web", "auto:all"]);
+    await assertRejects(
+      () => h.call("integration", "create", API),
+      Error,
+      "already exists",
+    );
+  },
+);
+
+withFake("integration errors hold no secrets", async (h) => {
+  h.fake.intercept = (words, line) =>
+    words[1] === "add"
+      ? Response.json({ error: `bad: ${line} / hdrpart / pa:55` }, {
+        status: 422,
+      })
+      : undefined;
+  const error = await assertRejects(
+    () =>
+      h.call("integration", "create", {
+        ...API,
+        target: "https://bob:pa%3A55@api.example.com",
+        bearer: "b3arer",
+        headers: ["X-Auth: hdrpart"],
+        secretOptions: { "app-key": "k3y" },
+      }),
+    Error,
+    "bad:",
+  );
+  for (const secret of ["pa:55", "pa%3A55", "b3arer", "hdrpart", "k3y"]) {
+    assert(!error.message.includes(secret), secret);
+  }
+});
+
+withFake(
+  "integration options cannot repeat or replace an argument",
+  async (h) => {
+    for (
+      const [options, message] of [
+        [{ target: "x" }, "has its own argument"],
+        [{ team: true }, "has its own argument"],
+        [{ "--region": "x" }, "without dashes"],
+        [{ "a b": "x" }, "without dashes"],
+        [{ twice: "x" }, "both"],
+      ] as const
+    ) {
+      await assertRejects(
+        () =>
+          h.call("integration", "create", {
+            ...API,
+            options,
+            secretOptions: { twice: "y" },
+          }),
+        Error,
+        message,
+      );
+    }
+    assertEquals(count(h.fake, "integrations add"), 0);
+  },
+);
+
+withFake(
+  "integration update makes attachments exact, detaching first",
+  async (h) => {
+    await h.call("integration", "create", {
+      ...API,
+      attachments: ["tag:old", "tag:keep"],
+    });
+    await h.call("integration", "attach", API, {
+      to: "tag:timed",
+      duration: "2h",
+    });
+    h.fake.lines.length = 0;
+    await h.call("integration", "update", {
+      ...API,
+      comment: "two",
+      attachments: ["tag:keep", "tag:timed", "tag:new", "tag:new"],
+    });
+    const changes = h.fake.lines.filter((l) =>
+      !l.startsWith("integrations show")
+    );
+    assertEquals(changes.map((l) => l.split(" ").slice(0, 2).join(" ")), [
+      "integrations detach",
+      "integrations edit",
+      "integrations attach",
+      "integrations attach",
+    ]);
+    const live = h.fake.integrations.get("api")!;
+    // The time limit is gone: the model declares the attachment.
+    assertEquals([...live.attachments], [
+      ["tag:keep", ""],
+      ["tag:timed", ""],
+      ["tag:new", ""],
+    ]);
+    assertEquals(live.comment, "two");
+    // Attachments that are not set are left alone.
+    await h.call("integration", "update", { name: "api" });
+    assertEquals(live.attachments.size, 3);
+    await assertRejects(
+      () => h.call("integration", "update", { ...API, type: "s3" }),
+      Error,
+      "cannot be changed",
+    );
+  },
+);
+
+withFake("integration attach and detach can run again", async (h) => {
+  await h.call("integration", "create", API);
+  for (let i = 0; i < 2; i++) {
+    await h.call("integration", "attach", API, { to: "auto:all" });
+  }
+  assertEquals(count(h.fake, "integrations attach"), 1);
+  for (let i = 0; i < 2; i++) {
+    await h.call("integration", "detach", API, { from: "auto:all" });
+  }
+  assertEquals(h.written.get("state/api").attachments, []);
+  await assertRejects(
+    () =>
+      h.call("integration", "attach", API, {
+        to: "auto:all",
+        duration: "1h",
+        until: "2027-01-01T00:00:00Z",
+      }),
+    Error,
+    "not both",
+  );
+  assertThrows(() => h.call("integration", "attach", API, { to: "web" }));
+});
+
+withFake("integration list, rename, sync and delete", async (h) => {
+  await h.call("integration", "create", API);
+  await h.call("integration", "list", {});
+  assertEquals(h.written.get("state/api").type, "http-proxy");
+  await h.call("integration", "rename", API, { newName: "api2" });
+  assertEquals(h.written.get("state/api").renamedTo, "api2");
+  assertEquals(h.warnings.length, 1);
+  await h.call("integration", "sync", API);
+  assertEquals(h.written.get("state/api").status, "not_found");
+  for (const status of ["deleted", "not_found"]) {
+    await h.call("integration", "delete", { name: "api2" });
+    assertEquals(h.written.get("state/api2").status, status);
+  }
+});
+
+withFake("integration changes whose response is lost run once", async (h) => {
+  h.fake.intercept = (words) =>
+    ["add", "rename", "remove"].includes(words[1]) ? "drop" : undefined;
+  await h.call("integration", "create", API);
+  await h.call("integration", "rename", API, { newName: "api2" });
+  await h.call("integration", "delete", { name: "api2" });
+  for (const command of ["add", "rename", "remove"]) {
+    assertEquals(count(h.fake, `integrations ${command}`), 1, command);
+  }
+  assertEquals(h.fake.integrations.size, 0);
+});
+
+// --- Keys ---
+
+Deno.test("publicKeyBody takes one public key and never quotes a bad one", () => {
+  assertEquals(publicKeyBody("ssh-ed25519 AAAA me@host\n"), "ssh-ed25519 AAAA");
+  assertEquals(
+    publicKeyBody("sk-ssh-ed25519@openssh.com AAAA=="),
+    "sk-ssh-ed25519@openssh.com AAAA==",
+  );
+  assertEquals(
+    publicKeyBody("ecdsa-sha2-nistp256 AAAA"),
+    "ecdsa-sha2-nistp256 AAAA",
+  );
+  for (
+    const bad of [
+      undefined,
+      "SECRETTEXT",
+      "-----BEGIN OPENSSH PRIVATE KEY-----\nSECRETTEXT",
+      "ssh-ed25519 AAAA a\nssh-ed25519 SECRETTEXT b",
+    ]
+  ) {
+    const error = assertThrows(() => publicKeyBody(bad), Error, "publicKey");
+    assert(!error.message.includes("SECRETTEXT"));
+  }
+});
+
+const LAPTOP = { name: "laptop", publicKey: "ssh-ed25519 AAAA someone@host" };
+
+withFake(
+  "ssh-key create names the key and keeps its permissions",
+  async (h) => {
+    await h.call("ssh-key", "create", { ...LAPTOP, tag: "web" });
+    assertEquals(h.fake.keys[0].name, "laptop");
+    const state = h.written.get("state/laptop");
+    assertEquals(state.permissions, { cmds: ["ls"], tag: "web" });
+    assertEquals(state.status, "active");
+    await assertRejects(
+      () => h.call("ssh-key", "create", LAPTOP),
+      Error,
+      "already exists",
+    );
+    await assertRejects(
+      () => h.call("ssh-key", "create", { ...LAPTOP, name: "a b" }),
+      Error,
+      "Invalid key name",
+    );
+  },
+);
+
+withFake("ssh-key delete picks one key, and never a guess", async (h) => {
+  await h.call("ssh-key", "create", LAPTOP);
+  const [key] = h.fake.keys;
+  // An API key may have the same name; it is not this model's.
+  h.fake.keys.push({
+    ...key,
+    fingerprint: "SHA256:api",
+    public_key: "ssh-ed25519 BBBB",
+    api_key_source: "api-key",
+  });
+  await h.call("ssh-key", "delete", LAPTOP);
+  assertEquals(h.fake.keys.map((k) => k.fingerprint), ["SHA256:api"]);
+  assertEquals(h.written.get("state/laptop").status, "deleted");
+  await h.call("ssh-key", "delete", LAPTOP);
+  assertEquals(h.written.get("state/laptop").status, "not_found");
+
+  h.fake.keys.push(key, { ...key, fingerprint: "SHA256:twin" });
+  await assertRejects(
+    () => h.call("ssh-key", "delete", LAPTOP),
+    Error,
+    "2 keys are named",
+  );
+  await h.call("ssh-key", "list", {});
+  assertEquals(h.written.get("state/laptop.SHA256twin").name, "laptop");
+});
+
+withFake("ssh-key rename", async (h) => {
+  await h.call("ssh-key", "create", LAPTOP);
+  // An API key of the same name must not be renamed instead.
+  h.fake.keys.unshift({
+    ...h.fake.keys[0],
+    fingerprint: "SHA256:api",
+    api_key_source: "api-key",
+  });
+  await h.call("ssh-key", "rename", LAPTOP, { newName: "desk" });
+  assertEquals(h.fake.keys.map((k) => k.name), ["laptop", "desk"]);
+  assertEquals(h.written.get("state/laptop").renamedTo, "desk");
+  await h.call("ssh-key", "sync", LAPTOP);
+  assertEquals(h.written.get("state/laptop").status, "not_found");
+});
+
+withFake("api-key create keeps the token out of plain state", async (h) => {
+  await h.call("api-key", "create", { name: "ci", cmds: "ls,ssh", exp: "30d" });
+  assertStringIncludes(h.fake.lines.join("\n"), "--cmds=ls,ssh --exp=30d");
+  assertEquals(h.written.get("key/ci.key").token, "exe1.NEWKEYTOKEN");
+  assert(!JSON.stringify(h.written.get("state/ci")).includes("NEWKEYTOKEN"));
+  const { schema } = models["api-key"].resources.key;
+  assertEquals(schema.shape.token.meta(), { sensitive: true });
+  await h.call("api-key", "list", {});
+  await h.call("api-key", "delete", { name: "ci" });
+  assertEquals(h.fake.keys, []);
+});
+
+withFake("api-key create says so when the token was lost", async (h) => {
+  h.fake.intercept = (words) =>
+    words[1] === "generate-api-key" ? "drop" : undefined;
+  await assertRejects(
+    () => h.call("api-key", "create", { name: "ci" }),
+    Error,
+    "Run delete, then create again",
+  );
+  assertEquals(count(h.fake, "ssh-key generate-api-key"), 1);
+});
+
+withFake("api-key delete refuses the key it signs in with", async (h) => {
+  await h.call("api-key", "create", { name: "ci" });
+  h.fake.keys[0].current = true;
+  await assertRejects(
+    () => h.call("api-key", "delete", { name: "ci" }),
+    Error,
+    "signs in with",
+  );
+  assertEquals(h.fake.keys.length, 1);
+});
+
+withFake(
+  "integration list accepts null, and refuses other shapes",
+  async (h) => {
+    let body = "null";
+    h.fake.intercept = () => new Response(body);
+    await h.call("integration", "list", {});
+    assertEquals(h.written.size, 0);
+    body = "{}";
+    await assertRejects(
+      () => h.call("integration", "list", {}),
+      Error,
+      "returned no list",
+    );
+  },
+);
+
+withFake(
+  "copying refuses a broken link and leaves nothing behind",
+  async (h) => {
+    await h.call("vm", "create", { name: "web" });
+    await withShell(h, async (dir) => {
+      await Deno.writeTextFile(`${dir}/new`, "x");
+      for (const target of ["missing", "missing/file"]) {
+        await Deno.symlink(`${dir}/${target}`, `${dir}/link`);
+        for (
+          const [method, source, destination] of [
+            ["upload", `${dir}/new`, "link"],
+            ["download", "new", `${dir}/link`],
+          ]
+        ) {
+          await assertRejects(
+            () =>
+              h.call("vm", method, { name: "web" }, { source, destination }),
+            Error,
+            "broken link",
+          );
+        }
+        await Deno.remove(`${dir}/link`);
+      }
+      assertEquals([...Deno.readDirSync(dir)].map((e) => e.name), ["new"]);
+    });
   },
 );

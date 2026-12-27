@@ -121,8 +121,12 @@ export async function uploadFile(
   const hash = await sha256(content);
   const what = `Uploading to "${args.destination}"`;
 
-  const temporary = `${destination}.swamp-${crypto.randomUUID()}`;
-  const vars = `dest=${quote(destination)}; tmp=${quote(temporary)}`;
+  // A link is written through, by replacing the file it points to.
+  const vars = `dest=${quote(destination)}; ` +
+    `if [ -L "$dest" ]; then if [ ! -e "$dest" ]; then ` +
+    `echo "$dest is a broken link" >&2; exit 1; fi; ` +
+    `dest=$(readlink -f "$dest"); fi; ` +
+    `tmp="$dest.swamp-${crypto.randomUUID()}"`;
   try {
     // An existing file's mode is kept, by copying the file and emptying it.
     await script(
@@ -140,7 +144,7 @@ export async function uploadFile(
         g,
         vm,
         what,
-        `tmp=${quote(temporary)}; printf %s ${chunk} | base64 -d >> "$tmp"`,
+        `${vars}; printf %s ${chunk} | base64 -d >> "$tmp"`,
       );
     }
     await script(
@@ -151,7 +155,7 @@ export async function uploadFile(
         `echo "checksum mismatch" >&2; exit 1; fi; mv -f "$tmp" "$dest"`,
     );
   } catch (error) {
-    await script(g, vm, "Cleaning up", `rm -f ${quote(temporary)}`)
+    await script(g, vm, "Cleaning up", `${vars}; rm -f "$tmp"`)
       .catch(() => {});
     throw error;
   }
@@ -210,11 +214,18 @@ export async function downloadFile(
   }
   // A replaced file keeps its mode, as in an upload. A new one takes the
   // VM's, but never lets other people write to it.
-  const existing = await Deno.stat(args.destination).catch(() => null);
+  // A link is written through, by replacing the file it points to.
+  const link = await Deno.lstat(args.destination).catch(() => null);
+  const local = link?.isSymlink
+    ? await Deno.realPath(args.destination).catch(() => {
+      throw new Error(`"${args.destination}" is a broken link`);
+    })
+    : args.destination;
+  const existing = await Deno.stat(local).catch(() => null);
   const remoteMode = /^[0-7]{3,4}$/.test(modeText ?? "")
     ? parseInt(modeText, 8) & 0o755
     : 0o644;
-  const temporary = `${args.destination}.swamp-${crypto.randomUUID()}`;
+  const temporary = `${local}.swamp-${crypto.randomUUID()}`;
   try {
     await Deno.writeFile(temporary, content, { createNew: true, mode: 0o600 });
     if (Deno.build.os !== "windows") {
@@ -223,7 +234,7 @@ export async function downloadFile(
         existing?.mode ? existing.mode & 0o777 : remoteMode,
       );
     }
-    await Deno.rename(temporary, args.destination);
+    await Deno.rename(temporary, local);
   } catch (error) {
     await Deno.remove(temporary).catch(() => {});
     throw error;

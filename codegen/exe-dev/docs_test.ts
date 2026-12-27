@@ -29,7 +29,7 @@ for (const name of LIB_FILES) {
   await Deno.writeTextFile(`${dir}/_lib/${name}`, generateExeDevLibFile(name));
 }
 const models: Record<string, Json> = {};
-for (const model of ["vm", "share"] as ModelName[]) {
+for (const model of Object.keys(MODELS) as ModelName[]) {
   await Deno.writeTextFile(
     `${dir}/${model}.ts`,
     generateExeDevModel({ model, schema, version: "1" }),
@@ -51,7 +51,9 @@ Deno.test("documented commands name real models, methods and arguments", () => {
     const lines = blocks(text, "bash").join("\n").replaceAll("\\\n", " ")
       .split("\n");
     for (const line of lines) {
-      const create = line.match(/model create @swamp\/exe-dev\/(\w+) (\w+)/);
+      const create = line.match(
+        /model create @swamp\/exe-dev\/([\w-]+) ([\w-]+)/,
+      );
       if (create) {
         const model = models[create[1]];
         assert(model, line);
@@ -61,7 +63,7 @@ Deno.test("documented commands name real models, methods and arguments", () => {
           checked++;
         }
       }
-      const run = line.match(/method run (\w+) (\w+)/);
+      const run = line.match(/method run ([\w-]+) (\w+)/);
       if (run) {
         const method = definitions[run[1]]?.methods[run[2]];
         assert(method, line);
@@ -84,8 +86,12 @@ Deno.test("documented commands name real models, methods and arguments", () => {
 });
 
 Deno.test("the YAML examples fit the models", () => {
-  const [share, workflow] = blocks(readme, "yaml").map((y) => parse(y) as Json);
-  models.share.globalArguments.parse(share.globalArguments);
+  const [share, integration, workflow] = blocks(readme, "yaml")
+    .map((y) => parse(y) as Json);
+  models.share.globalArguments.strict().parse(share.globalArguments);
+  models.integration.globalArguments.strict().parse(
+    integration.globalArguments,
+  );
   assertEquals(workflow, parse(SANDBOX_WORKFLOW));
   for (const job of workflow.jobs) {
     for (const { task } of job.steps) {
@@ -100,17 +106,22 @@ Deno.test("the YAML examples fit the models", () => {
 });
 
 Deno.test("every method is listed, and the token covers every command", () => {
-  for (const [name, model] of Object.entries(models)) {
+  for (const model of Object.values(models)) {
     for (const [method, def] of Object.entries<Json>(model.methods)) {
       for (const text of [readme, description]) {
         assertStringIncludes(text, `| \`${method}\` | ${def.description} |`);
       }
     }
-    for (const command of Object.keys(MODELS[name as ModelName])) {
-      assert(tokenCommands().split(",").includes(command), command);
-    }
   }
-  assertStringIncludes(readme, `--cmds="${tokenCommands()}"`);
+  for (
+    const group of [["vm", "share"], ["integration"], ["ssh-key", "api-key"]]
+  ) {
+    assertStringIncludes(readme, tokenCommands(...group as ModelName[]));
+  }
+  // The first token a reader makes must not be able to add keys.
+  const first = readme.match(/--cmds="([^"]+)"/)![1];
+  assertEquals(first, tokenCommands("vm", "share"));
+  assert(!first.includes("ssh-key"));
 });
 
 Deno.test("README links lead to its own headings", () => {

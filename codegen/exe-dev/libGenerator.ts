@@ -4,7 +4,14 @@
 
 import { generateCopyrightHeader } from "../shared/licenseGenerator.ts";
 
-export const LIB_FILES = ["exe_dev.ts", "vm.ts", "files.ts", "share.ts"];
+export const LIB_FILES = [
+  "exe_dev.ts",
+  "vm.ts",
+  "files.ts",
+  "share.ts",
+  "integration.ts",
+  "keys.ts",
+];
 
 /** Generates one shared file that the exe.dev models import. */
 export function generateExeDevLibFile(name: string): string {

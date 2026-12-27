@@ -46,6 +46,11 @@ export interface Command {
   flags?: string[];
   /** Values to remove from error messages, besides the token */
   secrets?: string[];
+  /**
+   * What a successful answer holds: a JSON object unless set. `any` accepts an
+   * empty one, and `list` puts an array under `items`.
+   */
+  expects?: "any" | "list";
 }
 
 const DEFAULT_BASE_URL = "https://exe.dev";
@@ -327,7 +332,7 @@ async function post(
     }
     if (resp.status !== 429 || attempt >= MAX_RETRIES) return resp;
     await resp.body?.cancel();
-    const seconds = Number(resp.headers.get("Retry-After") ?? NaN);
+    const seconds = Number(resp.headers.get("Retry-After")?.trim() || NaN);
     const delay = Number.isFinite(seconds)
       ? seconds * 1000
       : 2 ** attempt * timing.retryDelayMs;
@@ -355,7 +360,12 @@ export async function run(
     throw networkError(path, error);
   }
   if (!resp.ok) throw apiError(path, resp.status, text, secrets);
-  const doc = asRecord(parseJson(text));
+  const value = parseJson(text);
+  if (command.expects === "any" && text.trim() === "") return {};
+  if (command.expects === "list" && (Array.isArray(value) || value === null)) {
+    return { items: value ?? [] };
+  }
+  const doc = asRecord(value);
   if (!doc) {
     // The command ran; only its answer is unusable.
     throw new ExeDevError(
@@ -369,6 +379,9 @@ export async function run(
   const keys = Object.keys(doc).filter((k) => k !== "trace_id" && k !== "code");
   if (keys.length === 1 && keys[0] === "error") {
     throw apiError(path, 422, text, secrets);
+  }
+  if (command.expects === "list") {
+    throw new ExeDevError(path, null, `exe.dev ${path} returned no list`);
   }
   // Callers store and log this text, and it may quote the command back.
   if (typeof doc.error === "string") {
@@ -499,17 +512,22 @@ async function readOutput(
   const line = (text: string) => {
     if (text.trim() === "") return; // keep-alive
     const frame = asRecord(parseJson(text));
-    if (!frame) {
-      throw new ExeDevError(
+    const unreadable = () =>
+      new ExeDevError(
         "ssh",
         null,
         "The command's output could not be read; whether it finished is unknown",
       );
-    }
+    if (!frame) throw unreadable();
     for (const name of ["stdout", "stderr"] as const) {
       const data = frame[name];
       if (typeof data !== "string") continue;
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      let bytes: Uint8Array;
+      try {
+        bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      } catch {
+        throw unreadable();
+      }
       const room = bytes.subarray(0, Math.max(0, maxBytes - kept[name]));
       if (room.length < bytes.length) truncated = true;
       kept[name] += room.length;
@@ -570,7 +588,7 @@ export function vmName(value: unknown, what = "name"): string {
   }
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?$/.test(value)) {
     throw new Error(
-      `Invalid VM name "${value}": use letters, digits and dashes`,
+      `Invalid VM name "${value}": use letters, digits, dashes and underscores`,
     );
   }
   return value;

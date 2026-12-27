@@ -25,12 +25,15 @@ export const LABELS = [
   "remote-exec",
   "file-transfer",
   "sharing",
+  "integrations",
+  "ssh-key",
+  "api-key",
 ];
 
-/** The `--cmds` value that lets a token run every method. */
-export function tokenCommands(): string {
-  return Object.values(MODELS).flatMap((commands) => Object.keys(commands))
-    .join(",");
+/** The `--cmds` value that lets a token run every method of the models. */
+export function tokenCommands(...models: ModelName[]): string {
+  const paths = models.flatMap((model) => Object.keys(MODELS[model]));
+  return [...new Set(paths)].join(",");
 }
 
 /** Run against exe.dev with the job, the upload and the create failing. */
@@ -123,6 +126,11 @@ workers, and the token can be limited by command, VM tag, IP range and expiry.
   place only when complete.
 - **Control who gets in**: public or private web access, people by email, your
   team, share links and inbound email.
+- **Give VMs services, not credentials**: exe.dev adds API keys and tokens to
+  requests on their way out, so code on the VM can use a service without ever
+  seeing its key.
+- **Manage keys**: SSH keys, and API keys limited by command, VM and expiry,
+  with new tokens stored straight in a vault.
 - **Safe to run again**: a lost connection never creates a second VM, deleting
   a missing VM succeeds, and updates send only what differs.
 - **Careful with secrets**: tokens come from a vault or the environment, share
@@ -138,6 +146,18 @@ ${methodTable(schema, "vm")}
 
 ${methodTable(schema, "share")}
 
+### \`${EXTENSION_NAME}/integration\`
+
+${methodTable(schema, "integration")}
+
+### \`${EXTENSION_NAME}/ssh-key\`
+
+${methodTable(schema, "ssh-key")}
+
+### \`${EXTENSION_NAME}/api-key\`
+
+${methodTable(schema, "api-key")}
+
 ## Quick start
 
 \`\`\`bash
@@ -152,8 +172,7 @@ swamp model method run sandbox exec --input command='uname -a'
 The README covers creating a token, a complete workflow that cleans up after
 itself, and how each method behaves when something goes wrong.
 
-Not covered yet: integrations, custom domains, SSH and API keys, backups, pools
-and teams.`;
+Not covered yet: custom domains, backups, pools and teams.`;
 }
 
 export function generateReadme(schema: ExeDevSchema): string {
@@ -165,6 +184,8 @@ HTTPS address.
 
 - **\`vm\`** creates and manages VMs, runs commands on them, and copies files.
 - **\`share\`** controls who can reach a VM.
+- **\`integration\`** lets VMs use a service without holding its credentials.
+- **\`ssh-key\`** and **\`api-key\`** manage the keys of your account.
 
 Everything goes over exe.dev's HTTPS API. You need a token, but no \`ssh\`
 binary or SSH key where swamp runs.
@@ -173,17 +194,21 @@ binary or SSH key where swamp runs.
 - [The token](#the-token)
 - [The vm model](#the-vm-model)
 - [The share model](#the-share-model)
+- [The integration model](#the-integration-model)
+- [The key models](#the-key-models)
 - [A workflow that cleans up](#a-workflow-that-cleans-up)
 - [Good to know](#good-to-know)
 - [Troubleshooting](#troubleshooting)
 
 ## Quick start
 
-Create a token with your exe.dev account. This one can run every method and
-lasts 30 days:
+Create a token with your exe.dev account. This one can run every
+method of \`vm\` and \`share\`, and lasts 30 days:
 
 \`\`\`bash
-ssh exe.dev 'ssh-key generate-api-key --label=swamp --exp=30d --cmds="${tokenCommands()}"'
+ssh exe.dev 'ssh-key generate-api-key --label=swamp --exp=30d --cmds="${
+    tokenCommands("vm", "share")
+  }"'
 \`\`\`
 
 Install the extension and store the token. \`vault put\` asks for the value, so
@@ -220,7 +245,7 @@ Give a token only what it needs:
 
 - **\`--cmds\`** lists the commands it may run. A refused command says which one
   is missing. To only run commands on existing VMs, \`--cmds="ls,ssh"\` is
-  enough.
+  enough. The sections on integrations and keys list what those models need.
 - **\`--tag=TAG\`** limits it to VMs with that tag. VMs it creates get the tag.
 - **\`--exp\`** and **\`--ips\`** limit how long, and from where, it works.
 
@@ -311,6 +336,89 @@ swamp model method run access create
 - **\`delete\` takes back everything**: the VM becomes private, with no users,
   links or team access. The VM itself is not touched.
 
+## The integration model
+
+${methodTable(schema, "integration")}
+
+An integration puts a service behind \`https://<name>.int.exe.xyz\`, which only
+the VMs it is attached to can reach. exe.dev adds the credentials to each
+request on its way out, so nothing on the VM can read them.
+
+This lets every VM tagged \`agent\` call an API:
+
+\`\`\`yaml
+globalArguments:
+  name: orders
+  type: http-proxy
+  target: https://api.example.com
+  bearer: \${{ vault.get(exe, ORDERS_API_KEY) }}
+  attachments:
+    - tag:agent
+  token: \${{ vault.get(exe, EXE_TOKEN) }}
+\`\`\`
+
+\`\`\`bash
+swamp model create ${EXTENSION_NAME}/integration orders
+swamp model edit orders     # set the arguments above
+swamp model method run orders create
+swamp model method run orders attach --input to=vm:my-sandbox --input duration=2h
+\`\`\`
+
+- **\`attachments\` is the complete list** for \`update\`, which detaches anything
+  else. Leave the argument out to manage them with \`attach\` and \`detach\`.
+- **\`attach\` with a \`duration\` or \`until\` sets the limit** even if the
+  integration was attached for good.
+- **Each type has its own flags**, listed in
+  [exe.dev's documentation](https://exe.dev/docs/integrations). The common ones
+  are arguments. Give the rest by name in \`options\`, such as \`bucket\` for
+  \`s3\`, and credentials such as \`openai-key\` in \`secretOptions\`,
+  where swamp accepts only vault expressions.
+- **Always take credentials from a vault**, with \`vault.get(...)\`. exe.dev
+  masks them when \`get\` reads the integration back, so the record holds none.
+- **\`github\` needs your GitHub account connected first**, once, with
+  \`ssh exe.dev integrations setup github\`.
+- **The token needs these commands**, besides any others it has:
+  \`${tokenCommands("integration")}\`
+- Team integrations are not covered.
+
+## The key models
+
+${methodTable(schema, "api-key")}
+
+An API key is a token for exe.dev's HTTPS API. exe.dev shows it only once, so
+\`create\` stores it in the \`<name>.key\` record, with the token in your vault:
+
+\`\`\`bash
+swamp model create ${EXTENSION_NAME}/api-key ci-key \\
+  --global-arg name=ci \\
+  --global-arg cmds=ls,ssh \\
+  --global-arg exp=30d \\
+  --global-arg 'token=\${{ vault.get(exe, EXE_TOKEN) }}'
+swamp model method run ci-key create
+\`\`\`
+
+\`ssh-key\` does the same for public keys that sign in with \`ssh\`:
+
+${methodTable(schema, "ssh-key")}
+
+\`\`\`bash
+swamp model create ${EXTENSION_NAME}/ssh-key laptop \\
+  --global-arg name=laptop \\
+  --global-arg publicKey="$(cat ~/.ssh/id_ed25519.pub)" \\
+  --global-arg 'token=\${{ vault.get(exe, EXE_TOKEN) }}'
+swamp model method run laptop create
+\`\`\`
+
+- **A key cannot be changed**, apart from its name. To change what it may do,
+  delete it and create it again.
+- **An SSH key you add with an API key gets that API key's limits**: the same
+  commands and the same expiry. \`permissions\` in the record shows them, but
+  only until the next \`get\` or \`sync\`, as exe.dev does not list them.
+- **\`delete\` refuses the key the model signs in with.**
+- **The token needs these commands**, besides any others it has. Whoever holds it
+  can add keys to your account, so keep it apart from the token for your VMs:
+  \`${tokenCommands("ssh-key", "api-key")}\`
+
 ## A workflow that cleans up
 
 This runs a script on a throwaway VM, and deletes the VM even when the script
@@ -357,6 +465,8 @@ taken, the VM belongs to something else and must not be deleted.
 | \`command not allowed by token permissions\` | Create a token whose \`--cmds\` includes the command named in the error. |
 | \`VM "..." already exists\` | Run \`get\` to track that VM, or pick another name. |
 | \`comment must not contain HTML metacharacters\` | exe.dev refuses quotes, \`&\`, \`<\` and \`>\` in comments. |
+| \`name "..." is already in use\` | Another integration, perhaps a team one, has that name. |
+| \`flag provided but not defined\` | That integration type has no such option. Check its page in exe.dev's documentation. |
 | \`The command on "..." exited N\` | The command ran and failed. Read the \`<vm>.exec\` record. |
 
 ## More

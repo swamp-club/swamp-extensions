@@ -31,6 +31,8 @@ interface GeneratedFlag {
   arg: string;
   flag: string;
   spec: FlagSpec;
+  /** What it does, for the argument's description */
+  text: string;
 }
 
 const str = (value: string) => JSON.stringify(value);
@@ -43,11 +45,13 @@ export function generatedFlags(
 ): GeneratedFlag[] {
   const use = (MODELS[model] as Record<string, CommandUse>)[path];
   const flags = Object.entries(schema.commands[path].flags)
-    .filter(([flag]) => !use.ignored?.[flag])
+    .filter(([flag]) => !use.ignored?.[flag] && !use.used?.includes(flag))
     .map(([flag, spec]) => ({
       flag,
       spec,
-      arg: ARG_NAMES[flag] ??
+      text: FLAG_DESCRIPTIONS[`${path} --${flag}`] ?? describeFlag(flag, spec),
+      arg: (spec.kind === "repeated" || spec.kind === "nonempty") &&
+          ARG_NAMES[flag] ||
         flag.replace(/-([a-z0-9])/g, (_m, c: string) => c.toUpperCase()),
     }));
   for (const { arg, flag } of flags) {
@@ -61,7 +65,7 @@ export function generatedFlags(
   return flags;
 }
 
-function flagZod({ flag, spec }: GeneratedFlag): string {
+function flagZod({ flag, spec, text }: GeneratedFlag): string {
   let zod: string;
   if (ENV_FLAGS.includes(flag)) zod = "z.record(z.string(), z.string())";
   else if (spec.kind === "bool") zod = "z.boolean()";
@@ -71,7 +75,6 @@ function flagZod({ flag, spec }: GeneratedFlag): string {
       ? `z.enum([${spec.enum.map(str).join(", ")}])`
       : "z.string()";
   } else zod = "z.array(z.string().min(1))";
-  let text = describeFlag(flag, spec);
   if (SENSITIVE_FLAGS.includes(flag)) {
     zod += ".meta({ sensitive: true })";
     text += ". Wire with a vault.get(...) expression";
@@ -140,6 +143,9 @@ function objectFields(properties: Record<string, TypeSpec>): string {
   }).join(", ");
 }
 
+const fields = (flags: GeneratedFlag[]) =>
+  flags.map((f) => `${f.arg}: ${flagZod(f)}`).join(",\n");
+
 /** The published response type of a command. */
 export function responseType(schema: ExeDevSchema, path: string): TypeSpec {
   const name = schema.commands[path]?.response;
@@ -199,8 +205,12 @@ interface Method {
 
 interface ModelParts {
   title: string;
+  /** Names of its own global arguments, for upgrade diffing */
+  args: string[];
   doc: string[];
   imports: string;
+  /** Schemas the global arguments use */
+  preamble?: string;
   declarations: string;
   globalFields: string;
   resources: string;
@@ -231,10 +241,9 @@ function vmParts(schema: ExeDevSchema): ModelParts {
       deletedAt: optionalString,
     },
   };
-  const fields = (flags: GeneratedFlag[]) =>
-    flags.map((f) => `${f.arg}: ${flagZod(f)}`).join(",\n");
   return {
     title: "exe.dev VM",
+    args: create.map((f) => f.arg),
     doc: [
       "A persistent Linux VM. Its name identifies it, so every method that",
       "takes `name` can act on any VM the token sees; without it they act on",
@@ -412,6 +421,7 @@ function shareParts(schema: ExeDevSchema): ModelParts {
   show.properties!.deletedAt = optionalString;
   return {
     title: "who can reach an exe.dev VM",
+    args: ["vm", "visibility", "port", "users", "team", "message"],
     doc: [
       "Web visibility, the port behind the VM's web address, and the people",
       "and team it is shared with. A VM always has these settings: `create`",
@@ -508,11 +518,333 @@ function shareParts(schema: ExeDevSchema): ModelParts {
   };
 }
 
-/** Generates one model file. */
+/** Fields the models add to what exe.dev returns about one item. */
+const RECORD_FIELDS: Record<string, TypeSpec> = {
+  status: {
+    type: "string",
+    description: "active, renamed, deleted or not_found",
+  },
+  renamedTo: optionalString,
+  deletedAt: optionalString,
+};
+
+const NAMED_ARG = (what: string) =>
+  `name: z.string().describe(${
+    str(`${what} name; defaults to the name global argument.`)
+  }).optional()`;
+
+/** The methods of a model whose records are named items, apart from create. */
+function itemMethods(
+  what: string,
+  plural: string,
+  call: (fn: string, args: string) => string,
+  names: Record<"get" | "sync" | "list" | "rename" | "delete", string>,
+  deleteText: string,
+): Method[] {
+  const name = NAMED_ARG(what);
+  return [
+    method(
+      "get",
+      `Read ${
+        /^[AEIOS]/i.test(what) ? "an" : "a"
+      } ${what} and store it; also adopts an existing one`,
+      name,
+      call(names.get, "context, args"),
+    ),
+    method(
+      "sync",
+      `Refresh the stored ${what}, recording it as not_found when it is gone`,
+      "",
+      call(names.sync, "context"),
+    ),
+    method("list", `Store every ${plural}`, "", call(names.list, "context")),
+    method(
+      "rename",
+      `Rename ${/^[AEIOS]/i.test(what) ? "an" : "a"} ${what}`,
+      `${name}, newName: z.string().describe("The new name.")`,
+      call(names.rename, "context, args"),
+    ),
+    // Of kind "action" for the reason given at the vm model's delete.
+    method(
+      "delete",
+      deleteText,
+      name,
+      call(names.delete, "context, args"),
+      "action",
+    ),
+  ];
+}
+
+function integrationParts(schema: ExeDevSchema): ModelParts {
+  const add = generatedFlags(schema, "integration", "integrations add");
+  const edit = generatedFlags(schema, "integration", "integrations edit");
+  const extra = edit.filter((e) => !add.some((a) => a.arg === e.arg));
+  if (extra.length) {
+    throw new Error(
+      `integrations edit has flags that add lacks: ${
+        extra.map((f) => f.flag).join(", ")
+      }`,
+    );
+  }
+  // Flags with their own argument, or that a method of the model handles.
+  const reserved = [
+    ...new Set(
+      ["integrations add", "integrations edit"].flatMap((path) =>
+        Object.keys(schema.commands[path].flags)
+      ),
+    ),
+  ].filter((flag) => flag !== "webhook-url");
+  const option =
+    "z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])";
+  const state: TypeSpec = {
+    type: "object",
+    properties: {
+      name: optionalString,
+      type: optionalString,
+      target: optionalString,
+      comment: optionalString,
+      attachments: {
+        type: "array",
+        items: optionalString,
+        description:
+          "What it is attached to; @ precedes the time access lapses",
+      },
+      config_summary: optionalString,
+      ...RECORD_FIELDS,
+    },
+  };
+  const name = NAMED_ARG("Integration");
+  return {
+    title: "exe.dev integration",
+    args: [
+      "name",
+      "type",
+      "attachments",
+      ...add.map((f) => f.arg),
+      "options",
+      "secretOptions",
+    ],
+    doc: [
+      "A service that VMs can use without holding its credentials: exe.dev",
+      "adds them to each request on the way out.",
+      "",
+      "`update` applies every argument that is set except `type` and `peer`.",
+      "Setting `attachments` makes the list exact.",
+    ],
+    imports: `import type { FlagArg } from "./_lib/exe_dev.ts";
+import {
+  attachIntegration, createIntegration, deleteIntegration, detachIntegration,
+  getIntegration, listIntegrations, renameIntegration, syncIntegration,
+  updateIntegration,
+} from "./_lib/integration.ts";`,
+    declarations: [
+      flagTable("CREATE_FLAGS", add),
+      flagTable("UPDATE_FLAGS", edit),
+      `/** Flags that options may not hold. */\nconst RESERVED = ${
+        JSON.stringify(reserved)
+      };`,
+      `const StateSchema = ${responseZod(state)};`,
+    ].join("\n\n"),
+    preamble: String
+      .raw`const AttachmentSchema = z.string().regex(/^(?:vm:[^\s@]+|tag:[^\s@]+|auto:all)$/);`,
+    globalFields:
+      `name: z.string().describe("Integration name, in lowercase. VMs reach it at https://<name>.int.exe.xyz.").optional(),
+  type: z.string().regex(/^[a-z0-9-]+$/).describe("Integration type, such as http-proxy, github, llm, s3, slack or reflection.").optional(),
+  attachments: z.array(AttachmentSchema).describe("Everything that may use it: vm:NAME, tag:NAME or auto:all. Update detaches what is not listed.").optional(),
+  ${fields(add)},
+  options: z.record(z.string(), ${option}).describe("Other flags of the type, by name without dashes, such as bucket for s3.").optional(),
+  secretOptions: z.record(z.string(), z.string().meta({ sensitive: true })).describe("Like options, for credentials such as openai-key. Every value must be a vault.get(...) expression.").optional()`,
+    resources: `state: ${
+      resource("The integration, with its secrets masked", "StateSchema")
+    }`,
+    methods: [
+      method(
+        "create",
+        "Add the integration and attach it. Refuses a name that is already taken",
+        "",
+        "createIntegration(context, CREATE_FLAGS, RESERVED)",
+      ),
+      method(
+        "update",
+        "Apply the settings and attachments. Attachments not listed are removed",
+        "",
+        "updateIntegration(context, UPDATE_FLAGS, RESERVED)",
+      ),
+      ...itemMethods(
+        "integration",
+        "personal integration",
+        (fn, args) => `${fn}(${args})`,
+        {
+          get: "getIntegration",
+          sync: "syncIntegration",
+          list: "listIntegrations",
+          rename: "renameIntegration",
+          delete: "deleteIntegration",
+        },
+        "Remove an integration; VMs lose access to it at once",
+      ),
+      method(
+        "attach",
+        "Let a VM, a tag or every VM use an integration, for good or for a time",
+        `${name},
+        to: AttachmentSchema.describe("vm:NAME, tag:NAME or auto:all."),
+        duration: z.string().describe("How long access lasts, such as 2h.").optional(),
+        until: z.string().describe("When access ends, such as 2027-01-31T20:00:00Z.").optional()`,
+        "attachIntegration(context, args)",
+      ),
+      method(
+        "detach",
+        "Take an integration away from a VM, a tag or every VM",
+        `${name}, from: AttachmentSchema.describe("vm:NAME, tag:NAME or auto:all.")`,
+        "detachIntegration(context, args)",
+      ),
+    ],
+  };
+}
+
+const KEY_STATE: Record<string, TypeSpec> = {
+  name: optionalString,
+  fingerprint: optionalString,
+  public_key: optionalString,
+  added_at: optionalString,
+  last_used_at: { type: "string", nullable: true },
+  expires_at: { type: "string", nullable: true },
+  current: { type: "boolean", description: "The key this model signs in with" },
+  ...RECORD_FIELDS,
+};
+
+function keyMethods(kind: "ssh" | "api"): Method[] {
+  const what = kind === "ssh" ? "SSH key" : "API key";
+  return itemMethods(
+    what,
+    `${what} of the account`,
+    (fn, args) => `${fn}(${args}, ${str(kind)})`,
+    {
+      get: "getKey",
+      sync: "syncKey",
+      list: "listKeys",
+      rename: "renameKey",
+      delete: "deleteKey",
+    },
+    `Remove an ${what}, which stops working at once`,
+  );
+}
+
+function sshKeyParts(schema: ExeDevSchema): ModelParts {
+  const add = generatedFlags(schema, "ssh-key", "ssh-key add");
+  return {
+    title: "exe.dev SSH key",
+    args: ["name", "publicKey", ...add.map((f) => f.arg)],
+    doc: [
+      "A public key that can sign in to your exe.dev account, or only to",
+      "chosen VMs. A key cannot be changed, apart from its name.",
+    ],
+    imports: `import type { FlagArg } from "./_lib/exe_dev.ts";
+import {
+  addSshKey, deleteKey, getKey, listKeys, renameKey, syncKey,
+} from "./_lib/keys.ts";`,
+    declarations: [
+      flagTable("CREATE_FLAGS", add),
+      `const StateSchema = ${
+        responseZod({
+          type: "object",
+          properties: {
+            ...KEY_STATE,
+            permissions: {
+              type: "unknown",
+              description: "What the key may do; known only right after create",
+            },
+          },
+        })
+      };`,
+    ].join("\n\n"),
+    globalFields:
+      `name: z.string().describe("Key name. It replaces the comment in publicKey.").optional(),
+  publicKey: z.string().describe("The public key: the one line of a .pub file.").optional(),
+  ${fields(add)}`,
+    resources: `state: ${resource("The key", "StateSchema")}`,
+    methods: [
+      method(
+        "create",
+        "Add the public key. Refuses a name that is already taken",
+        "",
+        "addSshKey(context, CREATE_FLAGS)",
+      ),
+      ...keyMethods("ssh"),
+    ],
+  };
+}
+
+function apiKeyParts(schema: ExeDevSchema): ModelParts {
+  const path = "ssh-key generate-api-key";
+  const create = generatedFlags(schema, "api-key", path);
+  const secret = structuredClone(responseType(schema, path));
+  if (!secret.properties?.token) throw new Error(`${path} returns no token`);
+  delete secret.properties.token;
+  const keyFields = objectFields({
+    name: optionalString,
+    ...secret.properties,
+  });
+  return {
+    title: "exe.dev API key",
+    args: ["name", ...create.map((f) => f.arg)],
+    doc: [
+      "A token for exe.dev's HTTPS API, or for one VM's HTTPS endpoints.",
+      "exe.dev shows the token once, so `create` puts it in a vault.",
+    ],
+    imports: `import type { FlagArg } from "./_lib/exe_dev.ts";
+import {
+  deleteKey, generateApiKey, getKey, listKeys, renameKey, syncKey,
+} from "./_lib/keys.ts";`,
+    declarations: [
+      flagTable("CREATE_FLAGS", create),
+      `const StateSchema = ${
+        responseZod({
+          type: "object",
+          properties: {
+            ...KEY_STATE,
+            api_key_hint: {
+              type: "string",
+              description: "The last characters of the token",
+            },
+          },
+        })
+      };`,
+    ].join("\n\n"),
+    globalFields: `name: z.string().describe("Key name.").optional(),
+  ${fields(create)}`,
+    resources: [
+      `state: ${resource("The key, without its token", "StateSchema")}`,
+      `key: ${
+        resource(
+          "The token, as create returned it",
+          `z.object({token: z.string().meta({ sensitive: true }), ${keyFields}}).passthrough()`,
+        )
+      }`,
+    ].join(",\n    "),
+    methods: [
+      method(
+        "create",
+        "Generate the key and store its token in a vault. Refuses a name that is already taken",
+        "",
+        "generateApiKey(context, CREATE_FLAGS)",
+      ),
+      ...keyMethods("api"),
+    ],
+  };
+}
+
 const PARTS: Record<ModelName, (schema: ExeDevSchema) => ModelParts> = {
   vm: vmParts,
   share: shareParts,
+  integration: integrationParts,
+  "ssh-key": sshKeyParts,
+  "api-key": apiKeyParts,
 };
+
+/** File name of a model. */
+export const modelFile = (model: ModelName) =>
+  `${model.replaceAll("-", "_")}.ts`;
 
 /** A model's methods, for the README and the manifest. */
 export function modelMethods(
@@ -522,6 +854,7 @@ export function modelMethods(
   return PARTS[model](schema).methods;
 }
 
+/** Generates one model file. */
 export function generateExeDevModel(input: GeneratorInput): string {
   const { model, schema, version, upgradesBlock } = input;
   const parts = PARTS[model](schema);
@@ -544,7 +877,11 @@ ${parts.doc.map((line) => ` * ${line}`.trimEnd()).join("\n")}
 import { z } from "npm:zod@4.6.7";
 ${parts.imports}
 
-const GlobalArgsSchema = z.object({
+${
+    parts.preamble
+      ? `${parts.preamble}\n\n`
+      : ""
+  }const GlobalArgsSchema = z.object({
   ${parts.globalFields},${CONNECTION_FIELDS}
 });
 
@@ -574,8 +911,5 @@ export function globalArgNames(
   schema: ExeDevSchema,
   model: ModelName,
 ): string[] {
-  const own = model === "vm"
-    ? generatedFlags(schema, "vm", "new").map((f) => f.arg)
-    : ["vm", "visibility", "port", "users", "team", "message"];
-  return [...own, ...CONNECTION_ARGS];
+  return [...PARTS[model](schema).args, ...CONNECTION_ARGS];
 }

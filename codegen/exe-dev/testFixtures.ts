@@ -1,5 +1,5 @@
 // A small copy of the shape of exe.dev's SDK sources, for tests: enough
-// commands and types to generate both models. Not the real SDK text.
+// commands and types to generate every model. Not the real SDK text.
 
 import { parseSdk } from "./schemaParser.ts";
 import type { ExeDevSchema } from "./types.ts";
@@ -49,6 +49,29 @@ export class ExedevClient {
     }, true);
   }
 }
+export class Account {
+  readonly #transport: Transport;
+  async integrationsAdd(type: string, options?: CallOptions) {
+    return await this.#transport.call("integrations add", [type], options, {
+      attach: "repeated", bearer: "string", comment: "string", default: "bool", for: "string",
+      header: "repeated", name: "string", peer: "bool", target: "string", team: "bool",
+    }, true);
+  }
+  async integrationsEdit(name: string, options?: CallOptions) {
+    return await this.#transport.call("integrations edit", [name], options, {
+      bearer: "string", "clear-header": "bool", comment: "string", header: "repeated", target: "string",
+      team: "bool", "webhook-url": "string",
+    }, true);
+  }
+  async sshKeyAdd(key: string, options?: CallOptions) {
+    return await this.#transport.call("ssh-key add", [key], options, { ips: "string", tag: "string", vm: "nonempty" }, true);
+  }
+  async sshKeyGenerateApiKey(options?: CallOptions) {
+    return await this.#transport.call("ssh-key generate-api-key", [], options, {
+      cmds: "string", exp: "string", label: "string", vm: "string",
+    }, true);
+  }
+}
 export class VM {
   readonly #transport: Transport;
   async refresh() { return await this.#transport.call("ls", [this.name], undefined, {}, true); }
@@ -90,6 +113,7 @@ export interface EmailStatus { vm_name: string; email_enabled: boolean; code?: s
 export interface EmailChange extends EmailStatus { status: "success"; code?: number; }
 export type ShareReceiveEmailResponse = EmailStatus | EmailChange;
 export interface ShelleyInstallResponse { vm_name?: string; status?: string; error?: string; }
+export interface GenerateAPIKeyResponse { label: string; token: string; namespace: string; fingerprint: string; expires_at?: string; }
 export interface CommandResults {
   ls: VMListResponse;
   resize: ResizeResponse;
@@ -98,6 +122,7 @@ export interface CommandResults {
   "share receive-email": ShareReceiveEmailResponse;
   "share show": ShareShowResponse;
   stat: StatResponse;
+  "ssh-key generate-api-key": GenerateAPIKeyResponse;
 }
 `;
 

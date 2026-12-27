@@ -61,10 +61,31 @@ interface FakeVm {
   email: boolean;
 }
 
+interface FakeIntegration {
+  type: string;
+  flags: Record<string, string[]>;
+  comment: string;
+  /** Target to the time access lapses, or "" */
+  attachments: Map<string, string>;
+}
+
+interface FakeKey {
+  name: string;
+  public_key: string;
+  fingerprint: string;
+  added_at: string;
+  current: boolean;
+  api_key_source?: string;
+  api_key_hint?: string;
+}
+
 export interface FakeExeDev {
   url: string;
   token: string;
   vms: Map<string, FakeVm>;
+  integrations: Map<string, FakeIntegration>;
+  /** SSH keys and API keys; exe.dev lets two share a name */
+  keys: FakeKey[];
   /** Every command line received, in order */
   lines: string[];
   /**
@@ -86,7 +107,10 @@ export interface FakeExeDev {
 
 class CommandError extends Error {}
 
-const SUBCOMMANDS = ["share", "shelley"];
+const SUBCOMMANDS = ["share", "shelley", "integrations", "ssh-key"];
+
+/** Commands that answer 200 with an empty body. */
+const EMPTY = Symbol("empty");
 
 const sizeOf = (text: string) => parseInt(text, 10) * GIB;
 
@@ -96,6 +120,54 @@ export function startFakeExeDev(
   const vms = new Map<string, FakeVm>();
   const token = options.token ?? "exe1.TESTTOKEN";
   let linkCount = 0;
+  const integrations = new Map<string, FakeIntegration>();
+  const keys: FakeKey[] = [];
+  let keyCount = 0;
+
+  const addKey = (
+    key: Omit<FakeKey, "fingerprint" | "added_at" | "current">,
+  ) => {
+    const added = {
+      ...key,
+      fingerprint: `SHA256:print/${++keyCount}+x`,
+      added_at: "2026-12-27T00:00:00Z",
+      current: false,
+    };
+    keys.push(added);
+    return added;
+  };
+  const needKey = (ref: string): FakeKey => {
+    const found = keys.filter((k) => k.name === ref || k.fingerprint === ref);
+    if (found.length > 1) throw new CommandError(`several keys match "${ref}"`);
+    if (!found[0]) {
+      throw new CommandError(`no matching SSH key found for "${ref}"`);
+    }
+    return found[0];
+  };
+  const needIntegration = (name: string): FakeIntegration => {
+    const found = integrations.get(name);
+    if (!found) throw new CommandError(`integration "${name}" not found`);
+    return found;
+  };
+  const integrationRecord = (name: string) => {
+    const { type, flags, comment, attachments } = needIntegration(name);
+    return {
+      name,
+      type,
+      // Like the real service, without the user name and password.
+      target: (flags.target?.[0] ?? "").replace(/\/\/[^/@]*@/, "//"),
+      authHeaders: (flags.header ?? []).map((h) => `${h.split(":")[0]}:***`),
+      attachments: [...attachments].map(([a, end]) => end ? `${a}@${end}` : a),
+      isTeam: false,
+      comment,
+      config: {},
+    };
+  };
+  const checkAttachment = (spec: string) => {
+    if (spec.startsWith("vm:") && !vms.has(spec.slice(3))) {
+      throw new CommandError(`vm "${spec.slice(3)}" not found`);
+    }
+  };
 
   const need = (name: string | undefined): FakeVm => {
     const vm = vms.get(name ?? "");
@@ -332,6 +404,103 @@ export function startFakeExeDev(
         vm.links = vm.links.filter((l) => l !== args[1]);
         return { status: "success", vm_name: vm.vm_name, message: "removed" };
       }
+      case "integrations list":
+        return [...integrations.keys()].map(integrationRecord);
+      case "integrations show":
+        return integrationRecord(args[0]);
+      case "integrations add": {
+        const name = one("name")!;
+        if (integrations.has(name)) {
+          throw new CommandError(`name "${name}" is already in use`);
+        }
+        (flags.attach ?? []).forEach(checkAttachment);
+        const attachments = new Map((flags.attach ?? []).map((a) => [a, ""]));
+        integrations.set(name, {
+          type: args[0],
+          flags,
+          comment: one("comment") ?? "",
+          attachments,
+        });
+        return { name, type: args[0], team: false, attachments: [] };
+      }
+      case "integrations edit": {
+        const integration = needIntegration(args[0]);
+        Object.assign(integration.flags, flags);
+        integration.comment = one("comment") ?? integration.comment;
+        return EMPTY;
+      }
+      case "integrations attach": {
+        const { attachments } = needIntegration(args[0]);
+        const until = one("until") ?? (flags.for ? "2026-12-27T02:00:00Z" : "");
+        checkAttachment(args[1]);
+        if (attachments.get(args[1]) === "" && !until) {
+          throw new CommandError(
+            `${args[0]} is already attached via ${args[1]}`,
+          );
+        }
+        attachments.set(args[1], until);
+        return EMPTY;
+      }
+      case "integrations detach":
+        if (!needIntegration(args[0]).attachments.delete(args[1])) {
+          throw new CommandError(`${args[0]} is not attached via ${args[1]}`);
+        }
+        return EMPTY;
+      case "integrations rename": {
+        const integration = needIntegration(args[0]);
+        integrations.delete(args[0]);
+        integrations.set(args[1], integration);
+        return EMPTY;
+      }
+      case "integrations remove":
+        needIntegration(args[0]);
+        integrations.delete(args[0]);
+        return EMPTY;
+      case "ssh-key list":
+        return { ssh_keys: keys };
+      case "ssh-key add": {
+        const [kind, body, ...comment] = args[0].split(" ");
+        const public_key = `${kind} ${body}`;
+        if (keys.some((k) => k.public_key === public_key)) {
+          throw new CommandError(
+            "this SSH key is already associated with your account",
+          );
+        }
+        addKey({ name: comment.join("-") || "key", public_key });
+        return {
+          status: "added",
+          public_key,
+          permissions: { cmds: ["ls"], tag: one("tag") },
+        };
+      }
+      case "ssh-key generate-api-key": {
+        const label = one("label")!;
+        if (keys.some((k) => k.name === label)) {
+          throw new CommandError(`a key named "${label}" already exists`);
+        }
+        const { fingerprint } = addKey({
+          name: label,
+          public_key: `ssh-ed25519 GENERATED${keyCount}`,
+          api_key_source: "api-key",
+          api_key_hint: "ABCD",
+        });
+        return {
+          label,
+          fingerprint,
+          namespace: "v0@exe.dev",
+          token: "exe1.NEWKEYTOKEN",
+        };
+      }
+      case "ssh-key rename": {
+        const key = needKey(args[0]);
+        key.name = args[1];
+        return { status: "renamed", old_name: args[0], new_name: args[1] };
+      }
+      case "ssh-key remove": {
+        const key = needKey(args[0]);
+        keys.splice(keys.indexOf(key), 1);
+        return { status: "deleted", name: key.name };
+      }
       case "share receive-email": {
         const vm = need(args[0]);
         if (args[1]) vm.email = args[1] === "on";
@@ -349,6 +518,8 @@ export function startFakeExeDev(
     url: "",
     token,
     vms,
+    integrations,
+    keys,
     lines: [],
     shell: (_vm, command) => ({ stdout: `ran: ${command}\n`, exit: 0 }),
     close: () => server.shutdown(),
@@ -398,6 +569,8 @@ export function startFakeExeDev(
         const result = runCommand(words);
         return answer === "drop"
           ? fail(504, "timed out")
+          : result === EMPTY
+          ? new Response("")
           : Response.json(result);
       } catch (error) {
         if (!(error instanceof CommandError)) throw error;

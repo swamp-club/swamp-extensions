@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/exe-dev"
-version: "2026.12.27.1"
+version: "2026.12.27.2"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [exe.dev](https://exe.dev) virtual machines from swamp: persistent
@@ -23,6 +23,11 @@ description: |
     place only when complete.
   - **Control who gets in**: public or private web access, people by email, your
     team, share links and inbound email.
+  - **Give VMs services, not credentials**: exe.dev adds API keys and tokens to
+    requests on their way out, so code on the VM can use a service without ever
+    seeing its key.
+  - **Manage keys**: SSH keys, and API keys limited by command, VM and expiry,
+    with new tokens stored straight in a vault.
   - **Safe to run again**: a lost connection never creates a second VM, deleting
     a missing VM succeeds, and updates send only what differs.
   - **Careful with secrets**: tokens come from a vault or the environment, share
@@ -64,6 +69,42 @@ description: |
   | `remove_links` | Revoke one link, or all of them. People who already used one keep access |
   | `set_receive_email` | Turn inbound email on or off, or read the settings when given nothing |
 
+  ### `@swamp/exe-dev/integration`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Add the integration and attach it. Refuses a name that is already taken |
+  | `update` | Apply the settings and attachments. Attachments not listed are removed |
+  | `get` | Read an integration and store it; also adopts an existing one |
+  | `sync` | Refresh the stored integration, recording it as not_found when it is gone |
+  | `list` | Store every personal integration |
+  | `rename` | Rename an integration |
+  | `delete` | Remove an integration; VMs lose access to it at once |
+  | `attach` | Let a VM, a tag or every VM use an integration, for good or for a time |
+  | `detach` | Take an integration away from a VM, a tag or every VM |
+
+  ### `@swamp/exe-dev/ssh-key`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Add the public key. Refuses a name that is already taken |
+  | `get` | Read an SSH key and store it; also adopts an existing one |
+  | `sync` | Refresh the stored SSH key, recording it as not_found when it is gone |
+  | `list` | Store every SSH key of the account |
+  | `rename` | Rename an SSH key |
+  | `delete` | Remove an SSH key, which stops working at once |
+
+  ### `@swamp/exe-dev/api-key`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Generate the key and store its token in a vault. Refuses a name that is already taken |
+  | `get` | Read an API key and store it; also adopts an existing one |
+  | `sync` | Refresh the stored API key, recording it as not_found when it is gone |
+  | `list` | Store every API key of the account |
+  | `rename` | Rename an API key |
+  | `delete` | Remove an API key, which stops working at once |
+
   ## Quick start
 
   ```bash
@@ -78,8 +119,7 @@ description: |
   The README covers creating a token, a complete workflow that cleans up after
   itself, and how each method behaves when something goes wrong.
 
-  Not covered yet: integrations, custom domains, SSH and API keys, backups, pools
-  and teams.
+  Not covered yet: custom domains, backups, pools and teams.
 repository: "https://github.com/swamp-club/swamp-extensions"
 labels:
   - exe-dev
@@ -94,15 +134,17 @@ labels:
   - remote-exec
   - file-transfer
   - sharing
+  - integrations
+  - ssh-key
+  - api-key
 releaseNotes: |
-  First release. Manage exe.dev VMs from swamp over the HTTPS API.
-  - `vm`: create, copy, resize, pause, restart, rename and delete VMs; run
-    commands; upload and download files; read usage.
-  - `share`: web visibility and port, people, team, share links and inbound
-    email.
+  - Added: integration, ssh-key, api-key
   - Generated from boldsoftware/exe-sdk-js@62a60a512f7f
 models:
+  - api_key.ts
+  - integration.ts
   - share.ts
+  - ssh_key.ts
   - vm.ts
 additionalFiles:
   - LICENSE.txt

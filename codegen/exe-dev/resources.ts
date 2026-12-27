@@ -18,6 +18,8 @@ export interface CommandUse {
   reads?: string[];
 }
 
+const TEAM_INTEGRATION = "Planned; needs a team plan to test";
+
 export const MODELS = {
   vm: {
     "new": {
@@ -79,18 +81,76 @@ export const MODELS = {
     "share remove-link": {},
     "share receive-email": { used: ["reply-policy"] },
   },
+  integration: {
+    "integrations add": {
+      generated: true,
+      used: ["name", "attach"],
+      ignored: {
+        default: "the same as type reflection, attached to auto:all",
+        for: "limits every attachment at once; the attach method does each",
+        team: TEAM_INTEGRATION,
+      },
+    },
+    "integrations edit": {
+      generated: true,
+      ignored: {
+        "clear-header": "the same as --no-auth for headers",
+        team: TEAM_INTEGRATION,
+        "webhook-url": "given in secretOptions, as add does not list it",
+      },
+    },
+    "integrations show": { ignored: { team: TEAM_INTEGRATION } },
+    "integrations list": {
+      ignored: {
+        available: "lists what could be added",
+        usage: "Planned; usage by VM",
+      },
+    },
+    "integrations attach": {
+      used: ["for", "until"],
+      ignored: { team: TEAM_INTEGRATION },
+    },
+    "integrations detach": { ignored: { team: TEAM_INTEGRATION } },
+    "integrations rename": { ignored: { team: TEAM_INTEGRATION } },
+    "integrations remove": { ignored: { team: TEAM_INTEGRATION } },
+  },
+  "ssh-key": {
+    "ssh-key add": { generated: true },
+    "ssh-key list": {},
+    "ssh-key rename": {},
+    "ssh-key remove": {},
+  },
+  "api-key": {
+    "ssh-key generate-api-key": {
+      generated: true,
+      used: ["label"],
+      reads: ["token"],
+    },
+    "ssh-key list": {},
+    "ssh-key rename": {},
+    "ssh-key remove": {},
+  },
 } satisfies Record<string, Record<string, CommandUse>>;
 
-/** Global argument names that differ from the flag's camelCase form. */
+/**
+ * Global argument names that differ from the flag's camelCase form. They apply
+ * to flags that take several values.
+ */
 export const ARG_NAMES: Record<string, string> = {
   tag: "tags",
   integration: "integrations",
+  vm: "vms",
+  header: "headers",
+  "host-key": "hostKeys",
 };
 
 /** Flags written from a KEY/value record. */
 export const ENV_FLAGS = ["env"];
 
-/** Text for flags whose own help is about typing them on a command line. */
+/**
+ * Text for flags whose own help is about typing them on a command line. A key
+ * may name one command, as in "ssh-key add --tag".
+ */
 export const FLAG_DESCRIPTIONS: Record<string, string> = {
   env: "Environment variables. Supply secret values with vault.get(...) " +
     "expressions",
@@ -101,10 +161,26 @@ export const FLAG_DESCRIPTIONS: Record<string, string> = {
   "registry-auth": "Credentials for a private container registry, as " +
     "USERNAME:PASSWORD, for the registry hosting image",
   "setup-script": "Script to run on first boot (max 10KiB)",
+  bearer: "Bearer token that exe.dev adds to each request",
+  header: "Headers that exe.dev adds to each request, as Name:value. " +
+    "Supply secret values with vault.get(...) expressions",
+  "host-key": "Host keys for type ssh-key: authorized_keys or known_hosts " +
+    "lines, or * for any",
+  "step-up-require-passkey": "Like stepUp, but approving requires your passkey",
+  "integrations add --comment": "Comment stored with the integration",
+  "ssh-key add --tag": "Limit the key to VMs with this tag",
+  "ssh-key add --vm": "Limit the key to these VMs",
+  "ssh-key add --ssh-user":
+    "With vms, the Unix user to log in as (default: the VM's default user)",
+  "ssh-key generate-api-key --cmds": "Commands the key may run, separated by " +
+    "commas. Without it exe.dev chooses a default set",
+  "ssh-key generate-api-key --tag": "Limit the key to VMs with this tag",
+  "ssh-key generate-api-key --vm":
+    "Make a key for this VM's HTTPS endpoints instead of exe.dev commands",
 };
 
 /** Flags holding credentials: marked sensitive in the schema. */
-export const SENSITIVE_FLAGS = ["registry-auth"];
+export const SENSITIVE_FLAGS = ["registry-auth", "bearer"];
 
 /**
  * Flags whose value may hold a secret the user put there. They are kept out
@@ -116,6 +192,7 @@ export const REDACTED_FLAGS = [
   "env",
   "setup-script",
   "prompt",
+  "header",
 ];
 
 const NO_RESPONSE_TYPE =
@@ -129,25 +206,11 @@ export const SKIPPED_COMMANDS: Record<string, string> = {
   "domain add": "Planned with domain ls, which it needs to read state back",
   "domain rm": "Planned with domain ls, which it needs to read state back",
   "domain ls": NO_RESPONSE_TYPE,
-  "ssh-key add": NO_RESPONSE_TYPE,
-  "ssh-key generate-api-key":
-    "Planned with ssh-key list, which it needs to read state back",
-  "ssh-key list": NO_RESPONSE_TYPE,
-  "ssh-key remove": NO_RESPONSE_TYPE,
-  "ssh-key rename": NO_RESPONSE_TYPE,
-  "integrations add": NO_RESPONSE_TYPE,
-  "integrations attach": NO_RESPONSE_TYPE,
   "integrations catalog": NO_RESPONSE_TYPE,
-  "integrations detach": NO_RESPONSE_TYPE,
-  "integrations edit": NO_RESPONSE_TYPE,
-  "integrations list": NO_RESPONSE_TYPE,
-  "integrations remove": NO_RESPONSE_TYPE,
-  "integrations rename": NO_RESPONSE_TYPE,
   "integrations setup chatgpt": NO_RESPONSE_TYPE,
   "integrations setup execonnect": NO_RESPONSE_TYPE,
   "integrations setup github": NO_RESPONSE_TYPE,
-  "integrations show": NO_RESPONSE_TYPE,
-  "integrations test": NO_RESPONSE_TYPE,
+  "integrations test": "API keys may not run it",
   "pool adopt": TEAM,
   "pool delete": TEAM,
   "pool detach": TEAM,
