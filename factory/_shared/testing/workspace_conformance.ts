@@ -402,6 +402,80 @@ export async function assertWorkspaceConformance(
     });
   }
 
+  // cut off: its folder is there before its record, and says where it is.
+  const cutOff = async (it: World) => {
+    const { host, plan } = it;
+    const work = `${host.machine}/work`;
+    const place = () =>
+      host.records.get("place-main")?.attributes as
+        | { id: string; state: string }
+        | undefined;
+    // Killed before its origin, its record, and the record that it is ready.
+    const folders: number[] = [];
+    for (const beforeWrite of [3, 2, 2]) {
+      assertEquals(place(), undefined, "cut off: it was recorded too early");
+      await host.killed("prepare", { subject: plan }, beforeWrite, true);
+      const names = await there(work)
+        ? await Array.fromAsync(Deno.readDir(work))
+        : [];
+      folders.push(names.length);
+    }
+    assertEquals(
+      folders,
+      [0, 1, 1],
+      "cut off: its folder must be there before its record, and only once",
+    );
+    const { id, state } = place()!;
+    assertEquals(state, "making", "cut off: it must say so before");
+    const aside = `${host.path}.making-${id}`;
+    // As if it was killed a moment earlier, before it was put in its place.
+    if (!await there(aside)) await Deno.rename(host.path, aside);
+    await host.release(plan);
+    return { aside, place };
+  };
+  await world(async (it) => {
+    const { place } = await cutOff(it);
+    await it.move("two");
+    const refused = await it.tries("tidy");
+    assert(refused, "cut off: tidy must not claim it elsewhere");
+    assertStringIncludes(refused, "abandon=", "cut off: it can be given up");
+    assertEquals(place()?.state, "making", "cut off: it must stay known");
+    await it.move("one");
+    await it.must("cut off: tidy must remove it", it.tries("tidy"));
+    assertEquals(place()?.state, "removed", "cut off: it is gone");
+    const left = await Array.fromAsync(
+      Deno.readDir(`${it.host.machine}/work`),
+    );
+    assertEquals(left, [], "cut off: nothing may be left");
+  });
+  for (const method of ["tidy", "prepare"] as const) {
+    await world(async (it) => {
+      const { aside } = await cutOff(it);
+      const { path } = it.host;
+      const others = [".making-other", ".removing-other", ".txt", "0"];
+      for (const other of others) {
+        await Deno.mkdir(path + other);
+        await Deno.writeTextFile(`${path + other}/mine`, "mine");
+      }
+      await it.host.leaseFolder("moved/wi-1");
+      await it.host.acquire(it.plan);
+      if (method === "tidy") await it.host.release(it.plan);
+      const run = method === "tidy" ? it.tries("tidy") : it.prepare();
+      await it.must(`cut off: ${method} with another folder leased`, run);
+      assertEquals(
+        await there(aside),
+        false,
+        `cut off: ${method} must remove it from the folder before`,
+      );
+      for (const other of others) {
+        assert(
+          await there(`${path + other}/mine`),
+          `cut off: ${method} must leave what it did not make: ${other}`,
+        );
+      }
+    });
+  }
+
   // Who gave up a workspace stays known, also when its making was cut off.
   await world(async (it) => {
     const { host, plan } = it;

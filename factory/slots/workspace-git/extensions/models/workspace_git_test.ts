@@ -13,12 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import {
-  assert,
-  assertEquals,
-  assertRejects,
-  assertStringIncludes,
-} from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { dirname } from "@std/path";
 import { gitIn } from "../../../../_shared/testing/checker_conformance.ts";
 import type { LedgerModel } from "../../../../_shared/testing/ledger_host.ts";
@@ -34,12 +29,8 @@ import {
   type WorkspaceCase,
   World,
 } from "../../../../_shared/testing/workspace_conformance.ts";
-import { ownFolder, temporaryAround } from "./_lib/factory_slot/own_folder.ts";
-import {
-  machineId,
-  removeLeft,
-  withFolder,
-} from "./_lib/factory_slot/workspace.ts";
+import { temporaryAround } from "./_lib/factory_slot/own_folder.ts";
+import { removeLeft, withFolder } from "./_lib/factory_slot/workspace.ts";
 import { git, machine } from "./_lib/git.ts";
 import { checkSettings } from "./_lib/settings.ts";
 import { SEES_ALL } from "./_lib/view.ts";
@@ -621,61 +612,20 @@ async function onMachine<T>(
   }
 }
 
-Deno.test("machines of one name are told apart", async () => {
-  const own = await ownFolder();
-  assert(own);
-  // Not in a temporary folder, which would be refused.
-  const caches = await Deno.makeTempDir({ dir: own, prefix: "test-" });
-  const [one, two] = [`${caches}/one`, `${caches}/two`];
-  try {
-    for (const dir of [one, two]) await Deno.mkdir(dir, { mode: 0o700 });
-    const cutOff = async (it: World) => {
-      const place = () => it.host.records.get("place-main")?.attributes;
-      for (let n = 0; n < 9 && place()?.state !== "making"; n++) {
-        await it.host.killed("prepare", { subject: it.plan }, 3, true);
-      }
-      assertEquals(place()?.state, "making");
-      // As if it was killed a moment earlier, before the clone was in place.
-      await Deno.remove(it.host.path, { recursive: true });
-      await it.host.release(it.plan);
-      return place()!;
-    };
-    await World.with(test, async (it) => {
-      await onMachine(one, () => cutOff(it));
-      await onMachine(two, async () => {
-        assertStringIncludes(await it.tries("tidy") ?? "", "abandon=");
-      });
-      await onMachine(one, async () => {
-        assertEquals(await it.tries("tidy"), undefined);
-      });
-    });
-    // The first release did not say which machine it was.
-    await World.with(test, async (it) => {
-      const place = await onMachine(one, () => cutOff(it));
-      delete place.machine;
-      await onMachine(one, async () => {
-        assertStringIncludes(await it.tries("tidy") ?? "", "abandon=");
-        assertEquals(await it.tries("tidy", { abandon: place.id }), undefined);
-      });
-    });
-    await onMachine(one, async () => {
-      const ids = await Promise.all([machineId(), machineId()]);
-      assertEquals(ids[0], ids[1]);
-    });
-    await onMachine(two, async () => {
-      const file = `${two}/swamp-factory/workspaces/machine-id`;
-      const id = await machineId();
-      await Deno.remove(file);
-      const made = await Promise.all([1, 2, 3, 4].map(() => machineId()));
-      assertEquals(new Set(made).size, 1);
-      assert(made[0] !== id);
-      await Deno.writeTextFile(file, "");
-      await assertRejects(machineId, Error, "Delete it");
-    });
-  } finally {
-    await Deno.remove(caches, { recursive: true });
-  }
-});
+Deno.test("what a clone that failed left can go", () =>
+  World.with(test, async (it) => {
+    // Swamp knows where the item starts, and the remote goes away.
+    assertEquals(await it.prepare(), undefined);
+    await it.host.release(it.plan);
+    assertEquals(await it.tries("tidy"), undefined);
+    await it.host.acquire(it.plan);
+    await Deno.rename(it.remote, `${it.remote}.away`);
+    assertStringIncludes(await it.prepare() ?? "", "git clone failed");
+    await it.host.release(it.plan);
+    assertEquals(await it.tries("tidy"), undefined);
+    const work = dirname(it.host.path);
+    assertEquals(await Array.fromAsync(Deno.readDir(work)), []);
+  }));
 
 Deno.test("works in no temporary folder, where an agent could write", () =>
   World.with(test, async (it) => {

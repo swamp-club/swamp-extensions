@@ -116,8 +116,6 @@ const PlaceSchema = z.object({
   id: z.string(),
   /** The name of the machine it is on, for a person to find it. */
   host: z.string(),
-  /** Tells machines of one name apart. The first release did not write it. */
-  machine: z.string().optional(),
   path: z.string(),
   /** `making` and `removing` mean that a run was cut off there. */
   state: z.enum(["making", "ready", "removing", "removed", "abandoned"]),
@@ -232,7 +230,7 @@ export interface Saved {
 
 export interface Making<S> {
   readonly settings: S;
-  /** An absolute path where nothing is yet. */
+  /** The absolute path of an empty folder. */
   readonly path: string;
   readonly branch: string;
   /** The version of the base to start from. */
@@ -262,7 +260,7 @@ export interface Filler<S extends CommonSettings> {
   check?(settings: S): void;
   /** The version the base is at now. */
   tip(settings: S, signal?: AbortSignal): Promise<string>;
-  /** Makes a workspace in a folder that is not there yet. */
+  /** Makes a workspace in an empty folder. Keeps the folder when it fails. */
   make(making: Making<S>): Promise<void>;
   /** Undefined when nothing is there. Changes nothing. */
   look(path: string, branch: string): Promise<Found | undefined>;
@@ -513,55 +511,40 @@ export async function withFolder<T>(
   }
 }
 
-/** This machine's own random id, made when it is first asked for. */
-export async function machineId(): Promise<string> {
-  const file = `${await requireOwnFolder()}/workspaces/machine-id`;
-  const read = async () => {
-    try {
-      return await Deno.readTextFile(file);
-    } catch (error) {
-      if (isMissing(error)) return undefined;
-      throw error;
-    }
-  };
-  const id = await read() ?? await withFolder(async (dir) => {
-    const made = `${dir}/machine-id`;
-    {
-      using one = await Deno.open(made, { createNew: true, write: true });
-      await one.write(new TextEncoder().encode(crypto.randomUUID()));
-      await one.syncData();
-    }
-    try {
-      // In place whole, and never over the id that another run made.
-      await Deno.link(made, file);
-    } catch (error) {
-      if (!(error instanceof Deno.errors.AlreadyExists)) throw error;
-    }
-    return await read();
-  });
-  if (z.uuid().safeParse(id).success) return id!;
-  throw new FactoryError(
-    "data_invalid",
-    `"${file}" does not hold this machine's id. Delete it, and a new one is made`,
-  );
-}
-
 /** Folders beside the workspace that only an unfinished run leaves. */
 const besides = (path: string) => ({
   making: `${path}.making-`,
   removing: `${path}.removing-`,
 });
 
-/** Whether tidy found nothing unsaved in it here, and was then cut off. */
-async function wasMovedAside(path: string, id: string): Promise<boolean> {
-  try {
-    await Deno.lstat(besides(path).removing + id);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) return false;
-    throw error;
+/**
+ * The folders of one workspace beside these paths, from a run that was cut off.
+ * One is made before swamp hears of it, and removed after, so it says whether
+ * the workspace is here, whatever this machine is called or shares. Neither
+ * holds anything unsaved: no worker ever had the first, and tidy looked through
+ * the second.
+ */
+async function asidesOf(
+  paths: readonly string[],
+  id: string,
+): Promise<string[]> {
+  const found: string[] = [];
+  for (const path of new Set(paths)) {
+    for (const start of Object.values(besides(path))) {
+      try {
+        await Deno.lstat(start + id);
+        found.push(start + id);
+      } catch (error) {
+        if (!isMissing(error)) throw error;
+      }
+    }
   }
+  return found;
 }
+
+/** Whether tidy found nothing unsaved in it here, and was then cut off. */
+const wasMovedAside = async (paths: readonly string[], id: string) =>
+  (await asidesOf(paths, id)).some((one) => one.endsWith(`.removing-${id}`));
 
 async function removeLeftovers(path: string): Promise<void> {
   const at = path.lastIndexOf("/");
@@ -811,7 +794,6 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         await write({
           id: mark.id,
           host: Deno.hostname(),
-          machine: await machineId(),
           path,
           state: "ready",
         }),
@@ -835,7 +817,8 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         abandoned: { ...attributionFrom(context), at: now() },
       });
     } else if (
-      place?.state === "ready" && !await wasMovedAside(path, place.id) &&
+      place?.state === "ready" &&
+      !await wasMovedAside([path, place.path], place.id) &&
       !await isSafe(place, save, lease, commitOf(item), context)
     ) {
       throw elsewhere(place, "it may hold work that was not saved");
@@ -863,6 +846,12 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         await remove(path);
       }
       await removeLeftovers(path);
+      if (place) {
+        // The lease may have named another folder then.
+        for (const one of await asidesOf([place.path], place.id)) {
+          await remove(one);
+        }
+      }
       await keepOrigin();
       const id = crypto.randomUUID();
       const made: Mark = {
@@ -871,17 +860,11 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         ...(place ? { after: place.id } : {}),
         origin,
       };
-      const about = {
-        id,
-        host: Deno.hostname(),
-        machine: await machineId(),
-        path,
-      };
-      await write({ ...about, state: "making" });
+      const about = { id, host: Deno.hostname(), path };
       const aside = besides(path).making + id;
-      await Deno.mkdir(path.slice(0, path.lastIndexOf("/")) || "/", {
-        recursive: true,
-      });
+      // Before the record: whoever reads that can tell where it was made.
+      await Deno.mkdir(aside, { recursive: true });
+      await write({ ...about, state: "making" });
       await filler.make({
         settings,
         path: aside,
@@ -1120,17 +1103,13 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
     const write = (changes: Partial<Place>) =>
       context.writeResource("place", "place-main", { ...place, ...changes });
     const { id } = place;
-    const isMadeHere = async () =>
-      place.machine !== undefined && place.machine === await machineId();
     const leased = placeOf(last?.workspace?.path ?? place.path, context);
     // The lease may name another folder by now than the one it was made in.
     const paths = [...new Set([place.path, leased])];
     const removeAllLeftovers = async () => {
+      // By name: beside an earlier folder may be what is somebody else's.
+      for (const one of await asidesOf(paths, id)) await remove(one);
       await removeLeftovers(leased);
-      // On another machine, that path may be somebody else's.
-      if (paths.length > 1 && await isMadeHere()) {
-        await removeLeftovers(place.path);
-      }
     };
     if (["removed", "abandoned"].includes(place.state)) {
       return await removeAllLeftovers();
@@ -1152,17 +1131,10 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
         return;
       }
       // Cut off after it was moved aside, or before it was put in its place.
-      const aside = await Promise.all(
-        paths.map((one) => wasMovedAside(one, id)),
-      );
-      const isHere = aside.includes(true) ||
-        place.state !== "ready" && await isMadeHere();
-      if (!isHere) throw elsewhere(place, "it is still there");
-      await write({ state: "removed" });
-      // Where it was moved aside it was here, whoever made it.
-      for (const [i, one] of paths.entries()) {
-        if (aside[i]) await removeLeftovers(one);
+      if ((await asidesOf(paths, id)).length === 0) {
+        throw elsewhere(place, "it is still there");
       }
+      await write({ state: "removed" });
       return await removeAllLeftovers();
     }
     if (abandon !== undefined) {
@@ -1186,7 +1158,6 @@ export function workspaceMethods<S extends CommonSettings>(filler: Filler<S>) {
     // also when swamp loses what a killed run saved.
     await Deno.rename(path, besides(path).removing + id);
     await write({ state: "removed" });
-    await removeLeftovers(path);
     await removeAllLeftovers();
   }
 

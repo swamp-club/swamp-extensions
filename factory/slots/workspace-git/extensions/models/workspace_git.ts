@@ -26,11 +26,16 @@ const workspace = workspaceMethods(clones);
 /** An item's own clone, on whatever machine works on it. */
 export const model = {
   type: "@swamp/factory/workspace-git",
-  version: "2026.12.26.1",
+  version: "2026.12.27.1",
   upgrades: [{
     toVersion: "2026.12.26.1",
     description:
       "Settings stay as they are. A clone that a cut-off prepare or tidy of the first release left is not known to be on this machine, so tidy refuses until a person gives it up with abandon",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.27.1",
+    description:
+      "Settings stay as they are. Where a prepare of an earlier release failed or was cut off and left no folder, tidy refuses until the next prepare, or until a person gives that clone up with abandon",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
