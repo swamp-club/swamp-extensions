@@ -36,8 +36,10 @@ export interface CheckerCase {
   readonly skip: CheckerSetUp;
   /** It cannot do its job: no such command, no usable answer. */
   readonly error: CheckerSetUp;
-  /** Passes, but commits to the repository in `dir` while it works. */
-  readonly moves: (dir: string) => CheckerSetUp;
+  /** Passes, but changes `tracked.txt` in the folder it works in. */
+  readonly moves: CheckerSetUp;
+  /** Passes if `tracked.txt` there says "one" and there is no `extra.txt`. */
+  readonly looks: CheckerSetUp;
   /** Fails, by its settings alone: other settings than those of `pass`. */
   readonly swapped: CheckerSetUp;
   /** It cannot check on a remote worker, and must say so with an error. */
@@ -71,6 +73,39 @@ export async function newRepository(dir: string): Promise<string> {
   await gitIn(dir, "commit", "--quiet", "--no-gpg-sign", "-m", "one");
   return await gitIn(dir, "rev-parse", "HEAD");
 }
+
+/** Changes that git does not report, and how to undo each. */
+const HIDDEN: readonly (readonly [
+  string,
+  (dir: string) => Promise<unknown>,
+  (dir: string) => Promise<unknown>,
+])[] = [
+  ...["assume-unchanged", "skip-worktree"].map((flag) =>
+    [
+      `a changed file marked ${flag}`,
+      async (dir: string) => {
+        await gitIn(dir, "update-index", `--${flag}`, "tracked.txt");
+        await Deno.writeTextFile(`${dir}/tracked.txt`, "two\n");
+      },
+      async (dir: string) => {
+        await Deno.writeTextFile(`${dir}/tracked.txt`, "one\n");
+        await gitIn(dir, "update-index", `--no-${flag}`, "tracked.txt");
+      },
+    ] as const
+  ),
+  [
+    "a new file that .git/info/exclude names",
+    async (dir) => {
+      await Deno.mkdir(`${dir}/.git/info`, { recursive: true });
+      await Deno.writeTextFile(`${dir}/.git/info/exclude`, "extra.txt\n");
+      await Deno.writeTextFile(`${dir}/extra.txt`, "");
+    },
+    async (dir) => {
+      await Deno.remove(`${dir}/extra.txt`);
+      await Deno.remove(`${dir}/.git/info/exclude`);
+    },
+  ],
+];
 
 async function sha256(text: string): Promise<string> {
   const hash = await crypto.subtle.digest(
@@ -319,15 +354,33 @@ async function assertIn(
     await run(checker.pass, "commit", head.slice(0, 12)),
     "commit: a shortened digest",
   );
-  await Deno.writeTextFile(`${repoDir}/tracked.txt`, "two\n");
+  // Either is right: to look at the commit's own files, or to refuse. Whatever
+  // else is in the working directory, git may not say so.
+  for (const [name, hide, show] of HIDDEN) {
+    await hide(repoDir);
+    assertEquals(
+      await gitIn(repoDir, "status", "--porcelain"),
+      "",
+      `the suite's own ${name} is not hidden`,
+    );
+    const { verdict } = await run(checker.looks, "commit", head);
+    assert(
+      verdict === "pass" || verdict === "error",
+      `commit: it must look at the commit's files, not at ${name}`,
+    );
+    await show(repoDir);
+  }
   requireError(
-    await run(checker.pass, "commit", head),
-    "commit: a changed file",
-  );
-  await Deno.writeTextFile(`${repoDir}/tracked.txt`, "one\n");
-  requireError(
-    await run(checker.moves(repoDir), "commit", head),
+    await run(checker.moves, "commit", head),
     "commit: one that moves during the check",
+  );
+  assertEquals(
+    [
+      await Deno.readTextFile(`${repoDir}/tracked.txt`),
+      await gitIn(repoDir, "status", "--porcelain"),
+    ],
+    ["one\n", ""],
+    "commit: a check must leave the working directory as it was",
   );
 
   // expected: a file that must be the item's current version is that version.

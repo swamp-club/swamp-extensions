@@ -70,7 +70,9 @@ async function setUp(repo: Repo) {
   await lens("conformance", "Does the commit do what plan.md says?", "agent");
   await repo.create(COMMAND, `${ITEM}-tests`, {
     verifier: "tests",
-    command: ["test", "-f", "feature.txt"],
+    // What setup makes is in the copy that the command runs in, and only there.
+    setup: ["touch", "installed"],
+    command: ["test", "-f", "feature.txt", "-a", "-f", "installed"],
     workingDir: work,
   });
   await repo.run(ITEM, "open", { title: "Add the feature" });

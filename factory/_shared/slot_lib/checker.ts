@@ -41,7 +41,8 @@ import {
   type Subject,
   subjectKey,
 } from "../lib/subject.ts";
-import { digestFiles, type FileDigest, requireCommit } from "./binding.ts";
+import { digestFiles, type FileDigest } from "./binding.ts";
+import { CommitCopy } from "./commit_copy.ts";
 
 /** The most findings one answer keeps: every note and `show` reads them. */
 export const MAX_FINDINGS = 200;
@@ -57,7 +58,7 @@ export const CheckerSettings = {
     "Where the work under review is. The swamp repository without it; a remote worker has none, so it needs an absolute path",
   ),
   bind: z.enum(["git", "none"]).default("none").describe(
-    "git: the working directory must be at the subject's digest. Always so for a commit",
+    "git: check a fresh copy of the commit that the subject's digest names. Always so for a commit",
   ),
   expectedFiles: z.record(
     z.string().regex(/^[a-z][a-z0-9_]*$/, "a kind of subject, such as plan"),
@@ -99,7 +100,7 @@ export const RunSchema = z.object({
   reason: z.string().optional(),
   findings: z.array(CheckFindingSchema),
   by: BySchema,
-  /** Whether the working directory was shown to hold the subject. */
+  /** Whether it checked a copy of the commit that the subject names. */
   bound: z.boolean(),
   /** Files git does not track, which a commit says nothing about. */
   untracked: z.number().int().optional(),
@@ -143,6 +144,14 @@ interface CommonSettings {
   readonly expectedFiles?: Readonly<Record<string, string>>;
 }
 
+/** What a check is told about where it works. */
+export interface Place {
+  /** A copy of the commit, made for this check, and not the live folder. */
+  readonly isCopy: boolean;
+  /** Where to read each file that the settings name. */
+  readonly files: ReadonlyMap<string, string>;
+}
+
 /** One check, by the settings in force. */
 export interface Check {
   /** What kind of thing the checker is, and its version. */
@@ -153,7 +162,9 @@ export interface Check {
   readonly severities?: readonly string[];
   /** Why it cannot check away from the swamp repository, when it cannot. */
   readonly onlyAtRepository?: string;
-  work(workingDir: string): Promise<Answer>;
+  /** Brings what git does not track into a fresh copy, before the work. */
+  setup?(workingDir: string): Promise<void>;
+  work(workingDir: string, place: Place): Promise<Answer>;
 }
 
 function messageOf(error: unknown): string {
@@ -272,46 +283,80 @@ export async function requireExpected(
   }));
 }
 
-/** Does the work, with the subject held still around it. */
+/**
+ * Does the work, with the subject held still around it. A commit is checked in a
+ * fresh copy: in a folder that others work in, git does not report every file
+ * that is not the commit's.
+ */
 async function perform(
   context: ItemContext & RecordsContext,
   check: Check,
   { bind, expectedFiles = {} }: CommonSettings,
   subject: Subject,
-  dir: string,
+  live: string,
 ): Promise<Omit<Run, "subject" | "evidence">> {
-  const bound = subject.kind === "commit" || bind === "git";
   const expected = new Set(Object.values(expectedFiles));
   const others = (check.files ?? []).filter((path) => !expected.has(path));
-  const look = async () => ({
-    state: bound ? await requireCommit(dir, subject.digest) : undefined,
-    files: [
-      ...await requireExpected(context, subject.id, dir, expectedFiles),
-      ...await digestFiles(dir, others),
-    ],
-  });
-  const before = await look();
-  const answer = await check.work(dir);
-  const after = await look();
-  const moved = before.files.find((file, i) =>
-    file.sha256 !== after.files[i].sha256
-  );
-  if (moved) throw new Error(`"${moved.path}" changed during the check`);
-  const { reason, findings } = bounded(answer, check.severities ?? []);
-  return {
-    verdict: answer.verdict,
-    ...(reason ? { reason: shortened(reason) } : {}),
-    findings,
-    by: {
-      ...check.by,
-      id: "",
-      ...(answer.model ? { model: answer.model } : {}),
-    },
-    bound,
-    ...(after.state ? { untracked: after.state.untracked } : {}),
-    ...(after.files.length > 0 ? { files: after.files } : {}),
-    ...(answer.details ? { details: answer.details } : {}),
-  };
+  // Before a copy is made, since most refusals come from here.
+  await requireExpected(context, subject.id, live, expectedFiles);
+  const bound = subject.kind === "commit" || bind === "git";
+  const copy = bound ? await CommitCopy.make(live, subject.digest) : undefined;
+  try {
+    const dir = copy?.dir ?? live;
+    const from = (path: string) =>
+      path.startsWith("/") ? path : `${live}/${path}`;
+    const files = new Map<string, string>(
+      copy
+        ? [
+          ...[...expected].map((path) => [path, from(path)] as const),
+          ...await Promise.all(
+            others.map(async (path) =>
+              [path, await copy.at(from(path))] as const
+            ),
+          ),
+        ]
+        : [...expected, ...others].map((path) => [path, path]),
+    );
+    if (copy && check.setup) await check.setup(dir);
+    const look = async () => [
+      ...await requireExpected(context, subject.id, live, expectedFiles),
+      ...await Promise.all(others.map(async (path) => {
+        const [{ sha256 }] = await digestFiles(dir, [files.get(path)!])
+          .catch((error) => {
+            if (!copy || !(error instanceof Deno.errors.NotFound)) throw error;
+            throw new Error(
+              `"${path}" is not there. In a check of a commit, a file in the repository must be in the commit`,
+            );
+          });
+        return { path, sha256 };
+      })),
+    ];
+    // Without setup, the copy is as git just made it.
+    if (check.setup) await copy?.requireUnchanged();
+    const before = await look();
+    const answer = await check.work(dir, { isCopy: bound, files });
+    const state = await copy?.requireUnchanged();
+    const after = await look();
+    const moved = before.find((file, i) => file.sha256 !== after[i].sha256);
+    if (moved) throw new Error(`"${moved.path}" changed during the check`);
+    const { reason, findings } = bounded(answer, check.severities ?? []);
+    return {
+      verdict: answer.verdict,
+      ...(reason ? { reason: shortened(reason) } : {}),
+      findings,
+      by: {
+        ...check.by,
+        id: "",
+        ...(answer.model ? { model: answer.model } : {}),
+      },
+      bound,
+      ...(state ? { untracked: state.untracked } : {}),
+      ...(after.length > 0 ? { files: after } : {}),
+      ...(answer.details ? { details: answer.details } : {}),
+    };
+  } finally {
+    await copy?.remove();
+  }
 }
 
 /**

@@ -63,7 +63,13 @@ const RUNNER_FILES: Readonly<Record<string, readonly string[]>> = {
 
 /** The files each slot's fillers get; `slots/<slot>-<name>` fills `<slot>`. */
 const SLOT_FILES: Readonly<Record<string, readonly string[]>> = {
-  checker: ["binding.ts", "checker.ts", "git_view.ts", "own_folder.ts"],
+  checker: [
+    "binding.ts",
+    "checker.ts",
+    "commit_copy.ts",
+    "git_view.ts",
+    "own_folder.ts",
+  ],
   decider: ["decider.ts"],
   output: ["expressions.ts", "output.ts"],
   source: ["expressions.ts", "source.ts"],

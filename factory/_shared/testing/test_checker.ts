@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
-import { requireCommit } from "../slot_lib/binding.ts";
+import { CommitCopy } from "../slot_lib/commit_copy.ts";
 import {
   type Answer,
   type CheckerContext,
@@ -43,6 +43,8 @@ export type Flaw =
   | "does not say by which settings"
   | "checks the wrong commit"
   | "misses a commit that moves"
+  | "checks the live folder"
+  | "changes the live folder"
   | "records evidence first"
   | "proves a refused answer"
   | "calls an error evidence"
@@ -57,7 +59,7 @@ export type Flaw =
 
 const Settings = z.object({
   ...CheckerSettings,
-  answer: z.enum(["pass", "fail", "skipped", "error", "move"]),
+  answer: z.enum(["pass", "fail", "skipped", "error", "move", "look"]),
 });
 type Settings = z.infer<typeof Settings>;
 
@@ -75,6 +77,15 @@ async function work(settings: Settings, dir: string): Promise<Answer> {
     case "move":
       await Deno.writeTextFile(`${dir}/tracked.txt`, "moved\n");
       return { verdict: "pass" };
+    case "look": {
+      const text = await Deno.readTextFile(`${dir}/tracked.txt`);
+      const extra = await Deno.stat(`${dir}/extra.txt`)
+        .then(() => true, () => false);
+      return text === "one\n" && !extra ? { verdict: "pass" } : {
+        verdict: "fail",
+        findings: [{ severity: "high", title: "Not the commit's files" }],
+      };
+    }
     case "pass":
       return { verdict: "pass" };
   }
@@ -103,9 +114,6 @@ async function rough(
     if (
       flaw !== "checks an empty folder" && !workingDir?.startsWith("/")
     ) await Deno.stat(`${repoDir}/.swamp.yaml`);
-    if (kind === "commit" && flaw !== "checks the wrong commit") {
-      await requireCommit(dir, digest);
-    }
     if (flaw !== "judges a changed file") {
       await requireExpected(
         flaw === "needs its answers in full"
@@ -118,15 +126,31 @@ async function rough(
     }
   };
   let answer: Answer;
+  let copy: CommitCopy | undefined;
   try {
     await bind();
-    answer = await work(settings, dir);
-    if (flaw !== "misses a commit that moves") await bind();
+    if (kind === "commit" && flaw !== "checks the wrong commit") {
+      copy = await CommitCopy.make(dir, digest);
+    }
+    const at = flaw === "checks the live folder" ? dir : copy?.dir ?? dir;
+    answer = await work(settings, at);
+    if (flaw === "checks the live folder" && settings.answer === "move") {
+      await Deno.writeTextFile(`${dir}/tracked.txt`, "one\n");
+      throw new Error("It moved");
+    }
+    if (flaw === "changes the live folder" && settings.answer === "move") {
+      await Deno.writeTextFile(`${dir}/left`, "");
+    }
+    if (flaw !== "misses a commit that moves") {
+      await copy?.requireUnchanged();
+      await bind();
+    }
   } catch (error) {
     answer = flaw === "passes on error"
       ? { verdict: "pass" }
       : { verdict: "error", reason: (error as Error).message };
   }
+  await copy?.remove();
   if (flaw === "names findings anew") {
     answer = {
       ...answer,

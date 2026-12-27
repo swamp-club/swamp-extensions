@@ -29,7 +29,7 @@ export interface FakeRun {
   /** Has the runner take the argument, and not say that it did as asked. */
   readonly withoutSandbox?: boolean;
   /** Something that happens while the agent works. */
-  readonly meanwhile?: () => Promise<void>;
+  readonly meanwhile?: (workingDir: string) => Promise<unknown>;
 }
 
 /**
@@ -46,8 +46,10 @@ export function fakeRunner(
     const { model = "runner-default", sandbox } = RunArgsSchema.strict()
       .parse(args);
     seen.push(args);
-    await run.meanwhile?.();
-    const { output = "" } = run;
+    await run.meanwhile?.(String(args.workingDir));
+    const output = typeof run.output === "function"
+      ? await run.output(String(args.workingDir))
+      : run.output ?? "";
     return [{
       name: `run-${crypto.randomUUID()}`,
       modelType: "@swamp/agent-runner",

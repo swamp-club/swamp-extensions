@@ -14,11 +14,16 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals } from "@std/assert";
-import { assertCheckerConformance } from "../../../../_shared/testing/checker_conformance.ts";
+import {
+  assertCheckerConformance,
+  gitIn,
+  newRepository,
+} from "../../../../_shared/testing/checker_conformance.ts";
 import {
   CheckerHost,
   type CheckerHostOptions,
 } from "../../../../_shared/testing/checker_host.ts";
+import { digestFiles } from "./_lib/factory_slot/binding.ts";
 import { runCommand } from "./_lib/run_command.ts";
 import { model } from "./checker_command.ts";
 
@@ -60,7 +65,8 @@ Deno.test("checker-command: passes checker@1", async () => {
     swapped: command("exit 1"),
     skip: command("exit 3"),
     error: { settings: { verifier: "tests", command: ["no-such-command"] } },
-    moves: () => command("echo moved > tracked.txt"),
+    moves: command("echo moved > tracked.txt"),
+    looks: command('[ "$(cat tracked.txt)" = one ] && [ ! -e extra.txt ]'),
   });
 });
 
@@ -230,4 +236,132 @@ Deno.test("runCommand: a cancelled run kills the command", async () => {
   }).then(() => "ended", (error) => error.message);
   setTimeout(() => abort.abort(), 50);
   assertEquals(await running, '"sleep" was cancelled');
+});
+
+/** Runs the checker on a commit that has only `check.sh` and `tracked.txt`. */
+async function runOnCommit(
+  settings: Record<string, unknown>,
+  prepare: (workspace: string) => Promise<unknown> = () => Promise.resolve(),
+) {
+  const repoDir = await Deno.realPath(await Deno.makeTempDir());
+  try {
+    await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
+    await Deno.writeTextFile(`${repoDir}/.gitignore`, "installed\n");
+    const head = await newRepository(repoDir);
+    await prepare(repoDir);
+    const host = new CheckerHost({
+      model: model as unknown as CheckerHostOptions["model"],
+      verifier: "tests",
+      repoDir,
+      settings: { verifier: "tests", ...settings },
+    });
+    await host.check(await host.item.advance("commit", head));
+    const run = host.lastRun as {
+      verdict: string;
+      reason?: string;
+      untracked?: number;
+    };
+    const status = await gitIn(repoDir, "status", "--porcelain");
+    return { ...run, status };
+  } finally {
+    await Deno.remove(repoDir, { recursive: true });
+  }
+}
+
+Deno.test("checker-command: setup brings what git does not track into the copy", async () => {
+  const command = sh("[ -e installed ]");
+  // What is installed in the workspace is not what the commit asks for.
+  const install = (dir: string) => Deno.writeTextFile(`${dir}/installed`, "");
+  assertEquals((await runOnCommit({ command }, install)).verdict, "fail");
+  const ready = await runOnCommit({ command, setup: sh("echo > installed") });
+  assertEquals([ready.verdict, ready.untracked, ready.status], ["pass", 0, ""]);
+});
+
+Deno.test("checker-command: a setup that fails, or changes the commit, is an error", async () => {
+  const command = sh("exit 0");
+  for (
+    const [settings, reason] of [
+      [
+        { setup: sh("echo no network; exit 4") },
+        "exit code 4, so the command was not started: no network",
+      ],
+      [{ setup: ["no-such-program"] }, "could not be started"],
+      [{ setup: sh("echo > tracked.txt") }, '"tracked.txt"'],
+      [{ setup: ["sleep", "20"], timeout: 0.5 }, "longer than 0.5 seconds"],
+      [
+        { command: ["sleep", "20"], setup: sh("exit 0"), timeout: 1 },
+        "longer than 1 seconds",
+      ],
+      [{ command: sh("no-such-program") }, "Have setup bring the rest"],
+    ] as const
+  ) {
+    const run = await runOnCommit({ command, ...settings });
+    assertEquals(run.verdict, "error");
+    assert(run.reason?.includes(reason), run.reason);
+  }
+});
+
+Deno.test("checker-command: setup does not run where others work", async () => {
+  const { verdict } = await run({
+    command: sh("[ ! -e installed ]"),
+    setup: sh("echo > installed"),
+  });
+  assertEquals(verdict, "pass");
+});
+
+Deno.test("checker-command: only an argument that is exactly an expected file is named in full", async () => {
+  const top = await Deno.realPath(await Deno.makeTempDir());
+  try {
+    const repoDir = `${top}/repo`;
+    await Deno.mkdir(repoDir);
+    await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
+    await Deno.writeTextFile(`${top}/plan.md`, "one\n");
+    const head = await newRepository(repoDir);
+    const plan = "../plan.md";
+    const [{ sha256 }] = await digestFiles(top, ["plan.md"]);
+    const ran = async (kind: "plan" | "commit", ...args: string[]) => {
+      const command = ["printf", "%s\\n", ...args];
+      const host = new CheckerHost({
+        model: model as unknown as CheckerHostOptions["model"],
+        verifier: "tests",
+        repoDir,
+        settings: {
+          verifier: "tests",
+          command,
+          passCodes: [9],
+          expectedFiles: { plan },
+        },
+      });
+      let subject = await host.item.advance("plan", `sha256:${sha256}`);
+      if (kind === "commit") subject = await host.item.advance(kind, head);
+      await host.check(subject);
+      // It fails on purpose, since only then is its output kept.
+      const { findings: [{ detail }], details } = host.lastRun as {
+        findings: { detail: string }[];
+        details: { command?: string[] };
+      };
+      return { args: detail.split("\n"), command: details.command };
+    };
+    const full = `${repoDir}/../plan.md`;
+    assertEquals(await ran("commit", "a", plan), {
+      args: ["a", full],
+      command: ["printf", "%s\\n", "a", full],
+    });
+    const others = [
+      `--plan=${plan}`,
+      `${plan}x`,
+      "./../plan.md",
+      "../Plan.md",
+      "plan.md",
+      `cat ${plan}`,
+    ];
+    assertEquals(await ran("commit", ...others), {
+      args: others,
+      command: undefined,
+    });
+    // Without a copy the path still leads there, so it stays as it is.
+    assertEquals(await ran("plan", plan), { args: [plan], command: undefined });
+  } finally {
+    await Deno.remove(top, { recursive: true });
+  }
 });

@@ -15,7 +15,10 @@
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import fc from "fast-check";
-import { repositoryIn } from "../../../../../_shared/testing/git_dangers.ts";
+import {
+  repositoryIn,
+  trap,
+} from "../../../../../_shared/testing/git_dangers.ts";
 import { Checkout } from "./checkout.ts";
 import { git } from "./git.ts";
 
@@ -183,4 +186,104 @@ Deno.test("snapshot: a folder that became a link to itself is gone, and refused"
       );
       await assertRejects(() => checkout.requireAllowed(head, tree, ["**"]));
     }
+  }));
+
+Deno.test("snapshot: a folder or file whose name changed case is as git add --all has it", () =>
+  withFolder(async (top) => {
+    const write = async (path: string, text: string) => {
+      await Deno.mkdir(path.replace(/\/[^/]*$/, ""), { recursive: true });
+      await Deno.writeTextFile(path, text);
+    };
+    const rename =
+      (from: string, to: string, also?: string) => async (dir: string) => {
+        await Deno.rename(`${dir}/${from}`, `${dir}/${to}`);
+        if (also) await write(`${dir}/${also}`, "new\n");
+      };
+    const cases: [
+      name: string,
+      tracked: string,
+      change: (dir: string) => Promise<void>,
+      /** What it changed, where the disk ignores case; nothing if refused. */
+      changed?: string[],
+    ][] = [
+      // What fast-check found: seed -1015733889, after 41 trees.
+      ["made anew under both names", "a/a", async (dir) => {
+        await Deno.remove(`${dir}/a`, { recursive: true });
+        await write(`${dir}/A/sp ace/a`, "new\n");
+        await write(`${dir}/a/a`, "one\n");
+      }, ["a/sp ace/a"]],
+      ["a folder", "a/a", rename("a", "A")],
+      ["a folder, and a new file", "a/a", rename("a", "A", "A/new"), ["a/new"]],
+      ["a nested one", "x/a/f", rename("x/a", "x/A", "x/A/new"), ["x/a/new"]],
+      ["the top one", "X/b/f", rename("X", "x", "x/c/new"), ["X/c/new"]],
+      ["a file", "a", rename("a", "A")],
+      ["a file, and its text", "a", rename("a", "A", "A"), ["a"]],
+      ["only new files", "a/a", async (dir) => {
+        await Deno.remove(`${dir}/a`, { recursive: true });
+        await write(`${dir}/A/new`, "new\n");
+      }],
+    ];
+    await Deno.writeTextFile(`${top}/case`, "");
+    const ignoresCase = await Deno.stat(`${top}/CASE`)
+      .then(() => true, () => false);
+    for (const [i, [name, tracked, change, changed]] of cases.entries()) {
+      const ws = `${top}/${i}`;
+      await write(`${ws}/${tracked}`, "one\n");
+      const head = await repositoryIn(ws);
+      const checkout = await Checkout.open(ws, top);
+      const work = `${top}/work${i}`;
+      await checkout.repository.clone(head, work);
+      await change(work);
+      const tree = await checkout.snapshot(work, `${work}.index`, head);
+      const plain = async (...args: string[]) =>
+        (await git(args, {
+          cwd: work,
+          env: {
+            GIT_DIR: `${ws}/.git`,
+            GIT_WORK_TREE: work,
+            GIT_INDEX_FILE: `${work}.git-index`,
+          },
+        })).out;
+      await plain("read-tree", head);
+      await plain("add", "--all");
+      const theirs = (await plain("write-tree")).trim();
+      assertEquals(
+        await plain("ls-tree", "-r", tree),
+        await plain("ls-tree", "-r", theirs),
+        name,
+      );
+      if (!ignoresCase) continue;
+      const allowed = checkout.requireAllowed(head, tree, ["**"]);
+      if (!changed) await assertRejects(() => allowed);
+      else assertEquals((await allowed).map(({ path }) => path), changed, name);
+    }
+  }));
+
+Deno.test("snapshot: a submodule at another commit changes, and git runs nothing in it", () =>
+  withFolder(async (top) => {
+    const ws = `${top}/ws`;
+    await repositoryIn(`${ws}/sub`);
+    const head = await repositoryIn(ws);
+    const checkout = await Checkout.open(ws, top);
+    const work = `${top}/work`;
+    await checkout.repository.clone(head, work);
+    await Deno.remove(`${work}/sub`);
+    await Deno.writeTextFile(`${work}/new`, "");
+    await repositoryIn(`${work}/sub`);
+    await git(
+      [
+        ...["-c", "user.name=t", "-c", "user.email=t@invalid", "commit"],
+        ...["--quiet", "--allow-empty", "-m", "two"],
+      ],
+      { cwd: `${work}/sub` },
+    );
+    const { program, sprung } = await trap(top);
+    await git(["config", "core.fsmonitor", program], { cwd: `${work}/sub` });
+    await Deno.writeTextFile(`${work}/sub/tracked.txt`, "two\n");
+    const tree = await checkout.snapshot(work, `${top}/index`, head);
+    assertEquals(
+      (await checkout.changes(head, tree)).map(({ path }) => path),
+      ["new", "sub"],
+    );
+    assertEquals(await sprung(), false);
   }));

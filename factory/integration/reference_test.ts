@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { join } from "@std/path";
 import { assertProcessConformance } from "../_shared/testing/process_conformance.ts";
 import { gitIn } from "../_shared/testing/checker_conformance.ts";
 import { extension, workingStates } from "./reference/process.ts";
@@ -39,9 +40,11 @@ Deno.test("the scratch factory takes an item from a plan to done", async () => {
     await verify("plan", "review");
     await repo.run(ITEM, "scratch_planned");
 
-    // Verify: the tests fail, pass, and must be about this very commit.
+    // Verify: the tests fail, pass, and are about this very commit, whatever
+    // the folder holds. What they look for is there, and nobody committed it.
     await repo.advance(ITEM, "commit", await commit("other.txt"));
     await repo.run(ITEM, "scratch_built");
+    await Deno.writeTextFile(join(work, "feature.txt"), "");
     assertEquals(await verify("commit", "tests"), { tests: "fail" });
     await shut("scratch_verified", NO_TESTS);
     await repo.run(ITEM, "scratch_rework");
@@ -50,10 +53,8 @@ Deno.test("the scratch factory takes an item from a plan to done", async () => {
     await repo.advance(ITEM, "commit", head);
     await repo.run(ITEM, "scratch_built");
     await gitIn(work, "checkout", "--quiet", old);
-    assertEquals(await verify("commit", "tests"), { tests: "error" });
-    await shut("scratch_verified", NO_TESTS);
-    await gitIn(work, "checkout", "--quiet", head);
     assertEquals(await verify("commit", "tests"), { tests: "pass" });
+    await gitIn(work, "checkout", "--quiet", head);
     await repo.run(ITEM, "scratch_verified");
 
     // Conformance judges the same commit, without running the tests again.

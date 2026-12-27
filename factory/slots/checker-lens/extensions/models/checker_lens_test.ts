@@ -105,11 +105,17 @@ Deno.test("checker-lens: passes checker@1", async () => {
       output: { ...PASS, verdict: "skipped", reason: "no queries here" },
     }),
     error: setUp({ output: "I think it looks fine!" }),
-    moves: (dir) =>
-      setUp({
-        output: PASS,
-        meanwhile: () => Deno.writeTextFile(`${dir}/tracked.txt`, "moved"),
-      }),
+    moves: setUp({
+      output: PASS,
+      meanwhile: (dir) => Deno.writeTextFile(`${dir}/tracked.txt`, "moved"),
+    }),
+    looks: setUp({
+      output: async (dir: string) => {
+        const names = [...Deno.readDirSync(dir)].map(({ name }) => name);
+        const text = await Deno.readTextFile(`${dir}/tracked.txt`);
+        return text === "one\n" && !names.includes("extra.txt") ? PASS : FAIL;
+      },
+    }),
     aiModel: "runner-default",
     refusesRemote: true,
   });
@@ -575,4 +581,57 @@ Deno.test("checker-lens: a key is not kept in its settings", () => {
   });
   assertEquals(success, false);
   assertMatch(JSON.stringify(error?.issues), /apiKeyEnvVar/);
+});
+
+Deno.test("checker-lens: the agent works in a copy, and is told where each file is", async () => {
+  const top = await Deno.realPath(await Deno.makeTempDir());
+  try {
+    const repoDir = `${top}/repo`;
+    await Deno.mkdir(repoDir);
+    await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
+    await Deno.writeTextFile(`${top}/plan.md`, "The plan");
+    await Deno.writeTextFile(`${top}/rules.md`, "The rules");
+    const head = await newRepository(repoDir);
+    await Deno.writeTextFile(`${repoDir}/tracked.txt`, "two\n");
+    const seen: Record<string, unknown>[] = [];
+    let read = "";
+    const host = new CheckerHost({
+      model: lens,
+      verifier: "security",
+      repoDir,
+      settings: {
+        ...SETTINGS,
+        files: ["tracked.txt", "../rules.md"],
+        expectedFiles: { plan: "../plan.md" },
+      },
+      behaviors: {
+        reviewer: fakeRunner({
+          output: async (dir: string) => {
+            read = await Deno.readTextFile(`${dir}/tracked.txt`);
+            return PASS;
+          },
+        }, seen),
+      },
+    });
+    const [{ sha256 }] = await digestFiles(top, ["plan.md"]);
+    await host.item.advance("plan", `sha256:${sha256}`);
+    await host.check(await host.item.advance("commit", head));
+    const { verdict, reason } = host.lastRun as {
+      verdict: string;
+      reason?: string;
+    };
+    assertEquals([verdict, reason, read], ["pass", undefined, "one\n"]);
+    const { workingDir, prompt } = seen[0] as Record<string, string>;
+    assert(workingDir !== repoDir);
+    const named = prompt.match(/^- \/.*$/gm)?.map((line) => line.slice(2));
+    assertEquals(named, [
+      `${workingDir}/tracked.txt`,
+      `${repoDir}/../rules.md`,
+      `${repoDir}/../plan.md`,
+    ]);
+    // It is gone as soon as the review is over.
+    await assertRejects(() => Deno.stat(workingDir), Deno.errors.NotFound);
+  } finally {
+    await Deno.remove(top, { recursive: true });
+  }
 });

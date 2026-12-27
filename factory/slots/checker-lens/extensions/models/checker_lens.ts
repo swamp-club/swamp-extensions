@@ -27,7 +27,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.26.3";
+const VERSION = "2026.12.26.4";
 
 const SettingsSchema = z.object({
   ...CheckerSettings,
@@ -243,14 +243,18 @@ function answerSchema(severities: readonly string[]) {
   }).strict();
 }
 
-function promptFor(settings: Settings, subject: string): string {
+function promptFor(
+  settings: Settings,
+  subject: string,
+  places: ReadonlyMap<string, string>,
+): string {
   const paths = new Set([
     ...settings.files,
     ...Object.values(settings.expectedFiles ?? {}),
   ]);
   const files = paths.size > 0
     ? `Read these files first:\n${
-      [...paths].map((file) => `- ${file}`).join("\n")
+      [...paths].map((file) => `- ${places.get(file) ?? file}`).join("\n")
     }\n\n`
     : "";
   return `${settings.prompt}
@@ -323,6 +327,7 @@ async function review(
   settings: Settings,
   subject: string,
   dir: string,
+  places: ReadonlyMap<string, string>,
 ): Promise<Answer> {
   const { model, effort } = settings;
   // A run holds its runner for the whole review, so with one of its own a lens
@@ -344,7 +349,7 @@ async function review(
       method: "run",
       arguments: {
         ...own?.settings,
-        prompt: promptFor(settings, subject),
+        prompt: promptFor(settings, subject, places),
         readOnly: true,
         persistSession: false,
         // What is reviewed may hold settings that start programs. In its
@@ -393,7 +398,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.26.3",
+  version: "2026.12.26.4",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -459,6 +464,11 @@ export const model = {
     description:
       "The agent always runs in its CLI's sandbox, without the project's own settings. Claude must be 2.1.223 or later: repin a lens that names an older one. A runner of your own must take sandbox and say sandboxed",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.26.4",
+    description:
+      "A review of a commit reads a fresh copy of it, with only what git tracks. Name files that are not in the commit by a path outside the repository. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -517,7 +527,8 @@ export const model = {
             // Swamp runs what a method calls where the repository is.
             onlyAtRepository:
               "The agent would read the files of the machine that has it, so run this review there",
-            work: (dir) => review(context, settings, args.subject, dir),
+            work: (dir, { files }) =>
+              review(context, settings, args.subject, dir, files),
           }),
         );
       },

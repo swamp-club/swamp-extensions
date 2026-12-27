@@ -14,45 +14,20 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals, assertRejects } from "@std/assert";
-import { gitIn, newRepository } from "../testing/checker_conformance.ts";
-import { digestFiles, gitState, requireCommit } from "./binding.ts";
+import { newRepository } from "../testing/checker_conformance.ts";
+import { digestFiles } from "./binding.ts";
 
 async function withRepository(
-  test: (dir: string, head: string) => Promise<void>,
+  test: (dir: string) => Promise<void>,
 ): Promise<void> {
   const dir = await Deno.makeTempDir();
   try {
-    await test(dir, await newRepository(dir));
+    await newRepository(dir);
+    await test(dir);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
 }
-
-Deno.test("binding: a commit must be checked out in full and unchanged", () =>
-  withRepository(async (dir, head) => {
-    await Deno.writeTextFile(`${dir}/new file.txt`, "");
-    assertEquals(await requireCommit(dir, head), {
-      head,
-      changed: 0,
-      untracked: 1,
-    });
-    await assertRejects(() => requireCommit(dir, head.slice(0, 7)), Error);
-    // Staged counts too, as does a file that is gone.
-    await gitIn(dir, "add", ".");
-    await assertRejects(() => requireCommit(dir, head), Error, "1 changed");
-    await gitIn(dir, "reset", "--quiet");
-    await Deno.remove(`${dir}/tracked.txt`);
-    await assertRejects(() => requireCommit(dir, head), Error, "1 changed");
-  }));
-
-Deno.test("binding: a folder without a commit is refused", async () => {
-  const dir = await Deno.makeTempDir();
-  try {
-    await assertRejects(() => gitState(dir), Error, "git rev-parse failed");
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
 
 Deno.test("digestFiles: names each file and what it held", () =>
   withRepository(async (dir) => {

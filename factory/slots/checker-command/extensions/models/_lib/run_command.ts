@@ -28,6 +28,8 @@ export interface CommandOptions {
   readonly dir: string;
   readonly env: Record<string, string>;
   readonly timeoutMs: number;
+  /** The limit to name when it is used up, in seconds. */
+  readonly limit?: number;
   readonly signal?: AbortSignal;
 }
 
@@ -64,6 +66,7 @@ function collect(stream: ReadableStream<Uint8Array>) {
  */
 export async function runCommand(options: CommandOptions): Promise<Finished> {
   const { command: [program, ...args], dir, env, timeoutMs, signal } = options;
+  const limit = options.limit ?? timeoutMs / 1000;
   signal?.throwIfAborted();
   if (!(await Deno.stat(dir)).isDirectory) {
     throw new Error(`"${dir}" is not a directory`);
@@ -94,7 +97,7 @@ export async function runCommand(options: CommandOptions): Promise<Finished> {
   const cancel = () => stop("was cancelled");
   signal?.addEventListener("abort", cancel, { once: true });
   const timer = setTimeout(
-    () => stop(`took longer than ${timeoutMs / 1000} seconds`),
+    () => stop(`took longer than ${limit} seconds`),
     timeoutMs,
   );
   const streams = [collect(child.stdout), collect(child.stderr)];

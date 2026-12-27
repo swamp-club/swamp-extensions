@@ -189,8 +189,8 @@ export class Checkout {
   }
 
   /**
-   * The tree of a folder's files, as they are at this moment. `git add` would
-   * do the same, but it runs git in every submodule, with its settings.
+   * The tree of a folder's files, as they are at this moment. `git add --all`
+   * would do the same, but it runs git in every submodule, with its settings.
    */
   async snapshot(files: string, index: string, from: string): Promise<string> {
     const { repository } = this;
@@ -231,7 +231,24 @@ export class Checkout {
     if (nested.length > 0) {
       throw new Error(`It made another git repository: ${some(nested)}`);
     }
-    await update("--replace", there);
+    // Of a submodule git only needs the commit, and may not look inside.
+    const submodules = new Set(
+      parts(await repository.run(["ls-files", "-z", "--stage"], at))
+        .filter((entry) => entry.startsWith(`${REPOSITORY} `))
+        .map((entry) => entry.slice(entry.indexOf("\t") + 1)),
+    );
+    const [modules, plain] = [true, false].map((is) =>
+      [...there].filter((path) => submodules.has(path) === is)
+    );
+    await update("--replace", modules);
+    if (plain.length > 0) {
+      // Where the disk ignores case, this names a file's folders as the index
+      // does, and update-index would add a second folder.
+      await repository.run(
+        ["add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"],
+        { ...at, input: plain.map((path) => `${path}\0`).join("") },
+      );
+    }
     return (await repository.run(["write-tree"], { index })).trim();
   }
 

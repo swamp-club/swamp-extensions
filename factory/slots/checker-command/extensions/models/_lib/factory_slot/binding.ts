@@ -16,54 +16,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { FactoryError } from "../factory/errors.ts";
-import { GitView } from "./git_view.ts";
-
-/** What a working directory holds, as far as git can say. */
-export interface GitState {
-  readonly head: string;
-  /** Tracked files that differ from HEAD. */
-  readonly changed: number;
-  readonly untracked: number;
-}
-
 /** A file a checker was told to read, and exactly what it held. */
 export interface FileDigest {
   readonly path: string;
   readonly sha256: string;
-}
-
-export async function gitState(
-  dir: string,
-  options: { env?: Readonly<Record<string, string>>; place?: string } = {},
-): Promise<GitState> {
-  // With the machine's settings, which say how to read files kept with LFS.
-  const view = await GitView.open(dir, { ...options, machine: true });
-  const head = (await view.run(["rev-parse", "--verify", "HEAD"])).trim();
-  const changed = await view.changed();
-  const untracked = changed.filter((one) => one.untracked).length;
-  return { head, changed: changed.length - untracked, untracked };
-}
-
-/** Refuses a working directory that does not hold exactly this commit. */
-export async function requireCommit(
-  dir: string,
-  digest: string,
-): Promise<GitState> {
-  const state = await gitState(dir);
-  if (state.head !== digest) {
-    throw new FactoryError(
-      "subject_not_current",
-      `The working directory is at ${state.head}, not ${digest}`,
-    );
-  }
-  if (state.changed > 0) {
-    throw new FactoryError(
-      "subject_not_current",
-      `The working directory has ${state.changed} changed file(s), so it is not ${digest}`,
-    );
-  }
-  return state;
 }
 
 export async function digestFiles(

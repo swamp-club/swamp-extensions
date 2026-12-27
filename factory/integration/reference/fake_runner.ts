@@ -27,8 +27,18 @@ const Settings = z.object({
   together: z.object({ dir: z.string(), runs: z.number() }).optional(),
 });
 
-async function compared(plan: string, dir: string): Promise<string> {
-  const text = await Deno.readTextFile(`${dir}/${plan}`);
+async function compared(
+  plan: string,
+  prompt: string,
+  dir: string,
+): Promise<string> {
+  // It reads what it is told to, as an agent would.
+  const name = `/${plan.split("/").pop()}`;
+  const [, path] = [...prompt.matchAll(/^- (.*)$/gm)]
+    .find(([, path]) => path.endsWith(name))!;
+  const text = await Deno.readTextFile(
+    path.startsWith("/") ? path : `${dir}/${path}`,
+  );
   const done = [...Deno.readDirSync(dir)].map(({ name }) => name);
   const findings = [...text.matchAll(/^\d+\. \*\*(.+?)\*\*/gm)]
     .filter(([, id]) => !done.includes(`${id}.txt`))
@@ -73,7 +83,7 @@ export const model = {
         model: z.string().optional(),
       }),
       execute: async (
-        args: { model?: string; workingDir: string },
+        args: { model?: string; prompt: string; workingDir: string },
         context: {
           globalArgs: Record<string, unknown>;
           writeResource(
@@ -100,7 +110,7 @@ export const model = {
           `run-${crypto.randomUUID()}`,
           {
             output: plan
-              ? await compared(plan, args.workingDir)
+              ? await compared(plan, args.prompt, args.workingDir)
               : await Deno.readTextFile(answers!),
             exitCode: 0,
             sandboxed: true,

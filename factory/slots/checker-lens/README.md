@@ -72,7 +72,7 @@ answer about a kind it leaves out, and the check then ends as an error.
 | `effort`        | `low`, `medium`, `high`, `xhigh` or `max`.                                                                                 | The agent's own               |
 | `severities`    | Your findings ledger's scale, worst first.                                                                                 | `critical, high, medium, low` |
 | `workingDir`    | Where the work is.                                                                                                         | The swamp repository          |
-| `bind`          | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                                 | `none`                        |
+| `bind`          | `git` reviews a copy of the commit that the subject's digest names. Always so for a commit.                                | `none`                        |
 | `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-46.md`. See below.        | No file is compared           |
 
 To try another model or agent, change `model` or `runner`. Nothing else in your
@@ -271,8 +271,8 @@ either.
 The agent answers `pass`, `fail` or `skipped`, with its findings. Everything
 else is an error, never a pass: the agent could not run or stopped at a usage
 limit, its answer was not usable, or it said fail without a finding. So is a
-file in `files` that changed during the review, and for a commit a working
-directory that is not at exactly that commit.
+file in `files` that changed during the review, and a commit that the repository
+in `workingDir` does not have.
 
 For a plan, name its text in `files`. The record then shows exactly which text
 was judged. Nothing checks that it is the text the subject's digest stands for,
@@ -280,19 +280,39 @@ unless you set `bind`.
 
 ## Which version it checked
 
-For a commit, `workingDir` must be at that commit with no tracked file changed,
-or the result is an error.
+For a commit, the subject's digest must be the full commit id. The checker makes
+a fresh copy of that commit, has the agent read it and removes the copy. Nothing
+else in your working directory counts: no change that nobody committed, no new
+file and no file git ignores. The repository in `workingDir` only has to have
+the commit. It may be at another one, and others may work there. The copy must
+still hold the whole commit afterwards, each folder, file, link and submodule,
+or the result is an error. Files that were added are counted, under `untracked`.
 
-Its own git commands read the machine's and the user's git settings. Of the
-workspace's they read only a few plain ones, such as how lines end. A change in
-a submodule that is checked out counts as a change. Files kept with Git LFS need
-`git lfs install` for the user. With `git lfs install --local` alone, or with
-LFS only under an `includeIf` in the user's git settings, the result is an error
-such as "The working directory has 1 changed file(s), so it is not <commit>".
+The copy is a git repository with your branches, tags and history. Its
+submodules are empty. One that is brought into it must hold the commit that the
+repository names. The copy is in `swamp-factory` in the user's cache folder, and
+each check needs the disk space and the time for its own. A repository of 17,000
+files and 320 MB took about 5 seconds.
 
-To look at a commit it needs a folder in the user's cache. Where there is none,
-for example in a container without `HOME`, set `XDG_CACHE_HOME` to a folder that
-only this user can write to and that is not in a temporary folder.
+The files in `files` that are in the repository are read from the copy, so they
+must be in the commit. The others, and those in `expectedFiles`, are read where
+they are, relative to `workingDir`.
+
+Git reads the machine's and the user's settings for this, and none of the
+workspace's that name a program. Files kept with Git LFS need `git lfs install`
+for the user, or the result is an error.
+
+Where the user has no cache folder, for example in a container without `HOME`,
+set `XDG_CACHE_HOME` to a folder that only this user can write to and that is
+not in a temporary folder.
+
+A path in the repository means that path in the commit. Where a link or another
+repository in the workspace leads instead makes no difference.
+
+**What this cannot see:** a program that runs as the same user, outside a
+sandbox, can change git's own objects, or the copy while the check runs. The
+branches in the copy are the workspace's, so a comparison with one trusts
+whoever can move it there.
 
 ## Know before you use it
 

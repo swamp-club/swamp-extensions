@@ -21,8 +21,27 @@ import {
   springs,
   trap,
 } from "../testing/git_dangers.ts";
-import { gitState } from "./binding.ts";
 import { environment, git, GitView, removeLeft } from "./git_view.ts";
+
+/** What a working directory holds, as far as git can say. */
+interface GitState {
+  readonly head: string;
+  /** Tracked files that differ from HEAD. */
+  readonly changed: number;
+  readonly untracked: number;
+}
+
+async function gitState(
+  dir: string,
+  options: { env?: Readonly<Record<string, string>>; place?: string } = {},
+): Promise<GitState> {
+  // With the machine's settings, which say how to read files kept with LFS.
+  const view = await GitView.open(dir, { ...options, machine: true });
+  const head = (await view.run(["rev-parse", "--verify", "HEAD"])).trim();
+  const changed = await view.changed();
+  const untracked = changed.filter((one) => one.untracked).length;
+  return { head, changed: changed.length - untracked, untracked };
+}
 
 async function withFolder(test: (dir: string) => Promise<void>): Promise<void> {
   const dir = await Deno.realPath(await Deno.makeTempDir());

@@ -59,21 +59,22 @@ answer about a kind it leaves out, and the check then ends as an error.
 
 ## Settings
 
-| Setting         | Means                                                                                                               | Without it                    |
-| --------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `verifier`      | The name your ledgers' settings know it by.                                                                         | Refused                       |
-| `command`       | The program and its arguments, as a list. There is no shell; use `["sh", "-c", "..."]` if you need it.              | Refused                       |
-| `workingDir`    | Where to run it. On a remote worker it must be an absolute path.                                                    | The swamp repository          |
-| `timeout`       | Seconds.                                                                                                            | `600`                         |
-| `passCodes`     | Exit codes that pass.                                                                                               | `[0]`                         |
-| `skipCodes`     | Exit codes that mean there was nothing to check. A required checker that skips counts as missing.                   | None                          |
-| `severity`      | For a finding whose severity the output does not give.                                                              | `high`                        |
-| `pattern`       | A regular expression that finds a problem in a line of output.                                                      | See below                     |
-| `severityMap`   | Your severity for each one the command prints: `{ warning: low }`.                                                  | `severity` for all            |
-| `severities`    | Your findings ledger's scale, worst first.                                                                          | `critical, high, medium, low` |
-| `env`           | Names of environment variables to pass on. One that is not set, or empty, is an error.                              | None                          |
-| `bind`          | `git` makes sure the working directory is at the subject's digest. Always so for a commit.                          | `none`                        |
-| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-45.md`. See below. | No file is compared           |
+| Setting         | Means                                                                                                                           | Without it                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `verifier`      | The name your ledgers' settings know it by.                                                                                     | Refused                       |
+| `command`       | The program and its arguments, as a list. There is no shell; use `["sh", "-c", "..."]` if you need it.                          | Refused                       |
+| `workingDir`    | Where the work is. The command runs there, or for a commit in a copy. On a remote worker it must be an absolute path.           | The swamp repository          |
+| `setup`         | A program and its arguments that bring what git does not track, such as `["npm", "ci"]`. See [below](#what-git-does-not-track). | Nothing runs                  |
+| `timeout`       | Seconds, for `setup` and the command together.                                                                                  | `600`                         |
+| `passCodes`     | Exit codes that pass.                                                                                                           | `[0]`                         |
+| `skipCodes`     | Exit codes that mean there was nothing to check. A required checker that skips counts as missing.                               | None                          |
+| `severity`      | For a finding whose severity the output does not give.                                                                          | `high`                        |
+| `pattern`       | A regular expression that finds a problem in a line of output.                                                                  | See below                     |
+| `severityMap`   | Your severity for each one the command prints: `{ warning: low }`.                                                              | `severity` for all            |
+| `severities`    | Your findings ledger's scale, worst first.                                                                                      | `critical, high, medium, low` |
+| `env`           | Names of environment variables to pass on. One that is not set, or empty, is an error.                                          | None                          |
+| `bind`          | `git` checks a copy of the commit that the subject's digest names. Always so for a commit.                                      | `none`                        |
+| `expectedFiles` | By kind, the file that must be the item's current version of it, such as `plan: ../../plans/acme-45.md`. See below.             | No file is compared           |
 
 ### Files nobody may have changed
 
@@ -93,6 +94,12 @@ evidence and your gate stays shut. It works for any kind whose digest is
 Check only when the worker has stopped, since a file that is changed and put
 back during the check goes unseen. The setting does not hand the file to your
 command. Name it there too.
+
+**A commit is checked in a copy somewhere else, so a relative path to the plan
+leads nowhere there.** An argument of `command` that is exactly a path in
+`expectedFiles` therefore becomes the file's full path, and the run record keeps
+the command that ran, under `details.command`. Nothing else changes: write the
+full path yourself in `--plan=<path>`, inside `sh -c "..."` and in `setup`.
 
 ## Methods
 
@@ -189,25 +196,55 @@ A finding keeps its identity between runs by its rule and file, so include
 
 ## Which version it checked
 
-For a commit, the subject's digest must be the full commit id. Before and after
-the command, the working directory must be at that commit with no tracked file
-changed, or the result is an error. Files git does not track can still affect a
-result; the record counts them.
+For a commit, the subject's digest must be the full commit id. The checker makes
+a fresh copy of that commit, runs the command there and removes the copy.
+Nothing else in your working directory counts: no change that nobody committed,
+no new file and no file git ignores. The repository in `workingDir` only has to
+have the commit. It may be at another one, and others may work there. The copy
+must still hold the whole commit afterwards, each folder, file, link and
+submodule, or the result is an error. Files that were added are counted, under
+`untracked`.
 
-Its own git commands read the machine's and the user's git settings. Of the
-workspace's they read only a few plain ones, such as how lines end. A change in
-a submodule that is checked out counts as a change. Files kept with Git LFS need
-`git lfs install` for the user. With `git lfs install --local` alone, or with
-LFS only under an `includeIf` in the user's git settings, the result is an error
-such as "The working directory has 1 changed file(s), so it is not <commit>".
+The copy is a git repository with your branches, tags and history. Its
+submodules are empty. One that is brought into it must hold the commit that the
+repository names. The copy is in `swamp-factory` in the user's cache folder, and
+each check needs the disk space and the time for its own. A repository of 17,000
+files and 320 MB took about 5 seconds.
 
-To look at a commit it needs a folder in the user's cache. Where there is none,
-for example in a container without `HOME`, set `XDG_CACHE_HOME` to a folder that
-only this user can write to and that is not in a temporary folder.
+### What git does not track
 
-A command that runs git itself does read the workspace's settings, and it has no
-sandbox. Where it runs code that an agent wrote, run it in a container or as
-another user.
+The copy has no installed packages and no build output. `setup` brings them. It
+runs in the copy before the command, with the same variables:
+
+```yaml
+setup: ["npm", "ci"] # or ["deno", "install", "--frozen"], ["make", "build"]
+command: ["npm", "test"]
+```
+
+It runs at every check, within `timeout`. One that fails is an error, not a
+fail, and so is one that changes a file of the commit. For more than one program
+use `["sh", "-c", "..."]`. Give a command that is outside the repository by its
+absolute path.
+
+A check without a commit, such as one of a plan, runs in `workingDir` itself,
+and `setup` does not run there.
+
+Git reads the machine's and the user's settings for this, and none of the
+workspace's that name a program. Files kept with Git LFS need `git lfs install`
+for the user, or the result is an error.
+
+Where the user has no cache folder, for example in a container without `HOME`,
+set `XDG_CACHE_HOME` to a folder that only this user can write to and that is
+not in a temporary folder.
+
+A path in the repository means that path in the commit. Where a link or another
+repository in the workspace leads instead makes no difference.
+
+**What this cannot see:** a program that runs as the same user, outside a
+sandbox, can change git's own objects, or the copy while the check runs. The
+branches in the copy are the workspace's, so a command that compares with one
+trusts whoever can move it there. The command itself has no sandbox. Where it
+runs code that an agent wrote, run it in a container or as another user.
 
 If each item has its own worktree, give each item its own checker.
 

@@ -359,8 +359,10 @@ To write your own, give a behavior an `open` method that saves its settings and
 checks nothing, a `repin` method that changes them, and a `check` method that
 takes a `subject` (`<kind>:<item>@<digest>#<round>`). `check` must:
 
-1. For a commit, make sure the working directory is at that commit with no
-   tracked file changed, before and after the work.
+1. For a commit, look at that commit's files and nothing else. Git does not
+   report every change in a folder that others work in, so make a fresh copy.
+   Afterwards it must still hold the commit's whole tree, by type and content.
+   No link or repository in that folder may decide which path is looked at.
 2. Save a run record with the `subject`,
    `evidence: { kind: check_run, name: <verifier> }`, a `verdict` (`pass`,
    `fail`, `error` or `skipped`), a `reason` for the last two, its `findings`,

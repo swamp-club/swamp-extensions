@@ -32,7 +32,8 @@ function checker(how: Parameters<typeof testChecker>[0]): CheckerCase {
     swapped: ends("fail"),
     skip: ends("skipped"),
     error: ends("error"),
-    moves: () => ends("move"),
+    moves: ends("move"),
+    looks: ends("look"),
   };
 }
 
@@ -53,6 +54,8 @@ const FLAWS: Record<Flaw, string> = {
   "does not say by which settings": "pinned: the run record",
   "checks the wrong commit": "commit: another commit",
   "misses a commit that moves": "commit: one that moves",
+  "checks the live folder": "commit: it must look at the commit's files",
+  "changes the live folder": "commit: a check must leave",
   "records evidence first": "order:",
   "proves a refused answer": "there must be no evidence",
   "calls an error evidence": "must leave no evidence",

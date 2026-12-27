@@ -21,11 +21,12 @@ import {
   CheckerSettings,
   checkerSettings,
   type CheckFinding,
+  type Place,
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 import { runCommand } from "./_lib/run_command.ts";
 
-const VERSION = "2026.12.26.2";
+const VERSION = "2026.12.26.3";
 /** What a command always gets; `env` names anything more. */
 const ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** A longer line is not a linter's, and could stall a careless pattern. */
@@ -46,7 +47,12 @@ const SettingsSchema = z.object({
   command: z.array(z.string()).min(1).describe(
     "The program and its arguments. There is no shell, so no pipes or wildcards",
   ),
-  timeout: z.number().positive().max(86_400).default(600).describe("Seconds"),
+  setup: z.array(z.string()).min(1).optional().describe(
+    "A program and its arguments that bring what git does not track into the copy of a commit, such as npm ci. It runs before the command, and not in a check without a commit",
+  ),
+  timeout: z.number().positive().max(86_400).default(600).describe(
+    "Seconds, for setup and the command together",
+  ),
   passCodes: z.array(z.number().int()).default([0]),
   skipCodes: z.array(z.number().int()).default([]).describe(
     "Exit codes that mean there was nothing to check",
@@ -117,36 +123,72 @@ function findingsIn(
   });
 }
 
-async function check(
-  settings: Settings,
-  dir: string,
-  signal?: AbortSignal,
-): Promise<Answer> {
+/** What a command gets, or a refusal when a variable is not there. */
+function environmentFor(settings: Settings): Record<string, string> {
   const missing = settings.env.filter((name) => !Deno.env.get(name));
   if (missing.length > 0) {
-    return {
-      verdict: "error",
-      reason: `${
+    throw new Error(
+      `${
         missing.join(", ")
       }, which env names, is not set or empty where this ran, so the command was not started`,
-    };
+    );
   }
-  const env = Object.fromEntries(
+  return Object.fromEntries(
     [...ENVIRONMENT, ...settings.env].flatMap((name) => {
       const value = Deno.env.get(name);
       return value === undefined ? [] : [[name, value]];
     }),
   );
-  const finished = await runCommand({
-    command: settings.command,
-    dir,
-    env,
-    timeoutMs: settings.timeout * 1000,
-    signal,
-  });
-  const { code } = finished;
-  const output = finished.output.replaceAll(TERMINAL_CODES, "").trim();
-  const details = { exitCode: code };
+}
+
+/** Ends this process's part in a check at one moment, setup included. */
+function timed(settings: Settings, signal?: AbortSignal) {
+  const until = performance.now() + settings.timeout * 1000;
+  return async (command: readonly string[], dir: string) => {
+    const env = environmentFor(settings);
+    const timeoutMs = until - performance.now();
+    if (timeoutMs <= 0) {
+      throw new Error(`timeout: ${settings.timeout} seconds were used up`);
+    }
+    const { code, output } = await runCommand({
+      ...{ command, dir, env, timeoutMs, signal },
+      limit: settings.timeout,
+    });
+    return { code, output: output.replaceAll(TERMINAL_CODES, "").trim() };
+  };
+}
+type Run = ReturnType<typeof timed>;
+
+async function setUp(
+  setup: readonly string[],
+  dir: string,
+  run: Run,
+): Promise<void> {
+  const { code, output } = await run(setup, dir);
+  if (code !== 0) {
+    throw new Error(
+      `setup ended with exit code ${code}, so the command was not started: ${
+        output.slice(-500)
+      }`,
+    );
+  }
+}
+
+async function check(
+  settings: Settings,
+  dir: string,
+  { isCopy, files }: Place,
+  run: Run,
+): Promise<Answer> {
+  // A copy has nothing beside it, so a file from there is named in full.
+  const command = settings.command.map((part) => files.get(part) ?? part);
+  const { code, output } = await run(command, dir);
+  const isRewritten = command.some((part, i) => part !== settings.command[i]);
+  const details = {
+    exitCode: code,
+    // What ran, where that is not word for word what the settings say.
+    ...(isRewritten ? { command } : {}),
+  };
   const said = `"${settings.command[0]}" ended with exit code ${code}`;
   if (settings.skipCodes.includes(code)) {
     return { verdict: "skipped", reason: said, details };
@@ -158,6 +200,17 @@ async function check(
     return { verdict: "pass", findings, details };
   }
   const tail = output.slice(-TAIL);
+  // What a shell, npm and others say when there is no such program.
+  if (code === 127 && isCopy && !settings.setup) {
+    return {
+      verdict: "error",
+      reason:
+        `${said}: a program is missing. It ran in a fresh copy of the commit, which has only what git tracks. Have setup bring the rest, such as ["npm", "ci"]: ${
+          tail.slice(-500)
+        }`,
+      details,
+    };
+  }
   if (settings.pattern && findings.length === 0) {
     return {
       verdict: "error",
@@ -185,7 +238,7 @@ const pinning = checkerSettings(SettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-command",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.26.2",
+  version: "2026.12.26.3",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -241,6 +294,11 @@ export const model = {
     description:
       "A check of a commit refuses without a cache folder that only the user can write to: set XDG_CACHE_HOME. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.26.3",
+    description:
+      "A check of a commit runs in a fresh copy of it, with only what git tracks. One that needs installed packages or build output must get setup, such as npm ci, with repin. In command, an argument that is exactly a path in expectedFiles becomes its full path; elsewhere, as in sh -c, write the full path. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: checkerResources,
@@ -261,11 +319,20 @@ export const model = {
         subject: z.string().describe("<kind>:<item>@<digest>#<round>"),
       }),
       execute: (args: { subject: string }, context: CheckerContext) =>
-        runCheck(context, args.subject, SettingsSchema, (settings) => ({
-          by: { kind: "rule", version: VERSION },
-          severities: settings.severities,
-          work: (dir) => check(settings, dir, context.signal),
-        })),
+        runCheck(context, args.subject, SettingsSchema, (settings) => {
+          const { setup } = settings;
+          let run: Run | undefined;
+          // Time starts with what comes first, after the copy is made.
+          const started = () => run ??= timed(settings, context.signal);
+          return {
+            by: { kind: "rule", version: VERSION },
+            severities: settings.severities,
+            ...(setup
+              ? { setup: (dir: string) => setUp(setup, dir, started()) }
+              : {}),
+            work: (dir, place) => check(settings, dir, place, started()),
+          };
+        }),
     },
   },
 };
