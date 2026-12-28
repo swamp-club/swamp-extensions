@@ -343,6 +343,11 @@ const NAME =
 const WAIT =
   'z.number().min(0).max(3600).default(120).describe("How long, in seconds, to wait for a sandbox that is starting or stopping.")';
 
+/**
+ * swamp fills an input from the global argument of the same name. An input that
+ * must not get the sandbox's own setting needs another name; generator_test.ts
+ * has the exceptions.
+ */
 function sandboxMethods(spec: Spec): Method[] {
   return [
     {
@@ -408,10 +413,10 @@ function sandboxMethods(spec: Spec): Method[] {
       args: {
         name: NAME,
         command:
-          'z.string().min(1).describe("Command for sh. Vercel stores it, so pass secrets in env.")',
+          'z.string().min(1).describe("Command for sh. Vercel stores it, so pass secrets in commandEnv.")',
         cwd:
           `z.string().describe("Directory to run in; defaults to the sandbox's working directory.").optional()`,
-        env:
+        commandEnv:
           'z.record(z.string(), z.string()).meta({ sensitive: true }).describe("Environment variables for this command. Supply secret values with vault.get(...) expressions.").optional()',
         sudo: 'z.boolean().default(false).describe("Run as root.")',
         okExitCodes:
@@ -497,9 +502,10 @@ function sandboxMethods(spec: Spec): Method[] {
       args: {
         name: NAME,
         newName: 'z.string().describe("Name for the new sandbox.")',
-        ...Object.fromEntries(
-          settings(spec, FORK).map(({ name, zod }) => [name, zod]),
-        ),
+        settings: `z.strictObject({ ${
+          settings(spec, FORK).map(({ name, zod }) => `${name}: ${zod}`)
+            .join(", ")
+        } }).describe("Settings that differ from those of the original.").optional()`,
       },
       call: "forkSandbox(context, args, FORK_SETTINGS)",
     },

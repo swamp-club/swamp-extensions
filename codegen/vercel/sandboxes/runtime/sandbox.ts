@@ -157,7 +157,7 @@ export async function createSandbox(
 /** Copies a sandbox's settings and its latest snapshot to a new sandbox. */
 export async function forkSandbox(
   context: MethodContext,
-  args: Doc & { name?: string; newName: string },
+  args: { name?: string; newName: string; settings?: Doc },
   fields: string[],
 ): Promise<MethodResult> {
   const source = target(context, args);
@@ -166,7 +166,7 @@ export async function forkSandbox(
     context,
     copy,
     `/v3/sandboxes/${source}/fork`,
-    { ...pick(args, fields), name: copy },
+    { ...pick(args.settings ?? {}, fields), name: copy },
     { projectId: project(context.globalArgs) },
   );
 }

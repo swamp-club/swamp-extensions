@@ -115,6 +115,14 @@ name at the same moment both get a sandbox. Any method then fails and lists both
 IDs, unless swamp has a record that says which one is meant. For a sandbox made
 elsewhere, use its ID as the name.
 
+`list` stores every sandbox. To get only some, give `withMetadata`, which was
+named `metadata` before and then hid those without the metadata of the
+definition:
+
+```bash
+swamp model method run sandbox list --input 'withMetadata={"team":"a"}'
+```
+
 ### Settings
 
 | Argument                 | What it sets                                                                                                                                                                                                                                                                                                                                                                                                                                                      |

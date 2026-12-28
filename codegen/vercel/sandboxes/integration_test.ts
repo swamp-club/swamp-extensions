@@ -87,14 +87,18 @@ class Harness {
   ): Promise<Written[]> {
     const { globalArguments, methods, resources } = MODELS[model];
     const before = this.written.length;
-    await methods[method].execute(methods[method].arguments.parse(args), {
-      globalArgs: globalArguments.parse({
-        token: "test-token",
-        teamId: "team_1",
-        projectId: "prj_1",
-        ...(model === "sandbox" ? { name: "box" } : {}),
-        ...globals,
-      }),
+    const given: Doc = {
+      token: "test-token",
+      teamId: "team_1",
+      projectId: "prj_1",
+      ...(model === "sandbox" ? { name: "box" } : {}),
+      ...globals,
+    };
+    // swamp fills an input that is left out from the global argument of the
+    // same name.
+    const inputs = methods[method].arguments.parse({ ...given, ...args });
+    await methods[method].execute(inputs, {
+      globalArgs: globalArguments.parse(given),
       logger: {
         warning: (message: string, props: Doc = {}) =>
           this.warnings.push(
@@ -463,7 +467,7 @@ scenario(
   async (h) => {
     const [exec] = await h.run("sandbox", "exec", {}, {
       command: 'echo "out $KEY"; echo err >&2',
-      env: { KEY: "value" },
+      commandEnv: { KEY: "value" },
     });
     assertEquals(exec.name, "box.exec");
     assertEquals(exec.data.stdout, "out value\n");
@@ -586,10 +590,15 @@ scenario("exec ends on time whatever holds the output open", async (h) => {
 });
 
 scenario("exec reports a sandbox that stopped under it", async (h) => {
-  const running = h.run("sandbox", "exec", {}, { command: "exec sleep 5" });
+  // Watched from the start: it can fail before stop is done.
+  const failed = assertRejects(
+    () => h.run("sandbox", "exec", {}, { command: "exec sleep 5" }),
+    Error,
+    "the sandbox stopped",
+  );
   await new Promise((resolve) => setTimeout(resolve, 200));
   await h.run("sandbox", "stop");
-  await assertRejects(() => running, Error, "the sandbox stopped");
+  await failed;
 });
 
 scenario("exec extends a session that would end first", async (h) => {
@@ -789,7 +798,7 @@ scenario("snapshot finds the one whose answer was lost", async (h) => {
 scenario("fork makes a new sandbox with the changed settings", async (h) => {
   const [state] = await h.run("sandbox", "fork", {}, {
     newName: "copy",
-    tags: { from: "box" },
+    settings: { tags: { from: "box" } },
   });
   const sent = h.fake.requests.find(({ method }) => method === "POST")!;
   assertEquals(sent.path, "/v3/sandboxes/box/fork");
@@ -830,3 +839,14 @@ scenario("a snapshot ID that is not one is refused", async (h) => {
   }
   assertEquals(h.fake.requests, []);
 }, { create: false });
+
+scenario("another sandbox does not get this one's settings", async (h) => {
+  await h.run("sandbox", "create", { name: "other" });
+  h.fake.requests.length = 0;
+  const own = { env: { KEY: "own-secret" }, tags: { mine: "1" } };
+  await h.run("sandbox", "exec", own, { name: "other", command: "true" });
+  await h.run("sandbox", "fork", own, { name: "other", newName: "copy" });
+  assert(!JSON.stringify(h.fake.requests).includes("own-secret"));
+  const sent = h.fake.requests.find(({ path }) => path.endsWith("/fork"))!;
+  assertEquals(sent.body, { name: "copy" });
+});

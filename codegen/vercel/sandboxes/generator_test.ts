@@ -114,6 +114,20 @@ Deno.test("the example workflow uses methods and inputs that exist", () => {
   }
 });
 
+Deno.test("no input is filled in from a global argument by accident", () => {
+  // Another type, so swamp refuses a call that leaves it out.
+  const meant = ["upload.source", "download.source"];
+  for (const model of MODEL_NAMES) {
+    const globals = Object.keys(globalArgs(FIXTURE_SPEC, model));
+    for (const { name, args } of methods(FIXTURE_SPEC, model)) {
+      for (const input of Object.keys(args)) {
+        if (input === "name" || meant.includes(`${name}.${input}`)) continue;
+        assert(!globals.includes(input), `${name}.${input}`);
+      }
+    }
+  }
+});
+
 Deno.test("commands in the README name methods and inputs that exist", () => {
   const readme = generateReadme(FIXTURE_SPEC);
   const runs = [

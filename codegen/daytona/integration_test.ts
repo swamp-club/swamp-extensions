@@ -84,12 +84,16 @@ class Harness {
   ): Promise<Written[]> {
     const { globalArguments, methods, resources } = MODELS[model];
     const before = this.written.length;
-    await methods[method].execute(methods[method].arguments.parse(args), {
-      globalArgs: globalArguments.parse({
-        apiKey: "test-key",
-        ...(model === "sandbox" ? { name: "box" } : {}),
-        ...globals,
-      }),
+    const given: Doc = {
+      apiKey: "test-key",
+      ...(model === "sandbox" ? { name: "box" } : {}),
+      ...globals,
+    };
+    // swamp fills an input that is left out from the global argument of the
+    // same name.
+    const inputs = methods[method].arguments.parse({ ...given, ...args });
+    await methods[method].execute(inputs, {
+      globalArgs: globalArguments.parse(given),
       logger: {
         warning: (message: string, props: Doc = {}) =>
           this.warnings.push(

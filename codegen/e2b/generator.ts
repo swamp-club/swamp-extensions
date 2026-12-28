@@ -556,6 +556,11 @@ const NAME =
 const WAIT =
   'z.number().min(0).max(3600).default(120).describe("How long, in seconds, to wait for a sandbox that is pausing or resuming.")';
 
+/**
+ * swamp fills an input from the global argument of the same name. An input that
+ * must not get the sandbox's own setting needs another name; generator_test.ts
+ * has the exceptions.
+ */
 const SANDBOX_METHODS: Method[] = [
   {
     name: "create",
@@ -584,7 +589,7 @@ const SANDBOX_METHODS: Method[] = [
     args: {
       state:
         'z.enum(["running", "paused"]).describe("Only sandboxes in this state.").optional()',
-      metadata:
+      withMetadata:
         'z.record(z.string(), z.string()).describe("Only sandboxes with all of these metadata values.").optional()',
     },
     call: "listAndStoreSandboxes(context, args)",
@@ -682,7 +687,7 @@ const SANDBOX_METHODS: Method[] = [
     args: {
       name: NAME,
       timeout:
-        'z.number().int().min(1).describe("Seconds from now until it is paused or deleted. The timeout setting stays as it is.")',
+        'z.number().int().min(1).describe("Seconds from now until it is paused or deleted. Defaults to the timeout global argument, which stays as it is.")',
     },
     call: "setTimeoutOf(context, args)",
   },
@@ -693,7 +698,7 @@ const SANDBOX_METHODS: Method[] = [
     args: {
       name: NAME,
       pausedRetentionSeconds:
-        'z.number().int().min(3600).max(3153600000).nullable().describe("Seconds, from 1 hour. null keeps it until it is deleted.")',
+        'z.number().int().min(3600).max(3153600000).nullable().describe("Seconds, from 1 hour. null keeps it until it is deleted. Defaults to the pausedRetentionSeconds global argument.")',
     },
     call: "setRetention(context, args)",
   },
@@ -868,7 +873,7 @@ const TEMPLATE_METHODS: Method[] = [
       name: TEMPLATE_NAME,
       from: `${TAG}.default("default").describe("Tag of the build to use.")`,
       tags:
-        `z.array(${TAG}).min(1).describe("Tags to give it. One that is in use is moved.")`,
+        `z.array(${TAG}).min(1).describe("Tags to give it. One that is in use is moved. Defaults to the tags global argument.")`,
     },
     call: "addTags(context, args)",
   },
@@ -877,7 +882,8 @@ const TEMPLATE_METHODS: Method[] = [
     description: "Remove tags. E2B refuses to remove default",
     args: {
       name: TEMPLATE_NAME,
-      tags: `z.array(${TAG}).min(1).describe("Tags to remove.")`,
+      tags:
+        `z.array(${TAG}).min(1).describe("Tags to remove. Defaults to the tags global argument.")`,
     },
     call: "removeTags(context, args)",
   },

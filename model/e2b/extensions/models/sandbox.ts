@@ -325,7 +325,7 @@ const NETWORK_SETTINGS = [
 /** Swamp extension model for E2B sandbox. Registered at `@swamp/e2b/sandbox`. */
 export const model = {
   type: "@swamp/e2b/sandbox",
-  version: "2026.12.28.3",
+  version: "2026.12.28.4",
   upgrades: [
     {
       toVersion: "2026.12.28.2",
@@ -334,6 +334,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.3",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.4",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -370,7 +375,7 @@ export const model = {
         state: z.enum(["running", "paused"]).describe(
           "Only sandboxes in this state.",
         ).optional(),
-        metadata: z.record(z.string(), z.string()).describe(
+        withMetadata: z.record(z.string(), z.string()).describe(
           "Only sandboxes with all of these metadata values.",
         ).optional(),
       }),
@@ -506,7 +511,7 @@ export const model = {
           "Sandbox name, or the E2B ID of a sandbox without one; defaults to the name global argument.",
         ).optional(),
         timeout: z.number().int().min(1).describe(
-          "Seconds from now until it is paused or deleted. The timeout setting stays as it is.",
+          "Seconds from now until it is paused or deleted. Defaults to the timeout global argument, which stays as it is.",
         ),
       }),
       execute: (args: any, context: any) => setTimeoutOf(context, args),
@@ -520,7 +525,7 @@ export const model = {
         ).optional(),
         pausedRetentionSeconds: z.number().int().min(3600).max(3153600000)
           .nullable().describe(
-            "Seconds, from 1 hour. null keeps it until it is deleted.",
+            "Seconds, from 1 hour. null keeps it until it is deleted. Defaults to the pausedRetentionSeconds global argument.",
           ),
       }),
       execute: (args: any, context: any) => setRetention(context, args),

@@ -402,7 +402,7 @@ export async function execInSandbox(
     name?: string;
     command: string;
     cwd?: string;
-    env?: Record<string, string>;
+    commandEnv?: Record<string, string>;
     sudo?: boolean;
     okExitCodes: number[] | "any";
     timeoutSeconds: number;
@@ -417,7 +417,7 @@ export async function execInSandbox(
     waitMs: args.waitSeconds * 1000,
     maxOutputBytes: args.maxOutputBytes,
     cwd: args.cwd,
-    env: args.env,
+    env: args.commandEnv,
     sudo: args.sudo,
     warn: (message) => context.logger.warning("{message}", { message }),
   });

@@ -351,11 +351,12 @@ export async function syncSandbox(
 
 export async function listAndStoreSandboxes(
   context: MethodContext,
-  args: { state?: string; metadata?: Record<string, string> },
+  args: { state?: string; withMetadata?: Record<string, string> },
 ): Promise<MethodResult> {
   const sandboxes = await listAll(context.globalArgs, "/v2/sandboxes", {
     state: args.state ?? "running,paused",
-    metadata: args.metadata && new URLSearchParams(args.metadata).toString(),
+    metadata: args.withMetadata &&
+      new URLSearchParams(args.withMetadata).toString(),
   });
   const seen = new Set<string>();
   const dataHandles: unknown[] = [];

@@ -232,8 +232,9 @@ globalArguments:
 set), and always when \`timeoutSeconds\` passed and the command was killed. The
 output is stored first either way.
 
-**Pass secrets in \`env\`, not in the command.** Vercel stores commands and
-returns them to anyone who can read the sandbox.
+**Pass secrets in \`commandEnv\`, not in the command.** Vercel stores commands and
+returns them to anyone who can read the sandbox. This input was named \`env\`
+before, by which a command in another sandbox got the \`env\` of the definition.
 
 To leave something running, such as a web server, send its output elsewhere.
 \`exec\` otherwise waits for it, since it holds the command's output open:
@@ -267,7 +268,20 @@ running session at once. Vercel does not return header values, so they are never
 in the stored data. Write each header as one expression, as above: swamp refuses
 plain text around a secret.
 
-A policy given to \`fork\` as an input shows as \`***\` in the new sandbox's
+### Copying a sandbox
+
+\`fork\` copies the settings and the latest snapshot of a sandbox. Give settings
+that should differ in \`settings\`, as JSON:
+
+\`\`\`bash
+swamp model method run sandbox fork \\
+  --input '{"newName": "copy", "settings": {"timeout": 600000}}'
+\`\`\`
+
+They were inputs of their own before, by which a copy of another sandbox got the
+settings of the definition.
+
+A policy given to \`fork\` shows as \`***\` in the new sandbox's
 record, because swamp hides inputs that can hold a secret. The policy is applied
 all the same, and \`get\` shows it.
 

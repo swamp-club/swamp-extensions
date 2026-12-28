@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/vercel/sandboxes"
-version: "2026.12.28.1"
+version: "2026.12.28.2"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [Vercel Sandboxes](https://vercel.com/docs/sandbox) from swamp:
@@ -72,10 +72,7 @@ labels:
   - file-transfer
   - snapshot
 releaseNotes: |
-  First release. Create and run Vercel sandboxes from swamp.
-  - `sandbox`: create, update, stop, resume, fork and delete sandboxes; run
-    commands; upload and download files; take snapshots.
-  - `snapshot`: read, list and delete snapshots.
+  - Updated: sandbox
 models:
   - sandbox.ts
   - snapshot.ts

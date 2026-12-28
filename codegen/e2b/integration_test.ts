@@ -86,12 +86,16 @@ class Harness {
   ): Promise<Written[]> {
     const { globalArguments, methods, resources } = MODELS[model];
     const before = this.written.length;
-    await methods[method].execute(methods[method].arguments.parse(args), {
-      globalArgs: globalArguments.parse({
-        apiKey: "test-key",
-        ...(model === "sandbox" ? { name: "box" } : {}),
-        ...globals,
-      }),
+    const given: Doc = {
+      apiKey: "test-key",
+      ...(model === "sandbox" ? { name: "box" } : {}),
+      ...globals,
+    };
+    // swamp fills an input that is left out from the global argument of the
+    // same name.
+    const inputs = methods[method].arguments.parse({ ...given, ...args });
+    await methods[method].execute(inputs, {
+      globalArgs: globalArguments.parse(given),
       logger: {
         warning: (message: string, props: Doc = {}) =>
           this.warnings.push(
@@ -331,7 +335,7 @@ scenario("list reads every page and sandboxes without a name", async (h) => {
   assert(all.slice(1).every(({ name, data }) => name === data.sandboxID));
   assertEquals(await h.run("sandbox", "list", {}, { state: "paused" }), []);
   const some = await h.run("sandbox", "list", {}, {
-    metadata: { "swamp-name": "box" },
+    withMetadata: { "swamp-name": "box" },
   });
   assertEquals(some.length, 1);
 });
@@ -1353,3 +1357,9 @@ scenario("files go to and from a volume", async (h) => {
   }
   assertEquals(h.fake.content.size, 0);
 }, { create: false });
+
+scenario("list is not limited by the definition's metadata", async (h) => {
+  await h.run("sandbox", "create", { name: "other" });
+  const listed = await h.run("sandbox", "list", { metadata: { team: "a" } });
+  assertEquals(listed.length, 2);
+});

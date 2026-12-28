@@ -517,7 +517,14 @@ const FORK_SETTINGS = [
 /** Swamp extension model for Vercel sandbox. Registered at `@swamp/vercel/sandboxes/sandbox`. */
 export const model = {
   type: "@swamp/vercel/sandboxes/sandbox",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: RESOURCES,
   methods: {
@@ -593,12 +600,12 @@ export const model = {
           "Sandbox name; defaults to the name global argument.",
         ).optional(),
         command: z.string().min(1).describe(
-          "Command for sh. Vercel stores it, so pass secrets in env.",
+          "Command for sh. Vercel stores it, so pass secrets in commandEnv.",
         ),
         cwd: z.string().describe(
           "Directory to run in; defaults to the sandbox's working directory.",
         ).optional(),
-        env: z.record(z.string(), z.string()).meta({ sensitive: true })
+        commandEnv: z.record(z.string(), z.string()).meta({ sensitive: true })
           .describe(
             "Environment variables for this command. Supply secret values with vault.get(...) expressions.",
           ).optional(),
@@ -722,15 +729,146 @@ export const model = {
           "Sandbox name; defaults to the name global argument.",
         ).optional(),
         newName: z.string().describe("Name for the new sandbox."),
-        env: z.record(z.string(), z.string()).describe(
-          "Default environment variables for the sandbox. These are inherited by all commands unless overridden. Supply secret values with vault.get(...) expressions; Vercel does not return them.",
-        ).optional(),
-        expiryNotificationLeadTime: z.number().int().min(60000).max(3600000)
-          .describe(
-            "How long before a session expires, in milliseconds, the `sandbox.session.expiring` webhook is sent. Defaults to the source sandbox setting.",
+        settings: z.strictObject({
+          env: z.record(z.string(), z.string()).describe(
+            "Default environment variables for the sandbox. These are inherited by all commands unless overridden. Supply secret values with vault.get(...) expressions; Vercel does not return them.",
           ).optional(),
-        failoverRegions: z.array(
-          z.enum([
+          expiryNotificationLeadTime: z.number().int().min(60000).max(3600000)
+            .describe(
+              "How long before a session expires, in milliseconds, the `sandbox.session.expiring` webhook is sent. Defaults to the source sandbox setting.",
+            ).optional(),
+          failoverRegions: z.array(
+            z.enum([
+              "iad1",
+              "sfo1",
+              "cle1",
+              "cdg1",
+              "fra1",
+              "arn1",
+              "sin1",
+              "pdx1",
+              "lhr1",
+              "icn1",
+              "bom1",
+              "cpt1",
+              "dub1",
+              "gru1",
+              "hkg1",
+              "syd1",
+              "yul1",
+              "hnd1",
+              "kix1",
+            ]),
+          ).max(19).describe(
+            "The regions the sandbox falls back to when it cannot be created in `region`.",
+          ).optional(),
+          image: z.string().max(255).describe(
+            'Image to use for the sandbox. Such as "vercel/sandbox/node:24", or one of your own from the Vercel Container Registry. Vercel uses its universal Ubuntu image by default.',
+          ).optional(),
+          keepLastSnapshots: z.strictObject({
+            count: z.number().int().min(1).max(10).describe(
+              "Number of most recent snapshots to keep.",
+            ),
+            expiration: z.number().int().min(0).describe(
+              "Expiration time in milliseconds for kept snapshots. Falls back to snapshotExpiration.",
+            ).optional(),
+            deleteEvicted: z.boolean().describe(
+              "Whether to immediately delete evicted snapshots. Defaults to true.",
+            ).optional(),
+          }).nullable().describe(
+            "Protect the N most recent snapshots with different expiration/deletion behavior. Persistent sandboxes default to keeping only the last snapshot (evicted snapshots are deleted). Set to null to disable the limit.",
+          ).optional(),
+          mounts: z.record(
+            z.string(),
+            z.strictObject({
+              drive: z.string().max(64).describe(
+                "Name of the drive to mount. The drive must already exist.",
+              ),
+              snapshot: z.string().max(64).describe(
+                "Named snapshot from the drive to mount as read-only.",
+              ).optional(),
+              mode: z.enum(["snapshot", "read-write"]).optional(),
+            }),
+          ).describe(
+            "List of drives to mount to the sandbox at the provided path.",
+          ).optional(),
+          networkId: z.string().max(255).nullable().describe(
+            "The Connect network id for the target Secure Compute private network. null removes it.",
+          ).optional(),
+          networkPolicy: z.strictObject({
+            mode: z.enum([
+              "allow-all",
+              "deny-all",
+              "custom",
+              "default-allow",
+              "default-deny",
+            ]).optional(),
+            allowedDomains: z.array(z.string()).describe(
+              "Domains the sandbox can connect to, for mode custom. *.example.com matches every subdomain.",
+            ).optional(),
+            allowedCIDRs: z.array(z.string()).describe(
+              "Address ranges the sandbox can connect to, for mode custom.",
+            ).optional(),
+            deniedCIDRs: z.array(z.string()).describe(
+              "Address ranges the sandbox cannot connect to, whatever else is allowed.",
+            ).optional(),
+            injectionRules: z.array(z.strictObject({
+              domain: z.string(),
+              headers: z.record(
+                z.string(),
+                z.string().meta({ sensitive: true }).describe(
+                  "Must be one expression that reads a vault, such as ${{ 'Bearer ' + vault.get('my-vault', 'KEY') }}.",
+                ),
+              ),
+              match: z.record(z.string(), z.unknown()).optional(),
+            })).describe(
+              "Headers Vercel adds to requests on their way out, so that code in the sandbox can use a service without its key.",
+            ).optional(),
+            allow: z.union([
+              z.array(z.string()),
+              z.record(
+                z.string(),
+                z.array(z.strictObject({
+                  match: z.record(z.string(), z.unknown()).optional(),
+                  transform: z.array(z.strictObject({
+                    headers: z.record(
+                      z.string(),
+                      z.string().meta({ sensitive: true }).describe(
+                        "Must be one expression that reads a vault, such as ${{ 'Bearer ' + vault.get('my-vault', 'KEY') }}.",
+                      ),
+                    ).optional(),
+                  })).optional(),
+                  forwardURL: z.string().optional(),
+                  response: z.record(z.string(), z.unknown()).optional(),
+                })),
+              ),
+            ]).describe(
+              "Without mode: domains the sandbox can connect to, or the rules for each.",
+            ).optional(),
+            subnets: z.strictObject({
+              allow: z.array(z.string()).optional(),
+              deny: z.array(z.string()).optional(),
+            }).describe("With allow: address ranges to allow or deny.")
+              .optional(),
+          }).refine(
+            (policy) =>
+              policy.mode === undefined
+                ? policy.allow !== undefined || policy.subnets !== undefined
+                : policy.allow === undefined && policy.subnets === undefined,
+            {
+              message: "Give either mode with its lists, or allow and subnets",
+            },
+          ).describe(
+            'Network access policy for the sandbox. Controls which external hosts the sandbox can communicate with. Use "allow-all" mode to allow all traffic, "deny-all" to block all traffic or "custom" to provide specific rules.',
+          ).optional(),
+          persistent: z.boolean().describe(
+            "Whether the sandbox persists its state across restarts via automatic snapshots. Defaults to the source sandbox setting.",
+          ).optional(),
+          ports: z.array(z.number().int().min(1024).max(65535)).max(15)
+            .describe(
+              "List of ports to expose from the sandbox. Each port will be accessible via a unique URL. Maximum of 15 ports can be exposed.",
+            ).optional(),
+          region: z.enum([
             "iad1",
             "sfo1",
             "cle1",
@@ -750,152 +888,27 @@ export const model = {
             "yul1",
             "hnd1",
             "kix1",
-          ]),
-        ).max(19).describe(
-          "The regions the sandbox falls back to when it cannot be created in `region`.",
-        ).optional(),
-        image: z.string().max(255).describe(
-          'Image to use for the sandbox. Such as "vercel/sandbox/node:24", or one of your own from the Vercel Container Registry. Vercel uses its universal Ubuntu image by default.',
-        ).optional(),
-        keepLastSnapshots: z.strictObject({
-          count: z.number().int().min(1).max(10).describe(
-            "Number of most recent snapshots to keep.",
-          ),
-          expiration: z.number().int().min(0).describe(
-            "Expiration time in milliseconds for kept snapshots. Falls back to snapshotExpiration.",
-          ).optional(),
-          deleteEvicted: z.boolean().describe(
-            "Whether to immediately delete evicted snapshots. Defaults to true.",
-          ).optional(),
-        }).nullable().describe(
-          "Protect the N most recent snapshots with different expiration/deletion behavior. Persistent sandboxes default to keeping only the last snapshot (evicted snapshots are deleted). Set to null to disable the limit.",
-        ).optional(),
-        mounts: z.record(
-          z.string(),
-          z.strictObject({
-            drive: z.string().max(64).describe(
-              "Name of the drive to mount. The drive must already exist.",
-            ),
-            snapshot: z.string().max(64).describe(
-              "Named snapshot from the drive to mount as read-only.",
-            ).optional(),
-            mode: z.enum(["snapshot", "read-write"]).optional(),
-          }),
-        ).describe(
-          "List of drives to mount to the sandbox at the provided path.",
-        ).optional(),
-        networkId: z.string().max(255).nullable().describe(
-          "The Connect network id for the target Secure Compute private network. null removes it.",
-        ).optional(),
-        networkPolicy: z.strictObject({
-          mode: z.enum([
-            "allow-all",
-            "deny-all",
-            "custom",
-            "default-allow",
-            "default-deny",
-          ]).optional(),
-          allowedDomains: z.array(z.string()).describe(
-            "Domains the sandbox can connect to, for mode custom. *.example.com matches every subdomain.",
-          ).optional(),
-          allowedCIDRs: z.array(z.string()).describe(
-            "Address ranges the sandbox can connect to, for mode custom.",
-          ).optional(),
-          deniedCIDRs: z.array(z.string()).describe(
-            "Address ranges the sandbox cannot connect to, whatever else is allowed.",
-          ).optional(),
-          injectionRules: z.array(z.strictObject({
-            domain: z.string(),
-            headers: z.record(
-              z.string(),
-              z.string().meta({ sensitive: true }).describe(
-                "Must be one expression that reads a vault, such as ${{ 'Bearer ' + vault.get('my-vault', 'KEY') }}.",
-              ),
-            ),
-            match: z.record(z.string(), z.unknown()).optional(),
-          })).describe(
-            "Headers Vercel adds to requests on their way out, so that code in the sandbox can use a service without its key.",
-          ).optional(),
-          allow: z.union([
-            z.array(z.string()),
-            z.record(
-              z.string(),
-              z.array(z.strictObject({
-                match: z.record(z.string(), z.unknown()).optional(),
-                transform: z.array(z.strictObject({
-                  headers: z.record(
-                    z.string(),
-                    z.string().meta({ sensitive: true }).describe(
-                      "Must be one expression that reads a vault, such as ${{ 'Bearer ' + vault.get('my-vault', 'KEY') }}.",
-                    ),
-                  ).optional(),
-                })).optional(),
-                forwardURL: z.string().optional(),
-                response: z.record(z.string(), z.unknown()).optional(),
-              })),
-            ),
-          ]).describe(
-            "Without mode: domains the sandbox can connect to, or the rules for each.",
-          ).optional(),
-          subnets: z.strictObject({
-            allow: z.array(z.string()).optional(),
-            deny: z.array(z.string()).optional(),
-          }).describe("With allow: address ranges to allow or deny.")
+          ]).describe("The Vercel region in which to create the sandbox.")
             .optional(),
-        }).refine(
-          (policy) =>
-            policy.mode === undefined
-              ? policy.allow !== undefined || policy.subnets !== undefined
-              : policy.allow === undefined && policy.subnets === undefined,
-          { message: "Give either mode with its lists, or allow and subnets" },
-        ).describe(
-          'Network access policy for the sandbox. Controls which external hosts the sandbox can communicate with. Use "allow-all" mode to allow all traffic, "deny-all" to block all traffic or "custom" to provide specific rules.',
-        ).optional(),
-        persistent: z.boolean().describe(
-          "Whether the sandbox persists its state across restarts via automatic snapshots. Defaults to the source sandbox setting.",
-        ).optional(),
-        ports: z.array(z.number().int().min(1024).max(65535)).max(15).describe(
-          "List of ports to expose from the sandbox. Each port will be accessible via a unique URL. Maximum of 15 ports can be exposed.",
-        ).optional(),
-        region: z.enum([
-          "iad1",
-          "sfo1",
-          "cle1",
-          "cdg1",
-          "fra1",
-          "arn1",
-          "sin1",
-          "pdx1",
-          "lhr1",
-          "icn1",
-          "bom1",
-          "cpt1",
-          "dub1",
-          "gru1",
-          "hkg1",
-          "syd1",
-          "yul1",
-          "hnd1",
-          "kix1",
-        ]).describe("The Vercel region in which to create the sandbox.")
+          resources: z.strictObject({
+            vcpus: z.number().int().min(1).describe(
+              "The number of virtual CPUs to allocate to the sandbox. Must be 1, or an even number.",
+            ).optional(),
+            memory: z.number().int().min(2048).describe(
+              "The amount of memory in megabytes to allocate to the sandbox. Must equal vcpus * 2048.",
+            ).optional(),
+          }).describe("Resources to define the VM.").optional(),
+          snapshotExpiration: z.number().int().min(0).describe(
+            "Default snapshot expiration time in milliseconds. Defaults to 7 days. Set to 0 to disable expiration. When set, this value is used as the default expiration for all snapshots created for this sandbox.",
+          ).optional(),
+          tags: z.record(z.string(), z.string().max(256)).describe(
+            "Key-value tags to associate with the sandbox. Maximum 5 tags.",
+          ).optional(),
+          timeout: z.number().int().min(1000).describe(
+            "Maximum duration in milliseconds that the sandbox can run before being automatically stopped. The default is 5 minutes. exec extends the session while a command runs.",
+          ).optional(),
+        }).describe("Settings that differ from those of the original.")
           .optional(),
-        resources: z.strictObject({
-          vcpus: z.number().int().min(1).describe(
-            "The number of virtual CPUs to allocate to the sandbox. Must be 1, or an even number.",
-          ).optional(),
-          memory: z.number().int().min(2048).describe(
-            "The amount of memory in megabytes to allocate to the sandbox. Must equal vcpus * 2048.",
-          ).optional(),
-        }).describe("Resources to define the VM.").optional(),
-        snapshotExpiration: z.number().int().min(0).describe(
-          "Default snapshot expiration time in milliseconds. Defaults to 7 days. Set to 0 to disable expiration. When set, this value is used as the default expiration for all snapshots created for this sandbox.",
-        ).optional(),
-        tags: z.record(z.string(), z.string().max(256)).describe(
-          "Key-value tags to associate with the sandbox. Maximum 5 tags.",
-        ).optional(),
-        timeout: z.number().int().min(1000).describe(
-          "Maximum duration in milliseconds that the sandbox can run before being automatically stopped. The default is 5 minutes. exec extends the session while a command runs.",
-        ).optional(),
       }),
       execute: (args: any, context: any) =>
         forkSandbox(context, args, FORK_SETTINGS),

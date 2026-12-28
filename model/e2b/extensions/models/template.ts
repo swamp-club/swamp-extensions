@@ -224,7 +224,14 @@ const START_SETTINGS = [
 /** Swamp extension model for E2B template. Registered at `@swamp/e2b/template`. */
 export const model = {
   type: "@swamp/e2b/template",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: RESOURCES,
   methods: {
@@ -283,7 +290,9 @@ export const model = {
         from: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/).default("default")
           .describe("Tag of the build to use."),
         tags: z.array(z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/)).min(1)
-          .describe("Tags to give it. One that is in use is moved."),
+          .describe(
+            "Tags to give it. One that is in use is moved. Defaults to the tags global argument.",
+          ),
       }),
       execute: (args: any, context: any) => addTags(context, args),
     },
@@ -294,7 +303,7 @@ export const model = {
           "Template name or E2B ID; defaults to the name global argument.",
         ).optional(),
         tags: z.array(z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/)).min(1)
-          .describe("Tags to remove."),
+          .describe("Tags to remove. Defaults to the tags global argument."),
       }),
       execute: (args: any, context: any) => removeTags(context, args),
     },

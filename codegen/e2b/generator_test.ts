@@ -183,6 +183,25 @@ Deno.test("the example workflow uses methods and inputs that exist", () => {
   }
 });
 
+Deno.test("no input is filled in from a global argument by accident", () => {
+  // Here the definition's own value is what an omitted input should mean.
+  const meant = [
+    "set_timeout.timeout",
+    "set_retention.pausedRetentionSeconds",
+    "add_tags.tags",
+    "remove_tags.tags",
+  ];
+  for (const model of MODEL_NAMES) {
+    const globals = Object.keys(globalArgs(FIXTURE_SCHEMA, model));
+    for (const { name, args } of methods(model)) {
+      for (const input of Object.keys(args)) {
+        if (input === "name" || meant.includes(`${name}.${input}`)) continue;
+        assert(!globals.includes(input), `${name}.${input}`);
+      }
+    }
+  }
+});
+
 Deno.test("the README names methods, inputs and settings that exist", () => {
   const readme = generateReadme(FIXTURE_SCHEMA);
   const runs = [
