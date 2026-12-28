@@ -235,6 +235,8 @@ output is stored first either way.
 **Pass secrets in \`commandEnv\`, not in the command.** Vercel stores commands and
 returns them to anyone who can read the sandbox. This input was named \`env\`
 before, by which a command in another sandbox got the \`env\` of the definition.
+Passing \`env\` is an error now, unless it equals that of the definition, which is
+ignored.
 
 To leave something running, such as a web server, send its output elsewhere.
 \`exec\` otherwise waits for it, since it holds the command's output open:
@@ -279,7 +281,8 @@ swamp model method run sandbox fork \\
 \`\`\`
 
 They were inputs of their own before, by which a copy of another sandbox got the
-settings of the definition.
+settings of the definition. Passing one that way is an error now, unless it
+equals the setting of the definition, which is then ignored.
 
 A policy given to \`fork\` shows as \`***\` in the new sandbox's
 record, because swamp hides inputs that can hold a secret. The policy is applied

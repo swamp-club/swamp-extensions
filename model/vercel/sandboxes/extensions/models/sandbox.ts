@@ -517,10 +517,15 @@ const FORK_SETTINGS = [
 /** Swamp extension model for Vercel sandbox. Registered at `@swamp/vercel/sandboxes/sandbox`. */
 export const model = {
   type: "@swamp/vercel/sandboxes/sandbox",
-  version: "2026.12.28.2",
+  version: "2026.12.28.3",
   upgrades: [
     {
       toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.3",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -609,6 +614,9 @@ export const model = {
           .describe(
             "Environment variables for this command. Supply secret values with vault.get(...) expressions.",
           ).optional(),
+        env: z.unknown().meta({ sensitive: true }).describe(
+          "Renamed to commandEnv. Passing it is an error.",
+        ).optional(),
         sudo: z.boolean().default(false).describe("Run as root."),
         okExitCodes: z.union([z.array(z.number().int()), z.literal("any")])
           .default([0]).describe(
@@ -909,6 +917,51 @@ export const model = {
           ).optional(),
         }).describe("Settings that differ from those of the original.")
           .optional(),
+        env: z.unknown().describe(
+          "Renamed to settings.env. Passing it is an error.",
+        ).optional(),
+        expiryNotificationLeadTime: z.unknown().describe(
+          "Renamed to settings.expiryNotificationLeadTime. Passing it is an error.",
+        ).optional(),
+        failoverRegions: z.unknown().describe(
+          "Renamed to settings.failoverRegions. Passing it is an error.",
+        ).optional(),
+        image: z.unknown().describe(
+          "Renamed to settings.image. Passing it is an error.",
+        ).optional(),
+        keepLastSnapshots: z.unknown().describe(
+          "Renamed to settings.keepLastSnapshots. Passing it is an error.",
+        ).optional(),
+        mounts: z.unknown().describe(
+          "Renamed to settings.mounts. Passing it is an error.",
+        ).optional(),
+        networkId: z.unknown().describe(
+          "Renamed to settings.networkId. Passing it is an error.",
+        ).optional(),
+        networkPolicy: z.unknown().meta({ sensitive: true }).describe(
+          "Renamed to settings.networkPolicy. Passing it is an error.",
+        ).optional(),
+        persistent: z.unknown().describe(
+          "Renamed to settings.persistent. Passing it is an error.",
+        ).optional(),
+        ports: z.unknown().describe(
+          "Renamed to settings.ports. Passing it is an error.",
+        ).optional(),
+        region: z.unknown().describe(
+          "Renamed to settings.region. Passing it is an error.",
+        ).optional(),
+        resources: z.unknown().describe(
+          "Renamed to settings.resources. Passing it is an error.",
+        ).optional(),
+        snapshotExpiration: z.unknown().describe(
+          "Renamed to settings.snapshotExpiration. Passing it is an error.",
+        ).optional(),
+        tags: z.unknown().describe(
+          "Renamed to settings.tags. Passing it is an error.",
+        ).optional(),
+        timeout: z.unknown().describe(
+          "Renamed to settings.timeout. Passing it is an error.",
+        ).optional(),
       }),
       execute: (args: any, context: any) =>
         forkSandbox(context, args, FORK_SETTINGS),

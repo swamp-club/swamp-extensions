@@ -591,6 +591,10 @@ const SANDBOX_METHODS: Method[] = [
         'z.enum(["running", "paused"]).describe("Only sandboxes in this state.").optional()',
       withMetadata:
         'z.record(z.string(), z.string()).describe("Only sandboxes with all of these metadata values.").optional()',
+      // The name it had before. It stays in the schema because swamp drops
+      // inputs that are not there without a word; see refuseOldInputs.
+      metadata:
+        'z.unknown().describe("Renamed to withMetadata. Passing it is an error.").optional()',
     },
     call: "listAndStoreSandboxes(context, args)",
   },

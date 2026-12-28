@@ -120,8 +120,9 @@ Deno.test("no input is filled in from a global argument by accident", () => {
   for (const model of MODEL_NAMES) {
     const globals = Object.keys(globalArgs(FIXTURE_SPEC, model));
     for (const { name, args } of methods(FIXTURE_SPEC, model)) {
-      for (const input of Object.keys(args)) {
+      for (const [input, zod] of Object.entries(args)) {
         if (input === "name" || meant.includes(`${name}.${input}`)) continue;
+        if (zod.includes('describe("Renamed to ')) continue;
         assert(!globals.includes(input), `${name}.${input}`);
       }
     }

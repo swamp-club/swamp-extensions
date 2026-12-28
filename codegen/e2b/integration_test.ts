@@ -340,6 +340,20 @@ scenario("list reads every page and sandboxes without a name", async (h) => {
   assertEquals(some.length, 1);
 });
 
+scenario("list refuses metadata under its old name", async (h) => {
+  const own = { metadata: { team: "a" } };
+  assertEquals((await h.run("sandbox", "list", own)).length, 1);
+  h.fake.requests.length = 0;
+  for (const globals of [{}, own]) {
+    const list = h.run("sandbox", "list", globals, { metadata: { team: "b" } });
+    assertEquals(
+      await failure(list),
+      "The input metadata is now called withMetadata",
+    );
+  }
+  assertEquals(h.fake.requests, []);
+});
+
 scenario("sync records a sandbox that is gone", async (h) => {
   await h.run("sandbox", "sync");
   h.fake.sandboxes.clear();

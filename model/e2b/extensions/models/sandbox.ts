@@ -325,7 +325,7 @@ const NETWORK_SETTINGS = [
 /** Swamp extension model for E2B sandbox. Registered at `@swamp/e2b/sandbox`. */
 export const model = {
   type: "@swamp/e2b/sandbox",
-  version: "2026.12.28.4",
+  version: "2026.12.28.5",
   upgrades: [
     {
       toVersion: "2026.12.28.2",
@@ -339,6 +339,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.4",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.5",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -377,6 +382,9 @@ export const model = {
         ).optional(),
         withMetadata: z.record(z.string(), z.string()).describe(
           "Only sandboxes with all of these metadata values.",
+        ).optional(),
+        metadata: z.unknown().describe(
+          "Renamed to withMetadata. Passing it is an error.",
         ).optional(),
       }),
       execute: (args: any, context: any) =>

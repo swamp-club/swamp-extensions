@@ -15,6 +15,7 @@ import {
   project,
   readSandbox,
   recordName,
+  refuseOldInputs,
   running,
   sandboxName,
   sandboxPath,
@@ -160,6 +161,11 @@ export async function forkSandbox(
   args: { name?: string; newName: string; settings?: Doc },
   fields: string[],
 ): Promise<MethodResult> {
+  refuseOldInputs(
+    context,
+    args,
+    Object.fromEntries(fields.map((field) => [field, `settings.${field}`])),
+  );
   const source = target(context, args);
   const copy = sandboxName(args.newName, "newName");
   return await provision(

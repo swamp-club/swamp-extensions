@@ -268,6 +268,15 @@ export function settings(spec: Spec, name: string): Setting[] {
     });
 }
 
+/**
+ * An input under the name it had before. It stays in the schema because swamp
+ * drops inputs that are not there without a word; see refuseOldInputs.
+ */
+const oldInput = (now: string, sensitive = false) =>
+  `z.unknown()${sensitive ? ".meta({ sensitive: true })" : ""}.describe(${
+    JSON.stringify(`Renamed to ${now}. Passing it is an error.`)
+  }).optional()`;
+
 const CREATE = "POST /v4/sandboxes";
 const FORK = "POST /v3/sandboxes/{name}/fork";
 const UPDATE = "PATCH /v2/sandboxes/{name}";
@@ -418,6 +427,7 @@ function sandboxMethods(spec: Spec): Method[] {
           `z.string().describe("Directory to run in; defaults to the sandbox's working directory.").optional()`,
         commandEnv:
           'z.record(z.string(), z.string()).meta({ sensitive: true }).describe("Environment variables for this command. Supply secret values with vault.get(...) expressions.").optional()',
+        env: oldInput("commandEnv", true),
         sudo: 'z.boolean().default(false).describe("Run as root.")',
         okExitCodes:
           'z.union([z.array(z.number().int()), z.literal("any")]).default([0]).describe("Exit codes that do not fail the method, or any.")',
@@ -506,6 +516,12 @@ function sandboxMethods(spec: Spec): Method[] {
           settings(spec, FORK).map(({ name, zod }) => `${name}: ${zod}`)
             .join(", ")
         } }).describe("Settings that differ from those of the original.").optional()`,
+        ...Object.fromEntries(
+          settings(spec, FORK).map(({ name, zod }) => [
+            name,
+            oldInput(`settings.${name}`, zod.includes("sensitive: true")),
+          ]),
+        ),
       },
       call: "forkSandbox(context, args, FORK_SETTINGS)",
     },

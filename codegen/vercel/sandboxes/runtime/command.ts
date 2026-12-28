@@ -8,6 +8,7 @@ import {
   type MethodContext,
   type MethodResult,
   recordName,
+  refuseOldInputs,
   send,
   type Session,
   sessionOf,
@@ -394,6 +395,7 @@ export async function execInSandbox(
     maxOutputBytes: number;
   },
 ): Promise<MethodResult> {
+  refuseOldInputs(context, args, { env: "commandEnv" });
   const name = target(context, args);
   const startedAt = new Date();
   const result = await runCommand(context.globalArgs, name, args.command, {

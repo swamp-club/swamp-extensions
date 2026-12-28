@@ -46,6 +46,47 @@ export interface MethodResult {
 
 export type Doc = Record<string, unknown>;
 
+/**
+ * Text that is the same for a value before and after a schema has read it,
+ * which can reorder keys and turn "5" into 5.
+ */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join()}]`;
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(String(value));
+  }
+  const fields = Object.entries(value).filter(([, field]) =>
+    field !== undefined
+  ).sort(([a], [b]) => a < b ? -1 : 1);
+  return `{${
+    fields.map(([name, field]) => `${JSON.stringify(name)}:${canonical(field)}`)
+      .join()
+  }}`;
+}
+
+/**
+ * Fails when an input is given under the name it had before.
+ *
+ * swamp passes the definition's own value under that name, so only a value
+ * that differs comes from the caller. The error leaves the value out, since it
+ * can be a secret.
+ */
+export function refuseOldInputs(
+  context: MethodContext,
+  args: object,
+  renamed: Record<string, string>,
+): void {
+  for (const [old, now] of Object.entries(renamed)) {
+    const value = (args as Doc)[old];
+    if (
+      value !== undefined &&
+      canonical(value) !== canonical(context.globalArgs[old])
+    ) {
+      throw new Error(`The input ${old} is now called ${now}`);
+    }
+  }
+}
+
 const DEFAULT_DOMAIN = "e2b.app";
 const USER_AGENT = "swamp-e2b";
 const MAX_RETRIES = 5;

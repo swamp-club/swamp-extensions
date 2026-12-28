@@ -850,3 +850,42 @@ scenario("another sandbox does not get this one's settings", async (h) => {
   const sent = h.fake.requests.find(({ path }) => path.endsWith("/fork"))!;
   assertEquals(sent.body, { name: "copy" });
 });
+
+scenario("the order of keys in the definition does not matter", async (h) => {
+  const own = {
+    keepLastSnapshots: { deleteEvicted: false, count: 2 },
+    networkPolicy: { allowedDomains: ["a.com"], mode: "custom" },
+  };
+  await h.run("sandbox", "fork", own, { newName: "copy" });
+  const swapped = h.run("sandbox", "fork", own, {
+    newName: "copy2",
+    keepLastSnapshots: { deleteEvicted: false, count: 3 },
+  });
+  await assertRejects(() => swapped, Error, "settings.keepLastSnapshots");
+});
+
+scenario("an input under its old name is refused, unread", async (h) => {
+  h.fake.requests.length = 0;
+  const own = { env: { KEY: "own" }, timeout: 600000 };
+  const old = { env: { KEY: "from-caller" } };
+  for (const globals of [{}, own]) {
+    const exec = h.run("sandbox", "exec", globals, { command: "true", ...old });
+    await assertRejects(
+      () => exec,
+      Error,
+      "The input env is now called commandEnv",
+    );
+    for (const [input, value] of Object.entries({ ...old, timeout: 1000 })) {
+      const fork = h.run("sandbox", "fork", globals, {
+        newName: "copy",
+        [input]: value,
+      });
+      await assertRejects(
+        () => fork,
+        Error,
+        `The input ${input} is now called settings.${input}`,
+      );
+    }
+  }
+  assertEquals(h.fake.requests, []);
+});

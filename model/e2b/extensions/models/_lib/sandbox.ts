@@ -35,6 +35,7 @@ import {
   ownSettings,
   readById,
   recordName,
+  refuseOldInputs,
   running,
   sandboxName,
   sandboxPath,
@@ -368,6 +369,7 @@ export async function listAndStoreSandboxes(
   context: MethodContext,
   args: { state?: string; withMetadata?: Record<string, string> },
 ): Promise<MethodResult> {
+  refuseOldInputs(context, args, { metadata: "withMetadata" });
   const sandboxes = await listAll(context.globalArgs, "/v2/sandboxes", {
     state: args.state ?? "running,paused",
     metadata: args.withMetadata &&

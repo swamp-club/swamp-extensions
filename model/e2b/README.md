@@ -117,7 +117,8 @@ elsewhere, use its ID as the name.
 
 `list` stores every sandbox. To get only some, give `withMetadata`, which was
 named `metadata` before and then hid those without the metadata of the
-definition:
+definition. Passing `metadata` is an error now, unless it equals that of the
+definition, which is ignored:
 
 ```bash
 swamp model method run sandbox list --input 'withMetadata={"team":"a"}'
