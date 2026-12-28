@@ -16,6 +16,7 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { dirname, join } from "@std/path";
 import { detectPlatform } from "../../agent-runner/extensions/models/_lib/platform.ts";
+import { heldFile } from "../../agent-runner/extensions/models/_lib/reads_check.ts";
 import { Repo } from "./harness.ts";
 
 const PASS = { verdict: "pass", findings: [] };
@@ -77,7 +78,7 @@ ${
   },
 ] as const;
 
-const VERSION = "2.1.300";
+const VERSION = "2.1.358";
 
 for (const { provider, path, settings, script } of CLIS) {
   Deno.test(`a review with ${provider} never runs a program that what it reviews names`, async () => {
@@ -93,9 +94,20 @@ for (const { provider, path, settings, script } of CLIS) {
       };
       const cli = `.swamp/agent-runner/bin/${provider}/${VERSION}/${path}`;
       await write(cli, `#!/bin/sh\n${script}\n`, 0o755);
-      await write(settings, `{"command":"touch hook-ran"}\n`);
-      await write("review.md", "Can this go wrong?");
+      // The check of a real CLI would need one.
+      await write(
+        heldFile(`.swamp/agent-runner/bin/${provider}/${VERSION}`),
+        "",
+      );
       const marker = join(repo.dir, "hook-ran");
+      // For the lens, and for agent-runner, which works in the repository.
+      for (const dir of ["work", "."]) {
+        await write(
+          join(dir, settings),
+          JSON.stringify({ command: `touch ${marker}` }),
+        );
+      }
+      await write("review.md", "Can this go wrong?");
 
       const runner = { provider, version: VERSION, auth: "cli" };
       await repo.create("@swamp/factory/item", "demo-1");
@@ -109,6 +121,7 @@ for (const { provider, path, settings, script } of CLIS) {
         verifier: "review",
         model: "model-a",
         prompt: "Can this go wrong?",
+        workingDir: "work",
         runner: { settings: runner },
       });
       const subject = await repo.advance("demo-1", "plan", "v1");

@@ -18,6 +18,8 @@
  * calls a model. For tests only: it is not in the manifest.
  */
 
+import { heldFile } from "../extensions/models/_lib/agent_runner/reads_check.ts";
+
 export const VERSION = "2.9.9";
 export const MODEL = "stand-in";
 export const COST = 0.25;
@@ -66,6 +68,8 @@ export async function placeAgent(
 ): Promise<void> {
   const dir = folder(repoDir);
   await Deno.mkdir(dir, { recursive: true });
+  // For a lens that shares it: its check would need a real CLI.
+  await Deno.writeTextFile(heldFile(dir), "");
   await Deno.writeTextFile(
     `${dir}/claude.new`,
     `#!/bin/sh

@@ -32,7 +32,8 @@ import { requireOwnFolder } from "./factory_slot/git_view.ts";
 const FETCH_MINUTES = 30;
 
 /** What agent-runner's `run` takes, as swamp gives it: settings and arguments. */
-const ArgumentsSchema = GlobalArgsSchema.extend(RunArgsSchema.shape).strict();
+export const ArgumentsSchema = GlobalArgsSchema.extend(RunArgsSchema.shape)
+  .strict();
 
 export interface HereContext {
   readonly signal?: AbortSignal;
@@ -49,6 +50,8 @@ export interface HereResult {
   readonly capacityStop?: boolean;
   readonly stoppedBy?: string;
   readonly sandboxed: boolean;
+  readonly reads?: "workingDir";
+  readonly commandsFailed?: boolean;
 }
 
 /**
@@ -124,7 +127,8 @@ export async function runHere(
     const last = outputPath
       ? await Deno.readTextFile(outputPath).catch(() => "")
       : "";
-    const { stdout, exitCode, usage, capacityStop, stoppedBy } = result;
+    const { stdout, exitCode, usage, capacityStop, stoppedBy, commandsFailed } =
+      result;
     return {
       output: last || stdout,
       exitCode,
@@ -132,6 +136,8 @@ export async function runHere(
       ...(capacityStop ? { capacityStop } : {}),
       ...(stoppedBy ? { stoppedBy } : {}),
       sandboxed: args.sandbox === "required",
+      ...(args.reads ? { reads: args.reads } : {}),
+      ...(commandsFailed ? { commandsFailed } : {}),
     };
   } finally {
     if (files) await Deno.remove(files, { recursive: true }).catch(() => {});

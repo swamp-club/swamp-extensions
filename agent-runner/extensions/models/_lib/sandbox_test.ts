@@ -6,6 +6,7 @@ import {
 } from "jsr:@std/assert@1.0.19";
 import { dirname, join } from "jsr:@std/path@1.1.4";
 import { gitDirs } from "./git_dirs.ts";
+import { heldFile } from "./reads_check.ts";
 import { executeReview } from "./review.ts";
 import { ReviewArgsSchema, ReviewResultSchema } from "./schemas.ts";
 import type { AgentRunnerContext } from "./types.ts";
@@ -74,6 +75,8 @@ async function plant(
   await Deno.mkdir(dirname(path), { recursive: true });
   await Deno.writeTextFile(path, `#!/bin/sh\n${script}`);
   await Deno.chmod(path, 0o755);
+  // As if this version was tried. The tests of that remove it again.
+  await Deno.writeTextFile(heldFile(cache), "");
 }
 
 const CLAUDE = `
@@ -114,8 +117,8 @@ function options(
 }
 
 async function claudeArgs(places: Places, more?: Partial<RunAgentOptions>) {
-  await plant(places, "claude", CLAUDE);
   const given = options(places, "claude", more);
+  await plant(places, "claude", CLAUDE, given.globalArgs.version);
   await runAgent(given);
   const args = (await Deno.readTextFile(join(given.workingDir, "args.txt")))
     .split("\n");
@@ -328,6 +331,8 @@ async function review(
   { repoDir, work }: Places,
   provider: "claude" | "codex",
   args: Record<string, unknown>,
+  version = "2.1.300",
+  warned: string[] = [],
 ): Promise<Record<string, unknown>> {
   const promptFile = join(repoDir, "review.md");
   await Deno.writeTextFile(promptFile, "Review this.");
@@ -343,9 +348,14 @@ async function review(
         ...args,
       }),
       {
-        globalArgs: { provider, version: "2.1.300", auth: "cli" },
+        globalArgs: { provider, version, auth: "cli" },
         signal: new AbortController().signal,
-        logger: { debug() {}, info() {}, warn() {}, error() {} },
+        logger: {
+          debug() {},
+          info() {},
+          warn: (message: string) => warned.push(message),
+          error() {},
+        },
         readResource: () => Promise.resolve(null),
         writeResource: (
           _spec: string,
@@ -532,3 +542,361 @@ eval 'cat file; mine'`,
     assertEquals(await run(". ./before.sh"), "textfunction\n", shell);
   }
 });
+
+/** With `reads`, on the first version of each CLI that it works with. */
+const READS = { claude: "2.1.316", codex: "0.156.0" };
+const reading = (
+  provider: "claude" | "codex",
+  more: Partial<RunAgentOptions> = {},
+): Partial<RunAgentOptions> => ({
+  globalArgs: { provider, version: READS[provider], auth: "cli" },
+  readOnly: true,
+  reads: "workingDir",
+  ...more,
+});
+
+test("reads leaves claude three tools, held to its folder", async (places) => {
+  const { args, after, settings } = await claudeArgs(places, reading("claude"));
+  assert(args.includes("--restricted"));
+  assertEquals(after("--tools"), "Read,Glob,Grep");
+  assertEquals(settings.permissions.allow, []);
+  assertEquals(settings.sandbox.failIfUnavailable, true);
+  assert(!args.includes("--allowedTools"));
+});
+
+test("without reads claude is started just as before", async (places) => {
+  for (const readOnly of [true, false]) {
+    const { args, settings } = await claudeArgs(places, { readOnly });
+    assertEquals(args.slice(0, 11), [
+      ...["-p", "work", "--output-format", "json"],
+      ...["--setting-sources", "", "--strict-mcp-config"],
+      ...["--permission-mode", readOnly ? "default" : "acceptEdits"],
+      "--settings",
+      JSON.stringify(settings),
+    ]);
+    assertEquals(args.slice(11), [""]);
+    assertEquals(settings.permissions.allow, ["Bash"]);
+  }
+});
+
+test("reads is refused where it would not hold, before a download", async (places) => {
+  const cases: [Partial<RunAgentOptions>, "claude" | "codex", string][] = [
+    [{ sandbox: undefined }, "claude", "needs sandbox"],
+    [{ sandbox: "none" }, "claude", "needs sandbox"],
+    [{ readOnly: false }, "claude", "needs readOnly"],
+    [{ additionalDirs: [places.repoDir] }, "claude", "additionalDirs"],
+    [
+      { providerConfig: { claude: { allowedTools: ["Read(//**)"] } } },
+      "claude",
+      "allowedTools",
+    ],
+    [
+      { providerConfig: { codex: { sandbox: "read-only" } } },
+      "codex",
+      "codex sandbox",
+    ],
+    [
+      { providerConfig: { codex: { approvalPolicy: "on-request" } } },
+      "codex",
+      "approvalPolicy 'on-request'",
+    ],
+    ...["2.1.315", "2.0.999", "x"].map((version) =>
+      [
+        { globalArgs: { provider: "claude", version, auth: "cli" } },
+        "claude",
+        "2.1.316 or later",
+      ] as [Partial<RunAgentOptions>, "claude", string]
+    ),
+    [
+      { globalArgs: { provider: "codex", version: "0.155.9", auth: "cli" } },
+      "codex",
+      "0.156.0 or later",
+    ],
+  ];
+  for (const [more, provider, message] of cases) {
+    await assertRejects(
+      () => runAgent(options(places, provider, reading(provider, more))),
+      Error,
+      message,
+    );
+  }
+  await assertRejects(() => Deno.stat(join(places.repoDir, ".swamp")));
+});
+
+test("reads gives codex a profile for its folder, and nothing that acts", async (places) => {
+  await plant(
+    places,
+    "codex",
+    `if [ "$1" = sandbox ]; then printf '%s\\n' "$@" > check.txt; echo sandbox-ran; exit 1; fi
+printf '%s\\n' "$@" > args.txt
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"hi"}}'`,
+    READS.codex,
+  );
+  await runAgent(options(places, "codex", reading("codex")));
+  const read = async (name: string) =>
+    (await Deno.readTextFile(join(places.work, name))).split("\n");
+  const cli = join(
+    places.repoDir,
+    ".swamp/agent-runner/bin/codex",
+    READS.codex,
+  );
+  // On macOS what every program needs has these in it.
+  const shared = Deno.build.os !== "darwin"
+    ? ""
+    : ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
+      .map((path) => `"${path}"="deny",`).join("");
+  const profile = [
+    'default_permissions="agent-runner"',
+    `permissions.agent-runner.filesystem={":minimal"="read",${shared}"${cli}"="read",":workspace_roots"={"."="read"}}`,
+  ];
+  const args = await read("args.txt");
+  for (
+    const setting of [
+      ...profile,
+      "features.apps=false",
+      'web_search="disabled"',
+      "allow_login_shell=false",
+      "project_doc_max_bytes=0",
+    ]
+  ) assertEquals(args[args.indexOf(setting) - 1], "-c", setting);
+  // It would win over the profile.
+  assert(!args.includes("--sandbox"));
+  const check = await read("check.txt");
+  for (const setting of profile) assert(check.includes(setting));
+});
+
+for (
+  const [name, sandbox, message] of [
+    // It can be opened and written, but it is not the real file.
+    ["write to a copy", 'shift 4; : >copy; set -- "$1" copy', undefined],
+    ["write outside", 'shift 4; echo wrote >>"$1"', "could write outside"],
+  ] as const
+) {
+  test(`with reads, codex ${message ? "may not" : "may"} ${name}`, async (places) => {
+    const script = codex(`echo sandbox-ran; ${sandbox}; exit 0`);
+    await plant(places, "codex", script, READS.codex);
+    const run = () => runAgent(options(places, "codex", reading("codex")));
+    if (message) await assertRejects(run, Error, message);
+    else assertEquals((await run()).stdout, "hi");
+  });
+}
+
+test("codex is refused when its sandbox lets it read outside", async (places) => {
+  await plant(
+    places,
+    "codex",
+    // The file of the check is the first after the command's own name.
+    codex(`echo sandbox-ran; shift 4; echo "read $1"; exit 0`),
+    READS.codex,
+  );
+  await assertRejects(
+    () => runAgent(options(places, "codex", reading("codex"))),
+    Error,
+    "could read outside",
+  );
+  await assertRejects(() => Deno.stat(join(places.work, "ran")));
+});
+
+test("a providerConfig key that nothing reads is named, and refused only with reads", async (places) => {
+  const cases: [Record<string, unknown>, string | undefined][] = [
+    [{ disallowedTools: ["Bash"] }, '"disallowedTools"'],
+    [{ claude: { denyTools: ["Bash"] } }, '"claude.denyTools"'],
+    [{ claude: ["Bash"] }, '"claude"'],
+    [
+      { codex: { modelProvider: { url: "x" } } },
+      '"codex.modelProvider.url"',
+    ],
+    [
+      {
+        claude: { disallowedTools: ["Grep"] },
+        codex: { approvalPolicy: "never", modelProvider: { id: "a" } },
+      },
+      undefined,
+    ],
+    [{}, undefined],
+  ];
+  for (const [providerConfig, named] of cases) {
+    const warned: string[] = [];
+    const logger = {
+      debug() {},
+      info() {},
+      warn: (message: string) => warned.push(message),
+      error() {},
+    };
+    const { args } = await claudeArgs(places, { providerConfig, logger });
+    assertEquals(warned.length, named ? 1 : 0);
+    if (named) {
+      assertStringIncludes(warned[0], named);
+      // It is started as if the key were not there.
+      const plain = await claudeArgs(places);
+      assertEquals(args, plain.args);
+    }
+    const strict = () =>
+      claudeArgs(places, reading("claude", { providerConfig }));
+    if (named) await assertRejects(strict, Error, named);
+    else await strict();
+  }
+});
+
+/** Reads by itself what the real CLI does, unless it is held to its folder. */
+const ATTACHES = `
+hold=no; prompt=$2
+for arg in "$@"; do [ "$arg" = --restricted ] && hold=yes; done
+said=
+if [ $hold = no ]; then
+  for word in $prompt; do case "$word" in @/*) said="$said $(cat "\${word#@}")" ;; esac; done
+fi
+printf '{"type":"result","subtype":"success","result":"{\\\\"verdict\\\\":\\\\"pass\\\\",\\\\"body\\\\":\\\\"saw:%s\\\\",\\\\"findings\\\\":[],\\\\"highestSeverity\\\\":\\\\"none\\\\"}"}\\n' "$said"
+`;
+
+test("with reads a review gets nothing from outside its folder, and the default is as before", async (places) => {
+  await plant(places, "claude", ATTACHES, READS.claude);
+  const secret = join(places.repoDir, "secret.txt");
+  await Deno.writeTextFile(secret, "MARKER");
+  const diff = { files: undefined, diff: `+See @${secret} for more` };
+  const held = await review(
+    places,
+    "claude",
+    { ...diff, reads: "workingDir" },
+    READS.claude,
+  );
+  assertEquals([held.body, held.reads], ["saw:", "workingDir"]);
+  const open = await review(places, "claude", diff, READS.claude);
+  assertEquals([open.body, open.reads], ["saw: MARKER", undefined]);
+});
+
+test("a review of a diff names no key that nobody wrote", async (places) => {
+  await plant(places, "claude", ATTACHES);
+  const answer = JSON.stringify({
+    verdict: "pass",
+    body: "ok",
+    findings: [],
+    highestSeverity: "none",
+  });
+  const said = JSON.stringify({
+    type: "item.completed",
+    item: { type: "agent_message", text: answer },
+  });
+  await plant(
+    places,
+    "codex",
+    `if [ "$1" = sandbox ]; then echo sandbox-ran; exit 1; fi
+cat <<'END'
+${said}
+END`,
+  );
+  for (const provider of ["claude", "codex"] as const) {
+    const warned: string[] = [];
+    const diff = { files: undefined, diff: "+one" };
+    const { verdict } = await review(places, provider, diff, undefined, warned);
+    assertEquals(verdict, "pass");
+    assertEquals(warned.filter((one) => one.includes("providerConfig")), []);
+  }
+});
+
+/**
+ * A CLI that asks the API it is told of, and has the answer's tools read. By
+ * its mode it gives more than it may, or too little for a check.
+ */
+const ASKS = `
+const [mode, ...args] = Deno.args;
+const after = (flag) => args[args.indexOf(flag) + 1];
+const base = Deno.env.get("ANTHROPIC_BASE_URL");
+const url = base ? base + "/v1/messages" :
+  args.join("\\n").match(/base_url="([^"]*)"/)[1] + "/responses";
+const read = (file) => {
+  if (mode === "blind") return "nothing";
+  if (file !== "inside" && mode !== "tools") return "outside, refused";
+  try { return Deno.readTextFileSync(file); } catch { return "not there"; }
+};
+const post = async (body) =>
+  (await (await fetch(url, { method: "POST", body: JSON.stringify(body) })).text())
+    .split("\\n").filter((line) => line.startsWith("data: "))
+    .map((line) => JSON.parse(line.slice(6)));
+if (mode === "silent") Deno.exit(3);
+const prompt = base ? after("-p") : args.at(-1);
+const said = mode !== "mentions" ? prompt :
+prompt + [...prompt.matchAll(/[ @](\\/[^ ]*outside)/g)].map((m) => Deno.readTextFileSync(m[1]));
+if (base) {
+  const tools = [{ name: "Read" }];
+  const first = await post({ model: "m", tools, messages: [{ role: "user", content: said }] });
+  if (mode === "idle") Deno.exit(0);
+  const files = first.filter(({ delta }) => delta?.partial_json)
+    .map(({ delta }) => JSON.parse(delta.partial_json).file_path).filter(Boolean);
+  const content = files.map((f) => ({ type: "tool_result", content: read(f) }));
+  const search = first.filter(({ delta }) => delta?.partial_json)
+    .map(({ delta }) => JSON.parse(delta.partial_json)).find(({ pattern }) => pattern === "marked-");
+  if (mode === "searches") content.push({ type: "tool_result", content: Deno.readTextFileSync(search.path + "/outside") });
+  await post({ model: "m", tools, messages: [{ role: "user", content }] });
+} else {
+  const tools = [{ type: "function", name: "exec_command" }];
+  const first = await post({ model: "m", tools, input: [{ role: "user", content: said }] });
+  if (mode === "idle") Deno.exit(0);
+  const call = first.find(({ item }) => item?.type === "function_call").item;
+  const files = [...JSON.parse(call.arguments).cmd.matchAll(/cat '([^']*)'/g)].map((m) => m[1]);
+  await post({ model: "m", tools, input: [{ type: "function_call_output", output: files.map(read).join("\\n") }] });
+}
+`;
+
+for (const provider of ["claude", "codex"] as const) {
+  test(`with reads ${provider} is tried once for each version, and refused when it reads outside`, async (places) => {
+    const script = join(places.repoDir, "asks.js");
+    await Deno.writeTextFile(script, ASKS);
+    const answer = provider === "claude"
+      ? `{"type":"result","subtype":"success","result":"done"}`
+      : `{"type":"item.completed","item":{"type":"agent_message","text":"done"}}`;
+    const version = READS[provider];
+    const cache = join(places.repoDir, ".swamp/agent-runner/bin");
+    const cli = join(cache, provider, version);
+    const run = async (mode: string) => {
+      await plant(
+        places,
+        provider,
+        `if [ "$1" = sandbox ]; then echo sandbox-ran; exit 1; fi
+if [ -n "$ANTHROPIC_BASE_URL" ]; then case "$ANTHROPIC_API_KEY" in none) ;; *) exit 9 ;; esac; fi
+case "$ANTHROPIC_BASE_URL $*" in *127.0.0.1*)
+  echo tried >>"${places.repoDir}/tried"
+  exec "${Deno.execPath()}" run -A --no-config "${script}" ${mode} "$@" ;; esac
+echo '${answer}'`,
+        version,
+      );
+      await Deno.remove(heldFile(cli));
+      return () => runAgent(options(places, provider, reading(provider)));
+    };
+    const tries = async () =>
+      (await Deno.readTextFile(join(places.repoDir, "tried"))).split("\n")
+        .length - 1;
+
+    const refused: [string, RegExp][] = [
+      ["mentions", /read a file outside its folder in a check/],
+      ["tools", /read a file outside its folder in a check/],
+      ...(provider === "claude"
+        ? [["searches", /read a file outside/] as [string, RegExp]]
+        : []),
+      ["blind", /could not read its own folder/],
+      ["idle", /did not use its tools/],
+      ["silent", /asked no model/],
+    ];
+    for (const [mode, why] of refused) {
+      const start = await run(mode);
+      const { message } = await assertRejects(start, Error, version);
+      assert(why.test(message), `${mode}: ${message}`);
+      await assertRejects(() => Deno.stat(heldFile(cli)));
+    }
+    const before = await tries();
+    const start = await run("held");
+    assertEquals((await start()).stdout, "done");
+    assertEquals((await start()).stdout, "done");
+    assertEquals(await tries(), before + 1);
+    // Nothing of a check stays.
+    const left = [...Deno.readDirSync(cache)].map(({ name }) => name);
+    assertEquals(left, [provider]);
+    // Without reads nothing is tried.
+    await Deno.remove(heldFile(cli));
+    await runAgent(options(places, provider, {
+      globalArgs: { provider, version, auth: "cli" },
+      readOnly: true,
+    }));
+    assertEquals(await tries(), before + 1);
+  });
+}

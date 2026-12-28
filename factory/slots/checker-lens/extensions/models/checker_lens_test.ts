@@ -33,6 +33,8 @@ const SETTINGS = {
   verifier: "security",
   runner: "reviewer",
   prompt: "Look for injection.",
+  // Below the swamp repository, of which the agent gets nothing by itself.
+  workingDir: "work",
 };
 const PASS = { verdict: "pass", reason: null, findings: [] };
 const BUG = {
@@ -55,6 +57,7 @@ function textsIn(task: unknown): Record<string, string> {
 
 const REPOSITORY = await Deno.makeTempDir();
 await Deno.writeTextFile(`${REPOSITORY}/.swamp.yaml`, "");
+await Deno.mkdir(`${REPOSITORY}/work`);
 globalThis.addEventListener(
   "unload",
   () => Deno.removeSync(REPOSITORY, { recursive: true }),
@@ -67,7 +70,8 @@ async function review(
   const repoDir = await Deno.makeTempDir();
   try {
     await Deno.writeTextFile(`${repoDir}/.swamp.yaml`, "");
-    await Deno.writeTextFile(`${repoDir}/plan.md`, "The plan");
+    await Deno.mkdir(`${repoDir}/work`);
+    await Deno.writeTextFile(`${repoDir}/work/plan.md`, "The plan");
     const host = new CheckerHost({
       model: lens,
       verifier: "security",
@@ -96,8 +100,13 @@ async function review(
 }
 
 Deno.test("checker-lens: passes checker@1", async () => {
+  const settings = {
+    ...SETTINGS,
+    workingDir: undefined,
+    files: ["tracked.txt"],
+  };
   const setUp = (run: FakeRun) => ({
-    settings: SETTINGS,
+    settings,
     behaviors: { reviewer: fakeRunner(run) },
   });
   await assertCheckerConformance({
@@ -106,7 +115,7 @@ Deno.test("checker-lens: passes checker@1", async () => {
     pass: setUp({ output: PASS }),
     fail: setUp({ output: FAIL }),
     swapped: {
-      settings: { ...SETTINGS, runner: "stricter" },
+      settings: { ...settings, runner: "stricter" },
       behaviors: { stricter: fakeRunner({ output: FAIL }) },
     },
     skip: setUp({
@@ -162,7 +171,7 @@ Deno.test("checker-lens: a commit is an error without a cache folder of the user
       model: lens,
       verifier: "security",
       repoDir,
-      settings: SETTINGS,
+      settings: { ...SETTINGS, workingDir: "." },
       behaviors: { reviewer: fakeRunner({ output: PASS }, seen) },
     });
     const subject = await host.item.advance("commit", head);
@@ -195,9 +204,11 @@ Deno.test("checker-lens: has the agent read the expected files too", async () =>
       },
       behaviors: { reviewer: fakeRunner({ output: PASS }, seen) },
     });
-    await Deno.writeTextFile(`${repoDir}/notes.md`, "Notes");
-    await Deno.writeTextFile(`${repoDir}/plan.md`, "The plan");
-    const [{ sha256 }] = await digestFiles(repoDir, ["plan.md"]);
+    const work = `${repoDir}/work`;
+    await Deno.mkdir(work);
+    await Deno.writeTextFile(`${work}/notes.md`, "Notes");
+    await Deno.writeTextFile(`${work}/plan.md`, "The plan");
+    const [{ sha256 }] = await digestFiles(work, ["plan.md"]);
     await host.check(await host.item.advance("plan", `sha256:${sha256}`));
     assertEquals(host.lastRun.verdict, "pass");
     assertEquals(String(seen[0].prompt).match(/^- .*$/gm)?.slice(0, 2), [
@@ -205,7 +216,7 @@ Deno.test("checker-lens: has the agent read the expected files too", async () =>
       "- plan.md",
     ]);
     // An edited plan is not even shown to the agent.
-    await Deno.writeTextFile(`${repoDir}/plan.md`, "Another");
+    await Deno.writeTextFile(`${work}/plan.md`, "Another");
     await host.check(await host.item.advance("plan", `sha256:${sha256}`));
     assertEquals([host.lastRun.verdict, seen.length], ["error", 1]);
   } finally {
@@ -224,7 +235,8 @@ Deno.test("checker-lens: runs the agent read-only, without a session", async () 
     readOnly: true,
     persistSession: false,
     sandbox: "required",
-    workingDir: repoDir,
+    reads: "workingDir",
+    workingDir: `${repoDir}/work`,
     effort: "high",
   });
   for (const part of [SETTINGS.prompt, subject, "- plan.md"]) {
@@ -261,6 +273,26 @@ Deno.test("checker-lens: an agent outside a sandbox never counts, and the reason
         /does not say that its agent ran in a sandbox/,
       ],
       [
+        fakeRunner({ output: PASS, readsAnything: true }),
+        /does not say that its agent could read nothing outside workingDir/,
+      ],
+      [
+        refuses("reads 'workingDir' needs Codex 0.156.0 or later, not 0.155.0"),
+        /not 0\.155\.0.*newer version in runner\.settings with repin/,
+      ],
+      [
+        refuses(
+          "Unknown argument(s): reads. Valid arguments are: prompt, sandbox",
+        ),
+        /Update @swamp\/agent-runner.*must take reads/,
+      ],
+      [
+        refuses(
+          "Unknown method input(s): reads. Valid inputs are: prompt, sandbox",
+        ),
+        /Update @swamp\/agent-runner.*must take reads/,
+      ],
+      [
         refuses(
           "sandbox 'required' needs Claude Code 2.1.223 or later, not 2.1.222",
         ),
@@ -293,10 +325,9 @@ Deno.test("checker-lens: a setting of its runner cannot open the sandbox", async
     behaviors: { "wi-1-security-runner": runner },
   });
   const subject = await host.item.advance("plan", "v1");
-  await host.check(subject);
-  assertEquals(seen.map((one) => [one.sandbox, one.readOnly]), [
-    ["required", true],
-  ]);
+  const refused = await assertRejects(() => host.check(subject), Error);
+  assertMatch(refused.message, /settings\.sandbox: .*settings\.readOnly: /);
+  assertEquals(seen, []);
 });
 
 Deno.test("checker-lens: another model changes only who answered", async () => {
@@ -306,6 +337,7 @@ Deno.test("checker-lens: another model changes only who answered", async () => {
     review(runner, { model: "model-b" }),
   ]);
   assertEquals([one.run.by.model, two.run.by.model], ["model-a", "model-b"]);
+  assertEquals([one.run.verdict, one.run.reason], ["fail", undefined]);
   // The two reviews end at times of their own.
   assertEquals(
     { ...one.summary, verifiedAt: null },
@@ -319,6 +351,7 @@ Deno.test("checker-lens: an answer it cannot use is never a pass", async () => {
     [{ output: PASS, exitCode: 1 }, "exit code 1"],
     [{ output: PASS, capacityStop: true }, "try again later"],
     [{ output: PASS, stoppedBy: "cost" }, "at the cost limit"],
+    [{ output: PASS, commandsFailed: true }, "looked at nothing"],
     [{ output: "" }, "not JSON"],
     [{ output: { verdict: "pass" } }, "not usable"],
     [{ output: { ...PASS, verdict: "fine" } }, "not usable"],
@@ -369,13 +402,16 @@ Deno.test("checker-lens: a runner of its own is made from its settings", async (
 });
 
 /** A lens with settings for a runner of its own, which always passes. */
-function ownRunner(runner: unknown = { settings: { version: "2.1.150" } }) {
+function ownRunner(
+  runner: unknown = { settings: { version: "2.1.150" } },
+  more: Record<string, unknown> = {},
+) {
   const pass = fakeRunner({ output: PASS });
   const host = new CheckerHost({
     model: lens,
     verifier: "security",
     repoDir: REPOSITORY,
-    settings: { ...SETTINGS, model: "model-a", runner },
+    settings: { ...SETTINGS, model: "model-a", runner, ...more },
     behaviors: {
       "wi-1-security-runner": (method, args) => {
         const { version: _, auth: __, providerConfig: ___, ...rest } = args;
@@ -433,13 +469,15 @@ Deno.test("checker-lens: it refuses a runner somebody made before it", async () 
 });
 
 Deno.test("checker-lens: it accepts a runner that is just what it would make", async () => {
-  const providerConfig = { claude: { a: 1, b: [2] } };
+  const tools = { allowedTools: ["Read"], disallowedTools: ["Bash"] };
+  const { allowedTools, disallowedTools } = tools;
+  const providerConfig = { claude: tools };
   const settings = { version: "2.1.150", auth: "cli", providerConfig };
   const same = stored({ version: "2.1.150", auth: "cli" });
   const accepts = async (runner: Record<string, unknown>) => {
     const said: string[] = [];
     for (const method of ["open", "check"]) {
-      const { host, verdict } = ownRunner({ settings });
+      const { host, verdict } = ownRunner({ settings }, { reads: "machine" });
       host.existing.set(OWN, runner);
       if (method === "open") {
         said.push(
@@ -462,7 +500,9 @@ Deno.test("checker-lens: it accepts a runner that is just what it would make", a
     ["a setting not stored, which every call sends", stored({ auth: "cli" })],
     [
       "keys in another order",
-      stored({ providerConfig: { claude: { b: [2], a: 1 } } }),
+      stored({
+        providerConfig: { claude: { disallowedTools, allowedTools } },
+      }),
     ],
     ["the lens's model", stored({ model: "model-a" })],
     ["no type version", { ...older, id: "another", version: 3 }],
@@ -610,6 +650,7 @@ Deno.test("checker-lens: the agent works in a copy, and is told where each file 
       repoDir,
       settings: {
         ...SETTINGS,
+        workingDir: undefined,
         files: ["tracked.txt", "../rules.md"],
         expectedFiles: { plan: "../plan.md" },
       },
@@ -700,13 +741,10 @@ async function besides(
 Deno.test("checker-lens: no false pass: an agent that reads nothing and passes was still given the text of each file it cannot read", () =>
   besides(async ({ top, review }) => {
     await Deno.writeTextFile(`${top}/repo/work/wi-1/plan.md`, "The plan");
-    await Deno.symlink(`${top}/plan.md`, `${top}/repo/work/wi-1/link.md`);
-    const link = { expectedFiles: { plan: "link.md" } };
     const inside = { expectedFiles: { plan: "plan.md" } };
     for (
       const [settings, kind, texts] of [
         [{}, "plan", { '"../../../plan.md"': "The plan" }],
-        [link, "plan", { '"link.md"': "The plan" }],
         [
           { files: ["../../../plan.md"], expectedFiles: {} },
           "plan",

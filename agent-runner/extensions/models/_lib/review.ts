@@ -76,9 +76,12 @@ export async function executeReview(
         mode,
       );
 
-      const effectiveProviderConfig = args.diff
-        ? injectDiffModeTools(globalArgs.provider, providerConfig)
-        : providerConfig;
+      // With reads the agent gets its tools from there, and codex has no such
+      // list.
+      const effectiveProviderConfig =
+        args.diff && !args.reads && globalArgs.provider === "claude"
+          ? injectDiffModeTools(globalArgs.provider, providerConfig)
+          : providerConfig;
 
       const repoDir = Deno.cwd();
       // Also for a caller that did not parse its arguments.
@@ -94,6 +97,7 @@ export async function executeReview(
         outputPath,
         readOnly,
         sandbox,
+        ...(args.reads ? { reads: args.reads } : {}),
         // Codex wants every field of a schema required, and some are not.
         ...(provider.writesFinalMessage ? {} : { outputSchema: ANSWER_SCHEMA }),
         providerConfig: effectiveProviderConfig,
@@ -117,6 +121,7 @@ export async function executeReview(
         ...(output.usage ? { usage: output.usage } : {}),
         ...(output.capacityStop ? { capacityStop: true } : {}),
         sandboxed: sandbox === "required",
+        ...(args.reads ? { reads: args.reads } : {}),
         ...(sandbox === "none" && readOnly && provider.readOnlyNeedsSandbox
           ? { readOnly: "not enforced" as const }
           : {}),

@@ -1,18 +1,18 @@
 manifestVersion: 1
 name: "@swamp/factory/checker-lens"
-version: "2026.12.27.3"
+version: "2026.12.28.1"
 license: "AGPL-3.0-or-later"
 description: |
   Has an AI agent review a plan, a commit or anything else from one angle, such as security or performance.
 
   Fills the checker slot (`checker@1`) of a swamp factory. You write the angle
-  as a prompt. Claude or Codex reads the files, changes nothing and answers
+  as a prompt. Claude or Codex reads the work, changes nothing and answers
   with structured findings. An answer that is missing, unusable or contradicts
   itself counts as an error, never as a pass.
 
   What it needs: an open `@swamp/factory/item` with a current version to
   review, and its `@swamp/factory/findings` and `@swamp/factory/evidence`
-  ledgers open. Also an API key, or a signed-in `claude` or `codex` on the
+  ledgers open, and Claude Code 2.1.316 or Codex 0.156.0. Also an API key, or a signed-in `claude` or `codex` on the
   machine. Create one lens per item and angle, such as `acme-42-security`, run
   `open`, then `check` with the subject.
 
@@ -24,9 +24,13 @@ description: |
     yourself and give its name.
   - `model`: required, unless `runner` names a runner of yours.
   - `files`: what to read first. Without it the agent finds its own way.
+  - `diffFrom`: the branch that a commit's diff starts from. The commit's
+    parent without it.
   - `documents`: `[plan]` gives the agent the item's current plan to compare
     the work with.
-  - `workingDir`: where the work is. The swamp repository without it.
+  - `workingDir`: where the work is. The agent can read nothing outside it.
+    Without it the agent gets only the text of what the settings name.
+  - `reads`: `machine` lets the agent read whatever its user can.
 
   What it writes: its result on the item's findings and evidence ledgers,
   whose notes your process gates on.

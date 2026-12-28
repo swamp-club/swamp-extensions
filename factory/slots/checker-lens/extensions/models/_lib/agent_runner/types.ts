@@ -36,6 +36,15 @@ export interface AgentProvider {
     version: string,
   ): void;
 
+  /**
+   * Refuses `reads` where this provider cannot promise it, before anything is
+   * downloaded.
+   */
+  requireConfinedReads(
+    providerConfig: Record<string, unknown>,
+    version: string,
+  ): void;
+
   /** Throws unless the sandbox works here, when the CLI does not say so. */
   checkSandbox?(check: SandboxCheck): Promise<void>;
 
@@ -119,6 +128,10 @@ export interface AgentRunRequest {
    * programs that the CLI runs by itself. Absent, it gets them.
    */
   readonly sandbox?: "required" | "none";
+  /** workingDir: the agent can read nothing outside it. */
+  readonly reads?: "workingDir";
+  /** With reads set: the folder of the CLI itself, which its sandbox needs. */
+  readonly cliDir?: string;
   /** With sandbox set: the git folders the agent may not write to. */
   readonly gitDirs?: readonly string[];
   readonly maxCostUsd?: number;
@@ -134,6 +147,7 @@ export interface ReviewResult {
   readonly usage?: AgentUsage;
   readonly capacityStop?: boolean;
   readonly sandboxed?: boolean;
+  readonly reads?: "workingDir";
   readonly readOnly?: "not enforced";
 }
 

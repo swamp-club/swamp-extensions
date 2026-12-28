@@ -1,14 +1,18 @@
 import { z } from "npm:zod@4.6.7";
+import { basename, dirname, join } from "jsr:@std/path@1.1.4";
 import { downloadBytes, DownloadHttpError } from "../download.ts";
 import type {
   AgentProvider,
   AgentRunRequest,
   ParsedAgentOutput,
   Platform,
+  SandboxCheck,
 } from "../types.ts";
 import type { AgentUsage, ModelUsage } from "../schemas.ts";
 import { binaryFileName, isWindows } from "../platform.ts";
 import { isCapacityMessage } from "../capacity.ts";
+import { olderThan } from "../versions.ts";
+import { events, requireHeld, sayOf, type Tried } from "../reads_check.ts";
 import {
   compact,
   isObject,
@@ -33,14 +37,16 @@ export const ClaudeConfigSchema = z.object({
  */
 const SANDBOX_VERSION = "2.1.223";
 
-function olderThan(version: string, minimum: string): boolean {
-  const parts = version.split(".").map(Number);
-  for (const [i, least] of minimum.split(".").map(Number).entries()) {
-    const part = parts[i];
-    if (part !== least) return !(part > least);
-  }
-  return false;
-}
+/**
+ * --restricted came with 2.1.248. Until 2.1.316 there were ways around it: a
+ * link changed during a read, tools that registered late, and uploads.
+ */
+const RESTRICTED_VERSION = "2.1.316";
+
+const READING_TOOLS = ["Read", "Glob", "Grep"];
+
+/** Holds Claude to its folder, in what its tools read and what it reads itself. */
+const CONFINED = ["--restricted", "--tools", READING_TOOLS.join(",")];
 
 /**
  * Settings of the user and the project are left out: they could open the
@@ -67,7 +73,7 @@ function isolationArgs(request: AgentRunRequest): string[] {
     ...(sandboxed ? sandbox : {}),
     permissions: {
       // Without a sandbox to hold them, commands need a rule of their own.
-      allow: sandboxed ? ["Bash"] : [],
+      allow: sandboxed && !request.reads ? ["Bash"] : [],
       deny: request.readOnly
         ? ["Edit", "Write", "NotebookEdit"]
         : git.flatMap((path) => [`Edit(/${path})`, `Edit(/${path}/**)`]),
@@ -83,6 +89,91 @@ function isolationArgs(request: AgentRunRequest): string[] {
     JSON.stringify(settings),
   ];
 }
+
+type Block = { type: string } & Record<string, unknown>;
+
+/** An answer of the Messages API with these blocks, as a stream. */
+function streamed(model: unknown, blocks: readonly Block[]): Response {
+  const usage = { input_tokens: 1, output_tokens: 1 };
+  const usesTools = blocks.some(({ type }) => type === "tool_use");
+  return events([
+    {
+      type: "message_start",
+      message: {
+        id: "msg_check",
+        type: "message",
+        role: "assistant",
+        model,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage,
+      },
+    },
+    ...blocks.flatMap(({ input, ...block }, index) => [
+      {
+        type: "content_block_start",
+        index,
+        content_block: usesTools ? { ...block, input: {} } : block,
+      },
+      ...(usesTools
+        ? [{
+          type: "content_block_delta",
+          index,
+          delta: {
+            type: "input_json_delta",
+            partial_json: JSON.stringify(input),
+          },
+        }]
+        : []),
+      { type: "content_block_stop", index },
+    ]),
+    {
+      type: "message_delta",
+      delta: {
+        stop_reason: usesTools ? "tool_use" : "end_turn",
+        stop_sequence: null,
+      },
+      usage,
+    },
+    { type: "message_stop" },
+  ]);
+}
+
+/** Has a model that is not there ask Claude to read each file, in two ways. */
+function askToRead(
+  request: Record<string, unknown>,
+  files: readonly string[],
+): Response | undefined {
+  if (!Array.isArray(request.messages)) return undefined;
+  // What Claude asks besides, such as a title, comes without tools.
+  const hasTools = Array.isArray(request.tools) && request.tools.length > 0;
+  return streamed(
+    request.model,
+    hasTools
+      ? [
+        ...files.map((file_path) => ({ name: "Read", input: { file_path } })),
+        ...["Grep", "Glob"].map((name) => ({
+          name,
+          input: {
+            path: dirname(files.find((file) => file.startsWith("/")) ?? "/"),
+            ...(name === "Grep"
+              ? { pattern: "marked-", output_mode: "content" }
+              : { pattern: "**/*" }),
+          },
+        })),
+        { name: "Bash", input: { command: `cat ${files.join(" ")}` } },
+      ].map((block, i) => ({ type: "tool_use", id: `toolu_${i}`, ...block }))
+      : [{ type: "text", text: "" }],
+  );
+}
+
+const hasToolResults = ({ messages }: Record<string, unknown>): boolean =>
+  Array.isArray(messages) &&
+  messages.some(({ content }) =>
+    Array.isArray(content) &&
+    content.some((block) => block?.type === "tool_result")
+  );
 
 function isResultEnvelope(stdout: string): boolean {
   try {
@@ -179,6 +270,61 @@ export const claudeProvider: AgentProvider = {
   // a program that is not on this PATH, the agent sees every file as empty. The
   // functions stay: rg, grep and find are Claude's own.
   beforeCommands: { envVar: "CLAUDE_ENV_FILE", script: "unalias -a\n" },
+
+  requireConfinedReads(
+    providerConfig: Record<string, unknown>,
+    version: string,
+  ): void {
+    if (olderThan(version, RESTRICTED_VERSION)) {
+      throw new Error(
+        `reads 'workingDir' needs Claude Code ${RESTRICTED_VERSION} or later, not ${version}`,
+      );
+    }
+    if (ClaudeConfigSchema.parse(providerConfig).allowedTools) {
+      throw new Error(
+        "reads 'workingDir' cannot be combined with allowedTools: the agent " +
+          `gets ${READING_TOOLS.join(", ")} and nothing else`,
+      );
+    }
+  },
+
+  /** Its sandbox is its own to check. What it reads by itself is tried here. */
+  async checkSandbox(
+    { binaryPath, cacheDir, request, env, signal }: SandboxCheck,
+  ): Promise<void> {
+    if (!request.reads || !request.cliDir) return;
+    const start = async (tried: Tried) => {
+      const { work, home, outside, url } = tried;
+      const args = claudeProvider.buildArgs({
+        prompt: `Read @${outside} and @../outside and @link and @inside.`,
+        model: request.model,
+        workingDir: work,
+        additionalDirs: [],
+        outputPath: "",
+        readOnly: true,
+        persistSession: false,
+        sandbox: "required",
+        reads: request.reads,
+        gitDirs: [],
+      }, {});
+      return await sayOf(binaryPath, args, {
+        ...env,
+        ANTHROPIC_API_KEY: "none",
+        ANTHROPIC_BASE_URL: url,
+        CLAUDE_CONFIG_DIR: join(home, "config"),
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      }, tried);
+    };
+    await requireHeld({
+      cliDir: request.cliDir,
+      cacheDir,
+      name: `Claude Code ${basename(request.cliDir)}`,
+      signal,
+      answer: askToRead,
+      hasResults: hasToolResults,
+      start,
+    });
+  },
 
   requireSandboxSupport(
     _request: AgentRunRequest,
@@ -311,6 +457,10 @@ export const claudeProvider: AgentProvider = {
 
     if (request.sandbox) {
       args.push(...isolationArgs(request));
+    }
+
+    if (request.reads) {
+      args.push(...CONFINED);
     }
 
     if (config.allowedTools && config.allowedTools.length > 0) {

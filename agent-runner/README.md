@@ -187,6 +187,12 @@ skills or `apiKeyHelper`. Do not count on a `CLAUDE.md` either, and put what the
 reviewer has to know in the prompt file. To sign in, use `auth=cli`, or an API
 key as in [Authentication](#authentication).
 
+**What the reviewer can read:** what the user it runs as can, and not only the
+files under review. Those can hold text meant to steer it, so for changes from
+people you do not know, add [`reads=workingDir`](#keep-an-agent-to-its-folder).
+It is not the default, since it takes the agent's shell away and needs newer
+CLIs, and that would stop reviews that work today.
+
 Many containers lack what the sandbox needs. Install it if you can. If you
 cannot, pass `sandbox=none`:
 
@@ -381,12 +387,49 @@ cost is unknown, not zero. The time does not include downloading the CLI.
 
 What it does not do:
 
-- **It does not limit reading.** An agent can read what its user can.
+- **It does not limit reading.** An agent can read what its user can, unless you
+  [keep it to its folder](#keep-an-agent-to-its-folder).
 - **It does not protect a repository inside the workspace.** The git folders
   that are closed are those `workingDir` and `additionalDirs` belong to, not
   that of another repository in a subfolder.
 - **Temporary folders stay writable.** Do not put a workspace in one: another
   agent's run could write to it.
+
+### Keep an Agent to its Folder
+
+An agent that reads text from somebody else can be talked into repeating what
+else it can read, such as a key under the user's home folder. `reads=workingDir`
+keeps it from reading anything outside `workingDir`. `run` and `review` both
+take it:
+
+```bash
+swamp model method run reviewer review \
+  --input promptFile=prompts/review.md \
+  --input 'files:json=["src/auth.ts"]' \
+  --input workingDir=/srv/work/item-42 \
+  --input reads=workingDir \
+  --json
+```
+
+The result then says `reads: workingDir`. Without the argument nothing changes.
+
+- **Claude** must be 2.1.316 or later. It gets `Read`, `Glob` and `Grep`, and no
+  shell or other tool, so it cannot run `git diff`: put the diff in the prompt,
+  or in `diff`.
+- **Codex** must be 0.156.0 or later. It keeps its shell, which can then read
+  only this folder, the CLI's own and what every program needs, such as `/usr`
+  and `/etc`. The apps connected to its account, the web and other agents are
+  off, and it reads no `AGENTS.md` of the project. Before each run a harmless
+  command shows that it cannot read or write outside.
+- **Each version is tried once** on a machine before its first run: the CLI is
+  started with marked files outside its folder, and is refused if it reads one.
+  That takes about a second. No model is called, and it costs nothing.
+- **It is refused** without `sandbox=required` or with `readOnly=false`, and
+  together with `additionalDirs`, Claude's `allowedTools`, Codex's `sandbox` or
+  an `approvalPolicy` other than `never`. So is a key in `providerConfig` that
+  nothing reads.
+- **What is in the folder can still be read and repeated.** Choose one without
+  secrets. Without `workingDir` it is the swamp repository, with its `.swamp`.
 
 ### When the Parent Ends, so Does the Agent
 
@@ -605,6 +648,10 @@ doesn't recognize is recorded as an ordinary failure, as before.
 }
 ```
 
+Put each setting under its provider's name. A key that nothing reads, such as
+`disallowedTools` next to `claude`, holds the agent to nothing. The log then
+names it and the run goes on, and with `reads=workingDir` it is refused.
+
 ### Codex Provider Config
 
 ```json
@@ -760,6 +807,7 @@ runs its shell tool through Git Bash. If Git Bash is not on `PATH`, set
 | `persistSession`   | `run`           | `false` keeps no session file.                                                                        |
 | `sandbox`          | `run`           | `required` refuses to run without the CLI's sandbox.                                                  |
 | `sandbox`          | `review`        | `required`, also without it, or `none`: see [what a review runs in](#what-a-review-runs-in).          |
+| `reads`            | `review`, `run` | `workingDir` [keeps the agent to its folder](#keep-an-agent-to-its-folder).                           |
 | `maxCostUsd`       | `run`           | Claude only: stop at this cost.                                                                       |
 | `timeLimitMinutes` | `run`           | Stop after this many minutes.                                                                         |
 

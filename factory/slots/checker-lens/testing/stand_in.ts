@@ -16,6 +16,7 @@
 // For tests only: this file is not in the manifest and is never published.
 
 import { detectPlatform } from "../../../../agent-runner/extensions/models/_lib/platform.ts";
+import { heldFile } from "../../../../agent-runner/extensions/models/_lib/reads_check.ts";
 
 export type Provider = "claude" | "codex";
 export const VERSION = "2.9.9";
@@ -65,6 +66,8 @@ export async function placeCli(
   const path = `${bin}/${PATHS[provider]}`;
   const here = path.slice(0, path.lastIndexOf("/"));
   await Deno.mkdir(here, { recursive: true });
+  // The check of a real CLI would need one. agent-runner has its tests.
+  await Deno.writeTextFile(heldFile(`${bin}/${provider}/${VERSION}`), "");
   const out = signedOut
     ? provider === "claude"
       ? `echo '{"loggedIn": false}'; exit 1`

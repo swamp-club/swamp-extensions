@@ -82,6 +82,19 @@ const AdditionalDirsSchema = z.array(z.string().min(1))
       "are resolved against the swamp repo",
   );
 
+const ReadsSchema = z.enum(["workingDir"]).optional()
+  .describe(
+    "workingDir: the agent can read nothing outside workingDir. claude then " +
+      "has no shell and no tools but Read, Glob and Grep. Needs sandbox " +
+      "required and readOnly, no additionalDirs, and claude 2.1.316 or codex " +
+      "0.156.0. Absent, it can read what its user can",
+  );
+
+const ReadsResultSchema = z.enum(["workingDir"]).optional()
+  .describe(
+    "workingDir when the agent could read nothing outside it; absent otherwise",
+  );
+
 const CapacityStopSchema = z.boolean().optional()
   .describe(
     "true when the run stopped on a usage limit, a rate limit (HTTP 429) " +
@@ -117,6 +130,7 @@ export const ReviewResultSchema = AgentReviewOutputSchema.extend({
     .describe(
       "Whether the agent ran in its CLI's sandbox. Absent before 2026.12.26.1",
     ),
+  reads: ReadsResultSchema,
   readOnly: z.literal("not enforced").optional()
     .describe(
       "not enforced: the agent was asked to change nothing, and nothing kept " +
@@ -133,7 +147,7 @@ export const ReviewProfileSchema = z.object({
     .describe("Whether the agent should have read-only access"),
   providerConfig: z.record(z.string(), z.unknown()).optional()
     .describe(
-      "Provider-specific config keyed by provider name, e.g. {claude: {allowedTools: [...]}}. Top-level keys that don't match the active provider are ignored.",
+      "Provider-specific config keyed by provider name, e.g. {claude: {allowedTools: [...]}}. The other provider's is not used. Any other key is ignored with a warning, or refused with reads",
     ),
 });
 
@@ -162,7 +176,9 @@ export const ReviewArgsSchema = z.object({
   readOnly: z.boolean().optional()
     .describe("Whether the agent should have read-only access"),
   providerConfig: z.record(z.string(), z.unknown()).optional()
-    .describe("Provider-specific config (overrides profile if both given)"),
+    .describe(
+      "Provider-specific config keyed by provider name (overrides profile if both given)",
+    ),
   workingDir: WorkingDirSchema.optional(),
   additionalDirs: AdditionalDirsSchema.optional(),
   sandbox: z.enum(["required", "none"]).default("required")
@@ -172,6 +188,7 @@ export const ReviewArgsSchema = z.object({
         "that lacks what the sandbox needs and is then the only wall. " +
         "Neither loads settings of the user or the project",
     ),
+  reads: ReadsSchema,
 });
 
 export type ReviewArgs = z.infer<typeof ReviewArgsSchema>;
@@ -185,7 +202,9 @@ export const RunArgsSchema = z.object({
   readOnly: z.boolean().default(true)
     .describe("Whether the agent should have read-only access"),
   providerConfig: z.record(z.string(), z.unknown()).optional()
-    .describe("Provider-specific configuration"),
+    .describe(
+      "Provider-specific config keyed by provider name, e.g. {claude: {disallowedTools: [...]}}. Any other key is ignored with a warning, or refused with reads",
+    ),
   workingDir: WorkingDirSchema.optional(),
   additionalDirs: AdditionalDirsSchema.optional(),
   // Starts with a letter or digit, so the CLI never reads it as a flag.
@@ -215,6 +234,7 @@ export const RunArgsSchema = z.object({
         "additionalDirs and temporary folders, and never in git's folder. " +
         "Not on Windows; claude needs 2.1.223 or later",
     ),
+  reads: ReadsSchema,
   maxCostUsd: z.number().min(0.01).optional()
     .describe(
       "claude only: stop the run at this cost in USD (--max-budget-usd). " +
@@ -251,4 +271,10 @@ export const RunResultSchema = z.object({
   stoppedBy: StoppedBySchema.optional(),
   sandboxed: z.boolean().optional()
     .describe("true when the run required its sandbox; absent otherwise"),
+  commandsFailed: z.boolean().optional()
+    .describe(
+      "codex only: true when the agent ran commands and every one failed, so " +
+        "it may have looked at nothing. Absent otherwise",
+    ),
+  reads: ReadsResultSchema,
 });

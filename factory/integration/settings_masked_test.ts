@@ -31,7 +31,7 @@ const SLOTS: Record<string, [Settings, string[]]> = {
   "checker-command": [COMMAND, ["command.1", "env"]],
   "checker-lens": [{
     verifier: "lens",
-    runner: { type: "@swamp/agent-runner", settings: { note: REF } },
+    runner: { type: "@demo/runner", settings: { note: REF } },
     model: "m",
     prompt: `Look for ${REF}`,
   }, ["runner.settings.note", "prompt", "a runner you make"]],

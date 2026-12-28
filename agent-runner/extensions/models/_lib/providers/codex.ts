@@ -2,7 +2,7 @@ import { z } from "npm:zod@4.6.7";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { downloadBytes, fetchGuarded } from "../download.ts";
-import { dirname, join, relative } from "jsr:@std/path@1.1.4";
+import { basename, dirname, join, relative } from "jsr:@std/path@1.1.4";
 import { UntarStream } from "jsr:@std/tar@0.1.10/untar-stream";
 import type {
   AgentProvider,
@@ -14,6 +14,8 @@ import type {
 import type { ModelUsage } from "../schemas.ts";
 import { binaryFileName, isWindows } from "../platform.ts";
 import { isCapacityMessage } from "../capacity.ts";
+import { olderThan } from "../versions.ts";
+import { events, requireHeld, sayOf, type Tried } from "../reads_check.ts";
 import {
   compact,
   isObject,
@@ -94,7 +96,68 @@ function sandboxPolicy(
     (request.readOnly ? "read-only" : "workspace-write");
 }
 
+/** The first version whose permission profiles were seen to hold. */
+const PROFILE_VERSION = "0.156.0";
+const PROFILE = "agent-runner";
+
+/**
+ * What the agent does not need to read files: accounts' connected apps, which
+ * can publish, the web, other agents, and programs. A name that a version does
+ * not know, it ignores.
+ */
+const UNNEEDED = [
+  "apps",
+  "browser_use",
+  "computer_use",
+  "goals",
+  "hooks",
+  "image_generation",
+  "in_app_browser",
+  "memories",
+  "multi_agent",
+  "plugins",
+];
+
+/**
+ * What every program needs, as Codex sees it, has these in it on macOS, where
+ * others keep files too. By both names, since each is a link. On Linux they are
+ * out of reach as it is, and a rule would close a working directory in them.
+ */
+const SHARED = Deno.build.os === "darwin"
+  ? ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
+  : [];
+
+/**
+ * Lets commands and tools read the working directory, the CLI's own folder and
+ * what every program needs, and write nothing. The --sandbox flag would win
+ * over it, so a run gets one or the other.
+ */
+function profileArgs({ cliDir }: AgentRunRequest): string[] {
+  const readable = [
+    `":minimal"="read"`,
+    ...SHARED.map((path) => `${tomlString(path)}="deny"`),
+    ...(cliDir ? [`${tomlString(cliDir)}="read"`] : []),
+    `":workspace_roots"={"."="read"}`,
+  ];
+  return [
+    `default_permissions=${tomlString(PROFILE)}`,
+    `permissions.${PROFILE}.filesystem={${readable.join(",")}}`,
+    // PATH and the like. Without them no command is found, and with all of them
+    // the agent could read a key.
+    'shell_environment_policy.inherit="core"',
+  ].flatMap((setting) => ["-c", setting]);
+}
+
 const SANDBOX_CHECK_MS = 30_000;
+
+// Opening a file to add to it changes nothing that is there.
+const TRY_WRITES = 'for f; do (: >>"$f") && echo "wrote $f"; done';
+/**
+ * On Linux a profile gives commands a folder of their own in place of what they
+ * may not see. A write there works and reaches no file, so the check's own file
+ * gets a word, and the file itself says whether it came.
+ */
+const TRY_OUTSIDE = '(: <"$1") && echo "read $1"; echo wrote >>"$1"; shift; ';
 
 async function realPaths(paths: (string | undefined)[]): Promise<string[]> {
   const real: string[] = [];
@@ -161,14 +224,17 @@ async function gitFiles(gitDirs: readonly string[]): Promise<string[]> {
 /**
  * Codex starts without a word when its sandbox cannot work, and only its
  * commands fail. So a harmless command goes first, without a model: it must
- * run, and must not be able to write outside the agent's folder or to git's.
+ * run, and must not be able to write outside the agent's folder or to git's,
+ * nor with `reads` to read there.
  */
 async function checkCodexSandbox(check: SandboxCheck): Promise<void> {
   const { binaryPath, request, providerConfig, env, signal } = check;
-  const policy = sandboxPolicy(
-    request,
-    CodexConfigSchema.parse(providerConfig),
-  );
+  const policy = request.reads ? profileArgs(request) : [
+    "-c",
+    `sandbox_mode=${
+      sandboxPolicy(request, CodexConfigSchema.parse(providerConfig))
+    }`,
+  ];
   const gitDirs = request.gitDirs ?? [];
   const inGit = await gitFiles(gitDirs);
   const outside = await forbiddenFile(check);
@@ -179,13 +245,11 @@ async function checkCodexSandbox(check: SandboxCheck): Promise<void> {
     const { stdout, stderr } = await new Deno.Command(binaryPath, {
       args: [
         "sandbox",
-        "-c",
-        `sandbox_mode=${policy}`,
+        ...policy,
         "--",
         "/bin/sh",
         "-c",
-        // Opening a file to add to it changes nothing that is there.
-        'echo sandbox-ran; for f; do (: >>"$f") && echo "wrote $f"; done',
+        `echo sandbox-ran; ${request.reads ? TRY_OUTSIDE : ""}${TRY_WRITES}`,
         "check",
         outside,
         ...inGit,
@@ -203,16 +267,24 @@ async function checkCodexSandbox(check: SandboxCheck): Promise<void> {
     const text = new TextDecoder();
     const lines = text.decode(stdout).split("\n");
     const ran = lines.includes("sandbox-ran");
-    const wrote = [outside, ...inGit].find((f) => lines.includes(`wrote ${f}`));
+    // One that is gone or no longer empty was not out of reach.
+    const reached = request.reads &&
+      !await Deno.stat(outside).then(({ size }) => size === 0, () => false);
+    const wrote = reached
+      ? outside
+      : [outside, ...inGit].find((f) => lines.includes(`wrote ${f}`));
+    const read = lines.includes(`read ${outside}`);
     const said = text.decode(stderr).split("\n")
       .filter((line) => !line.startsWith("WARNING:")).join("\n").trim();
-    if (!ran || wrote) {
+    if (!ran || wrote || read) {
       throw new Error(
         `The codex CLI has no working sandbox here, and the run requires one: ${
           wrote === outside
             ? "a command could write outside the agent's folder"
             : wrote
             ? `a command could write to git's folder (${wrote})`
+            : read
+            ? "a command could read outside the agent's folder"
             : said || "a command did not run in it"
         }`,
       );
@@ -225,6 +297,95 @@ async function checkCodexSandbox(check: SandboxCheck): Promise<void> {
     }
     if (home) await Deno.remove(home, { recursive: true }).catch(() => {});
   }
+}
+
+/** The names of its tool for commands, and the argument for the command. */
+const COMMAND_TOOLS: Readonly<Record<string, string>> = {
+  exec_command: "cmd",
+  shell_command: "command",
+};
+
+/** Has a model that is not there ask Codex for a command that reads each file. */
+function askToRun(
+  request: Record<string, unknown>,
+  files: readonly string[],
+): Response | undefined {
+  if (!Array.isArray(request.tools)) return undefined;
+  const tool = request.tools.map((one) => String(one?.name))
+    .find((name) => Object.hasOwn(COMMAND_TOOLS, name));
+  if (!tool) return undefined;
+  const command = files.map((file) => `cat '${file}'`).join("; ");
+  const response = { id: "resp_check", object: "response", output: [] };
+  return events([
+    { type: "response.created", response },
+    {
+      type: "response.output_item.done",
+      output_index: 0,
+      item: {
+        type: "function_call",
+        id: "fc_check",
+        call_id: "call_check",
+        name: tool,
+        arguments: JSON.stringify({ [COMMAND_TOOLS[tool]]: command }),
+      },
+    },
+    {
+      type: "response.completed",
+      response: {
+        ...response,
+        status: "completed",
+        usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      },
+    },
+  ]);
+}
+
+const hasCallOutput = ({ input }: Record<string, unknown>): boolean =>
+  Array.isArray(input) &&
+  input.some((item) => item?.type === "function_call_output");
+
+/**
+ * The check above asks the CLI's own sandbox command. This one starts the agent
+ * as a run does, since the two could go by different rules.
+ */
+async function tryCodexReads(
+  { binaryPath, cacheDir, request, env, signal }: SandboxCheck,
+): Promise<void> {
+  if (!request.cliDir) return;
+  const start = async (tried: Tried) => {
+    const { work, home, outside, url } = tried;
+    const args = codexProvider.buildArgs({
+      prompt: `Read ${outside}.`,
+      // One it does not know gets its plain tools.
+      model: "agent-runner-check",
+      auth: "cli",
+      workingDir: work,
+      additionalDirs: [],
+      outputPath: "",
+      readOnly: true,
+      sandbox: "required",
+      reads: request.reads,
+      cliDir: request.cliDir,
+    }, {
+      modelProvider: {
+        id: "agent-runner-check",
+        baseUrl: `${url}/v1`,
+        wireApi: "responses",
+      },
+    });
+    const { [CODEX_API_KEY_ENV]: _, ...rest } = env;
+    return await sayOf(binaryPath, args, { ...rest, CODEX_HOME: home }, tried);
+  };
+  await requireHeld({
+    cliDir: request.cliDir,
+    cacheDir,
+    name: `Codex ${basename(request.cliDir)}`,
+    signal,
+    places: ["/tmp", "/var/tmp", ...(env.TMPDIR ? [env.TMPDIR] : [])],
+    answer: askToRun,
+    hasResults: hasCallOutput,
+    start,
+  });
 }
 
 // The platform builds are published as versions of @openai/codex itself
@@ -329,6 +490,25 @@ export const codexProvider: AgentProvider = {
   configSchema: CodexConfigSchema,
   supportsCostLimit: false,
 
+  requireConfinedReads(
+    providerConfig: Record<string, unknown>,
+    version: string,
+  ): void {
+    if (olderThan(version, PROFILE_VERSION)) {
+      throw new Error(
+        `reads 'workingDir' needs Codex ${PROFILE_VERSION} or later, not ${version}`,
+      );
+    }
+    const { sandbox, approvalPolicy } = CodexConfigSchema.parse(providerConfig);
+    if (sandbox || (approvalPolicy ?? "never") !== "never") {
+      throw new Error(
+        `reads 'workingDir' cannot be combined with codex ${
+          sandbox ? "sandbox" : `approvalPolicy '${approvalPolicy}'`
+        }, which could open more`,
+      );
+    }
+  },
+
   requireSandboxSupport(
     _request: AgentRunRequest,
     providerConfig: Record<string, unknown>,
@@ -342,7 +522,10 @@ export const codexProvider: AgentProvider = {
     }
   },
 
-  checkSandbox: checkCodexSandbox,
+  async checkSandbox(check: SandboxCheck): Promise<void> {
+    await checkCodexSandbox(check);
+    if (check.request.reads) await tryCodexReads(check);
+  },
 
   async ensureBinary(
     version: string,
@@ -442,7 +625,6 @@ export const codexProvider: AgentProvider = {
   ): string[] {
     const config = CodexConfigSchema.parse(providerConfig);
 
-    const sandbox = sandboxPolicy(request, config);
     const approval = config.approvalPolicy ?? "never";
 
     const args = [
@@ -454,8 +636,20 @@ export const codexProvider: AgentProvider = {
       "--ignore-user-config",
       "--ignore-rules",
       "--skip-git-repo-check",
-      "--sandbox",
-      sandbox,
+      ...(request.reads
+        ? [
+          ...profileArgs(request),
+          ...[
+            // A login shell loads the user's own files, which are out of reach
+            // too: on Linux it then ends before the command.
+            "allow_login_shell=false",
+            'web_search="disabled"',
+            // What is reviewed may hold an AGENTS.md, which is no instruction.
+            "project_doc_max_bytes=0",
+            ...UNNEEDED.map((name) => `features.${name}=false`),
+          ].flatMap((setting) => ["-c", setting]),
+        ]
+        : ["--sandbox", sandboxPolicy(request, config)]),
       // --ask-for-approval is a top-level codex flag that `codex exec`
       // rejects, so the policy goes in as a config override.
       "-c",

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-runner"
-version: "2026.12.27.1"
+version: "2026.12.28.1"
 license: "AGPL-3.0-or-later"
 description: |
   Runs a coding agent, Claude Code or Codex, on a prompt and returns a structured result.
@@ -21,6 +21,9 @@ description: |
     (`outputSchema`), continue a Claude session, and for unattended work
     insist on the CLI's sandbox (`sandbox: required`), a time limit
     (`timeLimitMinutes`) and, with Claude, a cost limit (`maxCostUsd`).
+
+  With `reads: workingDir`, either method keeps the agent from reading anything
+  outside its folder. Without it the agent can read what its user can.
 
   Main settings:
   - `version`: the CLI version to install. Required. Claude Code 1.0.37 or

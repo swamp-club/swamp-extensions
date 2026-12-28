@@ -8,6 +8,7 @@ import { Attr, getTracer } from "./tracing.ts";
 import { type Span, SpanStatusCode } from "npm:@opentelemetry/api@1.9.0";
 import type { AgentUsage, Effort, GlobalArgs, StoppedBy } from "./schemas.ts";
 import { getProvider } from "./providers/registry.ts";
+import { unknownKeys } from "./provider_config.ts";
 import { resolveDir, resolveDirs } from "./dirs.ts";
 import { isCapacityMessage } from "./capacity.ts";
 import { gitDirs } from "./git_dirs.ts";
@@ -35,6 +36,7 @@ export interface RunAgentOptions {
   readonly outputSchemaPath?: string;
   readonly persistSession?: boolean;
   readonly sandbox?: "required" | "none";
+  readonly reads?: "workingDir";
   readonly maxCostUsd?: number;
   readonly timeLimitMinutes?: number;
   readonly providerConfig: Record<string, unknown>;
@@ -91,6 +93,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
             `and use timeLimitMinutes instead.`,
         );
       }
+      if (opts.reads) requireAlone(opts);
       const workingDir = await resolveDir(
         opts.workingDir,
         opts.repoDir,
@@ -123,15 +126,29 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
           ? { maxCostUsd: opts.maxCostUsd }
           : {}),
         ...(opts.sandbox ? { sandbox: opts.sandbox } : {}),
+        ...(opts.reads
+          ? {
+            reads: opts.reads,
+            cliDir: `${await Deno.realPath(opts.repoDir)}/${CACHE_DIR_NAME}/` +
+              `${provider.name}/${opts.globalArgs.version}`,
+          }
+          : {}),
       };
 
       // Arguments are built first so a bad provider config fails before the
       // key lookup and the binary download.
+      checkProviderConfig(opts);
       const providerSpecificConfig = extractProviderConfig(
         provider.name,
         opts.providerConfig,
       );
       const sandboxed = request.sandbox === "required";
+      if (request.reads) {
+        provider.requireConfinedReads(
+          providerSpecificConfig,
+          opts.globalArgs.version,
+        );
+      }
       if (sandboxed) {
         if (isWindows(platform)) {
           throw new Error("sandbox 'required' is not supported on Windows");
@@ -269,6 +286,34 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
       span.end();
     }
   });
+}
+
+/** Refuses what would let an agent with `reads` do more than read there. */
+function requireAlone(opts: RunAgentOptions): void {
+  const problem = opts.sandbox !== "required"
+    ? "needs sandbox 'required'"
+    : !opts.readOnly
+    ? "needs readOnly"
+    : opts.additionalDirs.length > 0
+    ? "cannot be combined with additionalDirs"
+    : undefined;
+  if (problem) throw new Error(`reads 'workingDir' ${problem}`);
+}
+
+/**
+ * A key that nothing reads holds the agent to nothing. With `reads` that is an
+ * error. Without it the run goes on as it always did, and the log says so.
+ */
+function checkProviderConfig(
+  { providerConfig, reads, logger }: RunAgentOptions,
+): void {
+  const unknown = unknownKeys(providerConfig);
+  if (unknown.length === 0) return;
+  const problem = `providerConfig has no ${
+    unknown.map((path) => `"${path.join(".")}"`).join(", ")
+  }. Give each setting under its provider's name, such as claude.disallowedTools`;
+  if (reads) throw new Error(problem);
+  logger.warn(`${problem}. It is ignored`);
 }
 
 async function protectedDirs(dirs: readonly string[]): Promise<string[]> {

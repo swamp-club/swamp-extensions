@@ -36,6 +36,7 @@ for (
         verifier: "review",
         model: "model-a",
         prompt: "Can this plan go wrong?",
+        workingDir: "work",
         runner: {
           type: "@demo/runner",
           settings: {

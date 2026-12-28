@@ -24,7 +24,7 @@ import type { AgentRunnerContext } from "./_lib/types.ts";
 /** Agent runner model — providers, review profiles, and execution methods. */
 export const model = {
   type: "@swamp/agent-runner",
-  version: "2026.12.27.1",
+  version: "2026.12.28.1",
 
   globalArguments: GlobalArgsSchema,
 
@@ -110,6 +110,12 @@ export const model = {
       toVersion: "2026.12.27.1",
       description:
         "With sandbox set, and in every review, the aliases of the user's shell no longer reach the commands of Claude. Functions still do (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description:
+        "New: reads=workingDir for run and review keeps the agent from reading anything outside its folder. Without it nothing changes, but a providerConfig key that nothing reads is named in the log (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -200,6 +206,7 @@ export const model = {
               ...(outputSchemaPath ? { outputSchemaPath } : {}),
               persistSession: args.persistSession,
               sandbox: args.sandbox,
+              reads: args.reads,
               maxCostUsd: args.maxCostUsd,
               timeLimitMinutes: args.timeLimitMinutes,
               providerConfig,
@@ -226,6 +233,8 @@ export const model = {
                 ...(output.capacityStop ? { capacityStop: true } : {}),
                 ...(output.stoppedBy ? { stoppedBy: output.stoppedBy } : {}),
                 ...(args.sandbox ? { sandboxed: true } : {}),
+                ...(args.reads ? { reads: args.reads } : {}),
+                ...(output.commandsFailed ? { commandsFailed: true } : {}),
               },
               {
                 tags: {
