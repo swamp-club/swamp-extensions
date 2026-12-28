@@ -13,6 +13,7 @@ import {
   nonCreatePathParams,
   type NormalizedGcpSchema,
   parseGcpDiscoveryDocument,
+  projectFirst,
   readGcpDiscoveryDocument,
   resolveStateIdentifierPaths,
 } from "./pipeline.ts";
@@ -1586,4 +1587,28 @@ Deno.test("checkEnrichmentMediaNames - the Drive files enrichment coexists with 
       (methodName) => ({ ...GET_MEDIA, methodName }),
     ),
   });
+});
+
+Deno.test("projectFirst - keeps the identifier last when the API lists the project after it", () => {
+  assertEquals(projectFirst(["jobName", "projectId"]), [
+    "projectId",
+    "jobName",
+  ]);
+  assertEquals(projectFirst(["project", "zone", "instance"]), [
+    "project",
+    "zone",
+    "instance",
+  ]);
+});
+
+Deno.test("resolveStateIdentifierPaths - a trailing projectId is not the identifier", () => {
+  assertEquals(
+    resolveStateIdentifierPaths(
+      { type: "object", properties: { name: { type: "string" } } },
+      [{ parameterOrder: ["jobName", "projectId"] }],
+      "name",
+      "transferJobs",
+    ),
+    { jobName: ["name"] },
+  );
 });

@@ -168,7 +168,14 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform MonitoredAgents. Registered at `@swamp/gcp/aiplatform/monitoredagents`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/monitoredagents",
-  version: "2026.11.21.1",
+  version: "2026.12.28.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

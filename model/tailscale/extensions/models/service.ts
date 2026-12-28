@@ -40,6 +40,7 @@ import {
   readOptional,
   readRequired,
   requireArgs,
+  storeDeleted,
   unwrapList,
 } from "./_lib/tailscale.ts";
 
@@ -101,7 +102,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for a Tailscale service. Registered at `@swamp/tailscale/service`. */
 export const model = {
   type: "@swamp/tailscale/service",
-  version: "2026.12.05.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.02.2",
@@ -120,6 +121,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -274,9 +280,10 @@ export const model = {
           { allowStatus: [404] },
         );
         const existed = resp.status !== 404;
-        const handle = await context.writeResource(
-          "state",
+        return await storeDeleted(
+          context,
           instanceName(g.name),
+          ["name", "id"],
           {
             name: g.name,
             existed,
@@ -284,7 +291,6 @@ export const model = {
             deletedAt: new Date().toISOString(),
           },
         );
-        return { dataHandles: [handle] };
       },
     },
     sync: {

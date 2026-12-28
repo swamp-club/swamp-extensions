@@ -38,6 +38,7 @@ import {
   isResourceNotFoundError,
   listResources,
   readViaList,
+  storeDeleted,
 } from "./_lib/gcp.ts";
 
 const BASE_URL = "https://youtube.googleapis.com/";
@@ -616,7 +617,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Subscriptions. Registered at `@swamp/gcp/youtube/subscriptions`. */
 export const model = {
   type: "@swamp/gcp/youtube/subscriptions",
-  version: "2026.12.05.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -771,6 +772,11 @@ export const model = {
         return rest;
       },
     },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -878,13 +884,17 @@ export const model = {
           /[\/\\]/g,
           "_",
         ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          config: DELETE_CONFIG,
+          params,
+          idPaths: { "id": ["id"] },
+          instanceName,
+        }, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

@@ -217,7 +217,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Display & Video 360 LookalikeAudiences. Registered at `@swamp/gcp/displayvideo/lookalikeaudiences`. */
 export const model = {
   type: "@swamp/gcp/displayvideo/lookalikeaudiences",
-  version: "2026.11.13.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.23.1",
@@ -226,6 +226,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

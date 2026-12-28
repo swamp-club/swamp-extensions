@@ -38,6 +38,7 @@ import {
   isResourceNotFoundError,
   listResources,
   readResource,
+  storeDeleted,
 } from "./_lib/gcp.ts";
 
 /** Construct the fully-qualified resource name from parent and short name. */
@@ -425,7 +426,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Contact Center AI Insights Conversations.Analyses. Registered at `@swamp/gcp/contactcenterinsights/conversations-analyses`. */
 export const model = {
   type: "@swamp/gcp/contactcenterinsights/conversations-analyses",
-  version: "2026.11.13.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -590,6 +591,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -712,13 +718,17 @@ export const model = {
           /[\/\\]/g,
           "_",
         ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          config: DELETE_CONFIG,
+          params,
+          idPaths: { "name": ["name"] },
+          instanceName,
+        }, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

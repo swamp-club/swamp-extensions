@@ -19,7 +19,7 @@ snapshot[`generateTailscaleExtensionModel - webhook 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { apiRequest, expandPath, instanceName, omit, pickDefined, pickPresent, readOptional, readStored, readRequired, requireArgs, requireStored, unwrapList } from \\"./_lib/tailscale.ts\\";
+import { apiRequest, expandPath, instanceName, omit, pickDefined, pickPresent, readOptional, readStored, readRequired, requireArgs, requireStored, unwrapList, storeDeleted } from \\"./_lib/tailscale.ts\\";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe(\\"Instance name for this webhook, used as the unique identifier in the factory pattern\\"),
@@ -137,8 +137,7 @@ export const model = {
         const name = stored && stored.endpointId === id ? instanceName(g.name) : instanceName(\`item-\${id}\`);
         const resp = await apiRequest(g, \\"DELETE\\", expandPath(\\"/webhooks/{endpointId}\\", g, { endpointId: id }), { allowStatus: [404] });
         const existed = resp.status !== 404;
-        const handle = await context.writeResource(\\"state\\", name, { endpointId: id, existed, status: existed ? \\"deleted\\" : \\"not_found\\", deletedAt: new Date().toISOString() });
-        return { dataHandles: [handle] };
+        return await storeDeleted(context, name, [\\"endpointId\\",\\"id\\"], { endpointId: id, existed, status: existed ? \\"deleted\\" : \\"not_found\\", deletedAt: new Date().toISOString() });
       },
     },
     sync: {
@@ -236,7 +235,7 @@ snapshot[`generateTailscaleExtensionModel - tailnet_key 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { apiRequest, expandPath, instanceName, omit, pickDefined, pickPresent, readOptional, readStored, readRequired, requireStored, unwrapList } from \\"./_lib/tailscale.ts\\";
+import { apiRequest, expandPath, instanceName, omit, pickDefined, pickPresent, readOptional, readStored, readRequired, requireStored, unwrapList, storeDeleted } from \\"./_lib/tailscale.ts\\";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe(\\"Instance name for this auth key, used as the unique identifier in the factory pattern\\"),
@@ -340,8 +339,7 @@ export const model = {
         const name = stored && stored.id === id ? instanceName(g.name) : instanceName(\`item-\${id}\`);
         const resp = await apiRequest(g, \\"DELETE\\", expandPath(\\"/tailnet/{tailnet}/keys/{keyId}\\", g, { keyId: id }), { allowStatus: [404] });
         const existed = resp.status !== 404;
-        const handle = await context.writeResource(\\"state\\", name, { id: id, existed, status: existed ? \\"deleted\\" : \\"not_found\\", deletedAt: new Date().toISOString() });
-        return { dataHandles: [handle] };
+        return await storeDeleted(context, name, [\\"id\\"], { id: id, existed, status: existed ? \\"deleted\\" : \\"not_found\\", deletedAt: new Date().toISOString() });
       },
     },
     sync: {
@@ -409,7 +407,7 @@ snapshot[`generateTailscaleExtensionModel - service 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { apiRequest, expandPath, fillUnset, instanceName, pickDefined, readOptional, readRequired, requireArgs, unwrapList } from \\"./_lib/tailscale.ts\\";
+import { apiRequest, expandPath, fillUnset, instanceName, pickDefined, readOptional, readRequired, requireArgs, unwrapList, storeDeleted } from \\"./_lib/tailscale.ts\\";
 
 const GlobalArgsSchema = z.object({
   name: z.string(),
@@ -508,8 +506,7 @@ export const model = {
         requireArgs(g, [\\"name\\"], \\"delete\\");
         const resp = await apiRequest(g, \\"DELETE\\", expandPath(\\"/tailnet/{tailnet}/services/{serviceName}\\", g, { serviceName: g.name }), { allowStatus: [404] });
         const existed = resp.status !== 404;
-        const handle = await context.writeResource(\\"state\\", instanceName(g.name), { name: g.name, existed, status: existed ? \\"deleted\\" : \\"not_found\\", deletedAt: new Date().toISOString() });
-        return { dataHandles: [handle] };
+        return await storeDeleted(context, instanceName(g.name), [\\"name\\",\\"id\\"], { name: g.name, existed, status: existed ? \\"deleted\\" : \\"not_found\\", deletedAt: new Date().toISOString() });
       },
     },
     sync: {
@@ -1135,7 +1132,7 @@ snapshot[`generateTailscaleExtensionModel - device 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { apiRequest, expandPath, instanceName, pickDefined, readOptional, readRequired, unwrapList } from \\"./_lib/tailscale.ts\\";
+import { apiRequest, expandPath, instanceName, pickDefined, readOptional, readRequired, unwrapList, storeDeleted } from \\"./_lib/tailscale.ts\\";
 
 const GlobalArgsSchema = z.object({
   apiKey: z.string().meta({ sensitive: true }).describe(\\"Tailscale API access token. Overrides the TAILSCALE_API_KEY environment variable. Wire with a vault.get(...) expression.\\").optional(),
@@ -1192,8 +1189,7 @@ export const model = {
         const current = await readOptional(g, expandPath(\\"/device/{deviceId}\\", g, { deviceId: args.id }), {\\"fields\\":\\"all\\"});
         const resp = await apiRequest(g, \\"DELETE\\", expandPath(\\"/device/{deviceId}\\", g, { deviceId: args.id }), { allowStatus: [404] });
         const existed = resp.status !== 404;
-        const handle = await context.writeResource(\\"state\\", instanceName(current?.nodeId ?? args.id), { nodeId: args.id, existed, status: existed ? \\"deleted\\" : \\"not_found\\", deletedAt: new Date().toISOString() });
-        return { dataHandles: [handle] };
+        return await storeDeleted(context, instanceName(current?.nodeId ?? args.id), [\\"nodeId\\",\\"id\\"], { nodeId: args.id, existed, status: existed ? \\"deleted\\" : \\"not_found\\", deletedAt: new Date().toISOString() });
       },
     },
     list: {

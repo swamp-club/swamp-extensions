@@ -42,6 +42,7 @@ import {
   readStored,
   requireArgs,
   requireStored,
+  storeDeleted,
   unwrapList,
 } from "./_lib/tailscale.ts";
 
@@ -135,7 +136,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for a Tailscale federated identity. Registered at `@swamp/tailscale/federated-identity`. */
 export const model = {
   type: "@swamp/tailscale/federated-identity",
-  version: "2026.11.07.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.02.2",
@@ -154,6 +155,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.07.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -323,13 +329,12 @@ export const model = {
           { allowStatus: [404] },
         );
         const existed = resp.status !== 404;
-        const handle = await context.writeResource("state", name, {
+        return await storeDeleted(context, name, ["id"], {
           id: id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

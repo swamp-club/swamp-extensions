@@ -161,7 +161,7 @@ function _buildGcpCredentials(
 export const model = {
   type:
     "@swamp/gcp/adexchangebuyer2/bidders-accounts-filtersets-filteredbids-creatives",
-  version: "2026.11.13.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -290,6 +290,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

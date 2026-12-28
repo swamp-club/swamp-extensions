@@ -517,3 +517,90 @@ export function requireArgs(
     );
   }
 }
+
+/** The part of swamp's method context storeDeleted needs. */
+export interface DeleteContext {
+  modelId: string;
+  dataOutputOverrides?: { specName: string; resolvedVarySuffix?: string }[];
+  /** Missing on older versions of swamp */
+  queryData?(predicate: string): Promise<unknown[]>;
+  writeResource(
+    spec: string,
+    name: string,
+    data: unknown,
+    options?: { lifecycle: "deleted" },
+  ): Promise<unknown>;
+}
+
+/**
+ * Stores the final state of a deleted resource under `name` and marks its
+ * records as deleted: those with its identifier in one of `idFields`, their
+ * secrets, and the results of its actions. The definition's other records, such
+ * as those list wrote, stay as they are. When the records cannot be read,
+ * nothing is marked here, and swamp marks all of the definition's.
+ */
+export async function storeDeleted(
+  context: DeleteContext,
+  name: string,
+  idFields: string[],
+  state: Record<string, unknown>,
+): Promise<{ dataHandles: unknown[] }> {
+  interface StoredRecord {
+    name: string;
+    specName: string;
+    lifecycle?: string;
+    attributes: Record<string, unknown>;
+  }
+  // Swamp adds a workflow's vary suffix to every name written, so a record is
+  // written by its name without it, and one that lacks it cannot be.
+  const suffixOf = (spec: string): string => {
+    const suffix = context.dataOutputOverrides
+      ?.find((override) => override.specName === spec)?.resolvedVarySuffix;
+    return suffix ? `-${suffix}` : "";
+  };
+  let records: StoredRecord[] | undefined;
+  try {
+    records = await context.queryData?.(
+      `modelId == ${JSON.stringify(context.modelId)} && attributes != null`,
+    ) as StoredRecord[] | undefined;
+  } catch (error) {
+    // The resource is already gone, so a failed lookup must not fail the method.
+    console.warn(`[DELETE] Could not read the stored records: ${error}`);
+  }
+  const id = String(state[idFields[0]]);
+  const others = records?.filter((record) =>
+    record.specName === "state" && record.name !== name + suffixOf("state") &&
+    idFields.some((field) => String(record.attributes[field] ?? "") === id)
+  );
+  if (!others?.every((record) => record.name.endsWith(suffixOf("state")))) {
+    return { dataHandles: [await context.writeResource("state", name, state)] };
+  }
+
+  const gone = { lifecycle: "deleted" } as const;
+  const baseName = (record: StoredRecord) =>
+    record.name.slice(0, record.name.length - suffixOf(record.specName).length);
+  const names = [name, ...others.map(baseName)];
+  const dataHandles: unknown[] = [];
+  for (const own of names) {
+    dataHandles.push(await context.writeResource("state", own, state, gone));
+  }
+  for (const record of records!) {
+    const { specName, attributes, lifecycle } = record;
+    if (lifecycle === "deleted" || !record.name.endsWith(suffixOf(specName))) {
+      continue;
+    }
+    const base = baseName(record);
+    // Its values are references to a vault, not to be stored as secrets.
+    const data = specName === "secret" &&
+        names.some((own) => base === `secret-${own}`)
+      ? {}
+      : specName === "result" &&
+          names.some((own) => base.startsWith(`result-${own}-`))
+      ? attributes
+      : undefined;
+    if (data) {
+      dataHandles.push(await context.writeResource(specName, base, data, gone));
+    }
+  }
+  return { dataHandles };
+}

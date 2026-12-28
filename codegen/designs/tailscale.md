@@ -401,6 +401,17 @@ because of the content type and ETag handling.
 
 ---
 
+### Marking deleted records
+
+After a method of kind `delete`, swamp marks every record of the definition as
+deleted, including those `list` stored, unless the method marked its own with
+the `lifecycle` option of `writeResource` (swamp-club#6454). `storeDeleted` in
+the runtime marks the state records that hold the deleted resource's identifier,
+their secret (with an empty record, since the stored values are references to a
+vault) and the results of its actions. When the records cannot be read, or on
+swamp before 20261227.224248.0, swamp marks them all. Models of a single
+resource (`settings` and device facets) leave it to swamp, which is right there.
+
 ## 9. Response Shapes
 
 Single resources are returned unwrapped. List responses are wrapped in a key

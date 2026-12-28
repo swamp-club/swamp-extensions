@@ -1011,5 +1011,13 @@ export async function getProjectId(credentials?: ExplicitGcpCredentials): Promis
   const creds = await getCredentials(credentials);
   return creds.projectId;
 }
-`;
+
+${storeDeletedSource()}`;
+}
+
+/** The module runtime/storeDeleted.ts, without its header comment. */
+function storeDeletedSource(): string {
+  return Deno.readTextFileSync(
+    new URL("./runtime/storeDeleted.ts", import.meta.url),
+  ).replace(/^(\/\/.*\n)+\n/, "");
 }

@@ -199,7 +199,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Device Run Devices. Registered at `@swamp/gcp/devicerun/devices`. */
 export const model = {
   type: "@swamp/gcp/devicerun/devices",
-  version: "2026.11.13.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -223,6 +223,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

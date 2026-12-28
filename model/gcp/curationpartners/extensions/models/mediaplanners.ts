@@ -132,7 +132,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Curation Partners MediaPlanners. Registered at `@swamp/gcp/curationpartners/mediaplanners`. */
 export const model = {
   type: "@swamp/gcp/curationpartners/mediaplanners",
-  version: "2026.11.13.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -151,6 +151,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

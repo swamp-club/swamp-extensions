@@ -149,7 +149,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Oracle Database@Google Cloud GoldengateDeploymentTypes. Registered at `@swamp/gcp/oracledatabase/goldengatedeploymenttypes`. */
 export const model = {
   type: "@swamp/gcp/oracledatabase/goldengatedeploymenttypes",
-  version: "2026.11.13.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -173,6 +173,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

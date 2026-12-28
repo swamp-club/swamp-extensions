@@ -33,7 +33,7 @@ snapshot[`generateGcpExtensionModel - all handlers, natural naming 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource, updateResource } from \\"./_lib/gcp.ts\\";
+import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource, storeDeleted, updateResource } from \\"./_lib/gcp.ts\\";
 
 const BASE_URL = \\"https://compute.googleapis.com/compute/v1\\";
 
@@ -277,13 +277,12 @@ export const model = {
         params[\\"instance\\"] = args.identifier;
         const { existed } = await deleteResource(baseUrl, DELETE_CONFIG, params, credentials);
         const instanceName = (g.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
-        const handle = await context.writeResource(\\"state\\", instanceName, {
+        return await storeDeleted(context, { config: DELETE_CONFIG, params, idPaths: {\\"instance\\":[\\"name\\"]}, instanceName }, {
           identifier: args.identifier,
           existed,
           status: existed ? \\"deleted\\" : \\"not_found\\",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -360,7 +359,7 @@ snapshot[`generateGcpExtensionModel - readiness polling 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource, updateResource } from \\"./_lib/gcp.ts\\";
+import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource, storeDeleted, updateResource } from \\"./_lib/gcp.ts\\";
 
 const BASE_URL = \\"https://compute.googleapis.com/compute/v1\\";
 
@@ -597,13 +596,12 @@ export const model = {
         params[\\"instance\\"] = args.identifier;
         const { existed } = await deleteResource(baseUrl, DELETE_CONFIG, params, credentials);
         const instanceName = (g.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
-        const handle = await context.writeResource(\\"state\\", instanceName, {
+        return await storeDeleted(context, { config: DELETE_CONFIG, params, idPaths: {\\"instance\\":[\\"name\\"]}, instanceName }, {
           identifier: args.identifier,
           existed,
           status: existed ? \\"deleted\\" : \\"not_found\\",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -872,7 +870,7 @@ snapshot[`generateGcpExtensionModel - full resource name pattern 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource } from \\"./_lib/gcp.ts\\";
+import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource, storeDeleted } from \\"./_lib/gcp.ts\\";
 
 /** Construct the fully-qualified resource name from parent and short name. */
 function buildResourceName(parent: string, shortName: string): string {
@@ -1028,13 +1026,12 @@ export const model = {
         params[\\"name\\"] = buildResourceName(String(g[\\"parent\\"] ?? \\"\\"), args.identifier);
         const { existed } = await deleteResource(baseUrl, DELETE_CONFIG, params, credentials);
         const instanceName = (g.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
-        const handle = await context.writeResource(\\"state\\", instanceName, {
+        return await storeDeleted(context, { config: DELETE_CONFIG, params, idPaths: {\\"name\\":[\\"name\\"]}, instanceName }, {
           identifier: args.identifier,
           existed,
           status: existed ? \\"deleted\\" : \\"not_found\\",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1114,7 +1111,7 @@ snapshot[`generateGcpExtensionModel - action methods 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource } from \\"./_lib/gcp.ts\\";
+import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource, storeDeleted } from \\"./_lib/gcp.ts\\";
 
 const BASE_URL = \\"https://compute.googleapis.com/compute/v1\\";
 
@@ -1294,13 +1291,12 @@ export const model = {
         params[\\"instance\\"] = args.identifier;
         const { existed } = await deleteResource(baseUrl, DELETE_CONFIG, params, credentials);
         const instanceName = (g.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
-        const handle = await context.writeResource(\\"state\\", instanceName, {
+        return await storeDeleted(context, { config: DELETE_CONFIG, params, idPaths: {\\"instance\\":[\\"name\\"]}, instanceName }, {
           identifier: args.identifier,
           existed,
           status: existed ? \\"deleted\\" : \\"not_found\\",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1858,7 +1854,7 @@ snapshot[`generateGcpExtensionModel - with upgrades block 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource, updateResource } from \\"./_lib/gcp.ts\\";
+import { type ExplicitGcpCredentials, createResource, deleteResource, getProjectId, isResourceNotFoundError, readResource, storeDeleted, updateResource } from \\"./_lib/gcp.ts\\";
 
 const BASE_URL = \\"https://compute.googleapis.com/compute/v1\\";
 
@@ -2078,13 +2074,12 @@ export const model = {
         params[\\"firewall\\"] = args.identifier;
         const { existed } = await deleteResource(baseUrl, DELETE_CONFIG, params, credentials);
         const instanceName = (g.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
-        const handle = await context.writeResource(\\"state\\", instanceName, {
+        return await storeDeleted(context, { config: DELETE_CONFIG, params, idPaths: {\\"firewall\\":[\\"name\\"]}, instanceName }, {
           identifier: args.identifier,
           existed,
           status: existed ? \\"deleted\\" : \\"not_found\\",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

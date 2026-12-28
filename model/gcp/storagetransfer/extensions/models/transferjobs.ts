@@ -38,6 +38,7 @@ import {
   isResourceNotFoundError,
   listResources,
   readResource,
+  storeDeleted,
   updateResource,
 } from "./_lib/gcp.ts";
 
@@ -48,8 +49,8 @@ const GET_CONFIG = {
   "path": "v1/{+jobName}",
   "httpMethod": "GET",
   "parameterOrder": [
-    "jobName",
     "projectId",
+    "jobName",
   ],
   "parameters": {
     "jobName": {
@@ -91,8 +92,8 @@ const DELETE_CONFIG = {
   "path": "v1/{+jobName}",
   "httpMethod": "DELETE",
   "parameterOrder": [
-    "jobName",
     "projectId",
+    "jobName",
   ],
   "parameters": {
     "jobName": {
@@ -2648,7 +2649,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Storage Transfer TransferJobs. Registered at `@swamp/gcp/storagetransfer/transferjobs`. */
 export const model = {
   type: "@swamp/gcp/storagetransfer/transferjobs",
-  version: "2026.11.13.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2835,6 +2836,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -2891,9 +2897,7 @@ export const model = {
         if (g["transferSpec"] !== undefined) {
           body["transferSpec"] = g["transferSpec"];
         }
-        if (g["jobName"] !== undefined) {
-          params["jobName"] = String(g["jobName"]);
-        }
+        if (g["name"] !== undefined) params["jobName"] = String(g["name"]);
         const result = await createResource(
           baseUrl,
           INSERT_CONFIG,
@@ -2937,9 +2941,7 @@ export const model = {
         const credentials = _buildGcpCredentials(g);
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { projectId: projectId };
-        if (g["jobName"] !== undefined) {
-          params["jobName"] = String(g["jobName"]);
-        }
+        params["jobName"] = args.identifier;
         const result = await readResource(
           baseUrl,
           GET_CONFIG,
@@ -2995,7 +2997,7 @@ export const model = {
         }
         const existing = JSON.parse(new TextDecoder().decode(content));
         const params: Record<string, string> = { projectId: projectId };
-        const resourceId = existing["jobName"]?.toString() ??
+        const resourceId = existing["name"]?.toString() ??
           g["jobName"]?.toString();
         if (!resourceId) {
           throw new Error(
@@ -3054,9 +3056,7 @@ export const model = {
         const credentials = _buildGcpCredentials(g);
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { projectId: projectId };
-        if (g["jobName"] !== undefined) {
-          params["jobName"] = String(g["jobName"]);
-        }
+        params["jobName"] = args.identifier;
         const { existed } = await deleteResource(
           baseUrl,
           DELETE_CONFIG,
@@ -3067,13 +3067,17 @@ export const model = {
           /[\/\\]/g,
           "_",
         ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          config: DELETE_CONFIG,
+          params,
+          idPaths: { "jobName": ["name"] },
+          instanceName,
+        }, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -3107,11 +3111,13 @@ export const model = {
         const existing = JSON.parse(new TextDecoder().decode(content));
         try {
           const params: Record<string, string> = { projectId: projectId };
-          if (g["jobName"] !== undefined) {
-            params["jobName"] = String(g["jobName"]);
-          } else if (existing["jobName"]) {
-            params["jobName"] = String(existing["jobName"]);
+          const identifier = existing.name?.toString() ?? g["name"]?.toString();
+          if (!identifier) {
+            throw new Error(
+              "No identifier found in existing state or globalArgs",
+            );
           }
+          params["jobName"] = identifier;
           const result = await readResource(
             baseUrl,
             GET_CONFIG,

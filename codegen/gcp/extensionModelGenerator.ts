@@ -196,6 +196,9 @@ export function generateGcpExtensionModel(
     helperImports.push("createResource");
   }
   if (resource.handlers.delete) helperImports.push("deleteResource");
+  if (resource.handlers.delete && resource.methodConfigs.delete) {
+    helperImports.push("storeDeleted");
+  }
   helperImports.push("getProjectId");
   helperImports.push("isResourceNotFoundError");
   if (hasListFactory || hasNestedMatchField) {
@@ -1398,8 +1401,17 @@ export function generateGcpExtensionModel(
         };`,
       );
     }
+    const idPaths = Object.fromEntries(
+      deleteConfig.parameterOrder.flatMap((paramName, i) => {
+        const path = resource.stateIdentifierPaths?.[paramName] ??
+          (i === deleteConfig.parameterOrder.length - 1 ? [primaryId] : null);
+        return path ? [[paramName, path]] : [];
+      }),
+    );
     lines.push(
-      `        const handle = await context.writeResource("state", instanceName, {`,
+      `        return await storeDeleted(context, { config: DELETE_CONFIG, params, idPaths: ${
+        JSON.stringify(idPaths)
+      }, instanceName }, {`,
     );
     lines.push(`          identifier: args.identifier,`);
     lines.push(`          existed,`);
@@ -1408,7 +1420,6 @@ export function generateGcpExtensionModel(
     );
     lines.push(`          deletedAt: new Date().toISOString(),`);
     lines.push(`        });`);
-    lines.push(`        return { dataHandles: [handle] };`);
     lines.push(`      },`);
     lines.push(`    },`);
   }

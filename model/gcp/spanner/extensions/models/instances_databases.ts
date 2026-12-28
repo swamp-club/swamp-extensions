@@ -497,7 +497,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Spanner Instances.Databases. Registered at `@swamp/gcp/spanner/instances-databases`. */
 export const model = {
   type: "@swamp/gcp/spanner/instances-databases",
-  version: "2026.11.18.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -672,6 +672,11 @@ export const model = {
     {
       toVersion: "2026.11.18.1",
       description: "Added: defaultReadLockMode, defaultTransactionIsolation",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

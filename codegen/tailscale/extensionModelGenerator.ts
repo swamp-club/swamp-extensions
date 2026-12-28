@@ -37,6 +37,7 @@ const LIB_IMPORTS = [
   "requireArgs",
   "requireStored",
   "unwrapList",
+  "storeDeleted",
 ];
 
 const CONNECTION_ARG_LINES = [
@@ -243,6 +244,18 @@ function pathExpr(
 
 function writeState(nameExpr: string, valueExpr: string): string {
   return `await context.writeResource("state", ${nameExpr}, ${valueExpr})`;
+}
+
+/** Records a deletion and marks the resource's own records as deleted. */
+function deleteState(
+  nameExpr: string,
+  idField: string,
+  valueExpr: string,
+): string {
+  const idFields = [...new Set([idField, "id"])];
+  return `await storeDeleted(context, ${nameExpr}, ${
+    lit(idFields)
+  }, ${valueExpr})`;
 }
 
 /** Statements writing `result` to state (and its secrets to `secret`). */
@@ -489,15 +502,15 @@ function collectionMethods(
         idPath(entry.delete.path, "id")
       }, { allowStatus: [404] });`,
       `const existed = resp.status !== 404;`,
-      `const handle = ${
-        writeState(
+      `return ${
+        deleteState(
           "name",
+          id,
           `{ ${
             propKey(id)
           }: id, existed, status: existed ? "deleted" : "not_found", deletedAt: new Date().toISOString() }`,
         )
       };`,
-      `return { dataHandles: [handle] };`,
     ],
   ));
 
@@ -729,15 +742,15 @@ function keyedMethods(model: ResolvedModel, entry: KeyedEntry): Method[] {
         keyPath(entry.delete.path)
       }, { allowStatus: [404] });`,
       `const existed = resp.status !== 404;`,
-      `const handle = ${
-        writeState(
+      `return ${
+        deleteState(
           name,
+          keyArg,
           `{ ${
             propKey(keyArg)
           }: g.${keyArg}, existed, status: existed ? "deleted" : "not_found", deletedAt: new Date().toISOString() }`,
         )
       };`,
-      `return { dataHandles: [handle] };`,
     ],
   ));
 
@@ -1182,15 +1195,15 @@ function observedMethods(model: ResolvedModel, entry: ObservedEntry): Method[] {
           idPath(entry.delete.path, "args.id")
         }, { allowStatus: [404] });`,
         `const existed = resp.status !== 404;`,
-        `const handle = ${
-          writeState(
+        `return ${
+          deleteState(
             `instanceName(current?.${id} ?? args.id)`,
+            id,
             `{ ${
               propKey(id)
             }: args.id, existed, status: existed ? "deleted" : "not_found", deletedAt: new Date().toISOString() }`,
           )
         };`,
-        `return { dataHandles: [handle] };`,
       ],
     ));
   }

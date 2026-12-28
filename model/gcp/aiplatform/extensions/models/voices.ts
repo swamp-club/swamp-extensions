@@ -38,6 +38,7 @@ import {
   isResourceNotFoundError,
   listResources,
   readResource,
+  storeDeleted,
 } from "./_lib/gcp.ts";
 
 const BASE_URL = "https://aiplatform.googleapis.com/";
@@ -637,7 +638,14 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform Voices. Registered at `@swamp/gcp/aiplatform/voices`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/voices",
-  version: "2026.12.06.1",
+  version: "2026.12.28.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -743,13 +751,17 @@ export const model = {
           /[\/\\]/g,
           "_",
         ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          config: DELETE_CONFIG,
+          params,
+          idPaths: { "name": ["id"] },
+          instanceName,
+        }, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

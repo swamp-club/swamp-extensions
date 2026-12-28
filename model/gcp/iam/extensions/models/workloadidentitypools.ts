@@ -341,7 +341,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Identity and Access Management (IAM) WorkloadIdentityPools. Registered at `@swamp/gcp/iam/workloadidentitypools`. */
 export const model = {
   type: "@swamp/gcp/iam/workloadidentitypools",
-  version: "2026.12.11.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -395,6 +395,11 @@ export const model = {
         } = old;
         return rest;
       },
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
   globalArguments: GlobalArgsSchema,

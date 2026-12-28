@@ -2685,6 +2685,20 @@ function mediaMethodsField(
   return mediaMethods.length > 0 ? { mediaMethods } : {};
 }
 
+/**
+ * A method's parameters with the project before the others. The last one
+ * identifies the resource, but Storage Transfer lists its jobs' projectId after
+ * their jobName.
+ */
+export function projectFirst(parameterOrder: string[]): string[] {
+  const isProject = (name: string) =>
+    name === "project" || name === "projectId";
+  return [
+    ...parameterOrder.filter(isProject),
+    ...parameterOrder.filter((name) => !isProject(name)),
+  ];
+}
+
 function extractMethodConfig(method: GcpMethod): GcpMethodConfig {
   const parameters: Record<
     string,
@@ -2703,7 +2717,7 @@ function extractMethodConfig(method: GcpMethod): GcpMethodConfig {
     id: method.id,
     path: method.path,
     httpMethod: method.httpMethod,
-    parameterOrder: method.parameterOrder || [],
+    parameterOrder: projectFirst(method.parameterOrder || []),
     parameters,
   };
 }
@@ -3121,7 +3135,7 @@ export function resolveStateIdentifierPaths(
   // The resource identifier is the last param of the first method (get, or
   // update/patch/delete without one). Collection-level actions end in a
   // parent param such as region or bucket, which is not an identifier.
-  const firstOrder = methods[0]?.parameterOrder ?? [];
+  const firstOrder = projectFirst(methods[0]?.parameterOrder ?? []);
   const identifier = firstOrder[firstOrder.length - 1];
   const identifierDescription =
     (identifier && methods[0]?.parameters?.[identifier]?.description) || "";

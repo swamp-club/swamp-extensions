@@ -551,6 +551,9 @@ parameter an identifier. For a parameter P, the first match wins:
    `<singular resource>Id` (Classroom topics → `topicId`), then `name`, then
    `id`, whichever is a top-level string first.
 
+Storage Transfer lists a job's `projectId` after its `jobName`. `projectFirst`
+moves the project to the front, so that the job stays the identifier.
+
 Parameters that match nothing are left out of the map, and the generator keeps
 its previous behaviour for them (the primary identifier for the identifier, the
 parameter name otherwise). Nested paths are read with optional chaining, e.g.
@@ -662,6 +665,26 @@ key. This ensures consistency — `get` and `create` store under the same key th
 | `update` | `g.name ?? identifier ?? "current"` (identifier is optional)        |
 | `delete` | `g.name ?? identifier`                                              |
 | `sync`   | `g.name ?? identifier ?? "current"` (identifier is optional)        |
+
+### Marking deleted records
+
+After a method of kind `delete`, swamp marks every record of the definition as
+deleted, including those `list` stored, unless the method marked its own with
+the `lifecycle` option of `writeResource` (swamp-club#6454). `storeDeleted`
+(`runtime/storeDeleted.ts`, appended to `_lib/gcp.ts`) marks the records of the
+deleted resource. A record is of that resource when:
+
+1. its `selfLink` or full `name` is the path the delete request was for. A
+   project's number and ID count as equal, and `zones/a`, `regions/a` and
+   `locations/a` as the same place; or
+2. it holds the identifier where `stateIdentifierPaths` says, or as `id`, and no
+   other path parameter it holds differs.
+
+If no record matches but one might be the resource (it holds the identifier in
+another field or case, under another parent, or has no identifier), nothing is
+marked and swamp marks them all. The same goes when the records cannot be read.
+Swamp before 20261227.224248.0 ignores the option and marks all. `sync` does not
+mark a resource it finds gone.
 
 ---
 

@@ -40,6 +40,7 @@ import {
   readOptional,
   readRequired,
   requireArgs,
+  storeDeleted,
 } from "./_lib/tailscale.ts";
 
 const GlobalArgsSchema = z.object({
@@ -176,7 +177,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for a Tailscale log stream. Registered at `@swamp/tailscale/log-stream`. */
 export const model = {
   type: "@swamp/tailscale/log-stream",
-  version: "2026.10.23.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.02.2",
@@ -190,6 +191,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -378,17 +384,15 @@ export const model = {
           { allowStatus: [404] },
         );
         const existed = resp.status !== 404;
-        const handle = await context.writeResource(
-          "state",
-          instanceName(g.logType),
-          {
-            logType: g.logType,
-            existed,
-            status: existed ? "deleted" : "not_found",
-            deletedAt: new Date().toISOString(),
-          },
-        );
-        return { dataHandles: [handle] };
+        return await storeDeleted(context, instanceName(g.logType), [
+          "logType",
+          "id",
+        ], {
+          logType: g.logType,
+          existed,
+          status: existed ? "deleted" : "not_found",
+          deletedAt: new Date().toISOString(),
+        });
       },
     },
     sync: {
