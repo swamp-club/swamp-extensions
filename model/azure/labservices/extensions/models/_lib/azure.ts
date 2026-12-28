@@ -115,7 +115,12 @@ export interface ModelContext {
     spec: string,
     name: string,
     data: Record<string, unknown>,
+    options?: { lifecycle: "deleted" },
   ) => Promise<unknown>;
+  modelId?: string;
+  dataOutputOverrides?: { specName: string; resolvedVarySuffix?: string }[];
+  /** Missing on older versions of swamp */
+  queryData?: (predicate: string) => Promise<unknown[]>;
   logger?: { info: (msg: string, props?: Record<string, unknown>) => void };
 }
 
@@ -1197,17 +1202,144 @@ export async function deleteResource(
   });
   const g = ctx.globalArgs;
   const existed = r.status !== 404 && r.status !== 204;
-  return {
-    dataHandles: [
-      await ctx.writeResource("state", stateName(res, g), {
-        id: fillPath(res.instancePath, res, g),
-        name: g.name,
-        existed,
-        status: existed ? "deleted" : "not_found",
-        deletedAt: new Date().toISOString(),
-      }),
-    ],
+  return await storeDeleted(ctx, stateName(res, g), {
+    id: fillPath(res.instancePath, res, g),
+    name: g.name,
+    existed,
+    status: existed ? "deleted" : "not_found",
+    deletedAt: new Date().toISOString(),
+  });
+}
+
+interface StoredRecord {
+  name: string;
+  specName: string;
+  lifecycle?: string;
+  attributes: Json;
+}
+
+/** An ARM ID as compared: ARM ignores its case, and encodes it or not. */
+function comparableId(id: unknown): string {
+  return typeof id === "string"
+    ? decodeSafe(id).replace(/\/+$/, "").toLowerCase()
+    : "";
+}
+
+function lastSegment(id: string): string {
+  return id.slice(id.lastIndexOf("/") + 1);
+}
+
+/** Two full ARM IDs with as many segments: if they differ, so do the resources. */
+function sameForm(a: string, b: string): boolean {
+  return a.startsWith("/") && b.startsWith("/") &&
+    a.split("/").length === b.split("/").length;
+}
+
+/** The subscription and resource group an ARM ID starts with, if any. */
+function groupOf(id: string): string {
+  return id.match(/^\/subscriptions\/[^/]+(\/resourcegroups\/[^/]+)?/)?.[0] ??
+    "";
+}
+
+/**
+ * The stored records of a deleted resource besides the definition's own state,
+ * or undefined when they cannot be told apart from those of others.
+ */
+function otherRecordsOf(
+  records: StoredRecord[],
+  ownName: string,
+  state: { id: string; existed: boolean },
+): StoredRecord[] | undefined {
+  const id = comparableId(state.id);
+  const ids = [id];
+  // Some services write an ID of their own form, which the definition's state
+  // then holds. With another resource group it is an earlier resource's.
+  // A listed resource group takes the name of the state, and its place.
+  const own = records.find((r) => r.name === ownName);
+  const ownId = comparableId(own?.attributes.id);
+  if (
+    lastSegment(ownId) === lastSegment(id) && !sameForm(ownId, id) &&
+    (!ownId.startsWith("/") || groupOf(ownId) === groupOf(id))
+  ) ids.push(ownId);
+
+  const listed = records.filter((r) =>
+    r !== own && (r.specName === "item" || r.specName === "state")
+  );
+  const matched = listed.filter((r) =>
+    ids.includes(comparableId(r.attributes.id))
+  );
+  if (matched.length === 0 && state.existed) {
+    const unclear = listed.some((r) => {
+      const other = comparableId(r.attributes.id);
+      const name = lastSegment(other || comparableId(r.attributes.name));
+      return r.lifecycle !== "deleted" && !sameForm(other, id) &&
+        (name === "" || name === lastSegment(id));
+    });
+    if (unclear) return undefined;
+  }
+  return matched;
+}
+
+/**
+ * Stores the final state of a deleted resource and marks its records as
+ * deleted: the definition's state, the results of its actions, and the resource
+ * as found by list. Everything else list found stays as it is. When its records
+ * cannot be told apart, nothing is marked here, and swamp marks all of the
+ * definition's.
+ */
+async function storeDeleted(
+  ctx: ModelContext,
+  ownName: string,
+  state: { id: string; existed: boolean } & Json,
+) {
+  // Swamp adds a workflow's vary suffix to every name written, so a record is
+  // written by its name without it, and one that lacks it cannot be.
+  const suffixOf = (spec: string): string => {
+    const suffix = ctx.dataOutputOverrides?.find((o) => o.specName === spec)
+      ?.resolvedVarySuffix;
+    return suffix ? `-${suffix}` : "";
   };
+  let records: StoredRecord[] = [];
+  let others: StoredRecord[] | undefined;
+  try {
+    if (ctx.queryData) {
+      records = await ctx.queryData(
+        `modelId == ${JSON.stringify(ctx.modelId)} && attributes != null`,
+      ) as StoredRecord[];
+      others = otherRecordsOf(records, ownName + suffixOf("state"), state);
+    }
+  } catch (e) {
+    // The resource is already gone, so a failed lookup must not fail the method.
+    log(ctx, "Could not read the stored records: {error}", {
+      error: String(e),
+    });
+  }
+  if (!others?.every((r) => r.name.endsWith(suffixOf(r.specName)))) {
+    return { dataHandles: [await ctx.writeResource("state", ownName, state)] };
+  }
+
+  const gone = { lifecycle: "deleted" } as const;
+  const dataHandles = [await ctx.writeResource("state", ownName, state, gone)];
+  const write = async (r: StoredRecord, data: Json) => {
+    const name = r.name.slice(0, r.name.length - suffixOf(r.specName).length);
+    dataHandles.push(await ctx.writeResource(r.specName, name, data, gone));
+  };
+  for (const r of others) {
+    // It keeps its ID and name as Azure wrote them.
+    const { id = state.id, name = state.name } = r.attributes;
+    await write(r, { ...state, id, name });
+  }
+  for (const r of records) {
+    if (
+      r.lifecycle !== "deleted" && r.name.startsWith(`${ownName}-`) &&
+      r.name.endsWith(suffixOf(r.specName))
+    ) {
+      if (r.specName === "result") await write(r, r.attributes);
+      // Its values are references to a vault, not to be stored as secrets.
+      if (r.specName === "secretResult") await write(r, {});
+    }
+  }
+  return { dataHandles };
 }
 
 /** Writes every listed resource to the `item` resource, named from its ARM ID. */

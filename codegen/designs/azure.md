@@ -790,6 +790,26 @@ polling header.
 A 404 is an error for every request except `get`/`sync` (a missing resource,
 which `sync` records as `notFound`) and `delete` (already gone).
 
+### Marking deleted records
+
+After a method of kind `delete`, swamp marks every record of the definition as
+deleted, including each `item` that `list` stored, unless the method marked its
+own with the `lifecycle` option of `writeResource` (swamp-club#6454).
+`storeDeleted` in the runtime does that for the records of the deleted resource.
+
+- **Which records.** The definition's `state`, its action results, and each
+  `item` with the resource's ARM ID. IDs are compared without case or encoding.
+  Where a service writes IDs of a form of its own, the one in the definition's
+  `state` counts too.
+- **Secrets.** A `secretResult` is marked with an empty record. Its stored
+  values are references to a vault and must not be written again.
+- **When it cannot tell**, it marks nothing, and swamp marks them all. That is
+  the case when the records cannot be read, when no `item` matches but a live
+  one has the same name and an ID of another form, and when a matching record
+  belongs to another variation of a workflow's output (`vary`).
+- **Older swamp** (before 20261227.224248.0) ignores the option and marks all.
+- **`sync`** does not mark a resource it finds gone.
+
 ## 9. Paging
 
 List operations follow `nextLink` until it is null, and write one data item per

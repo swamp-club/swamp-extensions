@@ -1904,7 +1904,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Authorization operations. Registered at `@swamp/azure/authorization/provider`. */
 export const model = {
   type: "@swamp/azure/authorization/provider",
-  version: "2026.12.21.3",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.12.21.2",
@@ -1915,6 +1915,11 @@ export const model = {
       toVersion: "2026.12.21.3",
       description:
         "Methods added: listForResource, permissionsListForResource, policyAssignmentsListForResource, policyEnrollmentsListForResource, policyExemptionsListForResource, roleAssignmentsListForResource, roleAssignmentsListForResource2",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

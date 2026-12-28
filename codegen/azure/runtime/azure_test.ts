@@ -1856,3 +1856,180 @@ Deno.test("only parentResourcePath may be empty; a slash alone fills nothing", a
     await arm.server.shutdown();
   }
 });
+
+// ------------------------------------------------ marking deleted records
+
+const WIDGET =
+  "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Widget/widgets/";
+
+type Stored = Record<
+  string,
+  { spec?: string; gone?: boolean; data: Record<string, unknown> }
+>;
+
+/** Deletes w1 and returns the writes, with those marked as deleted. */
+async function deleteW1(
+  stored: Stored,
+  options: {
+    status?: number;
+    suffix?: string;
+    queryData?: null | (() => Promise<unknown[]>);
+  } = {},
+) {
+  const arm = fakeArm(["2026-01-01"], {
+    extra: (req) =>
+      req.method === "DELETE"
+        ? new Response(null, { status: options.status ?? 200 })
+        : null,
+  });
+  try {
+    const { ctx } = context(arm.base);
+    const writes: {
+      spec: string;
+      name: string;
+      data: Record<string, unknown>;
+      marked: boolean;
+    }[] = [];
+    await deleteResource(
+      {
+        ...ctx,
+        modelId: "m",
+        dataOutputOverrides: options.suffix
+          ? ["state", "item"].map((specName) => ({
+            specName,
+            resolvedVarySuffix: options.suffix,
+          }))
+          : undefined,
+        queryData: options.queryData === null
+          ? undefined
+          : options.queryData ?? (() =>
+            Promise.resolve(
+              Object.entries(stored).map(([name, r]) => ({
+                name,
+                specName: r.spec ?? "item",
+                lifecycle: r.gone ? "deleted" : "active",
+                attributes: r.data,
+              })),
+            )),
+        writeResource: (spec, name, data, opts) => {
+          writes.push({
+            spec,
+            name,
+            data,
+            marked: opts?.lifecycle === "deleted",
+          });
+          return Promise.resolve({ name });
+        },
+      },
+      RES,
+      op({ verb: "DELETE" }),
+    );
+    return writes;
+  } finally {
+    await arm.server.shutdown();
+  }
+}
+
+/** The names marked as deleted, or "all" when swamp is left to mark them. */
+async function markedBy(...args: Parameters<typeof deleteW1>) {
+  const writes = await deleteW1(...args);
+  return writes.some((w) => !w.marked) ? "all" : writes.map((w) => w.name);
+}
+
+const LISTED: Stored = {
+  w1: { spec: "state", data: { id: `${WIDGET}w1`, name: "w1" } },
+  "rg-w1": { data: { id: `${WIDGET}w1`, name: "w1" } },
+  "rg-w2": { data: { id: `${WIDGET}w2`, name: "w2" } },
+  "rg2-w1": {
+    data: { id: `${WIDGET}w1`.replace("/rg/", "/rg2/"), name: "w1" },
+  },
+};
+
+Deno.test("delete marks the resource's own records and leaves what list found", async () => {
+  assertEquals(await markedBy(LISTED), ["w1", "rg-w1"]);
+  assertEquals(await markedBy(LISTED, { status: 204 }), ["w1", "rg-w1"]);
+  assertEquals(await markedBy({}), ["w1"], "nothing stored yet");
+});
+
+Deno.test("delete writes a record once when its item took the state's name", async () => {
+  assertEquals(
+    await markedBy({ w1: LISTED["rg-w1"], w2: LISTED["rg-w2"] }),
+    ["w1"],
+  );
+});
+
+Deno.test("delete compares ARM IDs without case and encoding, and keeps Azure's", async () => {
+  const id = `${WIDGET}W1`.replace("resourceGroups", "resourcegroups")
+    .replace("sub-1", "SUB%2D1");
+  const writes = await deleteW1({
+    "RG-W1": { data: { id, name: "W1" } },
+    "rg-w2": LISTED["rg-w2"],
+  });
+  assertEquals(writes.map((w) => [w.name, w.marked, w.data.id]), [
+    ["w1", true, `${WIDGET}w1`],
+    ["RG-W1", true, id],
+  ]);
+});
+
+Deno.test("delete finds an item whose service writes IDs of its own form", async () => {
+  const odd = (name: string) => ({ data: { id: `widgets/${name}`, name } });
+  const items = { "widgets-w1": odd("w1"), "widgets-w2": odd("w2") };
+  assertEquals(
+    await markedBy({ w1: { spec: "state", ...odd("w1") }, ...items }),
+    ["w1", "widgets-w1"],
+    "the state holds the same form",
+  );
+  assertEquals(await markedBy(items), "all", "nothing says which is w1");
+  assertEquals(
+    await markedBy({ "widgets-w2": odd("w2") }),
+    ["w1"],
+    "another name is another resource",
+  );
+});
+
+Deno.test("delete does not take a former resource group's ID for its own", async () => {
+  const former = `${WIDGET}w1`.replace("/rg/", "/former/");
+  assertEquals(
+    await markedBy({
+      w1: { spec: "state", data: { id: former, name: "w1" } },
+      "former-w1": { data: { id: former, name: "w1" } },
+      "rg-w1": LISTED["rg-w1"],
+    }),
+    ["w1", "rg-w1"],
+  );
+});
+
+Deno.test("delete marks action results without storing vault references again", async () => {
+  const writes = await deleteW1({
+    ...LISTED,
+    "w1-start": { spec: "result", data: { ok: true } },
+    "w1-listKeys": { spec: "secretResult", data: { key: "vault-reference" } },
+    "w10-start": { spec: "result", data: { ok: true } },
+  });
+  assertEquals(writes.slice(2).map((w) => [w.name, w.marked, w.data]), [
+    ["w1-start", true, { ok: true }],
+    ["w1-listKeys", true, {}],
+  ]);
+});
+
+Deno.test("delete leaves it to swamp when the records cannot be read", async () => {
+  assertEquals(await markedBy(LISTED, { queryData: null }), "all");
+  assertEquals(
+    await markedBy(LISTED, { queryData: () => Promise.reject(new Error("x")) }),
+    "all",
+  );
+});
+
+Deno.test("delete takes a workflow's vary suffix off the names", async () => {
+  const varied = Object.fromEntries(
+    Object.entries(LISTED).map(([name, r]) => [`${name}-eu`, r]),
+  );
+  assertEquals(await markedBy(varied, { suffix: "eu" }), ["w1", "rg-w1"]);
+  assertEquals(
+    await markedBy({ ...varied, "rg-w1-us": LISTED["rg-w1"] }, {
+      suffix: "eu",
+    }),
+    "all",
+    "a record of another variation cannot be written from this one",
+  );
+});

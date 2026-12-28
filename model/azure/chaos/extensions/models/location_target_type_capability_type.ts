@@ -228,7 +228,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Chaos/locations/targetTypes/capabilityTypes. Registered at `@swamp/azure/chaos/location-target-type-capability-type`. */
 export const model = {
   type: "@swamp/azure/chaos/location-target-type-capability-type",
-  version: "2026.12.21.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -242,6 +242,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.21.2",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

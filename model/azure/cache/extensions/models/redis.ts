@@ -1247,7 +1247,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Cache/redis. Registered at `@swamp/azure/cache/redis`. */
 export const model = {
   type: "@swamp/azure/cache/redis",
-  version: "2026.12.21.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1262,6 +1262,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.21.2",
+      description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

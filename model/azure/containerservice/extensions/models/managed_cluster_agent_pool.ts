@@ -3747,7 +3747,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.ContainerService/managedClusters/agentPools. Registered at `@swamp/azure/containerservice/managed-cluster-agent-pool`. */
 export const model = {
   type: "@swamp/azure/containerservice/managed-cluster-agent-pool",
-  version: "2026.12.22.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -3769,6 +3769,11 @@ export const model = {
       toVersion: "2026.12.22.1",
       description:
         "API versions added: 2026-10-02-preview, 2026-10-01. Nested fields added: properties.networkProfile.secondaryNetworkInterfaces[].publicIPAddressConfigurations, properties.flexNodesProfile",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "The shared library changed; the model itself is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
