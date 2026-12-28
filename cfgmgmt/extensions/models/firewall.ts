@@ -1981,7 +1981,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/firewall",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -2058,6 +2058,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

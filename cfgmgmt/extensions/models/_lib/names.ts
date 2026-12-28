@@ -16,11 +16,15 @@
 // Rules for the Linux user and group names the models create, and how the
 // file models read an owner or group back from the host.
 //
-// Only names the models create (useradd, groupadd) are checked. A name that
-// refers to an account that already exists (a file owner, a crontab user, a
-// group member, a directory-service account such as jdoe@corp.example.com)
-// is accepted as it stands: the account is already on the host, so refusing
-// its name would break working definitions and protect nothing.
+// Names the models create (useradd, groupadd) are held to a strict rule. A
+// name that refers to an account that already exists (a file owner, a crontab
+// user, a directory-service account such as jdoe@corp.example.com) is not:
+// the account is already on the host, so refusing its name would break working
+// definitions and protect nothing. The lists of existing accounts
+// (user.groups, group.members) get a looser rule, because their entries are
+// joined with commas into one argument.
+
+import { z } from "zod";
 
 /**
  * The rule Debian's and Fedora's useradd and groupadd enforce: letters in
@@ -66,6 +70,40 @@ export function assertCreatableName(name: string, kind: "user" | "group") {
     );
   }
 }
+
+/**
+ * What an entry in a list of existing accounts may not contain: the ',' that
+ * separates entries for `usermod -G` and `gpasswd -M`, the ':' that separates
+ * fields in /etc/group, control characters, and shell syntax. Characters that
+ * directory services do use in names ('@', '\\', '&', spaces, quotes and
+ * parentheses, among others) are allowed.
+ */
+const NOT_IN_LISTED_NAME = /[\p{Cc},:;|<>*?"`]|\$[({]/u;
+
+/**
+ * Why `name` cannot be one entry in a list of existing accounts, or null when
+ * it can. Looser than creatableNameProblem, which would refuse names real
+ * hosts already have. Without this, the single entry "docker,sudo" adds a user
+ * to both groups.
+ */
+export function listedNameProblem(name: string): string | null {
+  if (name.length === 0) return "it is empty";
+  if (NOT_IN_LISTED_NAME.test(name)) {
+    return 'it may not contain control characters, any of , : ; | < > * ? " `, or $( or ${';
+  }
+  return null;
+}
+
+/** One entry of user.groups or group.members, checked with the inputs. */
+export const ListedNameSchema = z.string().superRefine((name, ctx) => {
+  const problem = listedNameProblem(name);
+  if (problem !== null) {
+    ctx.addIssue({
+      code: "custom",
+      message: `${JSON.stringify(name)} is not one account name: ${problem}`,
+    });
+  }
+});
 
 const isId = (v: string | undefined) => v !== undefined && /^[0-9]+$/.test(v);
 

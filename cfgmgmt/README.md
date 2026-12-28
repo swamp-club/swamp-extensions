@@ -467,11 +467,17 @@ This matters on hosts whose `useradd` accepts almost anything (Ubuntu 24.04
 creates a user named `ops$(id)`): a name with shell characters in it is a trap
 for any later script that uses it unquoted.
 
-Nothing else checks names. An account that already exists is managed whatever
-its name, and fields that refer to existing accounts (`user.groups`,
-`group.members`, `authorized_key.user`, `cron.user`, and the file models'
-`owner` and `group`) accept directory-service names such as
-`jdoe@corp.example.com` as they always have.
+An account that already exists is managed whatever its name, and fields that
+refer to existing accounts (`user.groups`, `group.members`,
+`authorized_key.user`, `cron.user`, and the file models' `owner` and `group`)
+accept directory-service names such as `jdoe@corp.example.com`.
+
+The two list fields, `user.groups` and `group.members`, also require each entry
+to be one name. An entry is refused when it is empty or contains a control
+character, any of `,` `:` `;` `|` `<` `>` `*` `?` `"` or a backtick, or `$(` or
+`${`. The refusal comes with the input check, before anything connects to the
+host. The host's tools take these lists joined with commas, so without the check
+the single entry `docker,sudo` would name two groups: write `[docker, sudo]`.
 
 The `owner` and `group` fields of the file models take a name or a numeric id. A
 numeric id is compared with, and reported as, the path's numeric owner or group
@@ -1664,22 +1670,22 @@ Manage system users — create, modify, or remove.
 
 ### Fields
 
-| Field             | Type     | Default | Required | Notes                                                                  |
-| ----------------- | -------- | ------- | -------- | ---------------------------------------------------------------------- |
-| `username`        | string   | —       | yes      | Username to manage (see [User and group names](#user-and-group-names)) |
-| `ensure`          | enum     | —       | yes      | `"present"` or `"absent"`                                              |
-| `uid`             | number   | —       | no       | Desired UID                                                            |
-| `gid`             | number   | —       | no       | Desired primary GID                                                    |
-| `groups`          | string[] | —       | no       | Supplementary groups                                                   |
-| `home`            | string   | —       | no       | Home directory path                                                    |
-| `shell`           | string   | —       | no       | Login shell                                                            |
-| `system`          | boolean  | —       | no       | Create as system user                                                  |
-| `managehome`      | boolean  | `false` | no       | Manage home directory (create/remove)                                  |
-| `linger`          | boolean  | —       | no       | systemd linger: the user's `systemd --user` services start at boot     |
-| `subuid`          | object   | —       | no       | `{ start, count }`: the user's one range in `/etc/subuid`              |
-| `subgid`          | object   | —       | no       | `{ start, count }`: the user's one range in `/etc/subgid`              |
-| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                                  |
-| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become)               |
+| Field             | Type     | Default | Required | Notes                                                                                        |
+| ----------------- | -------- | ------- | -------- | -------------------------------------------------------------------------------------------- |
+| `username`        | string   | —       | yes      | Username to manage (see [User and group names](#user-and-group-names))                       |
+| `ensure`          | enum     | —       | yes      | `"present"` or `"absent"`                                                                    |
+| `uid`             | number   | —       | no       | Desired UID                                                                                  |
+| `gid`             | number   | —       | no       | Desired primary GID                                                                          |
+| `groups`          | string[] | —       | no       | Supplementary groups, one name per entry (see [User and group names](#user-and-group-names)) |
+| `home`            | string   | —       | no       | Home directory path                                                                          |
+| `shell`           | string   | —       | no       | Login shell                                                                                  |
+| `system`          | boolean  | —       | no       | Create as system user                                                                        |
+| `managehome`      | boolean  | `false` | no       | Manage home directory (create/remove)                                                        |
+| `linger`          | boolean  | —       | no       | systemd linger: the user's `systemd --user` services start at boot                           |
+| `subuid`          | object   | —       | no       | `{ start, count }`: the user's one range in `/etc/subuid`                                    |
+| `subgid`          | object   | —       | no       | `{ start, count }`: the user's one range in `/etc/subgid`                                    |
+| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                                                        |
+| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become)                                     |
 
 ### Methods
 
@@ -1789,15 +1795,15 @@ Manage system groups — create, modify membership, or remove.
 
 ### Fields
 
-| Field             | Type     | Default | Required | Notes                                                                    |
-| ----------------- | -------- | ------- | -------- | ------------------------------------------------------------------------ |
-| `groupname`       | string   | —       | yes      | Group name to manage (see [User and group names](#user-and-group-names)) |
-| `ensure`          | enum     | —       | yes      | `"present"` or `"absent"`                                                |
-| `gid`             | number   | —       | no       | Desired GID                                                              |
-| `members`         | string[] | —       | no       | Group members (replaces all supplementary members)                       |
-| `system`          | boolean  | —       | no       | Create as system group                                                   |
-| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                                    |
-| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become)                 |
+| Field             | Type     | Default | Required | Notes                                                                                                                     |
+| ----------------- | -------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `groupname`       | string   | —       | yes      | Group name to manage (see [User and group names](#user-and-group-names))                                                  |
+| `ensure`          | enum     | —       | yes      | `"present"` or `"absent"`                                                                                                 |
+| `gid`             | number   | —       | no       | Desired GID                                                                                                               |
+| `members`         | string[] | —       | no       | Group members, one name per entry; replaces all supplementary members (see [User and group names](#user-and-group-names)) |
+| `system`          | boolean  | —       | no       | Create as system group                                                                                                    |
+| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                                                                                     |
+| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become)                                                                  |
 
 ### Methods
 

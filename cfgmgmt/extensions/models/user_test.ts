@@ -13,7 +13,7 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assertEquals, assertRejects } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { model } from "./user.ts";
 import { fakeContext, withFakeSsh } from "./_lib/fake_ssh.ts";
 
@@ -58,6 +58,27 @@ Deno.test("user apply: changed groups are passed to usermod", async () => {
     assertEquals(usermods(await fake.commands()), [
       "usermod -G 'wheel' 'alice'",
     ]);
+  });
+});
+
+Deno.test("user groups: an entry that is not one account name is refused with the inputs", () => {
+  for (const bad of ["docker;id", "docker$(id)", "docker,sudo", ""]) {
+    const parsed = model.globalArguments.safeParse({
+      ...args(),
+      groups: ["sudo", bad],
+    });
+    assertEquals(parsed.success, false, bad);
+    const issue = parsed.error!.issues[0];
+    assertEquals(issue.path, ["groups", 1]);
+    assertStringIncludes(issue.message, JSON.stringify(bad));
+  }
+});
+
+Deno.test("user apply: an empty groups list still clears the groups", async () => {
+  await withFakeSsh(RULES, async (fake) => {
+    const ctx = fakeContext(args({ groups: [] }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(usermods(await fake.commands()), ["usermod -G '' 'alice'"]);
   });
 });
 

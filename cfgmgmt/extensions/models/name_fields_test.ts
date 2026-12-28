@@ -15,9 +15,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 // Fields that refer to an account that already exists accept any name the
 // host can have, including directory-service and uppercase names, exactly as
-// before: only the user and group models check a name, and only when they
-// are about to create it. This guards against a stricter rule breaking
-// working definitions.
+// before. The user and group models hold a name to the strict rule only when
+// they are about to create it, and the lists of existing accounts refuse only
+// separators, shell syntax and control characters. This guards against a
+// stricter rule breaking working definitions.
 
 import { assertEquals } from "@std/assert";
 import type { z } from "zod";
@@ -47,6 +48,8 @@ const EXISTING = [
   "jdoe@corp.example.com",
   "CORP\\jdoe",
   "1abc",
+  "R&D",
+  "domain users",
   "01000",
 ];
 

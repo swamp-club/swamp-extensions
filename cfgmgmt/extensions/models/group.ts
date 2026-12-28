@@ -25,7 +25,7 @@ import {
   nodeIdentityContent,
   nodeIdentityContentInput,
 } from "./_lib/identity.ts";
-import { assertCreatableName } from "./_lib/names.ts";
+import { assertCreatableName, ListedNameSchema } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import { execChecked, getentProbe } from "./_lib/checks.ts";
@@ -37,7 +37,7 @@ const GlobalArgsSchema = z.object({
     "Whether group should be present or absent",
   ),
   gid: z.number().optional().describe("Desired GID"),
-  members: z.array(z.string()).optional().describe("Group members"),
+  members: z.array(ListedNameSchema).optional().describe("Group members"),
   system: z.boolean().optional().describe("Create as system group"),
   nodeHost: z.string().describe("Hostname or IP of the remote node"),
   nodeUser: z.string().default("root").describe("SSH username"),
@@ -169,7 +169,7 @@ function emptyCurrent() {
  */
 export const model = {
   type: "@swamp/cfgmgmt/group",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -242,6 +242,12 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
+      description:
+        "Each members entry must be one account name (no commas, shell syntax or control characters); no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

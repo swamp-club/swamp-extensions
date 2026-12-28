@@ -25,7 +25,7 @@ import {
   nodeIdentityContent,
   nodeIdentityContentInput,
 } from "./_lib/identity.ts";
-import { assertCreatableName } from "./_lib/names.ts";
+import { assertCreatableName, ListedNameSchema } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import { execChecked, getentProbe, statProbe } from "./_lib/checks.ts";
@@ -51,7 +51,7 @@ const GlobalArgsSchema = z.object({
   ),
   uid: z.number().optional().describe("Desired UID"),
   gid: z.number().optional().describe("Desired primary GID"),
-  groups: z.array(z.string()).optional().describe(
+  groups: z.array(ListedNameSchema).optional().describe(
     "Supplementary groups",
   ),
   home: z.string().optional().describe("Home directory path"),
@@ -476,7 +476,7 @@ async function reconcileExtras(client: SshConn, g: GlobalArgs) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/user",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -550,6 +550,12 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
+      description:
+        "Each groups entry must be one account name (no commas, shell syntax or control characters); no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

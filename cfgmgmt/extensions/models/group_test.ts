@@ -13,7 +13,7 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assertEquals, assertRejects } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { membersCommand, model } from "./group.ts";
 import { fakeContext, withFakeSsh } from "./_lib/fake_ssh.ts";
 
@@ -118,6 +118,19 @@ Deno.test("group apply: emptying members sends gpasswd -M ''", async () => {
     const cmds = await fake.commands();
     assertEquals(cmds.includes("gpasswd -M '' 'devs'"), true, cmds.join("\n"));
   });
+});
+
+Deno.test("group members: an entry that is not one account name is refused with the inputs", () => {
+  for (const bad of ["alice;id", "alice$(id)", "alice,bob", ""]) {
+    const parsed = model.globalArguments.safeParse({
+      ...args(),
+      members: ["bob", bad],
+    });
+    assertEquals(parsed.success, false, bad);
+    const issue = parsed.error!.issues[0];
+    assertEquals(issue.path, ["members", 1]);
+    assertStringIncludes(issue.message, JSON.stringify(bad));
+  }
 });
 
 const SECRET = "sudo-pw-s3cret";

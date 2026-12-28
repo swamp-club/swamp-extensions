@@ -17,6 +17,7 @@ import { assertEquals, assertThrows } from "@std/assert";
 import {
   assertCreatableName,
   creatableNameProblem,
+  listedNameProblem,
   ownershipFormat,
   sameOwner,
 } from "./names.ts";
@@ -71,6 +72,61 @@ Deno.test("assertCreatableName names the kind and the reason", () => {
     'refusing to create user "ops$(id)"',
   );
   assertCreatableName("JSmith", "group");
+});
+
+Deno.test("listedNameProblem accepts names an existing account can have", () => {
+  for (
+    const name of [
+      "docker",
+      "JSmith",
+      "jdoe@corp.example.com",
+      "CORP\\jdoe",
+      "CORP+devs",
+      "corp/devs",
+      "R&D",
+      "domain users",
+      "Users (EU)",
+      "Director's office",
+      "host$",
+      "$D31000-ABC",
+      "01000",
+      "a".repeat(64),
+    ]
+  ) {
+    assertEquals(listedNameProblem(name), null, name);
+  }
+});
+
+Deno.test("listedNameProblem refuses separators, shell syntax and control characters", () => {
+  for (
+    const name of [
+      "",
+      "docker,sudo",
+      "docker,",
+      "docker:sudo",
+      "sudo;id",
+      "sudo|id",
+      "sudo>x",
+      "sudo<x",
+      "sudo*",
+      "sudo?",
+      'sudo"',
+      "sudo`id`",
+      "sudo$(id)",
+      "sudo${IFS}",
+      "docker\nsudo",
+      "docker\n",
+      "docker\tsudo",
+      "docker\0",
+      "docker\x7f",
+    ]
+  ) {
+    assertEquals(
+      typeof listedNameProblem(name),
+      "string",
+      JSON.stringify(name),
+    );
+  }
 });
 
 Deno.test("ownershipFormat reads ids back as ids and names as names", () => {
