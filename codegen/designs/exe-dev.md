@@ -4,8 +4,8 @@
 
 Clover's exe.dev provider generates swamp extension models for
 [exe.dev](https://exe.dev), which runs persistent Linux VMs. The output is one
-package, `model/exe-dev/` (`@swamp/exe-dev`), with five models: `vm`, `share`,
-`integration`, `ssh-key` and `api-key`.
+package, `model/exe-dev/` (`@swamp/exe-dev`), with seven models: `vm`, `share`,
+`integration`, `ssh-key`, `api-key`, `domain` and `backup`.
 
 **How to run**:
 
@@ -90,7 +90,10 @@ nightly run fails). It is reported when:
 
 - a command is neither used by a model nor in `SKIPPED_COMMANDS`;
 - a command with hand-written flags gains one that is neither used nor ignored;
-- a command, flag or response field the runtime relies on is gone.
+- a command, flag or response field the runtime relies on is gone;
+- the SDK gains a command listed in `DOCUMENTED_COMMANDS`. Those are used by a
+  model but come from exe.dev's help and docs, as the SDK lacks them, so until
+  then nothing checks their flags.
 
 ---
 
@@ -195,6 +198,38 @@ models because they have different inputs, and only API keys have a secret.
   rename the token still works, but its record keeps the old name. Deleting the
   key under its new name therefore leaves that record active.
 
+## 6c. The `domain` Model
+
+- **DNS comes first.** `domain add` answers 200 with an `error` and registers
+  nothing when DNS is missing. It accepts a CNAME to the VM; an A record that
+  gives the VM's address is refused. `create` then stores the records exe.dev
+  asks for (`expected`, and `delegation_name` with `delegation_target` for a
+  wildcard certificate) as `<domain>.dns`, and fails. A workflow can create them
+  with a DNS model and run `create` again.
+- **Names.** A domain is its own record name, with a leading `*.` written as
+  `_wildcard.`. Domains are compared in lower case without a final dot.
+- **No `update`.** Moving a domain to another VM is `delete` and `create`.
+- **`delete`** and `sync` mark the state, and the `dns` record, as deleted.
+
+## 6d. The `backup` Model
+
+- **Jobs.** Backups, restores and vacuums run on after the command that starts
+  them. `backup status` answers for all three, so one function follows them, and
+  `get` takes a name of any kind: a backup, a restored VM, or a vacuum's ID.
+  Methods wait by default and fail when the job does. Waiting only looks, so
+  stopping early or losing a look leaves the job alone.
+- **Names** come from exe.dev (`<vm>-<date>-<time>`, then `-2` within the same
+  minute). A backup whose response was lost is the one of that VM that was not
+  listed before; a restore, the one whose `restore_id` was not there before.
+- **State** keeps exe.dev's `state` (how the job went) beside `status` (whether
+  the backup still exists). A backup that fails to start also gets a record on
+  exe.dev, which `list` stores.
+- **No `delete`**, as exe.dev has none: `vacuum` removes by age, for the whole
+  location. It, `sync` and `list` mark stored backups that `backup list --all`
+  still has and `backup list` does not.
+- **Credentials** for the bucket stay in the integration.
+- **Restored VMs** are not stored as VMs; the `vm` model tracks them.
+
 ---
 
 ## 7. Command Lines and Secrets
@@ -224,13 +259,12 @@ rename or remove something look for their effect, and other commands fail.
 
 `SKIPPED_COMMANDS` holds the reason for each command. In short:
 
-| Commands                          | Why                                                          |
-| --------------------------------- | ------------------------------------------------------------ |
-| `domain`                          | Planned; needs a domain with editable DNS to record and test |
-| `integrations setup`, `catalog`   | Interactive sign-in, and browsing                            |
-| `pool`, `team`                    | Planned; also need a team plan to test                       |
-| `billing`, `invite`, `browser`    | Account and personal features                                |
-| `backup`, `git`, `look`, `enroll` | Documented, but not in the SDK, so the gate cannot see them  |
+| Commands                        | Why                                                         |
+| ------------------------------- | ----------------------------------------------------------- |
+| `integrations setup`, `catalog` | Interactive sign-in, and browsing                           |
+| `pool`, `team`                  | Planned; also need a team plan to test                      |
+| `billing`, `invite`, `browser`  | Account and personal features                               |
+| `git`, `look`, `enroll`         | Documented, but not in the SDK, so the gate cannot see them |
 
 Checking flags against `--help` on the live server would remove the lag in
 section 3. It needs a CI token, and it is not known whether a token may read the
@@ -262,3 +296,10 @@ keys, headers and passwords, but leaves a user name from `target` readable in
 five other fields, and a query in `target` itself, so the model masks both
 before storing the record; attaching with `--for` puts a limit on a permanent
 attachment; and `ssh-key rename` and `ssh-key remove` accept a fingerprint.
+
+`domain` and `backup` were run on 2026-12-28, against a CNAME of our own and an
+S3 server on a throwaway VM. A registered domain served the VM over HTTPS, a
+file written before a backup was in the restored VM, and `vacuum --dry-run` ran
+to its end. Not seen on the real service, so the fake's answers are a guess: a
+registered wildcard domain, a failed restore, and `backup list --all` after a
+vacuum has deleted something, which takes a backup at least 7 days old.

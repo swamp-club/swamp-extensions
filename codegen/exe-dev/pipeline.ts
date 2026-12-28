@@ -13,7 +13,12 @@ import {
   responseType,
 } from "./extensionModelGenerator.ts";
 import { generateExeDevLibFile, LIB_FILES } from "./libGenerator.ts";
-import { type CommandUse, MODELS, SKIPPED_COMMANDS } from "./resources.ts";
+import {
+  type CommandUse,
+  DOCUMENTED_COMMANDS,
+  MODELS,
+  SKIPPED_COMMANDS,
+} from "./resources.ts";
 import { parseSdk } from "./schemaParser.ts";
 import type { ExeDevSchema } from "./types.ts";
 import { generateExeDevDenoConfig } from "../shared/denoConfigGenerator.ts";
@@ -111,6 +116,7 @@ export function checkCoverage(
   schema: ExeDevSchema,
   models: Record<string, Record<string, CommandUse>> = MODELS,
   skipped: Record<string, string> = SKIPPED_COMMANDS,
+  documented: Record<string, string> = DOCUMENTED_COMMANDS,
 ): string[] {
   const errors: string[] = [];
   const claimed = new Set<string>();
@@ -118,6 +124,15 @@ export function checkCoverage(
     for (const [path, use] of Object.entries(commands)) {
       claimed.add(path);
       const command = schema.commands[path];
+      if (path in documented) {
+        if (command) {
+          errors.push(
+            `coverage: the SDK now has "${path}"; take it out of ` +
+              `DOCUMENTED_COMMANDS and account for its flags`,
+          );
+        }
+        continue;
+      }
       if (!command) {
         errors.push(`coverage: ${model} uses "${path}", which is gone`);
         continue;

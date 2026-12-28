@@ -86,6 +86,9 @@ export class VM {
     return await this.#transport.call("stat", [this.name], options, { range: "string" }, true);
   }
   async shelleyInstall() { return await this.#transport.call("shelley install", [this.name], undefined, {}, true); }
+  async domainAdd(domain: string) {
+    return await this.#transport.call("domain add", [this.name, domain], undefined, { wildcard: "bool" }, true);
+  }
   async shareShow() { return await this.#transport.call("share show", [this.name], undefined, {}, true); }
   async shareReceiveEmail() {
     return await this.#transport.call("share receive-email", [this.name], undefined, { "reply-policy": "string" }, true);
@@ -114,7 +117,9 @@ export interface EmailChange extends EmailStatus { status: "success"; code?: num
 export type ShareReceiveEmailResponse = EmailStatus | EmailChange;
 export interface ShelleyInstallResponse { vm_name?: string; status?: string; error?: string; }
 export interface GenerateAPIKeyResponse { label: string; token: string; namespace: string; fingerprint: string; expires_at?: string; }
+export interface DomainAddResponse { vm_name: string; domain: string; wildcard?: boolean; error?: string; expected?: string; }
 export interface CommandResults {
+  "domain add": DomainAddResponse;
   ls: VMListResponse;
   resize: ResizeResponse;
   rm: RmResponse;

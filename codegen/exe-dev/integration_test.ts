@@ -16,6 +16,7 @@ import { type FakeExeDev, lex, startFakeExeDev } from "./fakeServer.ts";
 import { generateExeDevLibFile, LIB_FILES } from "./libGenerator.ts";
 import { MODELS } from "./resources.ts";
 import { commandLine, flagWords, quote, redact } from "./runtime/exe_dev.ts";
+import { domainName } from "./runtime/domain.ts";
 import { parseAttachment } from "./runtime/integration.ts";
 import { publicKeyBody } from "./runtime/keys.ts";
 import { userChanges } from "./runtime/share.ts";
@@ -45,6 +46,7 @@ Object.assign(timing, {
   settleDelayMs: 1,
   settleAttempts: 3,
   unreachableDelayMs: 1,
+  backupPollMs: 1,
   settleForMs: {},
 });
 await Deno.remove(dir, { recursive: true });
@@ -1513,4 +1515,241 @@ withFake("api-key delete succeeds when the token check fails", async (h) => {
   h.fake.intercept = undefined;
   await h.call("api-key", "delete", { name: "ci" });
   assertEquals(h.marked(), ["ci", "ci.key"]);
+});
+
+// --- Domains ---
+
+const APP = { vm: "web", domain: "app.example.com" };
+
+withFake("a domain needs its DNS first, and says which record", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  const error = await assertRejects(
+    () => h.call("domain", "create", APP),
+    Error,
+    "does not point to web.exe.xyz",
+  );
+  assertStringIncludes(
+    (error as Error).message,
+    "app.example.com CNAME web.exe.xyz",
+  );
+  const record = {
+    type: "CNAME",
+    name: "app.example.com",
+    value: "web.exe.xyz",
+  };
+  assertEquals(h.written.get("dns/app.example.com.dns").records, [record]);
+  assert(!h.written.has("state/app.example.com"), "it is not registered");
+
+  h.fake.dns.set(record.name, record.value);
+  await h.call("domain", "create", APP);
+  const state = h.written.get("state/app.example.com");
+  assertEquals([state.status, state.vm_name], ["active", "web"]);
+  await assertRejects(
+    () => h.call("domain", "create", APP),
+    Error,
+    "already on VM",
+  );
+  assertEquals(h.marked(), []);
+
+  await h.call("domain", "delete", APP);
+  assertEquals(h.fake.domains, []);
+  assertEquals(h.marked(), ["app.example.com", "app.example.com.dns"]);
+  assertEquals(h.written.get("state/app.example.com").status, "deleted");
+  await h.call("domain", "delete", APP);
+  assertEquals(h.written.get("state/app.example.com").status, "not_found");
+});
+
+withFake("a wildcard names the certificate's DNS record too", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  const args = { vm: "web", domain: "*.App.example.com." };
+  h.fake.dns.set("*.app.example.com", "web.exe.xyz");
+  await assertRejects(
+    () => h.call("domain", "create", args),
+    Error,
+    "_acme-challenge.app.example.com CNAME app.example.com.acme.exe.xyz",
+  );
+  h.fake.dns.set(
+    "_acme-challenge.app.example.com",
+    "app.example.com.acme.exe.xyz",
+  );
+  await h.call("domain", "create", args);
+  assertEquals(
+    h.written.get("state/_wildcard.app.example.com").domain,
+    "*.app.example.com",
+  );
+});
+
+withFake("domains: lost responses, other domains and a gone VM", async (h) => {
+  await h.call("vm", "create", { name: "web" });
+  await h.call("vm", "create", { name: "api" });
+  h.fake.dns.set("app.example.com", "web.exe.xyz");
+  h.fake.domains.push({
+    vm_name: "api",
+    domain: "api.example.com",
+    wildcard: false,
+  });
+  // One that domainName would refuse does not stop the others.
+  h.fake.domains.push({ vm_name: "web", domain: "é.example", wildcard: false });
+  h.fake.intercept = (words) =>
+    ["add", "rm"].includes(words[1]) ? "drop" : undefined;
+  await h.call("domain", "create", APP);
+  assertEquals(count(h.fake, "domain add"), 1);
+  await h.call("domain", "list", APP);
+  assertEquals(h.written.get("state/api.example.com").vm_name, "api");
+  await h.call("domain", "delete", APP);
+  assertEquals(count(h.fake, "domain rm"), 1);
+  assertEquals(h.marked(), ["app.example.com"]);
+
+  await assertRejects(
+    () => h.call("domain", "get", APP, { domain: "api.example.com" }),
+    Error,
+    'is not on VM "web"',
+  );
+  h.fake.vms.delete("web");
+  await h.call("domain", "sync", APP);
+  assertEquals(h.written.get("state/app.example.com").status, "not_found");
+});
+
+Deno.test("domainName normalises names and refuses anything else", () => {
+  assertEquals(domainName("App.Example.com."), "app.example.com");
+  assertEquals(domainName("*.example.com"), "*.example.com");
+  for (
+    const bad of [
+      "",
+      "https://a.com",
+      "localhost",
+      "a.*.com",
+      "a b.com",
+      "-a.com",
+      "é.com",
+    ]
+  ) assertThrows(() => domainName(bad), Error);
+});
+
+// --- Backups ---
+
+const BACKUP = { vm: "web", bucket: "b/p", integration: "backups" };
+
+function withBackups(name: string, body: (h: Harness) => Promise<void>) {
+  withFake(name, async (h) => {
+    await h.call("vm", "create", { name: "web" });
+    await h.call("vm", "create", { name: "api" });
+    await h.call("integration", "create", { name: "backups", type: "s3" });
+    await body(h);
+  });
+}
+
+withBackups(
+  "create waits for the backup; restore uses the newest",
+  async (h) => {
+    await h.call("backup", "create", { ...BACKUP, freeze: true });
+    assertStringIncludes(
+      h.fake.lines.find((l) => l.startsWith("backup new"))!,
+      "backup new --bucket=b/p --integration=backups --freeze web",
+    );
+    const first = h.written.get("state/web-20261228-1011");
+    assertEquals([first.status, first.state], ["active", "done"]);
+    await h.call("backup", "create", BACKUP, { vm: "api" });
+    await h.call("backup", "create", BACKUP);
+    // A failed one is newer, but there is nothing in it to restore.
+    h.fake.job.ends = { state: "failed", error: "https://k:s@s3.test?sig=1" };
+    const error = await assertRejects(
+      () => h.call("backup", "create", BACKUP),
+      Error,
+      "failed",
+    );
+    assert(!(error as Error).message.includes("k:s"));
+    assertEquals(h.written.get("state/web-20261228-1014").state, "failed");
+    h.fake.job.ends = {};
+
+    await h.call("backup", "restore", BACKUP, { newName: "web2" });
+    assertStringIncludes(
+      h.fake.lines.join("\n"),
+      "backup restore web-20261228-1013 web2",
+    );
+    assertEquals(h.written.get("restore/web2.restore").state, "done");
+    await assertRejects(
+      () => h.call("backup", "restore", BACKUP, { newName: "web2" }),
+      Error,
+      "not available",
+    );
+    // Without a start time or an ID it is still a backup, and not the newest.
+    h.fake.backups.push({
+      name: "web-odd",
+      vm_name: "web",
+      state: "failed",
+      looks: 0,
+    });
+    await h.call("backup", "sync", BACKUP);
+    assertEquals(h.written.get("state/web-odd").state, "failed");
+    // `get` keeps the three kinds of job apart.
+    await h.call("backup", "get", BACKUP, { name: "web2" });
+    await h.call("backup", "get", BACKUP);
+    assertEquals(h.fake.lines.at(-1), "backup status web-20261228-1014");
+  },
+);
+
+withBackups(
+  "waiting stops at its limit, and can be taken up again",
+  async (h) => {
+    h.fake.job.looks = 1e9;
+    await h.call("backup", "create", BACKUP, { waitSeconds: 0 });
+    assertEquals(h.written.get("state/web-20261228-1011").state, "started");
+    await assertRejects(
+      () => h.call("backup", "get", BACKUP, { waitSeconds: 0.05 }),
+      Error,
+      "still running",
+    );
+    assertEquals(h.written.get("state/web-20261228-1011").state, "running");
+    h.fake.job.looks = Number(h.fake.backups[0].looks) + 2;
+    // Failed looks do not end the wait.
+    let looked = 0;
+    let failures = 2;
+    h.fake.intercept = (words) =>
+      words[1] === "status" && looked++ > 0 && failures-- > 0
+        ? new Response("bad gateway", { status: 502 })
+        : undefined;
+    await h.call("backup", "get", BACKUP, { waitSeconds: 60 });
+    assertEquals(failures, -1);
+    assertEquals(h.written.get("state/web-20261228-1011").state, "done");
+  },
+);
+
+withBackups("a lost response never starts a second job", async (h) => {
+  await h.call("backup", "create", BACKUP);
+  h.fake.intercept = (words) =>
+    ["new", "restore"].includes(words[1]) ? "drop" : undefined;
+  await h.call("backup", "create", BACKUP);
+  assertEquals(count(h.fake, "backup new"), 2);
+  assertEquals(h.written.get("state/web-20261228-1012").state, "done");
+  await h.call("backup", "restore", BACKUP, { newName: "web2" });
+  // The name was restored to before; that older restore is not this one.
+  h.fake.vms.delete("web2");
+  await h.call("backup", "restore", BACKUP, { newName: "web2" });
+  assertEquals(count(h.fake, "backup restore"), 2);
+  assertEquals(
+    h.written.get("restore/web2.restore").restore_id,
+    h.fake.jobs.get("web2")!.restore_id,
+  );
+});
+
+withBackups("vacuum marks the stored backups that it deleted", async (h) => {
+  for (let i = 0; i < 2; i++) await h.call("backup", "create", BACKUP);
+  for (let i = 0; i < 2; i++) {
+    await h.call("backup", "create", BACKUP, { vm: "api" });
+  }
+  h.written.delete("state/api-20261228-1013");
+  await h.call("backup", "vacuum", BACKUP, { keepDays: 7, dryRun: true });
+  assertEquals(h.marked(), []);
+  await h.call("backup", "vacuum", BACKUP, { keepDays: 7 });
+  assertStringIncludes(
+    h.fake.lines.join("\n"),
+    "backup vacuum --bucket=b/p --integration=backups --keep-days=7\n",
+  );
+  // The other VM's was deleted too, but was never stored here.
+  assertEquals(h.marked(), ["web-20261228-1011"]);
+  assertEquals(h.written.get("state/web-20261228-1011").status, "deleted");
+  await h.call("backup", "sync", BACKUP);
+  assertEquals(h.marked(), ["web-20261228-1011"]);
+  assertThrows(() => h.call("backup", "vacuum", BACKUP, { keepDays: 6 }));
 });

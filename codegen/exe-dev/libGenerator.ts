@@ -11,6 +11,8 @@ export const LIB_FILES = [
   "share.ts",
   "integration.ts",
   "keys.ts",
+  "domain.ts",
+  "backup.ts",
 ];
 
 /** Generates one shared file that the exe.dev models import. */

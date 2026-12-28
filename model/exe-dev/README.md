@@ -8,6 +8,8 @@ HTTPS address.
 - **`share`** controls who can reach a VM.
 - **`integration`** lets VMs use a service without holding its credentials.
 - **`ssh-key`** and **`api-key`** manage the keys of your account.
+- **`domain`** serves a VM at a domain of yours.
+- **`backup`** copies a VM's disk to an S3 bucket, and restores it.
 
 Everything goes over exe.dev's HTTPS API. You need a token, but no `ssh` binary
 or SSH key where swamp runs.
@@ -18,6 +20,8 @@ or SSH key where swamp runs.
 - [The share model](#the-share-model)
 - [The integration model](#the-integration-model)
 - [The key models](#the-key-models)
+- [The domain model](#the-domain-model)
+- [The backup model](#the-backup-model)
 - [A workflow that cleans up](#a-workflow-that-cleans-up)
 - [Good to know](#good-to-know)
 - [Troubleshooting](#troubleshooting)
@@ -65,7 +69,7 @@ Give a token only what it needs:
 
 - **`--cmds`** lists the commands it may run. A refused command says which one
   is missing. To only run commands on existing VMs, `--cmds="ls,ssh"` is enough.
-  The sections on integrations and keys list what those models need.
+  The sections on the other models list what those need.
 - **`--tag=TAG`** limits it to VMs with that tag. VMs it creates get the tag.
 - **`--exp`** and **`--ips`** limit how long, and from where, it works.
 
@@ -307,6 +311,107 @@ swamp model method run laptop create
   it can add keys to your account, so keep it apart from the token for your VMs:
   `ssh-key add,ssh-key list,ssh-key rename,ssh-key remove,ssh-key generate-api-key`
 
+## The domain model
+
+| Method   | What it does                                                                               |
+| -------- | ------------------------------------------------------------------------------------------ |
+| `create` | Put the domain on the VM. Fails, and stores the DNS records to add, until its DNS is right |
+| `get`    | Read a domain of the VM and store it; also adopts an existing one                          |
+| `sync`   | Refresh the stored domain, recording it as not_found when it is gone                       |
+| `list`   | Store the domains of every VM                                                              |
+| `delete` | Take a domain off the VM. Your DNS records stay                                            |
+
+This serves a VM at `app.example.com`, over HTTPS with a certificate from
+exe.dev:
+
+```bash
+swamp model create @swamp/exe-dev/domain app-domain \
+  --global-arg vm=my-sandbox \
+  --global-arg domain=app.example.com \
+  --global-arg 'token=${{ vault.get(exe, EXE_TOKEN) }}'
+swamp model method run app-domain create
+```
+
+- **DNS comes first.** exe.dev only accepts a domain whose DNS points at the VM:
+  here, a CNAME from `app.example.com` to `my-sandbox.exe.xyz`. Until then
+  `create` fails, names the record to add, and stores it as `<domain>.dns` with
+  `type`, `name` and `value`, so another model can create it. Then run `create`
+  again.
+- **For a bare domain** such as `example.com`, which cannot have a CNAME, use
+  your DNS provider's ALIAS, ANAME or flattened CNAME. exe.dev's
+  [guide](https://exe.dev/docs/cnames) covers the common providers.
+- **Remove the DNS record when you delete the VM.** After 24 hours anyone can
+  take the VM's name, and your record would point at their VM.
+- **On Cloudflare, turn the proxy off** for the record (DNS only).
+- **`domain: "*.app.example.com"`** serves every name one level below it. Its
+  record is named `_wildcard.app.example.com`.
+- **`wildcard: true`** shares one certificate between many names under the same
+  domain. It needs a team plan and one more DNS record, which `create` names
+  too.
+- **The token needs these commands**, besides any others it has:
+  `domain add,domain ls,domain rm`
+
+## The backup model
+
+| Method    | What it does                                                                  |
+| --------- | ----------------------------------------------------------------------------- |
+| `create`  | Back up the VM and wait for it to finish                                      |
+| `get`     | Read a backup, restore or vacuum and store it, waiting for it to end if asked |
+| `sync`    | Store every backup of the VM, marking those a vacuum deleted                  |
+| `list`    | Store every backup you have, of any VM                                        |
+| `restore` | Create a new VM from a backup and wait for it to finish                       |
+| `vacuum`  | Delete old backups from the bucket, of every VM, except each VM's newest      |
+
+A backup is a copy of a VM's whole disk in an S3 bucket of yours. Only parts the
+bucket does not have yet are uploaded. exe.dev reaches the bucket through an
+integration, so set that up once with the `integration` model:
+
+```yaml
+globalArguments:
+  name: backups
+  type: s3
+  options:
+    endpoint: https://t3.storage.dev
+    bucket: acme-exe-backups
+  secretOptions:
+    access-key-id: ${{ vault.get(exe, S3_ACCESS_KEY_ID) }}
+    secret-access-key: ${{ vault.get(exe, S3_SECRET_ACCESS_KEY) }}
+  token: ${{ vault.get(exe, EXE_TOKEN) }}
+```
+
+Leave out `attachments`: VMs do not need it, and these keys can delete your
+backups. For AWS without stored keys, use an integration of type `wif`, as in
+[exe.dev's guide](https://exe.dev/docs/vm-backups).
+
+```bash
+swamp model create @swamp/exe-dev/backup web-backup \
+  --global-arg vm=web \
+  --global-arg bucket=acme-exe-backups \
+  --global-arg integration=backups \
+  --global-arg 'token=${{ vault.get(exe, EXE_TOKEN) }}'
+swamp model method run web-backup create
+swamp model method run web-backup restore --input newName=web-restored
+swamp model method run web-backup vacuum --input keepDays=30 --input dryRun=true
+```
+
+- **Methods wait for the job to end**, up to an hour. Set `waitSeconds` to
+  change that, or to 0 to return at once. The job runs on exe.dev, so it goes on
+  even if swamp stops waiting; `get` with the job's `name` follows it again.
+- **exe.dev names each backup** after the VM and the time, such as
+  `web-20261228-1039`. That is also the name of its record. `status` says
+  whether the backup exists, and `state` how it went.
+- **`restore` always makes a new VM.** Without `name` it uses the newest
+  complete backup. The new VM's record belongs to the `vm` model: run `list`
+  there to track it.
+- **`vacuum` works on the whole location**, not only this VM. It deletes backups
+  older than `keepDays` (at least 7) but keeps each VM's newest. Try `dryRun`
+  first. Backups and restores there fail while it runs. If the connection drops
+  as it starts, it may be running all the same; run it again.
+- **Do not expire old objects in the bucket.** New backups reuse old parts.
+- **exe.dev calls backups a development preview**, so they may change.
+- **The token needs these commands**, besides any others it has:
+  `backup new,backup list,backup status,backup restore,backup vacuum`
+
 ## A workflow that cleans up
 
 This runs a script on a throwaway VM, and deletes the VM even when the script
@@ -399,6 +504,9 @@ taken, the VM belongs to something else and must not be deleted.
 | `comment must not contain HTML metacharacters` | exe.dev refuses quotes, `&`, `<` and `>` in comments.                                |
 | `name "..." is already in use`                 | Another integration, perhaps a team one, has that name.                              |
 | `flag provided but not defined`                | That integration type has no such option. Check its page in exe.dev's documentation. |
+| `DNS for ... does not point to ...`            | Add the record the error names. DNS changes can take a while to spread.              |
+| `integration ... is for bucket ... only`       | `bucket` must be the one the integration was made with.                              |
+| `a backup of "..." is already running`         | Follow it with the `backup` model's `get` and `waitSeconds`.                         |
 | `The command on "..." exited N`                | The command ran and failed. Read the `<vm>.exec` record.                             |
 
 ## More

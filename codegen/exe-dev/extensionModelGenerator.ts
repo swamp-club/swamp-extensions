@@ -834,12 +834,250 @@ import {
   };
 }
 
+const domainStatus: TypeSpec = {
+  type: "string",
+  description: "active, deleted or not_found",
+};
+
+function domainParts(schema: ExeDevSchema): ModelParts {
+  // What is stored is a registered domain; a refusal goes to the dns record.
+  const refusal = [
+    "error",
+    "expected",
+    "delegation_name",
+    "delegation_target",
+  ];
+  const added = Object.fromEntries(
+    Object.entries(responseType(schema, "domain add").properties ?? {})
+      .filter(([field]) => !refusal.includes(field)),
+  );
+  const domain =
+    `domain: z.string().describe("Domain; defaults to the domain global argument.").optional()`;
+  return {
+    title: "custom domain of an exe.dev VM",
+    args: ["vm", "domain", "wildcard"],
+    doc: [
+      "A domain of yours that serves a VM's web address, with a certificate",
+      "from exe.dev. Its DNS must point at the VM first: `create` fails and",
+      "stores the DNS records it needs until they exist.",
+    ],
+    imports: `import {
+  createDomain, deleteDomain, getDomain, listDomains, syncDomain,
+} from "./_lib/domain.ts";`,
+    declarations: `const StateSchema = ${
+      responseZod({
+        type: "object",
+        properties: {
+          ...added,
+          status: domainStatus,
+          deletedAt: optionalString,
+        },
+      })
+    };`,
+    globalFields:
+      `vm: z.string().describe("Name of the VM that serves the domain.").optional(),
+  domain: z.string().describe("The domain, such as app.example.com, or *.app.example.com for every name one level below it.").optional(),
+  wildcard: z.boolean().describe("Use one certificate for every name beside this one: *.example.com for app.example.com. Needs a team plan and an extra DNS record.").optional()`,
+    resources: [
+      `state: ${resource("The domain", "StateSchema")}`,
+      `dns: ${
+        resource(
+          "DNS records that must exist before create can succeed",
+          `z.object({
+        vm_name: z.string(),
+        domain: z.string(),
+        records: z.array(z.object({
+          type: z.string(),
+          name: z.string(),
+          value: z.string(),
+        })),
+      })`,
+        )
+      }`,
+    ].join(",\n    "),
+    methods: [
+      method(
+        "create",
+        "Put the domain on the VM. Fails, and stores the DNS records to add, until its DNS is right",
+        "",
+        "createDomain(context)",
+      ),
+      method(
+        "get",
+        "Read a domain of the VM and store it; also adopts an existing one",
+        domain,
+        "getDomain(context, args)",
+      ),
+      method(
+        "sync",
+        "Refresh the stored domain, recording it as not_found when it is gone",
+        "",
+        "syncDomain(context)",
+      ),
+      method(
+        "list",
+        "Store the domains of every VM",
+        "",
+        "listDomains(context)",
+      ),
+      method(
+        "delete",
+        "Take a domain off the VM. Your DNS records stay",
+        domain,
+        "deleteDomain(context, args)",
+        "action",
+      ),
+    ],
+  };
+}
+
+const optionalNumber = { type: "number" } as const;
+
+/** Fields seen on the real service, as the SDK has no backup commands. */
+const JOB_FIELDS: Record<string, TypeSpec> = {
+  state: {
+    type: "string",
+    description: "started, running, done or failed",
+  },
+  error: optionalString,
+  started_at: optionalString,
+  finished_at: optionalString,
+  duration_seconds: optionalNumber,
+};
+
+function backupParts(): ModelParts {
+  const wait = (seconds: number, what: string) =>
+    `waitSeconds: z.number().min(0).max(86400).default(${seconds}).describe(${
+      str(`How long to wait for the ${what} to end; 0 returns at once.`)
+    })`;
+  const jobResource = (
+    description: string,
+    properties: Record<string, TypeSpec>,
+  ) =>
+    resource(
+      description,
+      responseZod({
+        type: "object",
+        properties: { ...properties, ...JOB_FIELDS },
+      }),
+    );
+  return {
+    title: "backups of an exe.dev VM",
+    args: ["vm", "bucket", "integration", "freeze"],
+    doc: [
+      "Copies of a VM's disk in an S3 bucket of yours, and new VMs made from",
+      "them. exe.dev reaches the bucket through an integration, so this model",
+      "never sees its keys.",
+    ],
+    imports: `import {
+  createBackup, getJob, listAndStoreBackups, restoreBackup, vacuumBackups,
+} from "./_lib/backup.ts";`,
+    declarations: "",
+    globalFields:
+      `vm: z.string().describe("Name of the VM to back up.").optional(),
+  bucket: z.string().describe("S3 bucket to keep backups in, optionally with a prefix: bucket/prefix.").optional(),
+  integration: z.string().describe("Name of the exe.dev integration, of type s3 or wif, that can use the bucket.").optional(),
+  freeze: z.boolean().describe("Pause writes in the VM while its disk is snapshotted, for a cleaner backup.").optional()`,
+    resources: [
+      `state: ${
+        jobResource("A backup", {
+          backup_id: optionalString,
+          name: optionalString,
+          vm_name: optionalString,
+          location: optionalString,
+          endpoint: optionalString,
+          region: optionalString,
+          disk_bytes: optionalNumber,
+          bytes_read: optionalNumber,
+          chunks_total: optionalNumber,
+          chunks_uploaded: optionalNumber,
+          bytes_uploaded: optionalNumber,
+          index: optionalString,
+          chunk_store: optionalString,
+          status: { type: "string", description: "active or deleted" },
+          deletedAt: optionalString,
+        })
+      }`,
+      `restore: ${
+        jobResource("The last restore to a VM name", {
+          restore_id: optionalString,
+          backup: optionalString,
+          backup_id: optionalString,
+          vm_name: optionalString,
+          progress: optionalString,
+        })
+      }`,
+      `vacuum: ${
+        jobResource("The last vacuum", {
+          vacuum_id: optionalString,
+          location: optionalString,
+          keep_days: optionalNumber,
+          dry_run: { type: "boolean" },
+          backups_deleted: optionalNumber,
+          backups_kept: optionalNumber,
+          chunks_deleted: optionalNumber,
+          chunks_kept: optionalNumber,
+          bytes_deleted: optionalNumber,
+        })
+      }`,
+    ].join(",\n    "),
+    methods: [
+      method(
+        "create",
+        "Back up the VM and wait for it to finish",
+        `vm: z.string().describe("VM to back up; defaults to the vm global argument.").optional(),
+        ${wait(3600, "backup")}`,
+        "createBackup(context, args)",
+      ),
+      method(
+        "get",
+        "Read a backup, restore or vacuum and store it, waiting for it to end if asked",
+        `name: z.string().describe("Backup name, name of a restored VM, or vacuum ID; defaults to the VM's newest backup.").optional(),
+        ${wait(0, "job")}`,
+        "getJob(context, args)",
+      ),
+      method(
+        "sync",
+        "Store every backup of the VM, marking those a vacuum deleted",
+        "",
+        'listAndStoreBackups(context, "vm")',
+      ),
+      method(
+        "list",
+        "Store every backup you have, of any VM",
+        "",
+        'listAndStoreBackups(context, "account")',
+      ),
+      method(
+        "restore",
+        "Create a new VM from a backup and wait for it to finish",
+        `name: z.string().describe("Backup name; defaults to the VM's newest complete backup.").optional(),
+        newName: z.string().describe("Name of the VM to create."),
+        readWith: z.string().describe("Integration to read the backup with, if not the one it was made with.").optional(),
+        ${wait(3600, "restore")}`,
+        "restoreBackup(context, args)",
+      ),
+      method(
+        "vacuum",
+        "Delete old backups from the bucket, of every VM, except each VM's newest",
+        `keepDays: z.number().int().min(7).describe("Keep backups younger than this many days."),
+        dryRun: z.boolean().default(false).describe("Only report what would be deleted."),
+        ${wait(3600, "vacuum")}`,
+        "vacuumBackups(context, args)",
+        "action",
+      ),
+    ],
+  };
+}
+
 const PARTS: Record<ModelName, (schema: ExeDevSchema) => ModelParts> = {
   vm: vmParts,
   share: shareParts,
   integration: integrationParts,
   "ssh-key": sshKeyParts,
   "api-key": apiKeyParts,
+  domain: domainParts,
+  backup: backupParts,
 };
 
 /** File name of a model. */
@@ -887,9 +1125,11 @@ ${
 
 const InputsSchema = z.object({});
 
-${parts.declarations}
-
-/** Swamp extension model for ${parts.title}. Registered at \`${type}\`. */
+${
+    parts.declarations
+      ? `${parts.declarations}\n\n`
+      : ""
+  }/** Swamp extension model for ${parts.title}. Registered at \`${type}\`. */
 export const model = {
   type: ${str(type)},
   version: ${str(version)},${upgradesBlock ? `\n${upgradesBlock}` : ""}

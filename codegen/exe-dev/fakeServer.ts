@@ -79,8 +79,25 @@ interface FakeKey {
   api_key_hint?: string;
 }
 
+export interface FakeDomain {
+  vm_name: string;
+  domain: string;
+  wildcard: boolean;
+}
+
+/** A backup, restore or vacuum */
+export type FakeJob = Record<string, unknown>;
+
 export interface FakeExeDev {
   url: string;
+  domains: FakeDomain[];
+  /** CNAME records of the world outside: name to value */
+  dns: Map<string, string>;
+  backups: FakeJob[];
+  /** Restores by VM name, and vacuums by ID */
+  jobs: Map<string, FakeJob>;
+  /** How many looks at a job it takes to end, and how it ends */
+  job: { looks: number; ends: FakeJob };
   token: string;
   vms: Map<string, FakeVm>;
   integrations: Map<string, FakeIntegration>;
@@ -107,7 +124,14 @@ export interface FakeExeDev {
 
 class CommandError extends Error {}
 
-const SUBCOMMANDS = ["share", "shelley", "integrations", "ssh-key"];
+const SUBCOMMANDS = [
+  "share",
+  "shelley",
+  "integrations",
+  "ssh-key",
+  "domain",
+  "backup",
+];
 
 /** Commands that answer 200 with an empty body. */
 const EMPTY = Symbol("empty");
@@ -123,6 +147,22 @@ export function startFakeExeDev(
   const integrations = new Map<string, FakeIntegration>();
   const keys: FakeKey[] = [];
   let keyCount = 0;
+
+  const domains: FakeDomain[] = [];
+  const dns = new Map<string, string>();
+  const backups: FakeJob[] = [];
+  const jobs = new Map<string, FakeJob>();
+  let jobCount = 0;
+  /** What a job shows now; it ends once looked at often enough */
+  const look = (job: FakeJob) => {
+    if (job.state === "started") job.state = "running";
+    job.looks = Number(job.looks ?? 0) + 1;
+    if (job.state === "running" && Number(job.looks) >= fake.job.looks) {
+      Object.assign(job, { state: "done", ...fake.job.ends });
+    }
+    const { looks: _looks, vacuumed: _vacuumed, ...shown } = job;
+    return shown;
+  };
 
   const addKey = (
     key: Omit<FakeKey, "fingerprint" | "added_at" | "current">,
@@ -183,6 +223,18 @@ export function startFakeExeDev(
     const vm = vms.get(name ?? "");
     if (!vm) throw new CommandError(`VM "${name}" not found`);
     return vm;
+  };
+  /** Newer commands word it this way. */
+  const needLower = (name: string | undefined): FakeVm => {
+    if (!vms.has(name ?? "")) throw new CommandError(`vm "${name}" not found`);
+    return need(name);
+  };
+  const needBackupIntegration = (name: string | undefined) => {
+    if (!integrations.has(name ?? "")) {
+      throw new CommandError(
+        `--integration: you have no integration named "${name}"`,
+      );
+    }
   };
   const linksOf = (vm: FakeVm) =>
     vm.links.map((token) => ({
@@ -511,6 +563,156 @@ export function startFakeExeDev(
         keys.splice(keys.indexOf(key), 1);
         return { status: "deleted", name: key.name };
       }
+      case "domain ls": {
+        if (flags.a) {
+          return {
+            domains: domains.map(({ vm_name, domain }) => ({
+              vm_name,
+              domain,
+              pattern: domain.startsWith("*."),
+            })),
+          };
+        }
+        const { vm_name } = needLower(args[0]);
+        return {
+          vm_name,
+          domains: domains.filter((d) => d.vm_name === vm_name)
+            .map(({ domain, wildcard }) => ({
+              domain,
+              wildcard,
+              pattern: domain.startsWith("*."),
+            })),
+        };
+      }
+      case "domain add": {
+        const { vm_name } = needLower(args[0]);
+        const domain = args[1];
+        const refusal = { domain, vm_name };
+        const taken = domains.find((d) => d.domain === domain);
+        if (taken) {
+          throw new CommandError(
+            `domain "${domain}" is already registered on your VM ` +
+              `${taken.vm_name}. Remove it first with: domain rm ` +
+              `${taken.vm_name} ${domain}`,
+          );
+        }
+        const expected = `${vm_name}.exe.xyz`;
+        if (dns.get(domain) !== expected) {
+          const error = `DNS for ${domain} does not point to ${expected}`;
+          return { ...refusal, error, expected };
+        }
+        const base = domain.replace(/^[^.]+\./, "");
+        const delegation_name = `_acme-challenge.${base}`;
+        const delegation_target = `${base}.acme.exe.xyz`;
+        if (
+          (flags.wildcard || domain.startsWith("*.")) &&
+          dns.get(delegation_name) !== delegation_target
+        ) {
+          const error = `ACME challenge delegation for *.${base} is not set up`;
+          return { ...refusal, error, delegation_name, delegation_target };
+        }
+        domains.push({ vm_name, domain, wildcard: !!flags.wildcard });
+        return {
+          ...refusal,
+          wildcard: !!flags.wildcard,
+          ...(flags.wildcard ? { wildcard_base: base } : {}),
+        };
+      }
+      case "domain rm": {
+        const { vm_name } = needLower(args[0]);
+        const at = domains.findIndex((d) =>
+          d.vm_name === vm_name && d.domain === args[1]
+        );
+        if (at === -1) {
+          throw new CommandError(
+            `domain "${args[1]}" not found on ${vm_name}`,
+          );
+        }
+        domains.splice(at, 1);
+        return { vm_name, domain: args[1], removed: true };
+      }
+      case "backup list":
+        return {
+          backups: backups.filter((b) => flags.all || !b.vacuumed)
+            .map(({ looks: _l, vacuumed: _v, ...shown }) => shown),
+        };
+      case "backup new": {
+        const { vm_name } = needLower(args[0]);
+        needBackupIntegration(one("integration"));
+        if (
+          backups.some((b) => b.vm_name === vm_name && b.state === "running")
+        ) {
+          throw new CommandError(
+            `a backup of "${vm_name}" is already running`,
+          );
+        }
+        const count = ++jobCount;
+        const backup: FakeJob = {
+          backup_id: `bk_${count}`,
+          name: `${vm_name}-20261228-10${10 + count}`,
+          vm_name,
+          location: `s3://${one("bucket")}`,
+          endpoint: "https://s3.example.com",
+          region: "auto",
+          state: "started",
+          started_at: `2026-12-28T10:${10 + count}:00Z`,
+          disk_bytes: 0,
+        };
+        backups.unshift(backup);
+        const { ...shown } = backup;
+        backup.state = "running";
+        return shown;
+      }
+      case "backup status": {
+        const job = jobs.get(args[0]) ??
+          backups.find((b) => b.name === args[0] || b.backup_id === args[0]);
+        if (!job) {
+          throw new CommandError(
+            `no backup, restore, or vacuum "${args[0]}"`,
+          );
+        }
+        return look(job);
+      }
+      case "backup restore": {
+        const backup = backups.find((b) => b.name === args[0]);
+        if (!backup) throw new CommandError(`backup "${args[0]}" not found`);
+        if (vms.has(args[1])) {
+          throw new CommandError(`name "${args[1]}" is not available`);
+        }
+        vms.set(args[1], { ...need(String(backup.vm_name)), vm_name: args[1] });
+        const job: FakeJob = {
+          restore_id: `br_${++jobCount}`,
+          backup: args[0],
+          backup_id: backup.backup_id,
+          vm_name: args[1],
+          state: "running",
+          started_at: "2026-12-28T11:00:00Z",
+        };
+        jobs.set(args[1], job);
+        return { ...job };
+      }
+      case "backup vacuum": {
+        needBackupIntegration(one("integration"));
+        // Every backup but each VM's newest counts as old here.
+        const seen = new Set<unknown>();
+        for (const backup of backups) {
+          if (seen.has(backup.vm_name) && !flags["dry-run"]) {
+            backup.vacuumed = true;
+          }
+          seen.add(backup.vm_name);
+        }
+        const id = `bv_${++jobCount}`;
+        const job: FakeJob = {
+          vacuum_id: id,
+          location: `s3://${one("bucket")}`,
+          keep_days: Number(one("keep-days")),
+          dry_run: !!flags["dry-run"],
+          state: "running",
+          backups_deleted: 0,
+        };
+        jobs.set(id, job);
+        return { ...job };
+      }
       case "share receive-email": {
         const vm = need(args[0]);
         if (args[1]) vm.email = args[1] === "on";
@@ -530,6 +732,11 @@ export function startFakeExeDev(
     vms,
     integrations,
     keys,
+    domains,
+    dns,
+    backups,
+    jobs,
+    job: { looks: 2, ends: {} },
     lines: [],
     shell: (_vm, command) => ({ stdout: `ran: ${command}\n`, exit: 0 }),
     close: () => server.shutdown(),

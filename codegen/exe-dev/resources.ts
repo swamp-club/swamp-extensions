@@ -130,7 +130,36 @@ export const MODELS = {
     "ssh-key rename": {},
     "ssh-key remove": {},
   },
+  domain: {
+    "domain add": {
+      used: ["wildcard"],
+      reads: ["error", "expected", "delegation_name", "delegation_target"],
+    },
+    "domain ls": { used: ["a"] },
+    "domain rm": {},
+  },
+  backup: {
+    "backup new": {},
+    "backup list": {},
+    "backup status": {},
+    "backup restore": {},
+    "backup vacuum": {},
+  },
 } satisfies Record<string, Record<string, CommandUse>>;
+
+/**
+ * Commands that models use although the SDK does not have them, and where they
+ * were read instead. One that appears in the SDK is an error, so that it moves
+ * under the same checks as the rest.
+ */
+const BACKUP_HELP = "`--help` and exe.dev/docs/vm-backups, 2026-12-28";
+export const DOCUMENTED_COMMANDS: Record<string, string> = {
+  "backup new": BACKUP_HELP,
+  "backup list": BACKUP_HELP,
+  "backup status": BACKUP_HELP,
+  "backup restore": BACKUP_HELP,
+  "backup vacuum": BACKUP_HELP,
+};
 
 /**
  * Global argument names that differ from the flag's camelCase form. They apply
@@ -203,9 +232,6 @@ const PERSONAL = "Personal account feature, not infrastructure";
 
 /** Commands with no model, and why. */
 export const SKIPPED_COMMANDS: Record<string, string> = {
-  "domain add": "Planned with domain ls, which it needs to read state back",
-  "domain rm": "Planned with domain ls, which it needs to read state back",
-  "domain ls": NO_RESPONSE_TYPE,
   "integrations catalog": NO_RESPONSE_TYPE,
   "integrations setup chatgpt": NO_RESPONSE_TYPE,
   "integrations setup execonnect": NO_RESPONSE_TYPE,

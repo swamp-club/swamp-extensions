@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/exe-dev"
-version: "2026.12.27.4"
+version: "2026.12.28.1"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [exe.dev](https://exe.dev) virtual machines from swamp: persistent
@@ -28,6 +28,10 @@ description: |
     seeing its key.
   - **Manage keys**: SSH keys, and API keys limited by command, VM and expiry,
     with new tokens stored straight in a vault.
+  - **Use your own domains**: put a domain on a VM, and get the exact DNS records
+    to add as data when they are missing.
+  - **Back up and restore**: copy a VM's disk to an S3 bucket of yours, and create
+    a new VM from any backup.
   - **Safe to run again**: a lost connection never creates a second VM, deleting
     a missing VM succeeds, and updates send only what differs.
   - **Careful with secrets**: tokens come from a vault or the environment, share
@@ -105,6 +109,27 @@ description: |
   | `rename` | Rename an API key |
   | `delete` | Remove an API key, which stops working at once |
 
+  ### `@swamp/exe-dev/domain`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Put the domain on the VM. Fails, and stores the DNS records to add, until its DNS is right |
+  | `get` | Read a domain of the VM and store it; also adopts an existing one |
+  | `sync` | Refresh the stored domain, recording it as not_found when it is gone |
+  | `list` | Store the domains of every VM |
+  | `delete` | Take a domain off the VM. Your DNS records stay |
+
+  ### `@swamp/exe-dev/backup`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Back up the VM and wait for it to finish |
+  | `get` | Read a backup, restore or vacuum and store it, waiting for it to end if asked |
+  | `sync` | Store every backup of the VM, marking those a vacuum deleted |
+  | `list` | Store every backup you have, of any VM |
+  | `restore` | Create a new VM from a backup and wait for it to finish |
+  | `vacuum` | Delete old backups from the bucket, of every VM, except each VM's newest |
+
   ## Quick start
 
   ```bash
@@ -119,7 +144,7 @@ description: |
   The README covers creating a token, a complete workflow that cleans up after
   itself, and how each method behaves when something goes wrong.
 
-  Not covered yet: custom domains, backups, pools and teams.
+  Not covered yet: pools and teams.
 repository: "https://github.com/swamp-club/swamp-extensions"
 labels:
   - exe-dev
@@ -137,11 +162,16 @@ labels:
   - integrations
   - ssh-key
   - api-key
+  - custom-domain
+  - backup
+  - s3
 releaseNotes: |
-  - Updated: vm, share, integration, ssh-key, api-key
+  - Added: domain, backup
   - Generated from boldsoftware/exe-sdk-js@62a60a512f7f
 models:
   - api_key.ts
+  - backup.ts
+  - domain.ts
   - integration.ts
   - share.ts
   - ssh_key.ts

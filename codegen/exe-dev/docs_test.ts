@@ -86,12 +86,13 @@ Deno.test("documented commands name real models, methods and arguments", () => {
 });
 
 Deno.test("the YAML examples fit the models", () => {
-  const [share, integration, workflow] = blocks(readme, "yaml")
+  const [share, integration, bucket, workflow] = blocks(readme, "yaml")
     .map((y) => parse(y) as Json);
   models.share.globalArguments.strict().parse(share.globalArguments);
   models.integration.globalArguments.strict().parse(
     integration.globalArguments,
   );
+  models.integration.globalArguments.strict().parse(bucket.globalArguments);
   assertEquals(workflow, parse(SANDBOX_WORKFLOW));
   for (const job of workflow.jobs) {
     for (const { task } of job.steps) {
@@ -114,7 +115,9 @@ Deno.test("every method is listed, and the token covers every command", () => {
     }
   }
   for (
-    const group of [["vm", "share"], ["integration"], ["ssh-key", "api-key"]]
+    const group of [["vm", "share"], ["integration"], ["ssh-key", "api-key"], [
+      "domain",
+    ], ["backup"]]
   ) {
     assertStringIncludes(readme, tokenCommands(...group as ModelName[]));
   }

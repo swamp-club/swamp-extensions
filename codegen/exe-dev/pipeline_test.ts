@@ -109,6 +109,19 @@ Deno.test("checkCoverage reports drift in both directions", () => {
   }
 });
 
+Deno.test("checkCoverage wants a documented command moved once the SDK has it", () => {
+  const schema = fixtureSchema();
+  const models = { backup: { "backup new": {} } };
+  const skipped = Object.fromEntries(
+    Object.keys(schema.commands).map((path) => [path, "not needed"]),
+  );
+  assertEquals(checkCoverage(schema, models, skipped), []);
+  schema.commands["backup new"] = { flags: {}, response: null };
+  const errors = checkCoverage(schema, models, skipped);
+  assertEquals(errors.length, 1);
+  assertStringIncludes(errors[0], "DOCUMENTED_COMMANDS");
+});
+
 Deno.test("the skip list and the models do not overlap", () => {
   for (const commands of Object.values(MODELS)) {
     for (const path of Object.keys(commands)) {

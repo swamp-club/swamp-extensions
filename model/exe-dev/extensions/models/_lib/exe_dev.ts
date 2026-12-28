@@ -92,6 +92,8 @@ export const timing = {
   settleAttempts: 12,
   /** Between attempts to reach a VM that is still booting */
   unreachableDelayMs: 2_000,
+  /** Between looks at a backup, restore or vacuum */
+  backupPollMs: 5_000,
   /** Client-side limit for most commands, a little over the server's 30s */
   commandTimeoutMs: 45_000,
   /** The server's own limit for slow commands: keep looking at least so long */
