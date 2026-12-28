@@ -1149,7 +1149,7 @@ Deno.test("handlers.read - no get or sync without a GET-by-id endpoint", () => {
   assertStringIncludes(code, "    delete: {");
   assertStringIncludes(
     code,
-    'import { create, remove } from "./_lib/digitalocean.ts";',
+    'import { create, remove, storeDeleted } from "./_lib/digitalocean.ts";',
   );
 });
 

@@ -54,6 +54,7 @@ const ResourceSchema = z.object({
   createdAt: z.string().nullable().optional(),
   name: z.string().nullable().optional(),
   organizationId: z.string().nullable().optional(),
+  requiresAuthentication: z.boolean().nullable().optional(),
   slug: z.string().nullable().optional(),
   teamCount: z.number().nullable().optional(),
   teamId: z.string().nullable().optional(),
@@ -77,7 +78,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Organizations. Registered at `@swamp/vercel/organizations/organizations`. */
 export const model = {
   type: "@swamp/vercel/organizations/organizations",
-  version: "2026.10.23.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.20.1",
@@ -91,6 +92,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -194,6 +200,12 @@ export const model = {
         }
         if (g.organizationId !== undefined) {
           filters.push(["organizationId", String(g.organizationId)]);
+        }
+        if (g.requiresAuthentication !== undefined) {
+          filters.push([
+            "requiresAuthentication",
+            String(g.requiresAuthentication),
+          ]);
         }
         if (g.teamCount !== undefined) {
           filters.push(["teamCount", String(g.teamCount)]);

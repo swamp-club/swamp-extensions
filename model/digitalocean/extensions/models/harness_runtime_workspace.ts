@@ -32,6 +32,7 @@ import {
   create,
   read,
   remove,
+  storeDeleted,
   tryFindByField,
   tryRead,
 } from "./_lib/digitalocean.ts";
@@ -73,7 +74,14 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean harness runtime workspace. Registered at `@swamp/digitalocean/harness-runtime-workspace`. */
 export const model = {
   type: "@swamp/digitalocean/harness-runtime-workspace",
-  version: "2026.11.18.1",
+  version: "2026.12.28.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -177,14 +185,18 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "workspace_id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           workspace_id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

@@ -28,7 +28,14 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, listAll, read, remove, tryRead } from "./_lib/vercel.ts";
+import {
+  create,
+  listAll,
+  read,
+  remove,
+  storeDeleted,
+  tryRead,
+} from "./_lib/vercel.ts";
 
 const GlobalArgsSchema = z.object({
   teamId: z.string().optional().describe("Vercel team ID"),
@@ -41,7 +48,6 @@ const GlobalArgsSchema = z.object({
   url: z.string().regex(new RegExp("^https?://")).optional(),
   events: z.array(
     z.enum([
-      "budget.reached",
       "domain.created",
       "domain.dns.records.changed",
       "domain.transfer-in.started",
@@ -80,6 +86,7 @@ const GlobalArgsSchema = z.object({
       "function.archival-required",
       "function.removal-required",
       "alerts.triggered",
+      "alert.action_triggered",
       "integration-configuration.permission-upgraded",
       "integration-configuration.removed",
       "integration-configuration.scope-change-confirmed",
@@ -92,6 +99,9 @@ const GlobalArgsSchema = z.object({
       "project.created",
       "project.removed",
       "project.renamed",
+      "project.connection.created",
+      "project.connection.updated",
+      "project.connection.deleted",
       "project.env-variable.created",
       "project.env-variable.updated",
       "project.env-variable.deleted",
@@ -192,7 +202,6 @@ const InputsSchema = z.object({
   url: z.string().regex(new RegExp("^https?://")).optional(),
   events: z.array(
     z.enum([
-      "budget.reached",
       "domain.created",
       "domain.dns.records.changed",
       "domain.transfer-in.started",
@@ -231,6 +240,7 @@ const InputsSchema = z.object({
       "function.archival-required",
       "function.removal-required",
       "alerts.triggered",
+      "alert.action_triggered",
       "integration-configuration.permission-upgraded",
       "integration-configuration.removed",
       "integration-configuration.scope-change-confirmed",
@@ -243,6 +253,9 @@ const InputsSchema = z.object({
       "project.created",
       "project.removed",
       "project.renamed",
+      "project.connection.created",
+      "project.connection.updated",
+      "project.connection.deleted",
       "project.env-variable.created",
       "project.env-variable.updated",
       "project.env-variable.deleted",
@@ -323,7 +336,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Webhooks. Registered at `@swamp/vercel/webhooks/webhooks`. */
 export const model = {
   type: "@swamp/vercel/webhooks/webhooks",
-  version: "2026.11.21.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -407,6 +420,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -622,13 +640,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

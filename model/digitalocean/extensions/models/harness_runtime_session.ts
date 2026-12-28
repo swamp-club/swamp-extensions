@@ -32,6 +32,7 @@ import {
   create,
   read,
   remove,
+  storeDeleted,
   tryFindByField,
   tryRead,
   update,
@@ -233,7 +234,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean harness runtime session. Registered at `@swamp/digitalocean/harness-runtime-session`. */
 export const model = {
   type: "@swamp/digitalocean/harness-runtime-session",
-  version: "2026.12.08.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.11.20.1",
@@ -258,6 +259,11 @@ export const model = {
     {
       toVersion: "2026.12.08.1",
       description: "Added: keep_warm",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -413,14 +419,18 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "session_id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           session_id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

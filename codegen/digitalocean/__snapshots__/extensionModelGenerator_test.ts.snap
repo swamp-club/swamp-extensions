@@ -31,7 +31,7 @@ snapshot[`generateDigitalOceanExtensionModel - all handlers, natural name 1`] = 
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, tryFindByField, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, tryFindByField, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("The hostname for the Droplet"),
@@ -139,13 +139,12 @@ export const model = {
       execute: async (args: { id: string | number }, context: any) => {
         const { existed } = await remove("/v2/droplets", args.id, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.id, idField: "id", nameField: "name", instanceName }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -212,7 +211,7 @@ snapshot[`generateDigitalOceanExtensionModel - resource with actions 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, tryFindByField, update, createAndPollAction } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, tryFindByField, update, createAndPollAction } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("The hostname for the Droplet"),
@@ -311,13 +310,12 @@ export const model = {
       execute: async (args: { id: string | number }, context: any) => {
         const { existed } = await remove("/v2/droplets", args.id, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.id, idField: "id", nameField: "name", instanceName }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -430,7 +428,7 @@ snapshot[`generateDigitalOceanExtensionModel - resource with sub-resource method
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, subResourceUpdate, tryFindByField, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, subResourceUpdate, tryFindByField, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("A unique name for the database cluster"),
@@ -527,13 +525,12 @@ export const model = {
       execute: async (args: { id: string }, context: any) => {
         const { existed } = await remove("/v2/databases", args.id, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.id, idField: "id", nameField: "name", instanceName }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -634,7 +631,7 @@ snapshot[`generateDigitalOceanExtensionModel - synthetic name 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("Instance name for this resource (used as the unique identifier in the factory pattern)"),
@@ -730,13 +727,12 @@ export const model = {
       execute: async (args: { ip: string }, context: any) => {
         const { existed } = await remove("/v2/reserved_ips", args.ip, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.ip.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.ip, idField: "ip", nameField: "name", instanceName }, {
           ip: args.ip,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -803,7 +799,7 @@ snapshot[`generateDigitalOceanExtensionModel - resource with readiness polling 1
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, tryFindByField, update, pollResourceReady } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, tryFindByField, update, pollResourceReady } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("The hostname for the Droplet"),
@@ -915,13 +911,12 @@ export const model = {
       execute: async (args: { id: string | number }, context: any) => {
         const { existed } = await remove("/v2/droplets", args.id, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.id, idField: "id", nameField: "name", instanceName }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -988,7 +983,7 @@ snapshot[`generateDigitalOceanExtensionModel - checkExists direct lookup 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("The domain name to add"),
@@ -1084,13 +1079,12 @@ export const model = {
       execute: async (args: { name: string }, context: any) => {
         const { existed } = await remove("/v2/domains", args.name, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.name.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.name, idField: "name", nameField: "name", instanceName }, {
           name: args.name,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1157,7 +1151,7 @@ snapshot[`generateDigitalOceanExtensionModel - checkExists list filter 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, tryFindByField, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, tryFindByField, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("A human-friendly name"),
@@ -1263,13 +1257,12 @@ export const model = {
       execute: async (args: { id: string | number }, context: any) => {
         const { existed } = await remove("/v2/firewalls", args.id, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.id, idField: "id", nameField: "name", instanceName }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1336,7 +1329,7 @@ snapshot[`generateDigitalOceanExtensionModel - discovery endpoint 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, discover, remove, tryFindByField, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, discover, remove, storeDeleted, tryFindByField, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("A human-friendly name for the cluster"),
@@ -1439,13 +1432,12 @@ export const model = {
       execute: async (args: { id: string | number }, context: any) => {
         const { existed } = await remove("/v2/kubernetes/clusters", args.id, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.id, idField: "id", nameField: "name", instanceName }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1656,7 +1648,7 @@ snapshot[`generateDigitalOceanExtensionModel - child resource with forceSyntheti
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   domain_name: z.string().describe("Parent resource identifier"),
@@ -1764,13 +1756,12 @@ export const model = {
         const endpoint = \`/v2/domains/\${g.domain_name}/records\`;
         const { existed } = await remove(endpoint, args.id, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.instance_name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.id, idField: "id", nameField: "instance_name", instanceName }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1838,7 +1829,7 @@ snapshot[`generateDigitalOceanExtensionModel - child resource with natural name 
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   database_cluster_uuid: z.string().describe("Parent resource identifier"),
@@ -1959,13 +1950,12 @@ export const model = {
         const endpoint = \`/v2/databases/\${g.database_cluster_uuid}/pools\`;
         const { existed } = await remove(endpoint, args.name, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.name.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.name, idField: "name", nameField: "name", instanceName }, {
           name: args.name,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -2033,7 +2023,7 @@ snapshot[`generateDigitalOceanExtensionModel - with upgrades block 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, tryFindByField, update } from "./_lib/digitalocean.ts";
+import { create, read, tryRead, remove, storeDeleted, tryFindByField, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("A human-friendly name"),
@@ -2147,13 +2137,12 @@ export const model = {
       execute: async (args: { id: string | number }, context: any) => {
         const { existed } = await remove("/v2/volumes", args.id, undefined, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, { id: args.id, idField: "id", nameField: "name", instanceName }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

@@ -28,14 +28,16 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, remove, tryRead } from "./_lib/vercel.ts";
+import { create, read, remove, storeDeleted, tryRead } from "./_lib/vercel.ts";
 
 const GlobalArgsSchema = z.object({
   teamId: z.string().optional().describe("Vercel team ID"),
   slug: z.string().optional().describe(
     "Vercel team slug (alternative to teamId)",
   ),
-  name: z.string().max(70).optional(),
+  name: z.string().max(70).describe(
+    "Name of the Blob store. It must be 5 to 70 characters long and unique within the team, ignoring case.",
+  ).optional(),
   region: z.enum([
     "arn1",
     "bom1",
@@ -59,7 +61,9 @@ const GlobalArgsSchema = z.object({
     "yul1",
   ]).optional(),
   access: z.enum(["public", "private"]).optional(),
-  projectId: z.string().max(50).optional(),
+  projectId: z.string().max(50).describe(
+    "ID of a project to connect to the new store in the Production, Preview, and Development environments. This connection adds the Blob environment variables of the store to the project. To see the connection, call `GET /storage/stores/{id}` with the ID of the new store and read `projectsMetadata`.",
+  ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "Vercel API token; overrides the VERCEL_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -96,6 +100,17 @@ const ResourceSchema = z.object({
     status: z.string().optional(),
     totalConnectedProjects: z.number().optional(),
     usageQuotaExceeded: z.boolean().optional(),
+    billingState: z.string().optional(),
+    createdAt: z.number().optional(),
+    id: z.string().optional(),
+    inactiveDeletesAt: z.number().optional(),
+    locked: z.boolean().optional(),
+    lockedUpdatedAt: z.number().optional(),
+    lockedUpdatedBy: z.string().optional(),
+    name: z.string().optional(),
+    ownerId: z.string().optional(),
+    type: z.string().optional(),
+    updatedAt: z.number().optional(),
   }).nullable().optional(),
   id: z.string(),
 }).passthrough();
@@ -146,7 +161,7 @@ function unwrapResponse(
 /** Swamp extension model for Vercel Blob. Registered at `@swamp/vercel/blob-storage/blob`. */
 export const model = {
   type: "@swamp/vercel/blob-storage/blob",
-  version: "2026.10.23.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.2",
@@ -195,6 +210,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -312,13 +332,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

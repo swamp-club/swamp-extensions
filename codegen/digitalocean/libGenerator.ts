@@ -1,5 +1,6 @@
 // Generates _lib/digitalocean.ts — shared HTTP client and CRUD helpers for DigitalOcean models
 
+import { generateStoreDeletedSource } from "../shared/storeDeleted.ts";
 import { generateCopyrightHeader } from "../shared/licenseGenerator.ts";
 
 /**
@@ -427,5 +428,5 @@ export async function pollResourceReady(
     \`Resource readiness timed out after \${maxAttempts} attempts polling \${config.statusField}\`,
   );
 }
-`;
+${generateStoreDeletedSource()}`;
 }

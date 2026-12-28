@@ -1,5 +1,6 @@
 // Generates _lib/cloudflare.ts — shared HTTP client and CRUD helpers for Cloudflare models
 
+import { generateStoreDeletedSource } from "../shared/storeDeleted.ts";
 import { generateCopyrightHeader } from "../shared/licenseGenerator.ts";
 
 /**
@@ -371,5 +372,5 @@ export async function tryFindByField(
   }
   return null;
 }
-`;
+${generateStoreDeletedSource()}`;
 }

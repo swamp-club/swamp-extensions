@@ -122,7 +122,7 @@ export function generateDigitalOceanExtensionModel(
   }
   if (hasRead || canDirectLookup) helperImports.push("tryRead");
   if (resource.discoveryEndpoint) helperImports.push("discover");
-  if (resource.handlers.delete) helperImports.push("remove");
+  if (resource.handlers.delete) helperImports.push("remove", "storeDeleted");
   if (resource.subResourceMethods.length > 0) {
     helperImports.push("subResourceUpdate");
   }
@@ -620,7 +620,9 @@ export function generateDigitalOceanExtensionModel(
       };`,
     );
     lines.push(
-      `        const handle = await context.writeResource("state", instanceName, {`,
+      `        return await storeDeleted(context, { id: args.${idArg.argName}, idField: ${
+        JSON.stringify(identifyingField)
+      }, nameField: ${JSON.stringify(namingField)}, instanceName }, {`,
     );
     lines.push(`          ${idArg.argName}: args.${idArg.argName},`);
     // Record the identifier under its own field too, so the state carries it.
@@ -633,7 +635,6 @@ export function generateDigitalOceanExtensionModel(
     );
     lines.push(`          deletedAt: new Date().toISOString(),`);
     lines.push(`        });`);
-    lines.push(`        return { dataHandles: [handle] };`);
     lines.push(`      },`);
     lines.push(`    },`);
   }

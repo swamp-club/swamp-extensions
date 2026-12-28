@@ -28,7 +28,14 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, listAll, read, remove, tryRead } from "./_lib/vercel.ts";
+import {
+  create,
+  listAll,
+  read,
+  remove,
+  storeDeleted,
+  tryRead,
+} from "./_lib/vercel.ts";
 
 const GlobalArgsSchema = z.object({
   teamId: z.string().optional().describe("Vercel team ID"),
@@ -39,7 +46,7 @@ const GlobalArgsSchema = z.object({
     "Project ID or name (slug) within the authenticated team. IDs take precedence over names. Missing or empty values return HTTP 400.",
   ).optional(),
   name: z.string().max(255).regex(
-    new RegExp("^[a-z0-9]+(?:(?:\\\\.|_|__|-+)[a-z0-9]+)*$"),
+    new RegExp("^[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*$"),
   ).describe("Single Docker repository name component.").optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "Vercel API token; overrides the VERCEL_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -65,7 +72,7 @@ const InputsSchema = z.object({
   slug: z.string().optional(),
   projectId: z.string().optional(),
   name: z.string().max(255).regex(
-    new RegExp("^[a-z0-9]+(?:(?:\\\\.|_|__|-+)[a-z0-9]+)*$"),
+    new RegExp("^[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*$"),
   ).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
@@ -83,7 +90,7 @@ function unwrapResponse(
 /** Swamp extension model for Vercel Repository. Registered at `@swamp/vercel/vcr/repository`. */
 export const model = {
   type: "@swamp/vercel/vcr/repository",
-  version: "2026.10.23.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.2",
@@ -147,6 +154,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -368,13 +380,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

@@ -112,8 +112,10 @@ version of each operation.
 - No version selection logic is needed
 - Operations with different version prefixes that share a resource are grouped
   by their OpenAPI tag
-- Only 6 operations are marked `deprecated: true` (old v1 checks) — these are
-  skipped
+- Operations marked `deprecated: true` are skipped, except those in
+  `KEEP_DEPRECATED`: the read of an Edge Config token, without which that model
+  would be dropped. Its replacement takes the token in a header, which the
+  generator does not support
 
 ---
 
@@ -206,6 +208,13 @@ A path is the "ID variant" if its terminal segment is a `{param}`.
 
 Same as Cloudflare: a resource must have POST (create) and GET-by-id (read) to
 be codegen-eligible. Resources lacking either are skipped.
+
+### Resources that share a name
+
+Two paths can end in the same word, such as the PrivateLink endpoints of a team
+and those of a network. `separateFileNames()` leaves the name to the one with
+the fewest parents and puts the parent's in front of the other's:
+`networks-endpoints`.
 
 ### Exclusion rules
 
@@ -407,6 +416,10 @@ written by `create`, `get`, `adopt` or `lookup` can all be synced, and `lookup`
 names an instance by the list identifier (swamp-club #2843). A resource without
 an individual `GET` resolves both from the list item schema.
 
+Records stored by an earlier version may hold the ID under a field the list no
+longer has. `FORMER_LIST_ID` names it, so `sync` and `update` still find it:
+`uid` for deployments.
+
 ### Lookup filters
 
 `lookup` lists the resource and keeps the items whose fields equal every set
@@ -490,6 +503,28 @@ vault before the earlier versions are removed.
 but not through arrays, records or unions (swamp-club#3038). Fields inside array
 items (`projects/projects` `env[].value`) are marked, and stay in clear until
 that lands. Global args inside arrays are guarded and redacted already.
+
+### Marking deleted records
+
+After a method of kind `delete`, swamp marks every record of the definition as
+deleted, unless the method marked its own with the `lifecycle` option of
+`writeResource` (swamp-club#6454). `storeDeleted` does that for the records of
+the deleted resource. Its source is `codegen/shared/storeDeleted.ts`, appended
+to `_lib/vercel.ts`.
+
+- **Which records.** Every state record that holds the identifier given in the
+  resource's `identifyingField`, whatever its name, with the results of lookups
+  that found it. If none does and the API deleted something, the one live record
+  with that name.
+- **No record.** The final state goes under the definition's name, or under the
+  identifier when that name holds another resource.
+- **When it cannot tell**, it marks nothing, and swamp marks them all. That is
+  the case when the records cannot be read, when nothing matches but a live
+  record holds no identifier or has the one given in another field (an alias) or
+  another case, and when a matching record belongs to another variation of a
+  workflow's output (`vary`).
+- **Older swamp** (before 20261227.224248.0) ignores the option and marks all.
+- **`sync`** does not mark a resource it finds gone.
 
 ---
 

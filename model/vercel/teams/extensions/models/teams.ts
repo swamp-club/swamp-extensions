@@ -33,6 +33,7 @@ import {
   listAll,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/vercel.ts";
@@ -53,7 +54,7 @@ const GlobalArgsSchema = z.object({
     "The desired name for the Team. It will be generated from the provided slug if nothing is provided",
   ).optional(),
   previewDeploymentSuffix: z.string().describe(
-    "Suffix that will be used for all preview deployments.",
+    "Custom Domain Suffix (formerly Preview Deployment Suffix) that will be used for all preview deployments.",
   ).optional(),
   regenerateInviteCode: z.boolean().describe(
     "Create a new invite code and replace the current one.",
@@ -177,7 +178,8 @@ const GlobalArgsSchema = z.object({
     ]).optional(),
     keepCurrentRetention: z.boolean().optional(),
     acknowledgeStorageBilling: z.boolean().optional(),
-  }).optional(),
+  }).describe("Deprecated. Use /v1/settings/deployment-retention instead.")
+    .optional(),
   deploymentPolicy: z.object({
     gitSources: z.array(z.object({
       enabled: z.boolean(),
@@ -336,6 +338,8 @@ const ResourceSchema = z.object({
   }).nullable().optional(),
   deploymentStorageRollout: z.object({
     cohort: z.string().optional(),
+    discountAppliedAt: z.number().optional(),
+    discountDays: z.number().optional(),
     meteredAt: z.number().optional(),
     meterReason: z.string().optional(),
     retentionAppliedAt: z.number().optional(),
@@ -645,7 +649,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Teams. Registered at `@swamp/vercel/teams/teams`. */
 export const model = {
   type: "@swamp/vercel/teams/teams",
-  version: "2026.11.21.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -799,6 +803,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1260,13 +1269,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

@@ -31,6 +31,7 @@ import { z } from "npm:zod@4.6.7";
 import {
   createEnveloped,
   remove,
+  storeDeleted,
   tryFindByField,
 } from "./_lib/digitalocean.ts";
 
@@ -158,7 +159,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway session. Registered at `@swamp/digitalocean/action-gateway-session`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-session",
-  version: "2026.12.12.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.01.1",
@@ -200,6 +201,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -287,14 +293,18 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "sessionUrn",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           sessionUrn: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
   },

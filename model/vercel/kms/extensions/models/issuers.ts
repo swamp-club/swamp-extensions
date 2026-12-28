@@ -33,6 +33,7 @@ import {
   listAll,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/vercel.ts";
@@ -99,6 +100,12 @@ const ResourceSchema = z.object({
     tokenClaims: z.record(z.string(), z.unknown()).optional(),
     updatedAt: z.string().optional(),
   })).nullable().optional(),
+  rotationPolicy: z.object({
+    activationDelayHours: z.number().optional(),
+    intervalHours: z.number().optional(),
+    nextRotationAt: z.string().optional(),
+    revokePreviousAfterHours: z.number().optional(),
+  }).nullable().optional(),
   signingKeys: z.array(z.object({
     activateAt: z.string().optional(),
     activatedAt: z.string().optional(),
@@ -164,7 +171,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Issuers. Registered at `@swamp/vercel/kms/issuers`. */
 export const model = {
   type: "@swamp/vercel/kms/issuers",
-  version: "2026.10.31.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.09.08.1",
@@ -218,6 +225,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.31.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -497,13 +509,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

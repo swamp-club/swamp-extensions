@@ -540,6 +540,27 @@ a natural name like `name`, the response itself contains the name, so it can be
 used even when getting a resource by numeric ID. With a synthetic name, only
 globalArgs knows the name the user chose.
 
+### Marking deleted records
+
+After a method of kind `delete`, swamp marks every record of the definition as
+deleted, unless the method marked its own with the `lifecycle` option of
+`writeResource` (swamp-club#6454). `storeDeleted` does that for the records of
+the deleted resource. Its source is `codegen/shared/storeDeleted.ts`, appended
+to `_lib/digitalocean.ts`.
+
+- **Which records.** Every state record that holds the identifier given in the
+  resource's `identifyingField`, whatever its name. If none does and the API
+  deleted something, the one live record with that name.
+- **No record.** The final state goes under the definition's name, or under the
+  identifier when that name holds another resource.
+- **When it cannot tell**, it marks nothing, and swamp marks them all. That is
+  the case when the records cannot be read, when nothing matches but a live
+  record holds no identifier or has the one given in another field (an alias) or
+  another case, and when a matching record belongs to another variation of a
+  workflow's output (`vary`).
+- **Older swamp** (before 20261227.224248.0) ignores the option and marks all.
+- **`sync`** does not mark a resource it finds gone.
+
 ---
 
 ## 8. Idempotent Create (checkExists)

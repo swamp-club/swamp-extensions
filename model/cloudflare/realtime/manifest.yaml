@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/cloudflare/realtime"
-version: "2026.12.15.1"
+version: "2026.12.28.1"
 license: "AGPL-3.0-or-later"
 description: "Cloudflare realtime infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,8 +11,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: sfu_apps
-  - Added: turn_keys
+  - Updated: sfu_apps
+  - Updated: turn_keys
 models:
   - sfu_apps.ts
   - turn_keys.ts

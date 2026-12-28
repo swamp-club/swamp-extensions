@@ -32,6 +32,7 @@ import {
   create,
   read,
   remove,
+  storeDeleted,
   subResourceUpdate,
   tryRead,
   update,
@@ -165,7 +166,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway mcp server. Registered at `@swamp/digitalocean/action-gateway-mcp-server`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-mcp-server",
-  version: "2026.12.12.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.05.1",
@@ -196,6 +197,11 @@ export const model = {
       toVersion: "2026.12.12.1",
       description:
         "Added: discoveries_per_minute, network, scope, credential_id, access_mode",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -365,14 +371,18 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "serverRef",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           serverRef: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

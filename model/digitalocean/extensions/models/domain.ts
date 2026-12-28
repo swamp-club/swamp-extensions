@@ -28,7 +28,13 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, remove, tryRead } from "./_lib/digitalocean.ts";
+import {
+  create,
+  read,
+  remove,
+  storeDeleted,
+  tryRead,
+} from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
@@ -60,7 +66,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean domain. Registered at `@swamp/digitalocean/domain`. */
 export const model = {
   type: "@swamp/digitalocean/domain",
-  version: "2026.10.23.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -124,6 +130,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -219,13 +230,17 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.name,
+          idField: "name",
+          nameField: "name",
+          instanceName,
+        }, {
           name: args.name,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

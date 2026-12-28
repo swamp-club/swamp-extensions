@@ -113,6 +113,8 @@ export interface VercelResource {
    * state written by lookup is keyed differently from state written by get.
    */
   listIdentifyingField: string;
+  /** Where records stored by an earlier version hold the ID, if elsewhere */
+  formerIdentifyingField?: string;
   /** Property names of a list response item; null when the list item schema cannot be extracted */
   listItemProperties: string[] | null;
   /** Path parameter name for the resource ID, e.g., "idOrName", "domain" */
@@ -232,6 +234,14 @@ export const SENSITIVE_PATHS: Record<
   "drains/drains": { resource: ["delivery.secret"] },
 };
 
+/**
+ * Fields in which records stored by an earlier version hold the identifier, by
+ * `<service>/<modelSlug>`. The list of deployments had `uid` until 2026-12.
+ */
+const FORMER_LIST_ID: Record<string, string> = {
+  "deployments/deployments": "uid",
+};
+
 /** Tags to skip — not manageable infrastructure resources. */
 const SKIP_TAGS = new Set([
   "artifacts",
@@ -253,6 +263,14 @@ const SKIP_TAGS = new Set([
 const SKIP_PATHS = new Set([
   "/v1/edge-config/{edgeConfigId}/schema",
   "/v1/security/firewall/config/{configVersion}",
+]);
+
+/**
+ * Deprecated operations to keep. Without this one, the only way to read a token,
+ * the edge-config token model would be dropped.
+ */
+const KEEP_DEPRECATED = new Set([
+  "GET /v1/global-config/{edgeConfigId}/token/{token}",
 ]);
 
 /** Normalize tag names to service directory names. */
@@ -707,6 +725,35 @@ function stripVersionPrefix(path: string): string {
 }
 
 /**
+ * Two paths can end in the same word, such as the endpoints of a team and those
+ * of a network. The one with the fewest parents keeps the name, and the others
+ * get the parent's in front: `networks-endpoints`.
+ */
+export function separateFileNames(resources: VercelResource[]): void {
+  const taken = new Set<string>();
+  const byParents = [...resources].sort((a, b) =>
+    a.parentParams.length - b.parentParams.length
+  );
+  for (const resource of byParents) {
+    const key = () => `${resource.service}/${resource.fileName}`;
+    if (taken.has(key())) {
+      const parent = resource.basePath.split("/{").at(-2)?.split("/").at(-1);
+      if (parent) {
+        resource.modelSlug = `${parent}-${resource.modelSlug}`;
+        resource.fileName = `${parent.replace(/-/g, "_")}_${resource.fileName}`;
+        resource.displayName = `${parent[0].toUpperCase()}${
+          parent.slice(1)
+        } ${resource.displayName}`;
+      }
+      if (taken.has(key())) {
+        throw new Error(`Two Vercel resources generate ${key()}`);
+      }
+    }
+    taken.add(key());
+  }
+}
+
+/**
  * Parse the Vercel OpenAPI spec, group endpoints by tag,
  * and extract resource definitions.
  */
@@ -735,7 +782,9 @@ export function parseResources(spec: OApiSpec): {
     for (const method of ["get", "post", "put", "patch", "delete"] as const) {
       const op = pathItem[method] as OApiOperation | undefined;
       if (!op) continue;
-      if (op.deprecated) {
+      if (
+        op.deprecated && !KEEP_DEPRECATED.has(`${method.toUpperCase()} ${path}`)
+      ) {
         skipped.push({
           path: `${method.toUpperCase()} ${path}`,
           reason: "deprecated",
@@ -1023,6 +1072,12 @@ export function parseResources(spec: OApiSpec): {
         reason: `manual resource: failed to extract`,
       });
     }
+  }
+
+  separateFileNames(resources);
+  for (const resource of resources) {
+    resource.formerIdentifyingField =
+      FORMER_LIST_ID[`${resource.service}/${resource.modelSlug}`];
   }
 
   return {

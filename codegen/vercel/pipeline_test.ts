@@ -4,6 +4,7 @@ import {
   generateVercelModels,
   parseResources,
   sensitiveFields,
+  separateFileNames,
   type VercelProperty,
 } from "./pipeline.ts";
 import { generateVercelReadme } from "../shared/readmeGenerator.ts";
@@ -308,6 +309,63 @@ Deno.test("parseResources marks secret request-body fields sensitive", () => {
   // writeOnly, a secret-like string name, and the explicit PEM private key;
   // not the boolean hasSecret, whose name matches but holds no secret.
   assertEquals(sensitive.sort(), ["gitAccessToken", "hookSecret", "importKey"]);
+});
+
+Deno.test("parseResources skips deprecated operations, except the token read", () => {
+  const schema = { type: "object", properties: { token: { type: "string" } } };
+  const ok = {
+    responses: { "200": { content: { "application/json": { schema } } } },
+  };
+  const spec = (id: string) => ({
+    paths: {
+      [`/v1/global-config/{edgeConfigId}/${id}`]: {
+        post: {
+          tags: ["global-config"],
+          requestBody: { content: { "application/json": { schema } } },
+          ...ok,
+        },
+      },
+      [`/v1/global-config/{edgeConfigId}/${id}/{token}`]: {
+        get: { tags: ["global-config"], deprecated: true, ...ok },
+      },
+    },
+  } as unknown as Parameters<typeof parseResources>[0]);
+  assertEquals(
+    parseResources(spec("token")).resources.map((r) => r.modelSlug),
+    ["token"],
+  );
+  assertEquals(parseResources(spec("other")).resources, []);
+});
+
+Deno.test("separateFileNames puts the parent in front of the nested resource", () => {
+  const [base] = parseResources(deploymentsSpec({})).resources;
+  const at = (basePath: string, parents: number) => ({
+    ...base,
+    basePath,
+    modelSlug: "endpoints",
+    fileName: "endpoints.ts",
+    displayName: "Endpoints",
+    parentParams: Array(parents).fill({ paramName: "id", description: "" }),
+  });
+  const nested = at("/v1/networks/{networkId}/endpoints", 1);
+  const top = at("/v1/privatelink/endpoints", 0);
+  separateFileNames([nested, top]);
+  assertEquals([
+    top.fileName,
+    nested.fileName,
+    nested.modelSlug,
+    nested.displayName,
+  ], [
+    "endpoints.ts",
+    "networks_endpoints.ts",
+    "networks-endpoints",
+    "Networks Endpoints",
+  ]);
+  assertThrows(
+    () => separateFileNames([at("/v1/a", 0), at("/v1/b", 0)]),
+    Error,
+    "Two Vercel resources generate",
+  );
 });
 
 // A widgets resource: create on the base path, an optional individual GET,

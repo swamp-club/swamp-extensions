@@ -33,6 +33,7 @@ import {
   listAll,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/cloudflare.ts";
@@ -121,7 +122,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Webhooks. Registered at `@swamp/cloudflare/data-security/webhooks`. */
 export const model = {
   type: "@swamp/cloudflare/data-security/webhooks",
-  version: "2026.11.16.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.07.18.1",
@@ -167,6 +168,11 @@ export const model = {
       toVersion: "2026.11.16.1",
       description:
         "Marks sensitive: headers[].value, signing_secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. A PUT update no longer copies signing_secret from the live resource, so set it on every update or Cloudflare may clear it. A PUT update still copies headers whole from the live resource; set it in full, with its secrets from a vault, so a masked value is not sent back",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -473,13 +479,17 @@ export const model = {
         });
         const instanceName = (context.globalArgs.label?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "label",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

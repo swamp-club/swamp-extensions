@@ -28,7 +28,13 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, listAll, remove, update } from "./_lib/vercel.ts";
+import {
+  create,
+  listAll,
+  remove,
+  storeDeleted,
+  update,
+} from "./_lib/vercel.ts";
 
 const GlobalArgsSchema = z.object({
   teamId: z.string().optional().describe("Vercel team ID"),
@@ -54,6 +60,7 @@ const GlobalArgsSchema = z.object({
   teamPermissions: z.array(
     z.enum([
       "ConnectorManager",
+      "ConnectorProjectDeveloper",
       "IntegrationManager",
       "CreateProject",
       "FullProductionDeployment",
@@ -69,12 +76,13 @@ const GlobalArgsSchema = z.object({
       "AiGatewayBudgetManager",
       "AiGatewayTranscriptsManager",
       "AiGatewayTranscriptsViewer",
+      "AiTranscriptsFromTeamViewer",
       "V0Builder",
       "V0Chatter",
       "V0Viewer",
     ]),
   ).describe(
-    "The team permissions to set for the member. Permissions must be available to the team and compatible with the team roles assigned to the member.",
+    "The team permissions to set for the member. Permissions must be available to the team and compatible with the team roles assigned to the member. For confirmed Directory Sync members, omit this field or send the unchanged permission set.",
   ).optional(),
   projects: z.array(z.object({
     projectId: z.string().max(64),
@@ -124,6 +132,7 @@ const InputsSchema = z.object({
   teamPermissions: z.array(
     z.enum([
       "ConnectorManager",
+      "ConnectorProjectDeveloper",
       "IntegrationManager",
       "CreateProject",
       "FullProductionDeployment",
@@ -139,6 +148,7 @@ const InputsSchema = z.object({
       "AiGatewayBudgetManager",
       "AiGatewayTranscriptsManager",
       "AiGatewayTranscriptsViewer",
+      "AiTranscriptsFromTeamViewer",
       "V0Builder",
       "V0Chatter",
       "V0Viewer",
@@ -163,7 +173,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Members. Registered at `@swamp/vercel/teams/members`. */
 export const model = {
   type: "@swamp/vercel/teams/members",
-  version: "2026.11.07.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.2",
@@ -247,6 +257,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.07.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -461,13 +476,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "uid",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
   },

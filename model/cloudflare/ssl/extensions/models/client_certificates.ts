@@ -33,6 +33,7 @@ import {
   listAll,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/cloudflare.ts";
@@ -100,7 +101,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Client Certificates. Registered at `@swamp/cloudflare/ssl/client-certificates`. */
 export const model = {
   type: "@swamp/cloudflare/ssl/client-certificates",
-  version: "2026.10.23.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -139,6 +140,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -394,13 +400,17 @@ export const model = {
         });
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

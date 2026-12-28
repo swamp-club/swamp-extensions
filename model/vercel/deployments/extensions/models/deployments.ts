@@ -28,7 +28,14 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, listAll, read, remove, tryRead } from "./_lib/vercel.ts";
+import {
+  create,
+  listAll,
+  read,
+  remove,
+  storeDeleted,
+  tryRead,
+} from "./_lib/vercel.ts";
 
 const GlobalArgsSchema = z.object({
   teamId: z.string().optional().describe("Vercel team ID"),
@@ -153,6 +160,7 @@ const GlobalArgsSchema = z.object({
       "h3",
       "koa",
       "nestjs",
+      "adonisjs",
       "elysia",
       "fastify",
       "xmcp",
@@ -299,6 +307,7 @@ const ResourceSchema = z.object({
   createdIn: z.string().nullable().optional(),
   creator: z.object({
     avatar: z.string().optional(),
+    name: z.string().optional(),
     type: z.string().optional(),
     uid: z.string().optional(),
     username: z.string().optional(),
@@ -391,6 +400,7 @@ const ResourceSchema = z.object({
   integrations: z.object({
     claimedAt: z.number().optional(),
     completedAt: z.number().optional(),
+    envVarWarning: z.string().optional(),
     skippedAt: z.number().optional(),
     skippedBy: z.string().optional(),
     startedAt: z.number().optional(),
@@ -437,6 +447,7 @@ const ResourceSchema = z.object({
     plan: z.string().optional(),
     project: z.string().optional(),
     project_id: z.string().optional(),
+    project_tier: z.string().optional(),
     scope: z.string().optional(),
     sub: z.string().optional(),
   }).nullable().optional(),
@@ -505,6 +516,7 @@ const ResourceSchema = z.object({
     buildMachine: z.object({
       machineSelectionType: z.string().optional(),
       purchaseType: z.string().optional(),
+      architecture: z.string().optional(),
       cores: z.number().optional(),
       defaultPurchaseType: z.string().optional(),
       memory: z.number().optional(),
@@ -579,6 +591,7 @@ const ResourceSchema = z.object({
           })).optional(),
           command: z.array(z.string()).optional(),
           entrypoint: z.string().optional(),
+          image: z.string().optional(),
           instances: z.record(z.string(), z.unknown()).optional(),
           livenessProbe: z.object({
             failureThreshold: z.number().optional(),
@@ -597,6 +610,7 @@ const ResourceSchema = z.object({
             successThreshold: z.number().optional(),
             timeoutSeconds: z.number().optional(),
           }).optional(),
+          perimeter: z.string().optional(),
           replicas: z.record(z.string(), z.unknown()).optional(),
           resources: z.object({
             requests: z.object({
@@ -643,8 +657,11 @@ const ResourceSchema = z.object({
             enabledAt: z.number().optional(),
           }).optional(),
         }).optional(),
+        publishContainerImages: z.boolean().optional(),
         rust: z.string().optional(),
-        schedulesEntrypoint: z.boolean().optional(),
+        schedulesEntrypoint: z.object({
+          files: z.array(z.string()).optional(),
+        }).optional(),
         schedulesModule: z.object({
           module: z.string().optional(),
         }).optional(),
@@ -682,7 +699,6 @@ const ResourceSchema = z.object({
     name: z.string().optional(),
     slug: z.string().optional(),
   }).nullable().optional(),
-  ttyBuildLogs: z.boolean().nullable().optional(),
   type: z.string().nullable().optional(),
   undeletedAt: z.number().nullable().optional(),
   url: z.string().nullable().optional(),
@@ -795,6 +811,7 @@ const InputsSchema = z.object({
       "h3",
       "koa",
       "nestjs",
+      "adonisjs",
       "elysia",
       "fastify",
       "xmcp",
@@ -835,7 +852,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Deployments. Registered at `@swamp/vercel/deployments/deployments`. */
 export const model = {
   type: "@swamp/vercel/deployments/deployments",
-  version: "2026.11.18.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -964,6 +981,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1105,7 +1127,7 @@ export const model = {
             "errorMessage",
           ]);
         }
-        if (g.id !== undefined) filters.push(["uid", String(g.id), "id"]);
+        if (g.id !== undefined) filters.push(["id", String(g.id), "id"]);
         if (g.readyState !== undefined) {
           filters.push(["readyState", String(g.readyState), "readyState"]);
         }
@@ -1155,6 +1177,9 @@ export const model = {
         }
         if (g.oomReport !== undefined) {
           filters.push(["oomReport", String(g.oomReport), "oomReport"]);
+        }
+        if (g.ownerId !== undefined) {
+          filters.push(["ownerId", String(g.ownerId), "ownerId"]);
         }
         if (g.passiveConnectConfigurationId !== undefined) {
           filters.push([
@@ -1255,7 +1280,7 @@ export const model = {
         }
         const result = matches[0] as ResourceData;
         const instanceName =
-          (g.name?.toString() ?? result.uid?.toString() ?? "current").replace(
+          (g.name?.toString() ?? result.id?.toString() ?? "current").replace(
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
@@ -1270,7 +1295,7 @@ export const model = {
           {
             found: true,
             filters: Object.fromEntries(filters.map(([, v, arg]) => [arg, v])),
-            id: result.uid?.toString(),
+            id: result.id?.toString(),
           },
         );
         return { dataHandles: [handle, resultHandle] };
@@ -1318,13 +1343,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

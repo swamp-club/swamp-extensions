@@ -56,7 +56,7 @@ export function generateCloudflareExtensionModel(
   lines.push(`import { z } from "npm:zod@4.6.7";`);
 
   const helperImports: string[] = ["create", "listAll", "read", "tryRead"];
-  if (resource.handlers.delete) helperImports.push("remove");
+  if (resource.handlers.delete) helperImports.push("remove", "storeDeleted");
   if (resource.handlers.update) helperImports.push("update");
   lines.push(
     `import { ${helperImports.join(", ")} } from "./_lib/cloudflare.ts";`,
@@ -559,7 +559,9 @@ export function generateCloudflareExtensionModel(
       };`,
     );
     lines.push(
-      `        const handle = await context.writeResource("state", instanceName, {`,
+      `        return await storeDeleted(context, { id: args.id, idField: ${
+        JSON.stringify(resource.identifyingField)
+      }, nameField: ${JSON.stringify(namingField)}, instanceName }, {`,
     );
     lines.push(`          id: args.id,`);
     lines.push(`          existed,`);
@@ -568,7 +570,6 @@ export function generateCloudflareExtensionModel(
     );
     lines.push(`          deletedAt: new Date().toISOString(),`);
     lines.push(`        });`);
-    lines.push(`        return { dataHandles: [handle] };`);
     lines.push(`      },`);
     lines.push(`    },`);
   }

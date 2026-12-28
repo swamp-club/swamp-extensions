@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/vercel/feature-flags"
-version: "2026.11.25.1"
+version: "2026.12.28.1"
 license: "AGPL-3.0-or-later"
 description: "Vercel feature-flags infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,8 +11,10 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
+  - Updated: connections
   - Updated: flags
   - Updated: sdk_keys
+  - Updated: segments
 models:
   - connections.ts
   - flags.ts

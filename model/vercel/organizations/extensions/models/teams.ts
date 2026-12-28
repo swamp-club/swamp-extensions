@@ -28,16 +28,16 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, listAll, remove } from "./_lib/vercel.ts";
+import { create, listAll, remove, storeDeleted } from "./_lib/vercel.ts";
 
 const GlobalArgsSchema = z.object({
   teamId: z.string().optional().describe("Vercel team ID"),
   slug: z.string().optional().describe(
     "Vercel team slug (alternative to teamId)",
   ),
-  organizationId: z.string().describe("The ID of the organization."),
+  organizationId: z.string().describe("The ID or slug of the organization."),
   mode: z.enum(["create", "link"]).describe(
-    'Whether to create a new team under the organization (\\"create\\") or link an existing one (\\"link\\").',
+    'Whether to create a new team under the organization ("create") or link an existing one ("link").',
   ).optional(),
   resourceTeamId: z.string().describe(
     "The ID of an existing team to add to the organization (link mode).",
@@ -48,7 +48,9 @@ const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "The display name for a new team. Required in create mode; rejected in link mode.",
   ).optional(),
-  billingPlan: z.enum(["enterprise", "platform"]).optional(),
+  billingPlan: z.enum(["enterprise", "platform"]).describe(
+    'The billing plan for the child team. Required for `mode: "link"`. Optional for `mode: "create"` (defaults to `platform`). A `platform` child team runs on Pro, and its usage rolls up to the organization\'s billing team. An `enterprise` child team draws down the organization\'s Flex commit. The API cannot delete an `enterprise` child team.',
+  ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "Vercel API token; overrides the VERCEL_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -58,10 +60,24 @@ const ResourceSchema = z.object({
   avatar: z.string().nullable().optional(),
   billingPlan: z.string().nullable().optional(),
   createdAt: z.string().nullable().optional(),
+  dsyncExitStartedAt: z.string().nullable().optional(),
   dsyncMode: z.string().nullable().optional(),
   memberCount: z.number().nullable().optional(),
   name: z.string().nullable().optional(),
   organizationId: z.string().nullable().optional(),
+  requiresAuthentication: z.boolean().nullable().optional(),
+  saml: z.object({
+    connection: z.object({
+      state: z.string().optional(),
+      type: z.string().optional(),
+    }).optional(),
+    directory: z.object({
+      state: z.string().optional(),
+      syncState: z.string().optional(),
+      type: z.string().optional(),
+    }).optional(),
+    enforced: z.boolean().optional(),
+  }).nullable().optional(),
   slug: z.string().nullable().optional(),
   ssoMode: z.string().nullable().optional(),
   teamId: z.string().nullable().optional(),
@@ -85,7 +101,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Teams. Registered at `@swamp/vercel/organizations/teams`. */
 export const model = {
   type: "@swamp/vercel/organizations/teams",
-  version: "2026.10.29.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.10.20.1",
@@ -104,6 +120,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.29.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -192,11 +213,20 @@ export const model = {
         if (g.createdAt !== undefined) {
           filters.push(["createdAt", String(g.createdAt)]);
         }
+        if (g.dsyncExitStartedAt !== undefined) {
+          filters.push(["dsyncExitStartedAt", String(g.dsyncExitStartedAt)]);
+        }
         if (g.dsyncMode !== undefined) {
           filters.push(["dsyncMode", String(g.dsyncMode)]);
         }
         if (g.memberCount !== undefined) {
           filters.push(["memberCount", String(g.memberCount)]);
+        }
+        if (g.requiresAuthentication !== undefined) {
+          filters.push([
+            "requiresAuthentication",
+            String(g.requiresAuthentication),
+          ]);
         }
         if (g.ssoMode !== undefined) {
           filters.push(["ssoMode", String(g.ssoMode)]);
@@ -289,13 +319,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "teamId",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
   },

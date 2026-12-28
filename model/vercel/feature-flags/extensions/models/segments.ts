@@ -33,6 +33,7 @@ import {
   listAll,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/vercel.ts";
@@ -234,7 +235,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Segments. Registered at `@swamp/vercel/feature-flags/segments`. */
 export const model = {
   type: "@swamp/vercel/feature-flags/segments",
-  version: "2026.10.23.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.2",
@@ -298,6 +299,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -595,13 +601,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.label?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "label",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

@@ -33,6 +33,7 @@ import {
   listAll,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/vercel.ts";
@@ -42,7 +43,9 @@ const GlobalArgsSchema = z.object({
   slug: z.string().optional().describe(
     "Vercel team slug (alternative to teamId)",
   ),
-  autoExposeSystemEnvs: z.boolean().optional(),
+  autoExposeSystemEnvs: z.boolean().describe(
+    "Specifies if Vercel adds System Environment Variables to builds and deployments of the project. A new project starts with `true`.",
+  ).optional(),
   autoAssignCustomDomains: z.boolean().optional(),
   autoAssignCustomDomainsUpdatedBy: z.string().optional(),
   buildCommand: z.string().max(256).describe(
@@ -118,6 +121,7 @@ const GlobalArgsSchema = z.object({
     "h3",
     "koa",
     "nestjs",
+    "adonisjs",
     "elysia",
     "fastify",
     "xmcp",
@@ -132,7 +136,7 @@ const GlobalArgsSchema = z.object({
     "services",
     "mastra",
   ]).describe(
-    "The framework that is being used for this project. When `null` is used no framework is selected",
+    'The framework for this project. If you do not send this field, Vercel detects the framework on the first deployment. If you send `null`, the project uses the "Other" preset and Vercel does not detect the framework.',
   ).optional(),
   gitForkProtection: z.boolean().describe(
     "Specifies whether PRs from Git forks should require a team member's authorization before it can be deployed",
@@ -166,7 +170,7 @@ const GlobalArgsSchema = z.object({
     "Specifies whether preview deployments are disabled for this project.",
   ).optional(),
   previewDeploymentSuffix: z.string().max(253).describe(
-    "Custom domain suffix for preview deployments. Takes precedence over team-level suffix. Must be a domain owned by the team.",
+    "Custom Domain Suffix (formerly Preview Deployment Suffix) for preview deployments of this project. Takes precedence over the team-level suffix. Must be a domain owned by the team.",
   ).optional(),
   resourceConfig: z.object({
     buildMachineType: z.enum([
@@ -199,6 +203,7 @@ const GlobalArgsSchema = z.object({
       "high-peak-disk",
       "long-build-duration",
       "short-build-duration",
+      "low-utilization",
       "enterprise-floor",
     ]).optional(),
     buildMachineElasticTransition: z.object({
@@ -214,6 +219,9 @@ const GlobalArgsSchema = z.object({
       ]).optional(),
     }).optional(),
     enableFunctionsBeta: z.boolean().optional(),
+    buildMachine: z.object({
+      architecture: z.enum(["x86_64", "arm64"]).optional(),
+    }).optional(),
   }).describe("Specifies resource override configuration for the project")
     .optional(),
   publicSource: z.boolean().describe(
@@ -227,10 +235,10 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   serverlessFunctionZeroConfigFailover: z.boolean().optional(),
   skewProtectionBoundaryAt: z.number().int().min(0).describe(
-    'Deployments created before this absolute datetime have Skew Protection disabled. Value is in milliseconds since epoch to match \\"createdAt\\" fields.',
+    'Deployments created before this absolute datetime have Skew Protection disabled. Value is in milliseconds since epoch to match "createdAt" fields.',
   ).optional(),
   skewProtectionMaxAge: z.number().int().min(0).describe(
-    'Deployments created before this rolling window have Skew Protection disabled. Value is in seconds to match \\"revalidate\\" fields.',
+    'Deployments created before this rolling window have Skew Protection disabled. Value is in seconds to match "revalidate" fields.',
   ).optional(),
   skewProtectionAllowedDomains: z.array(z.string().max(254)).describe(
     "Cross-site domains allowed to fetch skew-protected assets (hostnames, optionally with leading wildcard like *.example.com).",
@@ -362,7 +370,7 @@ const GlobalArgsSchema = z.object({
       "all_except_custom_domains",
     ]),
   }).describe(
-    'The Vercel Auth setting for the project (historically named \\"SSO Protection\\")',
+    'The Vercel Auth setting for the project (historically named "SSO Protection")',
   ).optional(),
   trustedIps: z.object({
     deploymentType: z.enum([
@@ -383,7 +391,9 @@ const GlobalArgsSchema = z.object({
     enableVercelCiSameRepository: z.boolean().optional(),
     projects: z.record(z.string(), z.unknown()).optional(),
     oidcProviders: z.record(z.string(), z.unknown()).optional(),
-  }).describe("Deployment Protection Trusted Sources").optional(),
+  }).describe(
+    "Deprecated. Use `PATCH /v1/projects/{idOrName}/trusted-sources` instead.",
+  ).optional(),
   deploymentPolicy: z.object({
     gitSources: z.array(z.object({
       enabled: z.boolean(),
@@ -417,7 +427,12 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Specify a list of paths that should not be protected by Deployment Protection to enable Cors preflight requests",
   ).optional(),
-  connectConfigurations: z.array(z.record(z.string(), z.unknown())).describe(
+  connectConfigurations: z.array(z.object({
+    envId: z.string(),
+    connectConfigurationId: z.string(),
+    passive: z.boolean(),
+    buildsEnabled: z.boolean(),
+  })).describe(
     "The list of connections from project environments to dedicated Secure Compute networks. Shared networks must be managed through the shared-connect-links endpoint.",
   ).optional(),
   dismissedToasts: z.array(z.object({
@@ -451,6 +466,7 @@ const GlobalArgsSchema = z.object({
       "bitbucket",
       "vercel",
       "cursor-origin",
+      "entire",
     ]),
   }).describe(
     "The Git Repository that will be connected to the project. When this is defined, any pushes to the specified connected Git Repository will be automatically deployed",
@@ -517,6 +533,7 @@ const ResourceSchema = z.object({
         plan: z.string().optional(),
         project: z.string().optional(),
         project_id: z.string().optional(),
+        project_tier: z.string().optional(),
         scope: z.string().optional(),
         sub: z.string().optional(),
       }).optional(),
@@ -643,6 +660,9 @@ const ResourceSchema = z.object({
     userDisabled: z.boolean().optional(),
   }).nullable().optional(),
   defaultResourceConfig: z.object({
+    buildMachine: z.object({
+      architecture: z.string().optional(),
+    }).optional(),
     buildMachineElasticLastUpdated: z.number().optional(),
     buildMachineElasticReason: z.string().optional(),
     buildMachineElasticTransition: z.object({
@@ -860,6 +880,7 @@ const ResourceSchema = z.object({
       plan: z.string().optional(),
       project: z.string().optional(),
       project_id: z.string().optional(),
+      project_tier: z.string().optional(),
       scope: z.string().optional(),
       sub: z.string().optional(),
     }).optional(),
@@ -939,6 +960,7 @@ const ResourceSchema = z.object({
     aiGatewayByokCredentials: z.array(z.string()).optional(),
     aiGatewayCredits: z.array(z.string()).optional(),
     aiGatewayGuardrails: z.array(z.string()).optional(),
+    aiGatewayInferenceHooks: z.array(z.string()).optional(),
     aiGatewayPrivateModels: z.array(z.string()).optional(),
     aiGatewayRules: z.array(z.string()).optional(),
     aiGatewaySettings: z.array(z.string()).optional(),
@@ -946,6 +968,8 @@ const ResourceSchema = z.object({
     aiGatewayTranscriptsSettings: z.array(z.string()).optional(),
     aiGatewayUsage: z.array(z.string()).optional(),
     aiGatewayVirtualModelConfigs: z.array(z.string()).optional(),
+    aiTranscriptsFromSelf: z.array(z.string()).optional(),
+    aiTranscriptsFromTeam: z.array(z.string()).optional(),
     alertRules: z.array(z.string()).optional(),
     alerts: z.array(z.string()).optional(),
     aliasGlobal: z.array(z.string()).optional(),
@@ -978,6 +1002,7 @@ const ResourceSchema = z.object({
     cacheArtifactUsageEvent: z.array(z.string()).optional(),
     ciInvocations: z.array(z.string()).optional(),
     ciLogs: z.array(z.string()).optional(),
+    ciRepository: z.array(z.string()).optional(),
     codeChecks: z.array(z.string()).optional(),
     codeOwners: z.array(z.string()).optional(),
     concurrentBuilds: z.array(z.string()).optional(),
@@ -1058,6 +1083,7 @@ const ResourceSchema = z.object({
     jobGlobal: z.array(z.string()).optional(),
     kmsIssuer: z.array(z.string()).optional(),
     kmsProjectGrant: z.array(z.string()).optional(),
+    kmsSignature: z.array(z.string()).optional(),
     logDrain: z.array(z.string()).optional(),
     logs: z.array(z.string()).optional(),
     logsPreset: z.array(z.string()).optional(),
@@ -1118,6 +1144,8 @@ const ResourceSchema = z.object({
     perimeterLink: z.array(z.string()).optional(),
     permissions: z.array(z.string()).optional(),
     postgres: z.array(z.string()).optional(),
+    postgresDatabase: z.array(z.string()).optional(),
+    postgresDatabasePreview: z.array(z.string()).optional(),
     postgresStoreTokenSet: z.array(z.string()).optional(),
     previewDeploymentSuffix: z.array(z.string()).optional(),
     privateCloudAccount: z.array(z.string()).optional(),
@@ -1176,6 +1204,8 @@ const ResourceSchema = z.object({
     repository: z.array(z.string()).optional(),
     samlConfig: z.array(z.string()).optional(),
     schedule: z.array(z.string()).optional(),
+    schedulePayload: z.array(z.string()).optional(),
+    schedulePayloadPreview: z.array(z.string()).optional(),
     schedulePreview: z.array(z.string()).optional(),
     seawallConfig: z.array(z.string()).optional(),
     secret: z.array(z.string()).optional(),
@@ -1235,6 +1265,8 @@ const ResourceSchema = z.object({
     "webhook-event": z.array(z.string()).optional(),
     workflowRunData: z.array(z.string()).optional(),
   }).nullable().optional(),
+  previewDeploymentsDisabled: z.boolean().nullable().optional(),
+  previewDeploymentSuffix: z.string().nullable().optional(),
   productionDeploymentsFastLane: z.boolean().nullable().optional(),
   protectedSourcemaps: z.boolean().nullable().optional(),
   protectionBypass: z.record(z.string(), z.unknown()).meta({ sensitive: true })
@@ -1245,6 +1277,9 @@ const ResourceSchema = z.object({
     }).optional(),
   }).nullable().optional(),
   resourceConfig: z.object({
+    buildMachine: z.object({
+      architecture: z.string().optional(),
+    }).optional(),
     buildMachineElasticLastUpdated: z.number().optional(),
     buildMachineElasticReason: z.string().optional(),
     buildMachineElasticTransition: z.object({
@@ -1310,6 +1345,10 @@ const ResourceSchema = z.object({
     attackModeEnabled: z.boolean().optional(),
     attackModeUpdatedAt: z.number().optional(),
     botIdEnabled: z.boolean().optional(),
+    botIdRoutes: z.array(z.object({
+      method: z.string().optional(),
+      path: z.string().optional(),
+    })).optional(),
     firewallBypassIps: z.array(z.string()).optional(),
     firewallConfigVersion: z.number().optional(),
     firewallEnabled: z.boolean().optional(),
@@ -1343,6 +1382,7 @@ const ResourceSchema = z.object({
     pageIntegrityEnabled: z.boolean().optional(),
     rulesets: z.record(z.string(), z.unknown()).optional(),
   }).nullable().optional(),
+  serverlessFunctionRegion: z.string().nullable().optional(),
   serverlessFunctionZeroConfigFailover: z.boolean().nullable().optional(),
   services: z.array(z.object({
     framework: z.string().optional(),
@@ -1500,6 +1540,7 @@ const InputsSchema = z.object({
     "h3",
     "koa",
     "nestjs",
+    "adonisjs",
     "elysia",
     "fastify",
     "xmcp",
@@ -1564,6 +1605,7 @@ const InputsSchema = z.object({
       "high-peak-disk",
       "long-build-duration",
       "short-build-duration",
+      "low-utilization",
       "enterprise-floor",
     ]).optional(),
     buildMachineElasticTransition: z.object({
@@ -1579,6 +1621,9 @@ const InputsSchema = z.object({
       ]).optional(),
     }).optional(),
     enableFunctionsBeta: z.boolean().optional(),
+    buildMachine: z.object({
+      architecture: z.enum(["x86_64", "arm64"]).optional(),
+    }).optional(),
   }).optional(),
   publicSource: z.boolean().optional(),
   rootDirectory: z.string().max(256).optional(),
@@ -1741,7 +1786,12 @@ const InputsSchema = z.object({
       value: z.string().regex(new RegExp("^/.*")),
     })),
   }).optional(),
-  connectConfigurations: z.array(z.record(z.string(), z.unknown())).optional(),
+  connectConfigurations: z.array(z.object({
+    envId: z.string(),
+    connectConfigurationId: z.string(),
+    passive: z.boolean(),
+    buildsEnabled: z.boolean(),
+  })).optional(),
   dismissedToasts: z.array(z.object({
     key: z.string(),
     dismissedAt: z.number(),
@@ -1769,6 +1819,7 @@ const InputsSchema = z.object({
       "bitbucket",
       "vercel",
       "cursor-origin",
+      "entire",
     ]),
   }).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
@@ -1777,7 +1828,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Projects. Registered at `@swamp/vercel/projects/projects`. */
 export const model = {
   type: "@swamp/vercel/projects/projects",
-  version: "2026.11.25.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -2086,6 +2137,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.25.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -2629,13 +2685,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

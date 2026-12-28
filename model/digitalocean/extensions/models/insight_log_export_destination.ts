@@ -32,6 +32,7 @@ import {
   create,
   read,
   remove,
+  storeDeleted,
   tryFindByField,
   tryRead,
   update,
@@ -104,7 +105,14 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean insight log export destination. Registered at `@swamp/digitalocean/insight-log-export-destination`. */
 export const model = {
   type: "@swamp/digitalocean/insight-log-export-destination",
-  version: "2026.12.01.1",
+  version: "2026.12.28.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -274,13 +282,17 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.uuid,
+          idField: "uuid",
+          nameField: "name",
+          instanceName,
+        }, {
           uuid: args.uuid,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

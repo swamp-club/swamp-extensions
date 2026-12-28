@@ -1,0 +1,20 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/vercel/perimeters"
+version: "2026.12.28.1"
+license: "AGPL-3.0-or-later"
+description: "Vercel perimeters infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - vercel
+  - perimeters
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: perimeters
+models:
+  - perimeters.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

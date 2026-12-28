@@ -1,5 +1,6 @@
 // Generates _lib/vercel.ts — shared HTTP client and CRUD helpers for Vercel models
 
+import { generateStoreDeletedSource } from "../shared/storeDeleted.ts";
 import { generateCopyrightHeader } from "../shared/licenseGenerator.ts";
 
 /**
@@ -287,5 +288,5 @@ export async function tryFindByField(
   }
   return null;
 }
-`;
+${generateStoreDeletedSource()}`;
 }

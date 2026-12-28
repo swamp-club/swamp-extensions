@@ -33,6 +33,7 @@ import {
   listAll,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/vercel.ts";
@@ -80,6 +81,12 @@ const GlobalArgsSchema = z.object({
     secret: z.string().meta({ sensitive: true }).describe(
       "Wire with a vault.get(...) expression to source it from a vault.",
     ).optional(),
+    auth: z.object({
+      type: z.string(),
+      mode: z.string(),
+      audience: z.string().optional(),
+    }).optional(),
+    staticIp: z.boolean().optional(),
   }).optional(),
   sampling: z.array(z.object({
     type: z.string(),
@@ -92,6 +99,9 @@ const GlobalArgsSchema = z.object({
   })).optional(),
   status: z.enum(["enabled", "disabled"]).optional(),
   source: z.string().optional(),
+  enableAutoPause: z.boolean().describe(
+    "Whether Vercel may pause the drain when most of its deliveries keep failing for 3 days. Defaults to `true`. Failure emails are sent either way.",
+  ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "Vercel API token; overrides the VERCEL_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -100,11 +110,17 @@ const GlobalArgsSchema = z.object({
 const ResourceSchema = z.object({
   createdAt: z.number().nullable().optional(),
   delivery: z.object({
+    auth: z.object({
+      audience: z.string().optional(),
+      mode: z.string().optional(),
+      type: z.string().optional(),
+    }).optional(),
     compression: z.string().optional(),
     encoding: z.string().optional(),
     endpoint: z.string().optional(),
     headers: z.record(z.string(), z.unknown()).optional(),
     secret: z.string().meta({ sensitive: true }).optional(),
+    staticIp: z.boolean().optional(),
     type: z.string().optional(),
   }).nullable().optional(),
   disabledAt: z.number().nullable().optional(),
@@ -125,6 +141,7 @@ const ResourceSchema = z.object({
     ai_gateway: z.record(z.string(), z.unknown()).optional(),
     analytics: z.record(z.string(), z.unknown()).optional(),
     audit_log: z.record(z.string(), z.unknown()).optional(),
+    cdn_request: z.record(z.string(), z.unknown()).optional(),
     connect: z.record(z.string(), z.unknown()).optional(),
     log: z.record(z.string(), z.unknown()).optional(),
     speed_insights: z.record(z.string(), z.unknown()).optional(),
@@ -146,6 +163,7 @@ const ResourceSchema = z.object({
     totalSuccessfulDeliveries: z.number().optional(),
     window: z.string().optional(),
   }).nullable().optional(),
+  enableAutoPause: z.boolean().nullable().optional(),
   filterV2: z.object({
     filter: z.object({
       deployment: z.object({
@@ -207,6 +225,12 @@ const InputsSchema = z.object({
     secret: z.string().meta({ sensitive: true }).describe(
       "Wire with a vault.get(...) expression to source it from a vault.",
     ).optional(),
+    auth: z.object({
+      type: z.string(),
+      mode: z.string(),
+      audience: z.string().optional(),
+    }).optional(),
+    staticIp: z.boolean().optional(),
   }).optional(),
   sampling: z.array(z.object({
     type: z.string(),
@@ -219,13 +243,14 @@ const InputsSchema = z.object({
   })).optional(),
   status: z.enum(["enabled", "disabled"]).optional(),
   source: z.string().optional(),
+  enableAutoPause: z.boolean().optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for Vercel Drains. Registered at `@swamp/vercel/drains/drains`. */
 export const model = {
   type: "@swamp/vercel/drains/drains",
-  version: "2026.11.14.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -297,6 +322,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.1",
+      description: "Added: enableAutoPause",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -343,6 +373,9 @@ export const model = {
         if (g.sampling !== undefined) body.sampling = g.sampling;
         if (g.transforms !== undefined) body.transforms = g.transforms;
         if (g.source !== undefined) body.source = g.source;
+        if (g.enableAutoPause !== undefined) {
+          body.enableAutoPause = g.enableAutoPause;
+        }
         const raw = await create(endpoint, body, { token: g.token }, {
           teamId: g.teamId,
           slug: g.slug,
@@ -400,6 +433,9 @@ export const model = {
         }
         if (g.status !== undefined) filters.push(["status", String(g.status)]);
         if (g.source !== undefined) filters.push(["source", String(g.source)]);
+        if (g.enableAutoPause !== undefined) {
+          filters.push(["enableAutoPause", String(g.enableAutoPause)]);
+        }
         if (g.createdAt !== undefined) {
           filters.push(["createdAt", String(g.createdAt)]);
         }
@@ -552,6 +588,9 @@ export const model = {
         if (g.transforms !== undefined) body.transforms = g.transforms;
         if (g.status !== undefined) body.status = g.status;
         if (g.source !== undefined) body.source = g.source;
+        if (g.enableAutoPause !== undefined) {
+          body.enableAutoPause = g.enableAutoPause;
+        }
         if (Object.keys(body).length === 0) {
           const handle = await context.writeResource(
             "state",
@@ -589,13 +628,17 @@ export const model = {
         );
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

@@ -33,6 +33,7 @@ import {
   discover,
   read,
   remove,
+  storeDeleted,
   tryRead,
 } from "./_lib/digitalocean.ts";
 
@@ -112,7 +113,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean container registry. Registered at `@swamp/digitalocean/container-registry`. */
 export const model = {
   type: "@swamp/digitalocean/container-registry",
-  version: "2026.11.17.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -187,6 +188,11 @@ export const model = {
     {
       toVersion: "2026.11.17.1",
       description: "Added: insights",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -291,13 +297,17 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.name,
+          idField: "name",
+          nameField: "name",
+          instanceName,
+        }, {
           name: args.name,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

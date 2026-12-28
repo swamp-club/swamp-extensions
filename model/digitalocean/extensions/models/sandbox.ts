@@ -28,7 +28,14 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, remove, tryRead, update } from "./_lib/digitalocean.ts";
+import {
+  create,
+  read,
+  remove,
+  storeDeleted,
+  tryRead,
+  update,
+} from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
@@ -268,7 +275,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean sandbox. Registered at `@swamp/digitalocean/sandbox`. */
 export const model = {
   type: "@swamp/digitalocean/sandbox",
-  version: "2026.12.12.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.12.03.1",
@@ -293,6 +300,11 @@ export const model = {
     {
       toVersion: "2026.12.12.1",
       description: "Added: max_timeout_seconds, agent",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -441,14 +453,18 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "sandbox_id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           sandbox_id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

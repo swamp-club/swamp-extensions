@@ -33,6 +33,7 @@ import {
   listAll,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/cloudflare.ts";
@@ -163,7 +164,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Pipelines. Registered at `@swamp/cloudflare/pipelines/pipelines-v2`. */
 export const model = {
   type: "@swamp/cloudflare/pipelines/pipelines-v2",
-  version: "2026.11.16.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -214,6 +215,11 @@ export const model = {
       toVersion: "2026.11.16.1",
       description:
         "Marks sensitive: destination.credentials.secret_access_key. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. A PUT update still copies destination whole from the live resource; set it in full, with its secrets from a vault, so a masked value is not sent back",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -484,13 +490,17 @@ export const model = {
         });
         const instanceName = (context.globalArgs.name?.toString() ?? args.id)
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

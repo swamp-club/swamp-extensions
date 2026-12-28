@@ -28,7 +28,14 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, remove, tryRead, update } from "./_lib/digitalocean.ts";
+import {
+  create,
+  read,
+  remove,
+  storeDeleted,
+  tryRead,
+  update,
+} from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   database_cluster_uuid: z.string().describe("Parent resource identifier"),
@@ -118,7 +125,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean database logsink. Registered at `@swamp/digitalocean/database-logsink`. */
 export const model = {
   type: "@swamp/digitalocean/database-logsink",
-  version: "2026.10.23.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -157,6 +164,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -315,14 +327,18 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {
+          id: args.id,
+          idField: "sink_id",
+          nameField: "name",
+          instanceName,
+        }, {
           id: args.id,
           sink_id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

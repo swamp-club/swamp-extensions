@@ -63,7 +63,7 @@ export function generateVercelExtensionModel(
     helperImports.push("read", "tryRead");
   }
   if (resource.handlers.delete && resource.deleteBasePath) {
-    helperImports.push("remove");
+    helperImports.push("remove", "storeDeleted");
   }
   if (resource.handlers.update && resource.updateBasePath) {
     helperImports.push("update");
@@ -229,10 +229,14 @@ export function generateVercelExtensionModel(
   // State written by lookup carries the list identifier, state written by
   // create/get/adopt the read identifier; methods that key on stored state
   // accept either when they differ.
-  const hasListIdFallback = listIdField !== idField;
+  // Records may also hold the ID under the list's field, or a former one.
+  const fallbackIdField = listIdField !== idField
+    ? listIdField
+    : resource.formerIdentifyingField ?? idField;
+  const hasListIdFallback = fallbackIdField !== idField;
   const existingId = hasListIdFallback ? "existingId" : `existing.${idField}`;
   const existingIdLine =
-    `        const existingId = existing.${idField} ?? existing.${listIdField};`;
+    `        const existingId = existing.${idField} ?? existing.${fallbackIdField};`;
   const hasUnwrap = !!resource.responseUnwrapKey;
 
   // Generate a const result = ... with optional unwrapping, avoiding lint issues with let
@@ -700,7 +704,9 @@ export function generateVercelExtensionModel(
       };`,
     );
     lines.push(
-      `        const handle = await context.writeResource("state", instanceName, {`,
+      `        return await storeDeleted(context, { id: args.id, idField: ${
+        JSON.stringify(resource.identifyingField)
+      }, nameField: ${JSON.stringify(resource.namingField)}, instanceName }, {`,
     );
     lines.push(`          id: args.id,`);
     lines.push(`          existed,`);
@@ -709,7 +715,6 @@ export function generateVercelExtensionModel(
     );
     lines.push(`          deletedAt: new Date().toISOString(),`);
     lines.push(`        });`);
-    lines.push(`        return { dataHandles: [handle] };`);
     lines.push(`      },`);
     lines.push(`    },`);
   }
@@ -749,7 +754,7 @@ export function generateVercelExtensionModel(
     if (hasListIdFallback) {
       lines.push(existingIdLine);
       lines.push(
-        `        if (!existingId) throw new Error("Stored state has no ${idField} or ${listIdField} - cannot sync");`,
+        `        if (!existingId) throw new Error("Stored state has no ${idField} or ${fallbackIdField} - cannot sync");`,
       );
     } else {
       lines.push(
