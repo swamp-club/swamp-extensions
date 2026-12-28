@@ -1,0 +1,93 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/daytona"
+version: "2026.12.28.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Create and run [Daytona](https://www.daytona.com) sandboxes from swamp:
+  isolated Linux virtual machines that start in about a second. Use them to run
+  untrusted code, builds and tests, or to give an AI agent a machine of its own.
+
+  Works with Daytona v2, over its API with an API key. There is no SDK or CLI to
+  install.
+
+  ## Highlights
+
+  - **Run commands** with stdout, stderr and the exit code stored as data. A
+    failing command fails the step, unless you accept its exit code.
+  - **Long jobs are not cut off**: a sandbox gets more time while a command runs,
+    and a lost connection loses neither the command nor its output.
+  - **Files are not lost to the timeout**: a sandbox is paused when its time is up,
+    not deleted, and running a command or copying a file resumes it.
+  - **Pause, stop, start and fork**: save a sandbox with its running programs, or
+    start a copy that goes on where the original is.
+  - **Snapshots**: prepare a sandbox once, memory and running programs included,
+    and start any number of others from it.
+  - **Copy files** up to 100MB either way, swapped into place only when complete.
+  - **Limit the network**: allow only the domains and address ranges you name, on a
+    running sandbox too.
+  - **Web addresses for ports**: open a server in a sandbox to everyone, or only to
+    those with a credential.
+  - **Safe to run again**: a lost answer never creates a second sandbox, and
+    deleting a missing one succeeds.
+
+  ## `@swamp/daytona/sandbox`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Create the sandbox and wait until it runs. Refuses a name that is already taken |
+  | `get` | Read a sandbox and store it, without starting it; also adopts an existing one |
+  | `sync` | Refresh the stored sandbox, recording it as not_found when it is gone |
+  | `list` | Store every sandbox of the project |
+  | `delete` | Delete a sandbox with its files. Its snapshots are kept |
+  | `exec` | Run a shell command in a sandbox and store its output, starting the sandbox if it is paused or stopped |
+  | `upload` | Copy a local file to a sandbox, replacing the destination once complete |
+  | `download` | Copy a file from a sandbox to a local file, replacing it once complete |
+  | `pause` | Save a persistent sandbox with its memory and running programs, which ends compute charges |
+  | `stop` | Shut a persistent sandbox down, which keeps its files but ends its programs |
+  | `start` | Start a stopped sandbox, or resume a paused one with its programs |
+  | `set_lifecycle` | Change when a sandbox is paused, stopped or deleted by itself. What is not given stays as it is |
+  | `set_labels` | Replace all labels of a sandbox |
+  | `update_network` | Replace the network rules of the sandbox with network_policy in the global arguments |
+  | `expose_port` | Give a port of a sandbox a web address, and store it |
+  | `close_port` | Take the web address of a port away |
+  | `snapshot` | Save a sandbox as a snapshot that others can start from, memory and running programs included. The sandbox goes on running, and is started first if it is not |
+  | `fork` | Start a copy of a persistent sandbox, with its files, programs, timeouts, labels and network rules. The copy of a paused or stopped one is paused or stopped too |
+
+  ## `@swamp/daytona/snapshot`
+
+  | Method | What it does |
+  | --- | --- |
+  | `get` | Read a snapshot and store it |
+  | `sync` | Refresh the stored snapshot, recording it as not_found when it is gone |
+  | `list` | Store every snapshot, or those of one sandbox |
+  | `delete` | Delete a snapshot. Daytona refuses while there are sandboxes that were made from it |
+
+  See the README for setup, examples and what a sandbox costs to leave behind.
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - daytona
+  - sandbox
+  - sandboxes
+  - vm
+  - cloud
+  - compute
+  - linux
+  - ai-agents
+  - remote-exec
+  - file-transfer
+  - snapshot
+releaseNotes: |
+  First release. Create and run Daytona sandboxes from swamp, on Daytona v2.
+  - `sandbox`: create, pause, stop, start, fork and delete sandboxes; run
+    commands; upload and download files; change timeouts, labels and network
+    rules; give ports a web address; take snapshots.
+  - `snapshot`: read, list and delete snapshots.
+  - Generated from daytona/clients@83c6c90d5a34
+models:
+  - sandbox.ts
+  - snapshot.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

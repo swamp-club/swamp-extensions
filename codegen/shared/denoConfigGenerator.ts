@@ -159,6 +159,11 @@ export function generateExeDevDenoConfig(): string {
  */
 export const generateE2bDenoConfig = generateExeDevDenoConfig;
 
+/**
+ * Generates a deno.json with import mappings for the Daytona extension package.
+ */
+export const generateDaytonaDenoConfig = generateExeDevDenoConfig;
+
 export function generateAzureDenoConfig(): string {
   return JSON.stringify(
     {

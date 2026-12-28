@@ -107,6 +107,7 @@ deno task fetch-schema:digitalocean
 deno task fetch-schema:tailscale
 deno task fetch-schema:exe-dev
 deno task fetch-schema:e2b
+deno task fetch-schema:daytona
 deno task generate:aws
 deno task generate:azure
 deno task generate:gcp
@@ -115,6 +116,7 @@ deno task generate:digitalocean
 deno task generate:tailscale
 deno task generate:exe-dev
 deno task generate:e2b
+deno task generate:daytona
 ```
 
 AWS and GCP support service filtering: `deno task generate:aws ec2 s3 lambda`.
@@ -133,8 +135,8 @@ source at `codegen/shared/awsCredentials.ts`. Generated files are auto-generated
 `model/gcp/<service>/` (one directory per service, ~249 AWS / ~260 GCP). Azure
 models are generated under `model/azure/<namespace>/`, one directory per ARM
 namespace (`Microsoft.Compute` → `compute`). Hetzner, DigitalOcean, Tailscale,
-exe.dev and E2B each have a single directory. Each service directory has its own
-`deno.json`, `deno.lock`, and `manifest.yaml`.
+exe.dev, E2B and Daytona each have a single directory. Each service directory
+has its own `deno.json`, `deno.lock`, and `manifest.yaml`.
 
 ### Benchmarks (run from datastore/benchmarks/)
 
@@ -194,6 +196,7 @@ Design documents explain each provider's schema-to-model mapping decisions:
 - [exe.dev](codegen/designs/exe-dev.md) — exe.dev TypeScript SDK → exe.dev
   models
 - [E2B](codegen/designs/e2b.md) — OpenAPI → E2B sandbox models
+- [Daytona](codegen/designs/daytona.md) — OpenAPI → Daytona sandbox models
 
 **Read the relevant design doc before modifying a provider's codegen pipeline.**
 

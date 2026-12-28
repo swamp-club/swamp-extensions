@@ -84,6 +84,7 @@ end-to-end with a single `swamp workflow run`.
 | [`@swamp/tailscale`](model/tailscale/)         | Tailscale tailnet management models |
 | [`@swamp/exe-dev`](model/exe-dev/)             | exe.dev VM and sharing models       |
 | [`@swamp/e2b`](model/e2b/)                     | E2B sandbox and template models     |
+| [`@swamp/daytona`](model/daytona/)             | Daytona sandbox and snapshot models |
 
 AWS, Azure, Cloudflare, and GCP models are published per-service (e.g.,
 `@swamp/aws/ec2`, `@swamp/azure/compute`, `@swamp/cloudflare/dns`,
@@ -260,7 +261,7 @@ and `close`. See `sinks/sumologic/` for the canonical example.
 **Model extensions** under `model/` are auto-generated — never edit by hand. AWS
 models are structured as `model/aws/<service>/` (one directory per service, ~249
 services). Cloudflare uses the same per-service layout (~69 services). Hetzner,
-DigitalOcean, Tailscale, exe.dev and E2B each have a single directory.
+DigitalOcean, Tailscale, exe.dev, E2B and Daytona each have a single directory.
 
 **Workflow extensions** live in `workflows/<name>/` and list a workflow YAML
 under `extensions/workflows/` plus any helper models under `extensions/models/`
@@ -295,6 +296,7 @@ deno task fetch-schema:digitalocean
 deno task fetch-schema:tailscale
 deno task fetch-schema:exe-dev
 deno task fetch-schema:e2b
+deno task fetch-schema:daytona
 deno task generate:aws
 deno task generate:azure
 deno task generate:cloudflare
@@ -304,6 +306,7 @@ deno task generate:digitalocean
 deno task generate:tailscale
 deno task generate:exe-dev
 deno task generate:e2b
+deno task generate:daytona
 ```
 
 AWS, Cloudflare, and GCP support service filtering:
@@ -324,6 +327,7 @@ Design documents explain how each provider's schema is mapped to swamp models:
 - [Tailscale](codegen/designs/tailscale.md)
 - [exe.dev](codegen/designs/exe-dev.md)
 - [E2B](codegen/designs/e2b.md)
+- [Daytona](codegen/designs/daytona.md)
 
 ## Publishing
 

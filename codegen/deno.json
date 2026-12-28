@@ -37,6 +37,8 @@
     "fetch-schema:exe-dev": "deno run --allow-read --allow-write --allow-env --allow-net main.ts fetch-schema --provider exe-dev",
     "generate:exe-dev": "deno run --allow-read --allow-write --allow-env --allow-net --allow-run=deno main.ts generate-models --provider exe-dev",
     "fetch-schema:e2b": "deno run --allow-read --allow-write --allow-env --allow-net main.ts fetch-schema --provider e2b",
+    "fetch-schema:daytona": "deno run --allow-read --allow-write --allow-env --allow-net main.ts fetch-schema --provider daytona",
+    "generate:daytona": "deno run --allow-read --allow-write --allow-env --allow-net --allow-run=deno main.ts generate-models --provider daytona",
     "generate:e2b": "deno run --allow-read --allow-write --allow-env --allow-net --allow-run=deno main.ts generate-models --provider e2b",
     "generate:aws-credentials": "deno run --allow-read --allow-write scripts/generate-aws-credentials.ts"
   },

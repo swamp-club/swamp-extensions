@@ -544,6 +544,9 @@ groups:
       - dir: model/e2b
         triggers: [model/, codegen/]
         commands: *single-dir
+      - dir: model/daytona
+        triggers: [model/, codegen/]
+        commands: *single-dir
       - dir: model/aws/healthimaging
         triggers: &generated [model/, codegen/]
       - dir: model/aws/quicksight
