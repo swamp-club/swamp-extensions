@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/daytona"
-version: "2026.12.28.1"
+version: "2026.12.28.2"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [Daytona](https://www.daytona.com) sandboxes from swamp:
@@ -23,6 +23,12 @@ description: |
     start a copy that goes on where the original is.
   - **Snapshots**: prepare a sandbox once, memory and running programs included,
     and start any number of others from it.
+  - **Your own images**: import one from a registry, private ones too, build one
+    from a Dockerfile, or turn a prepared sandbox into one.
+  - **Secrets that a sandbox cannot leak**: it sees a placeholder, and Daytona puts
+    the value in only when a request leaves for a host that you allowed.
+  - **Volumes** keep files after the sandbox is gone, and bucket volumes can be
+    mounted by many at once.
   - **Copy files** up to 100MB either way, swapped into place only when complete.
   - **Limit the network**: allow only the domains and address ranges you name, on a
     running sandbox too.
@@ -49,9 +55,11 @@ description: |
   | `set_lifecycle` | Change when a sandbox is paused, stopped or deleted by itself. What is not given stays as it is |
   | `set_labels` | Replace all labels of a sandbox |
   | `update_network` | Replace the network rules of the sandbox with network_policy in the global arguments |
+  | `set_secrets` | Replace the secrets that are attached to a sandbox. Programs started from then on have them |
   | `expose_port` | Give a port of a sandbox a web address, and store it |
   | `close_port` | Take the web address of a port away |
   | `snapshot` | Save a sandbox as a snapshot that others can start from, memory and running programs included. The sandbox goes on running, and is started first if it is not |
+  | `capture_image` | Save the files of a sandbox as an image that others can start from, without its memory and programs. The sandbox goes on running, and is started first if it is not. Avoid it on a sandbox with a volume |
   | `fork` | Start a copy of a persistent sandbox, with its files, programs, timeouts, labels and network rules. The copy of a paused or stopped one is paused or stopped too |
 
   ## `@swamp/daytona/snapshot`
@@ -62,6 +70,47 @@ description: |
   | `sync` | Refresh the stored snapshot, recording it as not_found when it is gone |
   | `list` | Store every snapshot, or those of one sandbox |
   | `delete` | Delete a snapshot. Daytona refuses while there are sandboxes that were made from it |
+
+  ## `@swamp/daytona/image`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Import the image, or build it from a Dockerfile, and wait until it is ready. The same definition again changes nothing, or tries again if it had failed |
+  | `get` | Read a image and store what is known of it |
+  | `sync` | Refresh the stored image, recording it as not_found when it is gone |
+  | `list` | Store every named image of the project, without Daytona's own |
+  | `delete` | Delete an image. Daytona refuses while there are sandboxes that were made from it |
+
+  ## `@swamp/daytona/secret`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Store the secret in Daytona. Refuses a name that is taken |
+  | `update` | Change the secret to what the global arguments set, and leave the rest. Hosts can only be added together with the value |
+  | `get` | Read a secret and store what is known of it |
+  | `sync` | Refresh the stored secret, recording it as not_found when it is gone |
+  | `list` | Store every secret of the project, without the values |
+  | `delete` | Delete a secret. Daytona refuses while a sandbox has it |
+
+  ## `@swamp/daytona/volume`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Create the volume. Refuses a name that is already taken |
+  | `get` | Read a volume and store what is known of it |
+  | `sync` | Refresh the stored volume, recording it as not_found when it is gone |
+  | `list` | Store every volume of the project |
+  | `delete` | Delete a volume, with its files if Daytona made the bucket. Daytona refuses while a sandbox has it |
+
+  ## `@swamp/daytona/registry`
+
+  | Method | What it does |
+  | --- | --- |
+  | `set` | Store the login for the registry, in place of one that is there |
+  | `get` | Read a registry and store what is known of it |
+  | `sync` | Refresh the stored registry, recording it as not_found when it is gone |
+  | `list` | Store every registry of the project, without the passwords |
+  | `delete` | Delete the login for a registry. Images that exist stay |
 
   See the README for setup, examples and what a sandbox costs to leave behind.
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -77,16 +126,21 @@ labels:
   - remote-exec
   - file-transfer
   - snapshot
+  - image
+  - dockerfile
+  - secrets
+  - volume
 releaseNotes: |
-  First release. Create and run Daytona sandboxes from swamp, on Daytona v2.
-  - `sandbox`: create, pause, stop, start, fork and delete sandboxes; run
-    commands; upload and download files; change timeouts, labels and network
-    rules; give ports a web address; take snapshots.
-  - `snapshot`: read, list and delete snapshots.
+  - Added: image, secret, volume, registry
+  - Updated: sandbox
   - Generated from daytona/clients@83c6c90d5a34
 models:
+  - image.ts
+  - registry.ts
   - sandbox.ts
+  - secret.ts
   - snapshot.ts
+  - volume.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

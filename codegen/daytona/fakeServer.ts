@@ -11,6 +11,8 @@ export interface Recorded {
   query: Record<string, string>;
   headers: Headers;
   body: Doc | null | undefined;
+  /** What a form carried as a file */
+  file?: Uint8Array;
 }
 
 /** Makes matching requests go wrong, once unless `times` says otherwise. */
@@ -55,6 +57,12 @@ const base64 = (bytes: Uint8Array) => {
 export class FakeDaytona {
   readonly sandboxes = new Map<string, Doc>();
   readonly snapshots = new Map<string, Doc>();
+  readonly images = new Map<string, Doc>();
+  readonly secrets = new Map<string, Doc>();
+  readonly volumes = new Map<string, Doc>();
+  readonly registries = new Map<string, Doc>();
+  /** What each image was made from, by which a repeat is recognised */
+  readonly #contents = new Map<string, string>();
   readonly requests: Recorded[] = [];
   readonly faults: Fault[] = [];
   /** How many reads a change of status takes */
@@ -157,8 +165,12 @@ export class FakeDaytona {
     let body: Doc | null | undefined;
     let file: Uint8Array | undefined;
     if (type.startsWith("multipart/")) {
-      const part = (await req.formData()).get("file") as File;
+      const form = await req.formData();
+      const part = (form.get("file") ?? form.get("context")) as File;
       file = new Uint8Array(await part.arrayBuffer());
+      form.delete("context");
+      form.delete("file");
+      if ([...form.keys()].length) body = Object.fromEntries(form);
     } else {
       const text = await req.text();
       body = text ? JSON.parse(text) : undefined;
@@ -169,6 +181,7 @@ export class FakeDaytona {
       query,
       headers: req.headers,
       body,
+      file,
     });
     const call = `${req.method} ${path}`;
     const fault = this.faults.find(({ match, times = 1 }) =>
@@ -191,7 +204,7 @@ export class FakeDaytona {
     const answer = path.startsWith("/toolbox/")
       ? await this.#toolbox(req.method, path, query, body ?? {}, file, token)
       : token === "test-key"
-      ? this.#api(req, path, query, body)
+      ? this.#api(req, path, query, body, file)
       : refuse(401, "UNAUTHORIZED", `bad key ${token}`);
     if (!fault?.lose) return answer;
     // Breaks the connection after its headers.
@@ -216,10 +229,15 @@ export class FakeDaytona {
     path: string,
     query: Record<string, string>,
     body: Doc | null | undefined,
+    file?: Uint8Array,
   ): Response {
     const { method } = req;
     const [, area, id, action, part] = path.split("/");
     if (area === "snapshots") return this.#snapshot(method, id, query);
+    if (area === "images") return this.#image(method, id, query, body, file);
+    if (["secrets", "volumes", "registries"].includes(area)) {
+      return this.#named(req, area as "secrets", id, query, body ?? {});
+    }
     if (id === "search") {
       const labels = Object.entries(JSON.parse(query.labels ?? "{}"));
       return this.#page(
@@ -300,6 +318,44 @@ export class FakeDaytona {
         this.snapshots.set(name, made);
         return accepted({ ...made });
       }
+      case "POST images": {
+        const name = String(body?.name);
+        if (this.images.has(name)) return refuse(409, "IMAGE_NAME_TAKEN");
+        const made = { id: `img_${this.#count++}`, name, status: "pending" };
+        this.images.set(name, { ...made, origin: "capture" });
+        return accepted(made);
+      }
+      case "GET secrets": {
+        const { revision, ...seen } = doc.attached as Doc ??
+          { secrets: [], status: null, revision: 0 };
+        if (seen.status === "pending") {
+          doc.attached = { ...seen, revision, status: "applied" };
+        }
+        return Response.json(seen, { headers: { ETag: `"sv-${revision}"` } });
+      }
+      case "PUT secrets": {
+        const revision = Number((doc.attached as Doc)?.revision ?? 0);
+        if (req.headers.get("If-Match") !== `"sv-${revision}"`) {
+          return refuse(412, "STALE_SECRETS_REVISION");
+        }
+        const wanted = body?.secrets as (string | Doc)[];
+        const bindings = wanted.map((one) =>
+          typeof one === "string"
+            ? { name: one, env: one }
+            : { env: one.name, ...one } as Doc
+        );
+        const unknown = bindings.find(({ name }) =>
+          !this.secrets.has(String(name))
+        );
+        if (unknown) return refuse(400, "BAD_REQUEST", "unknown secret");
+        const now = {
+          secrets: bindings.map(({ name }) => name),
+          bindings,
+          status: "pending",
+        };
+        doc.attached = { ...now, revision: revision + 1 };
+        return accepted(now);
+      }
       case "PATCH lifecycle-policy":
         Object.assign(doc.lifecycle_policy as Doc, body);
         this.#restart(doc);
@@ -369,6 +425,95 @@ export class FakeDaytona {
     const seen = { ...doc };
     if (doc.status === "building") doc.status = "ready";
     return Response.json(seen);
+  }
+
+  #image(
+    method: string,
+    id: string | undefined,
+    query: Record<string, string>,
+    body: Doc | null | undefined,
+    file?: Uint8Array,
+  ): Response {
+    const all = [...this.images.values()];
+    if (id === "search") {
+      return this.#page(all.filter((doc) => !doc.platform), "images", query);
+    }
+    if (!id) {
+      const name = String(body!.name);
+      const content = JSON.stringify([body, file && base64(file)]);
+      const taken = this.images.get(name);
+      if (taken && this.#contents.get(name) !== content) {
+        return refuse(409, "IMAGE_NAME_TAKEN", "exists with other content");
+      }
+      const doc = taken ?? { id: `img_${this.#count++}`, name };
+      if (doc.status !== "ready") doc.status = "pending";
+      this.#contents.set(name, content);
+      this.images.set(name, doc);
+      return accepted({ id: doc.id, status: doc.status });
+    }
+    const doc = all.find((doc) => doc.id === id || doc.name === id);
+    if (!doc) return refuse(404, "NOT_FOUND");
+    if (method === "DELETE") {
+      if (doc.platform) return refuse(404, "IMAGE_NOT_FOUND");
+      this.images.delete(String(doc.name));
+      return nothing();
+    }
+    const seen = { ...doc };
+    if (doc.status === "pending") {
+      const bad = this.#contents.get(String(doc.name))?.includes("exit 3");
+      doc.status = bad ? "failed" : "ready";
+      if (bad) doc.error = `${"#1 a step\n".repeat(100)}error: exit code: 3\n`;
+    }
+    return Response.json(seen);
+  }
+
+  /** Secrets, volumes and registries, which are there at once. */
+  #named(
+    req: Request,
+    area: "secrets" | "volumes" | "registries",
+    id: string | undefined,
+    query: Record<string, string>,
+    body: Doc,
+  ): Response {
+    const { method } = req;
+    const all = this[area];
+    const listed = area === "registries" ? id === undefined : id === "search";
+    if (method === "GET" && listed) {
+      return this.#page([...all.values()], area, query);
+    }
+    const key = id ?? String(body.name);
+    // Values are never given back.
+    const { value: _v, aws: _a, password: _p, ...known } = body;
+    const doc = all.get(key) ??
+      [...all.values()].find((doc) => doc.id === key);
+    if (method === "PUT") {
+      if (doc && req.headers.get("If-None-Match") === "*") {
+        return refuse(412, "SECRET_ALREADY_EXISTS");
+      }
+      const made = area === "secrets"
+        ? { name: key, kind: body.aws ? "aws" : "value", ...known }
+        : { host: key, ...known };
+      all.set(key, made);
+      return Response.json(made, { status: doc ? 200 : 201 });
+    }
+    if (method === "POST") {
+      if (doc) return refuse(409, "CONFLICT", "a volume has that name");
+      if ((body.type ?? "disk") === "disk") {
+        return refuse(403, "FEATURE_NOT_ENABLED", "'disk_volumes' is not on");
+      }
+      const made = { id: `vol_${this.#count++}`, status: "ready", ...known };
+      all.set(key, made);
+      return Response.json(made, { status: 201 });
+    }
+    if (!doc) return refuse(404, "NOT_FOUND");
+    if (method === "PATCH") Object.assign(doc, known);
+    if (method === "DELETE") {
+      // A volume can be read for a while after it.
+      if (area === "volumes") doc.status = "deleted";
+      else all.delete(key);
+      return nothing();
+    }
+    return Response.json(doc);
   }
 
   // --- Inside a sandbox ---

@@ -41,7 +41,7 @@ Deno.test("coverage reports drift in both directions", () => {
     api.paths!["/sandboxes/{sandbox_id}/teleport"] = { post: {} };
     // Left out: deprecated, or in an area that is skipped.
     api.paths!["/sandboxes/old"] = { get: { deprecated: true } };
-    api.paths!["/volumes/new"] = { get: {} };
+    api.paths!["/roles/new"] = { get: {} };
     delete toolbox.paths!["/files/upload"];
     toolbox.paths!["/robots"] = { get: {}, parameters: [] };
   });
@@ -176,12 +176,13 @@ Deno.test("the example workflow uses methods and inputs that exist", () => {
 
 Deno.test("no input is filled in from a global argument by accident", () => {
   // Here the definition's own value is what an omitted input should mean.
-  const meant = ["set_labels.labels"];
+  const meant = ["set_labels.labels", "set_secrets.secrets"];
   for (const model of MODEL_NAMES) {
     const globals = Object.keys(globalArgs(FIXTURE_SCHEMA, model));
     for (const { name, args } of methods(FIXTURE_SCHEMA, model)) {
       for (const input of Object.keys(args)) {
-        if (input === "name" || meant.includes(`${name}.${input}`)) continue;
+        if (["name", "host"].includes(input)) continue;
+        if (meant.includes(`${name}.${input}`)) continue;
         assert(!globals.includes(input), `${name}.${input}`);
       }
     }
@@ -215,10 +216,27 @@ Deno.test("the README names methods, inputs and settings that exist", () => {
       assert(input in method.args, input);
     }
   }
-  const args = globalArgs(FIXTURE_SCHEMA, "sandbox");
-  for (const [, name] of readme.matchAll(/globalArguments:\n {2}(\w+):/g)) {
-    assert(name in args, name);
+  // Each example is of the model of its section, or of a sandbox that uses it.
+  let examples = 0;
+  for (const section of readme.split(/\n## /)) {
+    const model = MODEL_NAMES.find((name) =>
+      section.startsWith(`\`@swamp/daytona/${name}\``)
+    ) ?? "sandbox";
+    for (const [, yaml] of section.matchAll(/```yaml\n(global[^`]*)```/g)) {
+      const given = Object.keys(
+        (parse(yaml) as { globalArguments: object }).globalArguments,
+      );
+      const fits = [model, "sandbox" as const].some((model) => {
+        const args = globalArgs(FIXTURE_SCHEMA, model);
+        return given.every((name) =>
+          name in args
+        );
+      });
+      assert(fits, yaml);
+      examples++;
+    }
   }
+  assert(examples >= 9, String(examples));
 });
 
 Deno.test("both texts list every method", () => {

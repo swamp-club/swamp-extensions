@@ -35,6 +35,7 @@ import { z } from "npm:zod@4.6.7";
 import { execInSandbox } from "./_lib/command.ts";
 import { downloadFile, uploadFile } from "./_lib/files.ts";
 import {
+  captureImage,
   closePort,
   createSandbox,
   deleteSandbox,
@@ -45,6 +46,7 @@ import {
   restSandbox,
   setLabels,
   setLifecycle,
+  setSecrets,
   snapshotSandbox,
   startSandbox,
   syncSandbox,
@@ -252,7 +254,7 @@ const GlobalArgsSchema = z.object({
       }),
     ]),
   ).describe(
-    "Secrets of your Daytona project to attach, each by its name, or with the variable to put it in. The sandbox sees only a placeholder.",
+    "Secrets of your Daytona project to attach, each by its name, or with the variable to put it in. The sandbox sees only a placeholder. set_secrets changes them later.",
   ).optional(),
   spot: z.boolean().describe(
     "Whether to use discounted interruptible capacity. Defaults to `false`.",
@@ -271,7 +273,9 @@ const GlobalArgsSchema = z.object({
     volume: z.string().describe(
       "The volume name or a `vol_` id. A sandbox can mount a volume once.",
     ),
-  })).describe("Volumes mounted in the sandbox.").optional(),
+  })).describe(
+    "Volumes to mount, at most one mount each. A sandbox with a volume cannot be paused, forked or saved as a snapshot, and is stopped when its time is up. Cannot be changed later.",
+  ).optional(),
 });
 
 const RESOURCES = {
@@ -428,9 +432,94 @@ const RESOURCES = {
     lifetime: "infinite",
     garbageCollection: 10,
   },
+  image: {
+    description: "The last image made of the sandbox",
+    schema: z.looseObject({
+      anonymous: z.boolean().nullish(),
+      base_image: z.string().nullish(),
+      billed_bytes: z.number().nullish(),
+      build_started_at: z.string().nullish(),
+      bytes: z.number().nullish(),
+      class: z.string().nullish(),
+      created_at: z.string().nullish(),
+      default: z.boolean().nullish(),
+      deprecated: z.boolean().nullish(),
+      disk_mib: z.number().nullish(),
+      disk_sizes: z.array(
+        z.looseObject({
+          disk_mib: z.number().nullish(),
+          error: z.string().nullish(),
+          status: z.string().nullish(),
+        }),
+      ).nullish(),
+      error: z.string().nullish(),
+      expires_at: z.string().nullish(),
+      format_outdated: z.boolean().nullish(),
+      format_version: z.number().nullish(),
+      id: z.string().nullish(),
+      imported_from: z.looseObject({
+        id: z.string().nullish(),
+        platform: z.string().nullish(),
+      }).nullish(),
+      last_build: z.looseObject({
+        billable: z.boolean().nullish(),
+        cause: z.string().nullish(),
+        charge_status: z.string().nullish(),
+        cpu: z.number().nullish(),
+        created_at: z.string().nullish(),
+        duration_seconds: z.number().nullish(),
+        ended_at: z.string().nullish(),
+        error: z.string().nullish(),
+        id: z.string().nullish(),
+        image_id: z.string().nullish(),
+        memory_mib: z.number().nullish(),
+        region_id: z.string().nullish(),
+        started_at: z.string().nullish(),
+        status: z.string().nullish(),
+        updated_at: z.string().nullish(),
+      }).nullish(),
+      layer_count: z.number().nullish(),
+      name: z.string().nullish(),
+      origin: z.string().nullish(),
+      platform: z.boolean().nullish(),
+      queue_wait_seconds: z.number().nullish(),
+      region_id: z.string().nullish(),
+      region_ids: z.array(z.string()).nullish(),
+      retention: z.string().nullish(),
+      source: z.unknown().nullish(),
+      status: z.string().nullish(),
+      updated_at: z.string().nullish(),
+      sandbox: z.string(),
+    }),
+    lifetime: "infinite",
+    garbageCollection: 10,
+  },
+  secrets: {
+    description:
+      "The secrets attached to the sandbox by set_secrets, without the values",
+    schema: z.looseObject({
+      applied_revision: z.number().nullish(),
+      bindings: z.array(
+        z.looseObject({
+          env: z.string().nullish(),
+          name: z.string().nullish(),
+        }),
+      ).nullish(),
+      capture_status: z.string().nullish(),
+      capture_unresolved_count: z.number().nullish(),
+      desired_revision: z.number().nullish(),
+      error: z.string().nullish(),
+      secrets: z.array(z.string()).nullish(),
+      status: z.string().nullish(),
+      sandbox: z.string(),
+      sandboxId: z.string(),
+    }),
+    lifetime: "infinite",
+    garbageCollection: 10,
+  },
 } as const;
 
-/** Global arguments and inputs that are sent to Daytona. */
+/** What is sent to Daytona. */
 const CREATE_SETTINGS = [
   "cores_max",
   "cpu",
@@ -475,7 +564,14 @@ const LIFECYCLE_SETTINGS = [
 /** Swamp extension model for Daytona sandbox. Registered at `@swamp/daytona/sandbox`. */
 export const model = {
   type: "@swamp/daytona/sandbox",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: RESOURCES,
   methods: {
@@ -683,6 +779,32 @@ export const model = {
       arguments: z.object({}),
       execute: (_args: any, context: any) => updateNetwork(context),
     },
+    set_secrets: {
+      description:
+        "Replace the secrets that are attached to a sandbox. Programs started from then on have them",
+      arguments: z.object({
+        name: z.string().describe(
+          "Sandbox name or Daytona ID; defaults to the name global argument.",
+        ).optional(),
+        secrets: z.array(
+          z.union([
+            z.string(),
+            z.strictObject({
+              env: z.string().describe(
+                "The environment variable the secret is injected under. Defaults to the secret name.",
+              ).optional(),
+              name: z.string().describe("The secret name."),
+            }),
+          ]),
+        ).describe(
+          "All secrets to attach, by name or as { name, env }; defaults to the secrets global argument. [] removes all.",
+        ),
+        waitSeconds: z.number().min(0).max(3600).default(60).describe(
+          "How long, in seconds, to wait for a running sandbox to take the change.",
+        ),
+      }),
+      execute: (args: any, context: any) => setSecrets(context, args),
+    },
     expose_port: {
       description: "Give a port of a sandbox a web address, and store it",
       arguments: z.object({
@@ -726,6 +848,21 @@ export const model = {
         ),
       }),
       execute: (args: any, context: any) => snapshotSandbox(context, args),
+    },
+    capture_image: {
+      description:
+        "Save the files of a sandbox as an image that others can start from, without its memory and programs. The sandbox goes on running, and is started first if it is not. Avoid it on a sandbox with a volume",
+      arguments: z.object({
+        name: z.string().describe(
+          "Sandbox name or Daytona ID; defaults to the name global argument.",
+        ).optional(),
+        imageName: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/)
+          .describe("Name for the image, unique in the project."),
+        waitSeconds: z.number().min(0).max(3600).default(600).describe(
+          "How long, in seconds, to wait for the image to be ready. This can take a minute.",
+        ),
+      }),
+      execute: (args: any, context: any) => captureImage(context, args),
     },
     fork: {
       description:

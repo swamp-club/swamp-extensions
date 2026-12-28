@@ -13,10 +13,11 @@ swamp extension pull @swamp/daytona
 ```
 
 You need an API key from [app.daytona.com](https://app.daytona.com) that may
-read, write and delete sandboxes and snapshots. The key you get when you sign up
-has no access to snapshots. Give the key in the `apiKey` global argument, or in
-the `DAYTONA_API_KEY` environment variable. The global argument wins when both
-are set. To keep it in a vault:
+read, write and delete what you want to manage here: sandboxes, snapshots,
+images, secrets, volumes and registries. The key you get when you sign up has no
+access to snapshots. Give the key in the `apiKey` global argument, or in the
+`DAYTONA_API_KEY` environment variable. The global argument wins when both are
+set. To keep it in a vault:
 
 ```bash
 swamp vault create local_encryption daytona
@@ -88,26 +89,28 @@ version: 1
 
 ## `@swamp/daytona/sandbox`
 
-| Method           | What it does                                                                                                                                                     |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create`         | Create the sandbox and wait until it runs. Refuses a name that is already taken                                                                                  |
-| `get`            | Read a sandbox and store it, without starting it; also adopts an existing one                                                                                    |
-| `sync`           | Refresh the stored sandbox, recording it as not_found when it is gone                                                                                            |
-| `list`           | Store every sandbox of the project                                                                                                                               |
-| `delete`         | Delete a sandbox with its files. Its snapshots are kept                                                                                                          |
-| `exec`           | Run a shell command in a sandbox and store its output, starting the sandbox if it is paused or stopped                                                           |
-| `upload`         | Copy a local file to a sandbox, replacing the destination once complete                                                                                          |
-| `download`       | Copy a file from a sandbox to a local file, replacing it once complete                                                                                           |
-| `pause`          | Save a persistent sandbox with its memory and running programs, which ends compute charges                                                                       |
-| `stop`           | Shut a persistent sandbox down, which keeps its files but ends its programs                                                                                      |
-| `start`          | Start a stopped sandbox, or resume a paused one with its programs                                                                                                |
-| `set_lifecycle`  | Change when a sandbox is paused, stopped or deleted by itself. What is not given stays as it is                                                                  |
-| `set_labels`     | Replace all labels of a sandbox                                                                                                                                  |
-| `update_network` | Replace the network rules of the sandbox with network_policy in the global arguments                                                                             |
-| `expose_port`    | Give a port of a sandbox a web address, and store it                                                                                                             |
-| `close_port`     | Take the web address of a port away                                                                                                                              |
-| `snapshot`       | Save a sandbox as a snapshot that others can start from, memory and running programs included. The sandbox goes on running, and is started first if it is not    |
-| `fork`           | Start a copy of a persistent sandbox, with its files, programs, timeouts, labels and network rules. The copy of a paused or stopped one is paused or stopped too |
+| Method           | What it does                                                                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create`         | Create the sandbox and wait until it runs. Refuses a name that is already taken                                                                                                                          |
+| `get`            | Read a sandbox and store it, without starting it; also adopts an existing one                                                                                                                            |
+| `sync`           | Refresh the stored sandbox, recording it as not_found when it is gone                                                                                                                                    |
+| `list`           | Store every sandbox of the project                                                                                                                                                                       |
+| `delete`         | Delete a sandbox with its files. Its snapshots are kept                                                                                                                                                  |
+| `exec`           | Run a shell command in a sandbox and store its output, starting the sandbox if it is paused or stopped                                                                                                   |
+| `upload`         | Copy a local file to a sandbox, replacing the destination once complete                                                                                                                                  |
+| `download`       | Copy a file from a sandbox to a local file, replacing it once complete                                                                                                                                   |
+| `pause`          | Save a persistent sandbox with its memory and running programs, which ends compute charges                                                                                                               |
+| `stop`           | Shut a persistent sandbox down, which keeps its files but ends its programs                                                                                                                              |
+| `start`          | Start a stopped sandbox, or resume a paused one with its programs                                                                                                                                        |
+| `set_lifecycle`  | Change when a sandbox is paused, stopped or deleted by itself. What is not given stays as it is                                                                                                          |
+| `set_labels`     | Replace all labels of a sandbox                                                                                                                                                                          |
+| `update_network` | Replace the network rules of the sandbox with network_policy in the global arguments                                                                                                                     |
+| `set_secrets`    | Replace the secrets that are attached to a sandbox. Programs started from then on have them                                                                                                              |
+| `expose_port`    | Give a port of a sandbox a web address, and store it                                                                                                                                                     |
+| `close_port`     | Take the web address of a port away                                                                                                                                                                      |
+| `snapshot`       | Save a sandbox as a snapshot that others can start from, memory and running programs included. The sandbox goes on running, and is started first if it is not                                            |
+| `capture_image`  | Save the files of a sandbox as an image that others can start from, without its memory and programs. The sandbox goes on running, and is started first if it is not. Avoid it on a sandbox with a volume |
+| `fork`           | Start a copy of a persistent sandbox, with its files, programs, timeouts, labels and network rules. The copy of a paused or stopped one is paused or stopped too                                         |
 
 Methods that take `name` can act on any sandbox of the project. Without it they
 act on the one named by the global arguments.
@@ -144,10 +147,10 @@ sandbox made elsewhere whose name has a dot in it.
 | `persistent`             | Whether the sandbox can be paused, stopped and forked, and outlives its timeout. On by default here. Cannot be changed later. A sandbox from a snapshot takes it from there.                                                                                                            |
 | `ports`                  | Ports exposed when the sandbox starts.                                                                                                                                                                                                                                                  |
 | `region_id`              | Region to create the sandbox in. Your project's default without it.                                                                                                                                                                                                                     |
-| `secrets`                | Secrets of your Daytona project to attach, each by its name, or with the variable to put it in. The sandbox sees only a placeholder.                                                                                                                                                    |
+| `secrets`                | Secrets of your Daytona project to attach, each by its name, or with the variable to put it in. The sandbox sees only a placeholder. set_secrets changes them later.                                                                                                                    |
 | `spot`                   | Whether to use discounted interruptible capacity. Defaults to `false`.                                                                                                                                                                                                                  |
 | `user`                   | Default operating-system user.                                                                                                                                                                                                                                                          |
-| `volumes`                | Volumes mounted in the sandbox.                                                                                                                                                                                                                                                         |
+| `volumes`                | Volumes to mount, at most one mount each. A sandbox with a volume cannot be paused, forked or saved as a snapshot, and is stopped when its time is up. Cannot be changed later.                                                                                                         |
 
 ### Timeouts, pause and stop
 
@@ -170,6 +173,9 @@ What happens then depends on `persistent`, which cannot be changed later:
   `snapshot` resume it by themselves, and the time starts again.
 - `persistent: false`: the sandbox is **deleted**, files and all. It cannot be
   paused, stopped or forked.
+
+A sandbox with a volume is the exception: Daytona cannot pause it, so it is
+**stopped** when its time is up. Its files stay, its programs end.
 
 `pause` keeps running programs; `stop` keeps only the files. `start` undoes
 either.
@@ -201,7 +207,8 @@ swamp model method run sandbox exec \
 ```
 
 **Pass secrets in `commandEnv`, not in the command.** They come on top of the
-sandbox's own `env`.
+sandbox's own `env`. A program in the sandbox can read either. For a key that it
+should use but never see, see [secrets](#swampdaytonasecret).
 
 ### Opening a port
 
@@ -261,12 +268,198 @@ again. For a single copy, `fork` does it in one step and takes those along.
 
 A snapshot can only be deleted after every sandbox that was made from it.
 
+## `@swamp/daytona/image`
+
+| Method   | What it does                                                                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create` | Import the image, or build it from a Dockerfile, and wait until it is ready. The same definition again changes nothing, or tries again if it had failed |
+| `get`    | Read a image and store what is known of it                                                                                                              |
+| `sync`   | Refresh the stored image, recording it as not_found when it is gone                                                                                     |
+| `list`   | Store every named image of the project, without Daytona's own                                                                                           |
+| `delete` | Delete an image. Daytona refuses while there are sandboxes that were made from it                                                                       |
+
+An image is what a sandbox starts from. Import one from a registry:
+
+```yaml
+globalArguments:
+  name: python
+  source: { type: registry, ref: python:3.12-slim }
+```
+
+Or build one. Without `context`, `dockerfile` is the content itself:
+
+```yaml
+globalArguments:
+  name: tools
+  dockerfile: |
+    FROM debian:13-slim
+    RUN apt-get update && apt-get install -y git curl
+```
+
+If the Dockerfile copies files, give their directory. `dockerfile` is then the
+path of the Dockerfile in it, and only needed if that is not `Dockerfile`:
+
+```yaml
+globalArguments:
+  name: my-app
+  context: ./app
+  exclude: [node_modules, "*.log"]
+```
+
+`create` waits until the image is ready. Then name it in the `image` setting of
+a sandbox. When a build fails, the error has the end of its log and the `<name>`
+record all of it, as `error`. Correct the Dockerfile and run `create` again.
+
+**An image does not change.** `create` with the same definition does nothing,
+even if the tag in the registry has moved on. With another definition it fails:
+use a new name, or delete the image first, which needs every sandbox made from
+it to be gone.
+
+To make an image of a sandbox that you have prepared by hand, use its
+`capture_image` method, unless it has a [volume](#swampdaytonavolume). An image
+holds the files only; a snapshot holds the running programs too.
+
+| Argument                 | What it sets                                                                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cpu_arch`               | The CPU architecture: `amd64` or `arm64`. Omit it to use the region default.                                                                                 |
+| `create_timeout_seconds` | Seconds that a build may wait for a free builder. Daytona's own limit without it.                                                                            |
+| `dockerfile`             | Content of a Dockerfile to build. With context it is the path of the Dockerfile in there instead, and Dockerfile if left out.                                |
+| `region_id`              | The region to create the image in. When omitted, the project's default region is used, then the organization's, then the platform's default region.          |
+| `source`                 | An image to import instead of building one: { type: registry, ref: python:3.12-slim } from a registry, or { type: named, name: my-image } from your project. |
+
+## `@swamp/daytona/secret`
+
+| Method   | What it does                                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `create` | Store the secret in Daytona. Refuses a name that is taken                                                               |
+| `update` | Change the secret to what the global arguments set, and leave the rest. Hosts can only be added together with the value |
+| `get`    | Read a secret and store what is known of it                                                                             |
+| `sync`   | Refresh the stored secret, recording it as not_found when it is gone                                                    |
+| `list`   | Store every secret of the project, without the values                                                                   |
+| `delete` | Delete a secret. Daytona refuses while a sandbox has it                                                                 |
+
+With a secret, a program can use a key without being able to read it. The
+variable in the sandbox holds a placeholder such as `dtns_...`. Daytona replaces
+it in HTTPS requests to the hosts you allow, and masks the value in their
+answers.
+
+```yaml
+globalArguments:
+  name: OPENAI_API_KEY
+  value: ${{ vault.get("daytona", "OPENAI_API_KEY") }}
+  allowed_domains: [api.openai.com]
+```
+
+Attach it in the definition of a sandbox, by its name or under another variable:
+
+```yaml
+globalArguments:
+  secrets:
+    - OPENAI_API_KEY
+    - { name: staging-token, env: API_TOKEN }
+```
+
+`set_secrets` changes the secrets of a sandbox that exists. `update` changes the
+value or the hosts, and running sandboxes follow. The value never comes back
+from Daytona and is not in swamp's records.
+
+| Argument          | What it sets                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `allowed_domains` | Hosts that the secret may be sent to, such as api.example.com or _.example.com. ["_"] allows every host. Needed by create.            |
+| `aws`             | An AWS key pair, in place of value. A sandbox signs its AWS requests with a stand-in key, and Daytona signs them again with this one. |
+| `description`     | A note of your own. Not secret.                                                                                                       |
+| `value`           | The secret itself, at most 64 KiB. Wire with a vault.get(...) expression. Needed by create, unless aws is set.                        |
+
+## `@swamp/daytona/volume`
+
+| Method   | What it does                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------- |
+| `create` | Create the volume. Refuses a name that is already taken                                            |
+| `get`    | Read a volume and store what is known of it                                                        |
+| `sync`   | Refresh the stored volume, recording it as not_found when it is gone                               |
+| `list`   | Store every volume of the project                                                                  |
+| `delete` | Delete a volume, with its files if Daytona made the bucket. Daytona refuses while a sandbox has it |
+
+A volume keeps files after the sandbox is deleted:
+
+```yaml
+globalArguments:
+  name: results
+  type: bucket
+```
+
+Mount it in the definition of a sandbox:
+
+```yaml
+globalArguments:
+  volumes:
+    - { volume: results, mount_path: /data }
+```
+
+- **`type: bucket`** works for every organization. Files are objects in a
+  bucket: good for results, models and data sets, not for a database or a git
+  checkout.
+- **`type: disk`** is a file system. Daytona has to enable it for your
+  organization, and uses it when you leave `type` out.
+- A sandbox with a volume cannot be paused, forked or saved as a snapshot.
+- **Avoid `capture_image` on a sandbox with a volume.** In two of our four tests
+  Daytona never let go of the volume after that: neither it nor the sandbox's
+  place in your limits came free, and only Daytona can fix that.
+- `delete` deletes a bucket that Daytona made, files and all.
+
+To use a bucket of your own, store its keys as two secrets and name those:
+
+```yaml
+globalArguments:
+  name: my-data
+  type: bucket
+  bucket:
+    name: my-bucket
+    region: eu-central-1
+    credentials: { access_key_secret: S3_KEY, secret_key_secret: S3_SECRET }
+```
+
+| Argument   | What it sets                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bucket`   | A bucket of your own to use, on S3 or a service like it. Without it Daytona makes one.                                                                                               |
+| `size_gib` | Size in GiB, for the type disk only. 100 without it.                                                                                                                                 |
+| `type`     | bucket stores files as objects, and many sandboxes can mount it. disk is a file system, which Daytona has to enable for your organization. Daytona takes disk when this is left out. |
+
+## `@swamp/daytona/registry`
+
+| Method   | What it does                                                           |
+| -------- | ---------------------------------------------------------------------- |
+| `set`    | Store the login for the registry, in place of one that is there        |
+| `get`    | Read a registry and store what is known of it                          |
+| `sync`   | Refresh the stored registry, recording it as not_found when it is gone |
+| `list`   | Store every registry of the project, without the passwords             |
+| `delete` | Delete the login for a registry. Images that exist stay                |
+
+Daytona uses these logins when an image comes from a private registry:
+
+```yaml
+globalArguments:
+  host: ghcr.io
+  username: my-user
+  password: ${{ vault.get("daytona", "GHCR_TOKEN") }}
+```
+
+There is one login for each host in a project. `set` replaces it.
+
+| Argument      | What it sets                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `description` | A note of your own. Not secret.                                                                                     |
+| `kind`        | How to log in: basic for most registries. For ecr_role the username is the ARN of a role, and there is no password. |
+| `password`    | Password or token. Wire with a vault.get(...) expression. Needed by set, except for ecr_role.                       |
+| `username`    | User name. Needed by set.                                                                                           |
+
 ## What keeps costing money
 
 - **A running sandbox** is charged for CPU and memory, even when idle. `pause`
   and `stop` end that.
-- **Paused and stopped sandboxes, and snapshots,** take up storage until you
-  delete them. Daytona does not do so by itself.
+- **Paused and stopped sandboxes, snapshots, images and volumes** take up
+  storage until you delete them. Daytona does not do so by itself.
+- **Building an image** is charged for the time of the build.
 
 ## If something goes wrong
 
@@ -278,6 +471,12 @@ A snapshot can only be deleted after every sandbox that was made from it.
 - **A sandbox did not start**: the error has the reason, and `create` deletes
   the sandbox again. `queue_timed_out` means there was no free capacity within
   `create_timeout_seconds`.
+- **"still referenced", "still reference" or "is attached"**: a sandbox uses the
+  secret, image or volume. Delete the sandbox first. Daytona can need a moment
+  to let go of what it used, so `delete` waits a little and tries again.
+- **"feature 'disk_volumes' is not enabled"**: set `type: bucket`.
+- **A secret arrives as `dtns_...`** at the other side: the host is not in
+  `allowed_domains`, or the request was not HTTPS.
 - **A lost connection** while creating is repeated with a key by which Daytona
   recognises it, so there is never a second sandbox. A command is never started
   twice either: `exec` finds the one it started.

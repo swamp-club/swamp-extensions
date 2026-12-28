@@ -2,9 +2,8 @@
 
 ## 1. Purpose
 
-The Daytona provider generates `@swamp/daytona` in `model/daytona/`, with two
-models: `sandbox` and `snapshot`. Images, volumes and secrets are not covered
-yet.
+The Daytona provider generates `@swamp/daytona` in `model/daytona/`, with six
+models: `sandbox`, `snapshot`, `image`, `secret`, `volume` and `registry`.
 
 ```sh
 deno task fetch-schema:daytona   # read the API documents from Daytona's repository
@@ -93,6 +92,34 @@ else.
 Both keep files, programs, variables and network rules, and lose labels. `fork`
 sets the labels again.
 
+### Everything but sandboxes
+
+Snapshots, images, secrets, volumes and registries are each found by a name that
+is unique in the project. `runtime/records.ts` has what they share: `get`,
+`sync`, `list`, `delete`, and waiting until one is ready.
+
+Making a secret or a volume cannot be repeated safely, so it is not. After a
+lost answer the runtime looks for the name, which it had seen to be free. An
+image can be asked for again: Daytona answers the same content under the same
+name with the image that is there.
+
+### Images
+
+A failed build keeps its name, and another Dockerfile under that name is
+refused. `create` deletes such an image and asks again. It never deletes one
+that is ready.
+
+The files for a build go up as a tar, written by `runtime/archive.ts`. It has no
+dates and is sorted by name, so the same files are the same image. It comes from
+the one of [E2B](e2b.md), which packs files under a name of their own and
+compresses them; Daytona refuses that. Contexts of more than 64 MiB would need
+an upload of their own and are not covered.
+
+### Secrets of a sandbox
+
+`set_secrets` sends the version it has read, as `update_network` does. A running
+sandbox takes the change in the background, so the method waits for that.
+
 ## 5. What the API does that its spec does not say
 
 - Without the ID in the path, the toolbox answers 401.
@@ -107,3 +134,15 @@ sets the labels again.
   through a link, and creates missing directories.
 - Resizing exists for macOS only.
 - Of a command's output, the last 8 MiB are kept.
+- The value of a secret is masked in the answer to a request that carried it, so
+  a service that echoes the request shows the placeholder.
+- A sandbox with a volume cannot be paused, whatever its `on_timeout` says. It
+  is stopped at its timeout.
+- `POST /sandboxes/{id}/images` on a sandbox with a volume can leave the volume
+  attached for good once the sandbox is deleted. The sandbox then says "volume
+  execution did not settle within 300s". Seen in two of four tests on
+  2026-12-28. Both had an image of the project and a change of the attached
+  secrets; the two that went well had Daytona's default image and neither. Which
+  of these matters is not known. The API does not say whether a sandbox has
+  volumes, so the runtime cannot refuse. The sandbox's secrets and image come
+  free after those 5 minutes.

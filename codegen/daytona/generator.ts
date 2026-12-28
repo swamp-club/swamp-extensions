@@ -8,10 +8,16 @@ export const EXTENSION_NAME = "@swamp/daytona";
 
 export const LIB_FILES = [
   "daytona.ts",
+  "archive.ts",
   "command.ts",
   "files.ts",
-  "snapshot.ts",
+  "image.ts",
+  "records.ts",
+  "registry.ts",
   "sandbox.ts",
+  "secret.ts",
+  "snapshot.ts",
+  "volume.ts",
 ];
 
 export interface Schema {
@@ -90,11 +96,31 @@ export const COVERAGE: Record<"api" | "toolbox", Coverage> = {
       "PATCH /sandboxes/{sandbox_id}/lifecycle-policy",
       "PUT /sandboxes/{sandbox_id}/labels",
       "PUT /sandboxes/{sandbox_id}/network-policy",
+      "GET /sandboxes/{sandbox_id}/secrets",
+      "PUT /sandboxes/{sandbox_id}/secrets",
+      "POST /sandboxes/{sandbox_id}/images",
       "PUT /sandboxes/{sandbox_id}/ports/{port}",
       "DELETE /sandboxes/{sandbox_id}/ports/{port}",
       "GET /snapshots/search",
       "GET /snapshots/{id}",
       "DELETE /snapshots/{id}",
+      "GET /images/search",
+      "POST /images",
+      "GET /images/{id}",
+      "DELETE /images/{id}",
+      "GET /secrets/search",
+      "PUT /secrets/{name}",
+      "PATCH /secrets/{name}",
+      "GET /secrets/{name}",
+      "DELETE /secrets/{name}",
+      "GET /volumes/search",
+      "POST /volumes",
+      "GET /volumes/{id}",
+      "DELETE /volumes/{id}",
+      "GET /registries",
+      "PUT /registries/{host}",
+      "GET /registries/{host}",
+      "DELETE /registries/{host}",
     ],
     skipped: {
       "GET /sandboxes/batch-wait": "waits for many at once",
@@ -122,15 +148,20 @@ export const COVERAGE: Record<"api" | "toolbox", Coverage> = {
       "GET /sandboxes/{sandbox_id}/logs": "monitoring",
       "GET /sandboxes/{sandbox_id}/identity": LATER,
       "PUT /sandboxes/{sandbox_id}/identity": LATER,
-      "GET /sandboxes/{sandbox_id}/secrets": LATER,
-      "PUT /sandboxes/{sandbox_id}/secrets": LATER,
-      "POST /sandboxes/{sandbox_id}/images": LATER,
       "GET /sandboxes/{sandbox_id}/process-exit-action": LATER,
       "POST /sandboxes/{sandbox_id}/process-exit-action": LATER,
       "DELETE /sandboxes/{sandbox_id}/process-exit-action": LATER,
+      "PATCH /images/{id}": "names an image that has none, and all here have",
+      "GET /images/{id}/build-logs-url":
+        "a failed image has the log, and the address needs a credential",
+      "GET /images/{id}/builds": "the image has its last build",
+      "POST /images/{id}/convert":
+        "for images of the older platform; a sandbox does it when it starts",
+      "POST /images/{id}/disk-sizes": OTHER_CLASS,
+      "POST /build-contexts": "for builds with more than 64 MiB of files",
+      "POST /build-contexts/{id}/complete": "for the one above",
     },
     areas: {
-      "/images": LATER,
       "/api-keys/": ACCOUNT,
       "/orgs": ACCOUNT,
       "/projects": ACCOUNT,
@@ -150,10 +181,6 @@ export const COVERAGE: Record<"api" | "toolbox", Coverage> = {
       "/cpu-catalog": "a list to choose from",
       "/gpu-catalog": OTHER_CLASS,
       "/mac-": OTHER_CLASS,
-      "/build-contexts": LATER,
-      "/volumes": LATER,
-      "/secrets": LATER,
-      "/registries": LATER,
     },
   },
   toolbox: {
@@ -187,7 +214,7 @@ export const COVERAGE: Record<"api" | "toolbox", Coverage> = {
       "/port": "monitoring",
       "/system/": "monitoring",
       "/version": "monitoring",
-      "/volumes/": LATER,
+      "/volumes/": "a volume needs no help from inside a sandbox",
     },
   },
 };
@@ -302,36 +329,98 @@ function resolve(
 
 // --- Settings ---
 
-/** Settings that this model gives a value when Daytona's own would surprise. */
+/** The operation that makes one, which says what settings there are. */
+const CREATE = {
+  sandbox: "POST /sandboxes",
+  image: "POST /images",
+  secret: "PUT /secrets/{name}",
+  volume: "POST /volumes",
+  registry: "PUT /registries/{host}",
+} as const;
+export type WithSettings = keyof typeof CREATE;
+
+/** Settings that get a value here when Daytona's own would surprise. */
 const DEFAULTS: Record<string, string> = {
-  persistent: "true",
-  create_timeout_seconds: "300",
+  "sandbox.persistent": "true",
+  "sandbox.create_timeout_seconds": "300",
 };
 
 /** Used in place of a description in the spec that is long or misleads. */
-const OWN_TEXT: Record<string, string> = {
-  create_timeout_seconds:
-    "Seconds allowed for the sandbox to start, waiting for free capacity included. The default here is 300; -1 uses the longest that Daytona allows.",
-  env:
-    "Environment variables of the sandbox. Supply secret values with vault.get(...) expressions; they are not stored in swamp's records.",
-  image:
-    "Name of an image in your Daytona project, or its ID. Daytona's own default image without it.",
-  kvm:
-    "Whether the sandbox can run virtual machines of its own. Needs persistent: false, no volumes, secrets or network_policy, and an organization that has this enabled.",
-  labels: "Labels of your own, to find the sandbox by.",
-  lifecycle_policy:
-    "When the sandbox is paused, stopped or deleted by itself. Without a timeout, Daytona's default applies: 300 seconds, unless your project has another.",
-  network_policy: "What the sandbox can reach. Everything, without it.",
-  persistent:
-    "Whether the sandbox can be paused, stopped and forked, and outlives its timeout. On by default here. Cannot be changed later. A sandbox from a snapshot takes it from there.",
-  region_id:
-    "Region to create the sandbox in. Your project's default without it.",
-  secrets:
-    "Secrets of your Daytona project to attach, each by its name, or with the variable to put it in. The sandbox sees only a placeholder.",
+const OWN_TEXT: Record<string, Record<string, string>> = {
+  sandbox: {
+    create_timeout_seconds:
+      "Seconds allowed for the sandbox to start, waiting for free capacity included. The default here is 300; -1 uses the longest that Daytona allows.",
+    env:
+      "Environment variables of the sandbox. Supply secret values with vault.get(...) expressions; they are not stored in swamp's records.",
+    image:
+      "Name of an image in your Daytona project, or its ID. Daytona's own default image without it.",
+    kvm:
+      "Whether the sandbox can run virtual machines of its own. Needs persistent: false, no volumes, secrets or network_policy, and an organization that has this enabled.",
+    labels: "Labels of your own, to find the sandbox by.",
+    lifecycle_policy:
+      "When the sandbox is paused, stopped or deleted by itself. Without a timeout, Daytona's default applies: 300 seconds, unless your project has another.",
+    network_policy: "What the sandbox can reach. Everything, without it.",
+    persistent:
+      "Whether the sandbox can be paused, stopped and forked, and outlives its timeout. On by default here. Cannot be changed later. A sandbox from a snapshot takes it from there.",
+    region_id:
+      "Region to create the sandbox in. Your project's default without it.",
+    secrets:
+      "Secrets of your Daytona project to attach, each by its name, or with the variable to put it in. The sandbox sees only a placeholder. set_secrets changes them later.",
+    volumes:
+      "Volumes to mount, at most one mount each. A sandbox with a volume cannot be paused, forked or saved as a snapshot, and is stopped when its time is up. Cannot be changed later.",
+  },
+  image: {
+    create_timeout_seconds:
+      "Seconds that a build may wait for a free builder. Daytona's own limit without it.",
+    dockerfile:
+      "Content of a Dockerfile to build. With context it is the path of the Dockerfile in there instead, and Dockerfile if left out.",
+    source:
+      "An image to import instead of building one: { type: registry, ref: python:3.12-slim } from a registry, or { type: named, name: my-image } from your project.",
+  },
+  secret: {
+    allowed_domains:
+      'Hosts that the secret may be sent to, such as api.example.com or *.example.com. ["*"] allows every host. Needed by create.',
+    aws:
+      "An AWS key pair, in place of value. A sandbox signs its AWS requests with a stand-in key, and Daytona signs them again with this one.",
+    description: "A note of your own. Not secret.",
+    value:
+      "The secret itself, at most 64 KiB. Wire with a vault.get(...) expression. Needed by create, unless aws is set.",
+  },
+  volume: {
+    bucket:
+      "A bucket of your own to use, on S3 or a service like it. Without it Daytona makes one.",
+    size_gib: "Size in GiB, for the type disk only. 100 without it.",
+    type:
+      "bucket stores files as objects, and many sandboxes can mount it. disk is a file system, which Daytona has to enable for your organization. Daytona takes disk when this is left out.",
+  },
+  registry: {
+    description: "A note of your own. Not secret.",
+    kind:
+      "How to log in: basic for most registries. For ecr_role the username is the ARN of a role, and there is no password.",
+    password:
+      "Password or token. Wire with a vault.get(...) expression. Needed by set, except for ecr_role.",
+    username: "User name. Needed by set.",
+  },
 };
 
 /** Sent by the runtime, or for something that is not covered. */
-const LEFT_OUT = ["name", "idempotency_key", "wait_seconds", "desktop"];
+const LEFT_OUT = [
+  "name",
+  "idempotency_key",
+  "wait_seconds",
+  "desktop",
+  "context_upload_id",
+  "idle_expiry_seconds",
+];
+
+/** Never stored, and never shown by swamp. */
+const SENSITIVE = [
+  "secret.value",
+  "secret.aws.access_key_id",
+  "secret.aws.secret_access_key",
+  "secret.aws.session_token",
+  "registry.password",
+];
 
 /** The first sentences of a text, as many as fit; some of Daytona's go on. */
 function shortened(text: string): string {
@@ -344,12 +433,17 @@ const described = (zod: string, text?: string) =>
   text ? `${zod}.describe(${str(shortened(flat(text)))})` : zod;
 
 /** Settings that sound like a secret but hold the name of one. */
-const SECRET_NAMES = ["credentials_secret"];
+const SECRET_NAMES = [
+  "credentials",
+  "credentials_secret",
+  "access_key_secret",
+  "secret_key_secret",
+];
 const NOT_A_SECRET =
   "\n// swamp-quality-ignore credentials-sensitive-field: the name of a secret\n";
 
 /** Zod for a value to send. Objects are strict, to catch misspelled keys. */
-function inputZod(schema: DaytonaSchema, value: Schema): string {
+function inputZod(schema: DaytonaSchema, value: Schema, path = ""): string {
   const { type, ...s } = resolve(schema, value);
   const limit = (name: string, value?: number) =>
     value === undefined ? "" : `.${name}(${value})`;
@@ -371,7 +465,8 @@ function inputZod(schema: DaytonaSchema, value: Schema): string {
       }
       return `z.string()${limit("min", s.minLength)}${
         limit("max", s.maxLength)
-      }` + (s.pattern ? `.regex(new RegExp(${str(s.pattern)}))` : "");
+      }` + (s.pattern ? `.regex(new RegExp(${str(s.pattern)}))` : "") +
+        (SENSITIVE.includes(path) ? ".meta({ sensitive: true })" : "");
     case "array":
       return `z.array(${inputZod(schema, s.items ?? {})})${
         limit("min", s.minItems)
@@ -381,7 +476,7 @@ function inputZod(schema: DaytonaSchema, value: Schema): string {
     const fields = Object.entries(s.properties).map(([name, field]) =>
       `${SECRET_NAMES.includes(name) ? NOT_A_SECRET : ""}${key(name)}: ${
         described(
-          inputZod(schema, field),
+          inputZod(schema, field, `${path}.${name}`),
           resolve(schema, field).description,
         )
       }${s.required?.includes(name) ? "" : ".optional()"}`
@@ -415,25 +510,28 @@ function body(schema: DaytonaSchema, name: string): Record<string, Schema> {
   );
 }
 
-const CREATE = "POST /sandboxes";
 const RESTORE = "POST /sandboxes/from-snapshot";
 const LIFECYCLE = "PATCH /sandboxes/{sandbox_id}/lifecycle-policy";
 
-/** The settings of a sandbox that the spec describes, in alphabetical order. */
-export const settings = (schema: DaytonaSchema): Setting[] =>
-  Object.entries(body(schema, CREATE))
+/** The settings of a model that the spec describes, in alphabetical order. */
+export const settings = (
+  schema: DaytonaSchema,
+  model: WithSettings = "sandbox",
+): Setting[] =>
+  Object.entries(body(schema, CREATE[model]))
     .filter(([name]) => !LEFT_OUT.includes(name))
     .map(([name, field]) => {
-      const text = OWN_TEXT[name] ??
-        flat(resolve(schema, field).description ?? `The sandbox's ${name}.`)
+      const path = `${model}.${name}`;
+      const text = OWN_TEXT[model][name] ??
+        flat(resolve(schema, field).description ?? `The ${model}'s ${name}.`)
           .replace(/([^.])$/, "$1.");
-      // Not marked as sensitive: swamp would refuse plain values in it.
-      const zod = inputZod(schema, field);
+      // env is not marked as sensitive: swamp would refuse plain values in it.
+      const zod = inputZod(schema, field, path);
       return {
         name,
         text,
         zod: described(zod, text) +
-          (DEFAULTS[name] ? `.default(${DEFAULTS[name]})` : ".optional()"),
+          (DEFAULTS[path] ? `.default(${DEFAULTS[path]})` : ".optional()"),
       };
     });
 
@@ -668,6 +766,20 @@ const sandboxMethods = (schema: DaytonaSchema): Method[] => [
     call: "updateNetwork(context)",
   },
   {
+    name: "set_secrets",
+    description:
+      "Replace the secrets that are attached to a sandbox. Programs started from then on have them",
+    args: {
+      name: NAME,
+      secrets: `${
+        inputZod(schema, body(schema, CREATE.sandbox).secrets)
+      }.describe("All secrets to attach, by name or as { name, env }; defaults to the secrets global argument. [] removes all.")`,
+      waitSeconds:
+        'z.number().min(0).max(3600).default(60).describe("How long, in seconds, to wait for a running sandbox to take the change.")',
+    },
+    call: "setSecrets(context, args)",
+  },
+  {
     name: "expose_port",
     description: "Give a port of a sandbox a web address, and store it",
     args: {
@@ -701,6 +813,19 @@ const sandboxMethods = (schema: DaytonaSchema): Method[] => [
       waitSeconds: WAIT,
     },
     call: "snapshotSandbox(context, args)",
+  },
+  {
+    name: "capture_image",
+    description:
+      "Save the files of a sandbox as an image that others can start from, without its memory and programs. The sandbox goes on running, and is started first if it is not. Avoid it on a sandbox with a volume",
+    args: {
+      name: NAME,
+      imageName:
+        'z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/).describe("Name for the image, unique in the project.")',
+      waitSeconds:
+        'z.number().min(0).max(3600).default(600).describe("How long, in seconds, to wait for the image to be ready. This can take a minute.")',
+    },
+    call: "captureImage(context, args)",
   },
   {
     name: "fork",
@@ -753,37 +878,188 @@ const SNAPSHOT_METHODS: Method[] = [
   },
 ];
 
-export const MODEL_NAMES = ["sandbox", "snapshot"] as const;
+/** The methods that differ only in what they are about. */
+function commonMethods(
+  what: string,
+  own: { listed: string; deleted: string; deleteArgs?: Record<string, string> },
+  arg = "name",
+): Method[] {
+  const Title = what[0].toUpperCase() + what.slice(1);
+  const plural = what.replace(/y$/, "ie") + "s";
+  const plurals = plural[0].toUpperCase() + plural.slice(1);
+  const id = what === "image" || what === "volume" ? " or Daytona ID" : "";
+  const which =
+    `z.string().describe("${Title} ${arg}${id}; defaults to the ${arg} global argument.").optional()`;
+  return [
+    {
+      name: "get",
+      description: `Read a ${what} and store what is known of it`,
+      args: { [arg]: which },
+      call: `get${Title}(context, args)`,
+    },
+    {
+      name: "sync",
+      description:
+        `Refresh the stored ${what}, recording it as not_found when it is gone`,
+      args: {},
+      call: `sync${Title}(context)`,
+    },
+    {
+      name: "list",
+      description: own.listed,
+      args: {},
+      call: `listAndStore${plurals}(context)`,
+    },
+    {
+      name: "delete",
+      description: own.deleted,
+      kind: "action",
+      args: { [arg]: which, ...own.deleteArgs },
+      call: `delete${Title}(context, args)`,
+    },
+  ];
+}
+
+const LET_GO =
+  'z.number().min(0).max(3600).default(30).describe("How long, in seconds, to wait for sandboxes that were deleted to let go of it.")';
+
+const IMAGE_METHODS: Method[] = [
+  {
+    name: "create",
+    description:
+      "Import the image, or build it from a Dockerfile, and wait until it is ready. The same definition again changes nothing, or tries again if it had failed",
+    args: {
+      waitSeconds:
+        'z.number().min(0).max(86400).default(1800).describe("How long, in seconds, to wait for the image to be ready. Daytona goes on after that.")',
+    },
+    call: "createImage(context, args, SETTINGS)",
+  },
+  ...commonMethods("image", {
+    listed: "Store every named image of the project, without Daytona's own",
+    deleted:
+      "Delete an image. Daytona refuses while there are sandboxes that were made from it",
+  }),
+];
+
+const SECRET_METHODS: Method[] = [
+  {
+    name: "create",
+    description: "Store the secret in Daytona. Refuses a name that is taken",
+    args: {},
+    call: "createSecret(context, SETTINGS)",
+  },
+  {
+    name: "update",
+    description:
+      "Change the secret to what the global arguments set, and leave the rest. Hosts can only be added together with the value",
+    args: {},
+    call: "updateSecret(context, SETTINGS)",
+  },
+  ...commonMethods("secret", {
+    listed: "Store every secret of the project, without the values",
+    deleted: "Delete a secret. Daytona refuses while a sandbox has it",
+    deleteArgs: { waitSeconds: LET_GO },
+  }),
+];
+
+const VOLUME_METHODS: Method[] = [
+  {
+    name: "create",
+    description: "Create the volume. Refuses a name that is already taken",
+    args: {},
+    call: "createVolume(context, SETTINGS)",
+  },
+  ...commonMethods("volume", {
+    listed: "Store every volume of the project",
+    deleted:
+      "Delete a volume, with its files if Daytona made the bucket. Daytona refuses while a sandbox has it",
+    deleteArgs: { waitSeconds: LET_GO },
+  }),
+];
+
+const REGISTRY_METHODS: Method[] = [
+  {
+    name: "set",
+    description:
+      "Store the login for the registry, in place of one that is there",
+    args: {},
+    call: "setRegistry(context, SETTINGS)",
+  },
+  ...commonMethods("registry", {
+    listed: "Store every registry of the project, without the passwords",
+    deleted: "Delete the login for a registry. Images that exist stay",
+  }, "host"),
+];
+
+export const MODEL_NAMES = [
+  "sandbox",
+  "snapshot",
+  "image",
+  "secret",
+  "volume",
+  "registry",
+] as const;
 export type ModelName = typeof MODEL_NAMES[number];
 
+const METHODS_OF = {
+  snapshot: SNAPSHOT_METHODS,
+  image: IMAGE_METHODS,
+  secret: SECRET_METHODS,
+  volume: VOLUME_METHODS,
+  registry: REGISTRY_METHODS,
+};
+
 export const methods = (schema: DaytonaSchema, model: ModelName): Method[] =>
-  model === "sandbox" ? sandboxMethods(schema) : SNAPSHOT_METHODS;
+  model === "sandbox" ? sandboxMethods(schema) : METHODS_OF[model];
 
 // --- Model files ---
 
 const API_KEY =
   'z.string().meta({ sensitive: true }).describe("Daytona API key. Defaults to the DAYTONA_API_KEY environment variable. Wire with a vault.get(...) expression.").optional()';
 
+const NAME_ARG: Record<ModelName, Record<string, string>> = {
+  sandbox: {
+    name:
+      'z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).describe("Name of the sandbox, unique in the project. Needed by create.").optional()',
+    snapshot:
+      'z.string().min(1).describe("Name or ID of a snapshot to start from. The image, size, variables and network rules then come from the snapshot and cannot be set.").optional()',
+  },
+  snapshot: {
+    name:
+      'z.string().describe("Name of the snapshot that sync, and by default get and delete, act on.").optional()',
+  },
+  image: {
+    name:
+      'z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/).describe("Name of the image, unique in the project, without a tag. Needed by create.").optional()',
+    context:
+      'z.string().min(1).describe("Local directory with the files that the Dockerfile copies, at most 64 MiB. A .dockerignore in it works, but its files are sent.").optional()',
+    exclude:
+      'z.array(z.string().min(1)).describe("Files and directories of context not to send, such as node_modules or *.log. One with a slash is a path from the top of context.").optional()',
+  },
+  secret: {
+    name:
+      'z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/).describe("Name of the secret, unique in the project, and its variable in a sandbox unless that sets another. Needed by create and update.").optional()',
+  },
+  volume: {
+    name:
+      'z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).describe("Name of the volume, unique in the project. Needed by create.").optional()',
+  },
+  registry: {
+    host:
+      'z.string().describe("Host of the registry, such as ghcr.io. Needed by set.").optional()',
+  },
+};
+
 export const globalArgs = (
   schema: DaytonaSchema,
   model: ModelName,
-): Record<string, string> =>
-  model === "snapshot"
-    ? {
-      apiKey: API_KEY,
-      name:
-        'z.string().describe("Name of the snapshot that sync, and by default get and delete, act on.").optional()',
-    }
-    : {
-      apiKey: API_KEY,
-      name:
-        'z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).describe("Name of the sandbox, unique in the project. Needed by create.").optional()',
-      snapshot:
-        'z.string().min(1).describe("Name or ID of a snapshot to start from. The image, size, variables and network rules then come from the snapshot and cannot be set.").optional()',
-      ...Object.fromEntries(
-        settings(schema).map(({ name, zod }) => [name, zod]),
-      ),
-    };
+): Record<string, string> => ({
+  apiKey: API_KEY,
+  ...NAME_ARG[model],
+  ...(model === "snapshot" ? {} : Object.fromEntries(
+    settings(schema, model).map(({ name, zod }) => [name, zod]),
+  )),
+});
 
 const object = (fields: Record<string, string>) =>
   `z.object({\n${
@@ -803,31 +1079,37 @@ const resource = (name: string, description: string, zod: string) =>
 const GONE_FIELDS =
   "existed: z.boolean().nullish(), deletedAt: z.string().nullish()";
 
+/** The operation that reads one, and what one is called. */
+const READ: Record<Exclude<ModelName, "sandbox">, [string, string]> = {
+  snapshot: ["GET /snapshots/{id}", "A snapshot"],
+  image: ["GET /images/{id}", "An image. A failed one has its log in error"],
+  secret: ["GET /secrets/{name}", "A secret, without its value"],
+  volume: ["GET /volumes/{id}", "A volume"],
+  registry: ["GET /registries/{host}", "A registry, without its password"],
+};
+
 function resources(schema: DaytonaSchema, model: ModelName): string {
-  const snapshot = storedFields(
-    schema,
-    answer(schema, "GET /snapshots/{id}", "200"),
-  );
-  if (model === "snapshot") {
+  const fields = (name: string) =>
+    storedFields(schema, answer(schema, name, "200"));
+  if (model !== "sandbox") {
+    const [name, description] = READ[model];
     return resource(
       "state",
-      "A snapshot",
-      `z.looseObject({ ${snapshot}, ${GONE_FIELDS} })`,
+      description,
+      `z.looseObject({ ${fields(name)}, ${GONE_FIELDS}${
+        // Neither has a status in Daytona, but one that is gone has it here.
+        model === "secret" || model === "registry"
+          ? ", status: z.string().nullish()"
+          : ""} })`,
     );
   }
-  const port = storedFields(
-    schema,
-    answer(schema, "PUT /sandboxes/{sandbox_id}/ports/{port}", "200"),
-  );
+  const port = fields("PUT /sandboxes/{sandbox_id}/ports/{port}");
   return [
     resource(
       "state",
       "A sandbox",
       `z.looseObject({ ${
-        storedFields(
-          schema,
-          answer(schema, "GET /sandboxes/{sandbox_id}", "200"),
-        )
+        fields("GET /sandboxes/{sandbox_id}")
       }, ${GONE_FIELDS} })`,
     ),
     resource(
@@ -866,7 +1148,21 @@ function resources(schema: DaytonaSchema, model: ModelName): string {
     resource(
       "snapshot",
       "The last snapshot taken of the sandbox",
-      `z.looseObject({ ${snapshot}, sandbox: z.string() })`,
+      `z.looseObject({ ${
+        fields("GET /snapshots/{id}")
+      }, sandbox: z.string() })`,
+    ),
+    resource(
+      "image",
+      "The last image made of the sandbox",
+      `z.looseObject({ ${fields("GET /images/{id}")}, sandbox: z.string() })`,
+    ),
+    resource(
+      "secrets",
+      "The secrets attached to the sandbox by set_secrets, without the values",
+      `z.looseObject({ ${
+        fields("GET /sandboxes/{sandbox_id}/secrets")
+      }, sandbox: z.string(), sandboxId: z.string() })`,
     ),
   ].join("\n");
 }
@@ -892,12 +1188,41 @@ const INTRO: Record<ModelName, string> = {
  *
  * @module
  */`,
+  image: `/**
+ * Swamp extension model for images that Daytona sandboxes start from.
+ *
+ * An image comes from a registry, or is built from a Dockerfile. The
+ * \`capture_image\` method of the sandbox model makes one of a sandbox.
+ *
+ * @module
+ */`,
+  secret: `/**
+ * Swamp extension model for the secrets of a Daytona project.
+ *
+ * A sandbox sees a placeholder. Daytona puts the value in its place when a
+ * request leaves for one of the allowed hosts.
+ *
+ * @module
+ */`,
+  volume: `/**
+ * Swamp extension model for Daytona volumes, which outlive the sandboxes that
+ * mount them.
+ *
+ * @module
+ */`,
+  registry: `/**
+ * Swamp extension model for the logins that Daytona uses to pull images from
+ * private registries.
+ *
+ * @module
+ */`,
 };
 
 const IMPORTS: Record<ModelName, string> = {
   sandbox: `import { execInSandbox } from "./_lib/command.ts";
 import { downloadFile, uploadFile } from "./_lib/files.ts";
 import {
+  captureImage,
   closePort,
   createSandbox,
   deleteSandbox,
@@ -908,6 +1233,7 @@ import {
   restSandbox,
   setLabels,
   setLifecycle,
+  setSecrets,
   snapshotSandbox,
   startSandbox,
   syncSandbox,
@@ -919,6 +1245,35 @@ import {
   listAndStoreSnapshots,
   syncSnapshot,
 } from "./_lib/snapshot.ts";`,
+  image: `import {
+  createImage,
+  deleteImage,
+  getImage,
+  listAndStoreImages,
+  syncImage,
+} from "./_lib/image.ts";`,
+  secret: `import {
+  createSecret,
+  deleteSecret,
+  getSecret,
+  listAndStoreSecrets,
+  syncSecret,
+  updateSecret,
+} from "./_lib/secret.ts";`,
+  volume: `import {
+  createVolume,
+  deleteVolume,
+  getVolume,
+  listAndStoreVolumes,
+  syncVolume,
+} from "./_lib/volume.ts";`,
+  registry: `import {
+  deleteRegistry,
+  getRegistry,
+  listAndStoreRegistries,
+  setRegistry,
+  syncRegistry,
+} from "./_lib/registry.ts";`,
 };
 
 export function generateDaytonaModel(input: {
@@ -930,14 +1285,17 @@ export function generateDaytonaModel(input: {
   const { schema, model, version, upgradesBlock } = input;
   const list = (name: string, fields: string[]) =>
     `const ${name} = [${fields.map(str).join(", ")}];`;
-  const tables = model === "sandbox"
-    ? `/** Global arguments and inputs that are sent to Daytona. */\n${
-      [
-        list("CREATE_SETTINGS", settings(schema).map(({ name }) => name)),
-        list("SNAPSHOT_SETTINGS", restoreSettings(schema)),
-        list("LIFECYCLE_SETTINGS", Object.keys(body(schema, LIFECYCLE))),
-      ].join("\n")
-    }\n\n`
+  const lists = model === "sandbox"
+    ? [
+      list("CREATE_SETTINGS", settings(schema).map(({ name }) => name)),
+      list("SNAPSHOT_SETTINGS", restoreSettings(schema)),
+      list("LIFECYCLE_SETTINGS", Object.keys(body(schema, LIFECYCLE))),
+    ]
+    : model === "snapshot"
+    ? []
+    : [list("SETTINGS", settings(schema, model).map(({ name }) => name))];
+  const tables = lists.length
+    ? `/** What is sent to Daytona. */\n${lists.join("\n")}\n\n`
     : "";
   const table = methods(schema, model).map((method) => {
     const usesArgs = /\bargs\b/.test(method.call);

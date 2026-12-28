@@ -48,6 +48,10 @@ const load = async (model: ModelName) =>
 const MODELS = {
   sandbox: await load("sandbox"),
   snapshot: await load("snapshot"),
+  image: await load("image"),
+  secret: await load("secret"),
+  volume: await load("volume"),
+  registry: await load("registry"),
 };
 const { timing } = await import(`file://${dir}/_lib/daytona.ts`) as {
   timing: Record<string, number>;
@@ -688,3 +692,314 @@ scenario(
   },
   { create: { labels: { team: "a" } } },
 );
+
+// --- Images ---
+
+const ALPINE = {
+  name: "tools-1.0",
+  source: { type: "registry", ref: "alpine:3.20" },
+};
+
+scenario("an image is imported once and waited for", async (h) => {
+  const written = await h.run("image", "create", ALPINE);
+  assertEquals(written.map(({ name, data }) => [name, data.status]), [
+    ["tools-1.0", "pending"],
+    ["tools-1.0", "ready"],
+  ]);
+  const { id } = h.last;
+  await h.run("image", "create", ALPINE);
+  assertEquals(h.last.id, id, "the same again changes nothing");
+  assertEquals(h.fake.requests.find(({ method }) => method === "POST")!.body, {
+    name: ALPINE.name,
+    source: ALPINE.source,
+  });
+  const other = await failure(
+    h.run("image", "create", {
+      ...ALPINE,
+      source: { type: "registry", ref: "alpine:3.19" },
+    }),
+  );
+  assert(other.includes("cannot be changed"), other);
+  assertEquals(h.fake.images.get("tools-1.0")!.id, id, "it is still there");
+}, { create: false });
+
+scenario("a failed build shows its log and can be corrected", async (h) => {
+  const image = { name: "tools", dockerfile: "FROM alpine\nRUN exit 3\n" };
+  const message = await failure(h.run("image", "create", image));
+  assert(message.includes("error: exit code: 3"), message);
+  assert(message.length < 600, message);
+  assertEquals(h.last.status, "failed");
+  assert(String(h.last.error).length > 900, "the record has the whole log");
+  await h.run("image", "create", { name: "tools", dockerfile: "FROM alpine" });
+  assertEquals(h.last.status, "ready");
+}, { create: false });
+
+scenario("a directory is sent as a tar for the build", async (h) => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const long = `${"d".repeat(60)}/${"é".repeat(40)}.txt`;
+    await Deno.mkdir(`${dir}/${"d".repeat(60)}`);
+    await Deno.mkdir(`${dir}/node_modules`);
+    await Deno.writeTextFile(`${dir}/node_modules/big`, "no");
+    await Deno.writeTextFile(`${dir}/Dockerfile`, "FROM alpine");
+    await Deno.writeTextFile(`${dir}/${long}`, "content");
+    await Deno.chmod(`${dir}/Dockerfile`, 0o640);
+    await Deno.symlink("Dockerfile", `${dir}/link`);
+    const image = {
+      name: "app",
+      context: dir,
+      dockerfile: "Dockerfile",
+      exclude: ["node_modules"],
+    };
+    await h.run("image", "create", image);
+    const sent = h.fake.requests.find(({ file }) => file)!;
+    assertEquals(sent.body, { name: "app", dockerfile: "Dockerfile" });
+    // Read by a tar that is not this one.
+    const out = `${dir}-out`;
+    await Deno.mkdir(out);
+    await Deno.writeFile(`${out}/a.tar`, sent.file!);
+    const { success } = await new Deno.Command("tar", {
+      args: ["-xf", `${out}/a.tar`, "-C", out],
+    }).output();
+    assert(success);
+    assertEquals(await Deno.readTextFile(`${out}/${long}`), "content");
+    assertEquals(await Deno.readLink(`${out}/link`), "Dockerfile");
+    assertEquals((await Deno.stat(`${out}/Dockerfile`)).mode! & 0o777, 0o640);
+    assertEquals(
+      await Deno.stat(`${out}/node_modules`).catch(() => null),
+      null,
+    );
+    await Deno.remove(out, { recursive: true });
+    // The same files give the same tar, so Daytona sees that nothing changed.
+    await Deno.utime(`${dir}/Dockerfile`, 1, 1);
+    await h.run("image", "create", image);
+    assertEquals(h.fake.images.size, 1);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+  const missing = await failure(
+    h.run("image", "create", { name: "app", context: "/nowhere" }),
+  );
+  assert(missing.startsWith('Cannot pack "/nowhere"'), missing);
+}, { create: false });
+
+scenario("an image needs one source", async (h) => {
+  for (const extra of [{}, { ...ALPINE, dockerfile: "FROM alpine" }]) {
+    const message = await failure(
+      h.run("image", "create", { name: "x", ...extra }),
+    );
+    assert(message.includes("Set either source"), message);
+  }
+  assertEquals(h.fake.requests.length, 0);
+}, { create: false });
+
+scenario("images are read, listed and deleted", async (h) => {
+  h.fake.images.set("base", { id: "img_b", name: "base", platform: true });
+  for (const name of ["a", "b", "c"]) {
+    await h.run("image", "create", { ...ALPINE, name });
+  }
+  assertEquals((await h.run("image", "list")).length, 3);
+  const own = await failure(h.run("image", "delete", { name: "base" }));
+  assert(own.includes("an image of Daytona's"), own);
+  h.fake.faults.push({
+    match: /^DELETE \/images/,
+    status: 409,
+    code: "SANDBOX_TRANSITION_IN_PROGRESS",
+  });
+  await h.run("image", "delete", {}, { name: "a" });
+  assertEquals([h.last.status, h.last.existed], ["deleted", true]);
+  assert(h.written.at(-1)!.deleted);
+  await h.run("image", "sync", { name: "a" });
+  assertEquals(h.last.status, "not_found");
+}, { create: false });
+
+scenario("a sandbox is saved as an image", async (h) => {
+  h.fake.faults.push({ match: /^POST .*\/images$/, lose: true });
+  const [{ name, data }] = await h.run("sandbox", "capture_image", {}, {
+    imageName: "from.box",
+  });
+  assertEquals([name, data.name, data.status], [
+    "box.image",
+    "from.box",
+    "ready",
+  ]);
+  assertEquals(h.fake.calls(/^POST .*\/images$/).length, 1);
+  const taken = await failure(
+    h.run("sandbox", "capture_image", {}, { imageName: "from.box" }),
+  );
+  assert(taken.includes("already exists"), taken);
+});
+
+// --- Secrets ---
+
+const SECRET = {
+  name: "API_KEY",
+  value: "secret-value",
+  allowed_domains: ["example.com"],
+};
+
+scenario("a secret is created and updated, and never stored", async (h) => {
+  await h.run("secret", "create", { ...SECRET, description: "mine" });
+  const sent = h.fake.requests.at(-1)!;
+  assertEquals([sent.method, sent.headers.get("If-None-Match")], ["PUT", "*"]);
+  assertEquals(sent.body, {
+    allowed_domains: ["example.com"],
+    description: "mine",
+    value: "secret-value",
+  });
+  const taken = await failure(h.run("secret", "create", SECRET));
+  assert(taken.includes("Run update"), taken);
+  await h.run("secret", "update", {
+    name: "API_KEY",
+    allowed_domains: ["a.example.com"],
+  });
+  assertEquals(h.fake.requests.at(-1)!.body, {
+    allowed_domains: ["a.example.com"],
+  });
+  assertEquals([h.last.description, h.last.allowed_domains], [
+    "mine",
+    ["a.example.com"],
+  ]);
+  assert(!JSON.stringify(h.written).includes("secret-value"));
+  const missing = await failure(
+    h.run("secret", "update", { ...SECRET, name: "OTHER" }),
+  );
+  assert(missing.includes('Secret "OTHER" not found'), missing);
+}, { create: false });
+
+scenario("a secret whose answer is lost is made once", async (h) => {
+  h.fake.faults.push({ match: /^PUT \/secrets/, lose: true });
+  await h.run("secret", "create", SECRET);
+  assertEquals(h.last.name, "API_KEY");
+  assertEquals(h.fake.calls(/^PUT/).length, 1);
+}, { create: false });
+
+scenario("a secret says what it lacks, and errors hide it", async (h) => {
+  const pair = {
+    access_key_id: "AKIA0123456789ABCDEF",
+    secret_access_key: "pair-secret",
+  };
+  for (
+    const [globals, text] of [
+      [{ ...SECRET, value: undefined }, "Set value"],
+      [{ ...SECRET, allowed_domains: undefined }, "Set allowed_domains"],
+      [{ ...SECRET, aws: pair }, "not both"],
+      [{ ...SECRET, name: undefined }, "Set name"],
+    ] as [Doc, string][]
+  ) {
+    const message = await failure(h.run("secret", "create", globals));
+    assert(message.includes(text), message);
+  }
+  h.fake.faults.push({
+    match: /^PUT \/secrets/,
+    status: 400,
+    message: "bad secret-value",
+  }, { match: /^PUT \/secrets/, status: 400, message: "bad pair-secret" });
+  for (const globals of [{}, { value: undefined, aws: pair }]) {
+    const message = await failure(
+      h.run("secret", "create", { ...SECRET, ...globals }),
+    );
+    assert(message.includes("bad ***"), message);
+  }
+}, { create: false });
+
+scenario("a secret is deleted once its sandbox lets go", async (h) => {
+  await h.run("secret", "create", SECRET);
+  await h.run("secret", "list");
+  assertEquals(h.last.name, "API_KEY");
+  const held = {
+    match: /^DELETE \/secrets/,
+    status: 409,
+    code: "CONFLICT",
+    message: "secret is still referenced by 1 sandbox(es)",
+  };
+  h.fake.faults.push({ ...held });
+  const message = await failure(
+    h.run("secret", "delete", { name: "API_KEY" }, { waitSeconds: 0 }),
+  );
+  assert(message.includes("still referenced"), message);
+  h.fake.faults.push({ ...held, times: 3 });
+  await h.run("secret", "delete", { name: "API_KEY" });
+  assertEquals(h.last.status, "deleted");
+  await h.run("secret", "delete", { name: "API_KEY" });
+  assertEquals(h.last.status, "not_found");
+}, { create: false });
+
+scenario("set_secrets replaces the secrets of a sandbox", async (h) => {
+  await h.run("secret", "create", SECRET);
+  h.fake.faults.push({ match: /^PUT .*\/secrets$/, status: 412 });
+  const secrets = [{ name: "API_KEY", env: "KEY" }];
+  // Without the input it takes the definition's.
+  await h.run("sandbox", "set_secrets", { secrets });
+  assertEquals(h.written.at(-1)!.name, "box.secrets");
+  assertEquals([h.last.status, h.last.bindings], ["applied", secrets]);
+  await h.run("sandbox", "pause");
+  await h.run("sandbox", "set_secrets", {}, { secrets: [] });
+  assertEquals([h.last.status, h.last.secrets], ["pending", []]);
+  const unknown = await failure(
+    h.run("sandbox", "set_secrets", {}, { secrets: ["NOPE"] }),
+  );
+  assert(unknown.includes("unknown secret"), unknown);
+});
+
+// --- Volumes and registries ---
+
+scenario("a volume is created once, listed and deleted", async (h) => {
+  const volume = { name: "data", type: "bucket", bucket: { name: "mine" } };
+  const disk = await failure(h.run("volume", "create", { name: "data" }));
+  assert(disk.includes("Set type to bucket"), disk);
+  h.fake.faults.push({ match: /^POST \/volumes/, lose: true });
+  await h.run("volume", "create", volume);
+  assertEquals(h.fake.requests.findLast(({ body }) => body)!.body, volume);
+  assertEquals(h.fake.volumes.size, 1);
+  const taken = await failure(h.run("volume", "create", volume));
+  assert(taken.includes("already exists"), taken);
+  assertEquals((await h.run("volume", "list")).length, 1);
+  h.fake.faults.push({
+    match: /^DELETE \/volumes/,
+    status: 409,
+    code: "BUCKET_NOT_EMPTY",
+    message: "bucket is not empty",
+  });
+  const full = await failure(h.run("volume", "delete", volume));
+  assert(full.includes("Delete its files first"), full);
+  h.fake.faults.push({
+    match: /^DELETE \/volumes/,
+    status: 409,
+    code: "CONFLICT",
+  });
+  await h.run("volume", "delete", volume);
+  assertEquals([h.last.name, h.last.status], ["data", "deleted"]);
+  // Daytona still shows it, but it counts as gone.
+  await h.run("volume", "sync", volume);
+  assertEquals(h.last.status, "not_found");
+  assertEquals((await h.run("volume", "list")).length, 0);
+}, { create: false });
+
+scenario("a registry's login is set, replaced and deleted", async (h) => {
+  const registry = {
+    host: "registry.test:5000",
+    username: "me",
+    password: "secret-value",
+  };
+  const missing = await failure(
+    h.run("registry", "set", { ...registry, password: undefined }),
+  );
+  assert(missing.includes("Set password"), missing);
+  await h.run("registry", "set", registry);
+  assertEquals(h.fake.requests.at(-1)!.body, {
+    username: "me",
+    password: "secret-value",
+  });
+  await h.run("registry", "set", { ...registry, username: "you" });
+  await h.run("registry", "list");
+  assertEquals([h.written.at(-1)!.name, h.last.username], [
+    "registry.test_5000",
+    "you",
+  ]);
+  await h.run("registry", "delete", { host: registry.host });
+  assertEquals([h.last.host, h.last.status], [registry.host, "deleted"]);
+  await h.run("registry", "sync", { host: registry.host });
+  assertEquals(h.last.status, "not_found");
+  assert(!JSON.stringify(h.written).includes("secret-value"));
+}, { create: false });

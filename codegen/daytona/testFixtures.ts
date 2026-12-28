@@ -58,6 +58,13 @@ const schemas: Record<string, Schema> = {
     network_policy: maybe(ref("Network")),
     persistent: flag,
     secrets: { type: "array", items: ref("SecretRef") },
+    volumes: {
+      type: "array",
+      items: {
+        ...object({ volume: text(), mount_path: text() }),
+        required: ["volume", "mount_path"],
+      },
+    },
     user: text(),
     old: { type: "string", deprecated: true },
   }),
@@ -80,6 +87,79 @@ const schemas: Record<string, Schema> = {
     network_policy: maybe(ref("Network")),
   }),
   Snapshot: object({ id: text(), name: text(), status: text() }),
+  Image: object({ id: text(), name: text(), status: text(), error: text() }),
+  NewImage: object({
+    context_upload_id: text(),
+    cpu_arch: text(),
+    dockerfile: text(),
+    idle_expiry_seconds: number,
+    name: text(),
+    source: {
+      oneOf: [{ type: "null" }, {
+        oneOf: [
+          {
+            ...object({
+              type: { type: "string", enum: ["registry"] },
+              ref: text(),
+            }),
+            required: ["type", "ref"],
+          },
+          {
+            ...object({
+              type: { type: "string", enum: ["named"] },
+              name: text(),
+            }),
+            required: ["type", "name"],
+          },
+        ],
+      }],
+    },
+  }),
+  Secret: object({
+    name: text(),
+    kind: text(),
+    description: text(),
+    allowed_domains: list,
+  }),
+  NewSecret: object({
+    allowed_domains: list,
+    aws: {
+      ...object({
+        access_key_id: text(),
+        secret_access_key: text(),
+        session_token: text(),
+      }),
+      required: ["access_key_id", "secret_access_key"],
+    },
+    description: text(),
+    value: text(),
+  }),
+  Volume: object({ id: text(), name: text(), type: text(), status: text() }),
+  NewVolume: object({
+    name: text(),
+    type: maybe({ type: "string", enum: ["disk", "bucket"] }),
+    size_gib: number,
+    bucket: maybe(object({
+      name: text(),
+      region: text(),
+      credentials: maybe(
+        object({ access_key_secret: text(), secret_key_secret: text() }),
+      ),
+    })),
+  }),
+  Registry: object({ host: text(), username: text(), kind: text() }),
+  NewRegistry: object({
+    username: text(),
+    password: text(),
+    kind: { type: "string", enum: ["basic", "ecr_role"] },
+    description: text(),
+  }),
+  Attached: object({
+    secrets: list,
+    bindings: { type: "array", items: object({ name: text(), env: text() }) },
+    status: text(),
+    error: text(),
+  }),
   Port: object({ port: number, public: flag, url: text() }),
 };
 
@@ -87,11 +167,20 @@ const BODIES: Record<string, Schema> = {
   "POST /sandboxes": ref("New"),
   "POST /sandboxes/from-snapshot": ref("Restore"),
   "PATCH /sandboxes/{sandbox_id}/lifecycle-policy": ref("Lifecycle"),
+  "POST /images": ref("NewImage"),
+  "PUT /secrets/{name}": ref("NewSecret"),
+  "POST /volumes": ref("NewVolume"),
+  "PUT /registries/{host}": ref("NewRegistry"),
 };
 const ANSWERS: Record<string, Schema> = {
   "GET /sandboxes/{sandbox_id}": ref("Sandbox"),
   "GET /snapshots/{id}": ref("Snapshot"),
   "PUT /sandboxes/{sandbox_id}/ports/{port}": ref("Port"),
+  "GET /sandboxes/{sandbox_id}/secrets": ref("Attached"),
+  "GET /images/{id}": ref("Image"),
+  "GET /secrets/{name}": ref("Secret"),
+  "GET /volumes/{id}": ref("Volume"),
+  "GET /registries/{host}": ref("Registry"),
 };
 
 export const FIXTURE_SCHEMA: DaytonaSchema = {

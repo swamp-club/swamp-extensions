@@ -20,6 +20,7 @@ import {
   asRecord,
   BROKEN,
   call,
+  type DaytonaArgs,
   DaytonaError,
   type Doc,
   find,
@@ -31,6 +32,7 @@ import {
   nameOf,
   newName,
   notFound,
+  read,
   readById,
   reasonOf,
   recordName,
@@ -38,10 +40,14 @@ import {
   sandboxPath,
   searchAll,
   settle,
+  sleep,
   target,
+  timing,
   versionOf,
 } from "./daytona.ts";
-import { findSnapshot, readySnapshot } from "./snapshot.ts";
+import { IMAGE } from "./image.ts";
+import { checkFor, findOne, type Kind, makeOnce, readyOne } from "./records.ts";
+import { SNAPSHOT } from "./snapshot.ts";
 
 /** Copies the named fields that are set. */
 function pick(source: Doc, fields: string[]): Doc {
@@ -395,6 +401,25 @@ export async function setLabels(
   return await refreshed(context, name, doc);
 }
 
+/** Replaces something of a sandbox that has a version. */
+async function replace(
+  g: DaytonaArgs,
+  path: string,
+  body: Doc | null,
+): Promise<Doc> {
+  for (let attempt = 0;; attempt++) {
+    try {
+      const ifMatch = await versionOf(g, path);
+      return await call(g, { method: "PUT", path, ifMatch, body });
+    } catch (error) {
+      // Somebody else changed it in between, or it was this request and only
+      // its answer was lost. Setting it again is right for both.
+      const stale = error instanceof DaytonaError && error.status === 412;
+      if (!stale || attempt === 2) throw error;
+    }
+  }
+}
+
 /** Replaces the network rules of a sandbox with the definition's. */
 export async function updateNetwork(
   context: MethodContext,
@@ -409,23 +434,11 @@ export async function updateNetwork(
   }
   const policy = asRecord(g.network_policy) ?? {};
   const doc = await required(context, name);
-  const path = sandboxPath(doc, "/network-policy");
-  for (let attempt = 0;; attempt++) {
-    try {
-      await call(g, {
-        method: "PUT",
-        path,
-        ifMatch: await versionOf(g, path),
-        body: Object.keys(policy).length ? policy : null,
-      });
-      break;
-    } catch (error) {
-      // Somebody else changed the rules in between, or it was this request
-      // and only its answer was lost. Setting them again is right for both.
-      const stale = error instanceof DaytonaError && error.status === 412;
-      if (!stale || attempt === 2) throw error;
-    }
-  }
+  await replace(
+    g,
+    sandboxPath(doc, "/network-policy"),
+    Object.keys(policy).length ? policy : null,
+  );
   return await refreshed(context, name, doc);
 }
 
@@ -477,41 +490,99 @@ export async function closePort(
   return { dataHandles: [handle] };
 }
 
-/** Saves a sandbox as a snapshot. The sandbox goes on running. */
-export async function snapshotSandbox(
+/**
+ * Replaces the secrets that are attached to a sandbox, and waits until a
+ * running one has them. Any other gets them when it starts.
+ */
+export async function setSecrets(
   context: MethodContext,
-  args: { name?: string; snapshotName: string; waitSeconds: number },
+  args: { name?: string; secrets: unknown[]; waitSeconds: number },
 ): Promise<MethodResult> {
   const g = context.globalArgs;
   const name = target(context, args);
-  const snapshotName = newName(args.snapshotName, "snapshotName", "snapshot");
+  const giveUpAt = Date.now() + args.waitSeconds * 1000;
+  const doc = await required(context, name);
+  const path = sandboxPath(doc, "/secrets");
+  let now: Doc | null = await replace(g, path, { secrets: args.secrets });
+  while (now?.status === "pending") {
+    const live = await readById(g, String(doc.id));
+    if (!live) throw notFound(name);
+    if (live.status !== "running") break;
+    if (Date.now() > giveUpAt) {
+      throw new Error(
+        `Sandbox "${name}" has not taken the change of its secrets yet. ` +
+          "Daytona goes on with it",
+      );
+    }
+    await sleep(timing.pollMs);
+    now = await read(g, path);
+  }
+  if (!now) throw notFound(name);
+  const handle = await context.writeResource(
+    "secrets",
+    recordName(name, "secrets"),
+    { ...now, sandbox: name, sandboxId: doc.id },
+  );
+  if (now.status === "failed") {
+    throw new Error(
+      `Sandbox "${name}" could not take the secrets${reasonOf(now)}`,
+    );
+  }
+  return { dataHandles: [handle] };
+}
+
+/** Saves a running sandbox as something that others can start from. */
+async function save(
+  context: MethodContext,
+  kind: Kind,
+  newOne: string,
+  args: { name?: string; waitSeconds: number },
+): Promise<MethodResult> {
+  const g = context.globalArgs;
+  const name = target(context, args);
   const giveUpAt = Date.now() + args.waitSeconds * 1000;
   // The name is taken by the first of two requests, so a repeat would fail.
-  if (await findSnapshot(g, snapshotName)) {
-    throw new Error(`Snapshot "${snapshotName}" already exists`);
+  if (await findOne(kind, g, newOne)) {
+    throw new Error(`The ${kind.what} "${newOne}" already exists`);
   }
   const doc = await running(context, name, args.waitSeconds * 1000);
-  let id: string;
-  try {
-    id = String(
-      (await call(g, {
+  const { id } = await makeOnce(
+    () =>
+      call(g, {
         method: "POST",
-        path: sandboxPath(doc, "/snapshots"),
-        body: { name: snapshotName },
+        path: sandboxPath(doc, kind.path),
+        body: { name: newOne },
         noRepeat: true,
-      })).id,
-    );
-  } catch (error) {
-    if (!(error instanceof DaytonaError) || !error.outcomeUnknown) throw error;
-    const found = await findSnapshot(g, snapshotName).catch(() => null);
-    if (found?.sandbox_id !== doc.id) throw error;
-    id = String(found?.id);
-  }
-  const snapshot = await readySnapshot(g, id, giveUpAt);
+      }),
+    async () => {
+      const found = await findOne(kind, g, newOne);
+      // A snapshot says what it was taken of; an image does not.
+      return (found?.sandbox_id ?? doc.id) === doc.id ? found : null;
+    },
+  );
+  const made = await readyOne(kind, g, String(id), giveUpAt);
   const handle = await context.writeResource(
-    "snapshot",
-    recordName(name, "snapshot"),
-    { ...snapshot, sandbox: name },
+    kind.what,
+    recordName(name, kind.what),
+    { ...made, sandbox: name },
   );
   return { dataHandles: [handle] };
 }
+
+/** Saves a sandbox with its memory. The sandbox goes on running. */
+export const snapshotSandbox = (
+  context: MethodContext,
+  args: { name?: string; snapshotName: string; waitSeconds: number },
+) =>
+  save(
+    context,
+    SNAPSHOT,
+    newName(args.snapshotName, "snapshotName", "snapshot"),
+    args,
+  );
+
+/** Saves the files of a sandbox. The sandbox goes on running. */
+export const captureImage = (
+  context: MethodContext,
+  args: { name?: string; imageName: string; waitSeconds: number },
+) => save(context, IMAGE, checkFor(IMAGE, args.imageName, "imageName"), args);

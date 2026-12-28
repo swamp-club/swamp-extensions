@@ -57,7 +57,7 @@ export const timing = {
   extendCheckMs: 30_000,
   /** How long to look for a command whose start got no answer */
   lostStartMs: 10_000,
-  /** How long a snapshot may wait for sandboxes that are being deleted */
+  /** How long a delete may wait for sandboxes that are being deleted */
   busyMs: 2 * 60_000,
 };
 
@@ -179,6 +179,8 @@ export interface ApiRequest {
   body?: Doc | null;
   /** A file to send as a form, which is how Daytona takes one */
   file?: Uint8Array;
+  /** Fields of that form, for a build. The file is its context then */
+  form?: Doc;
   /** Values to remove from error messages, besides the key */
   secrets?: string[];
   /** Repeating this one could do something twice */
@@ -186,6 +188,8 @@ export interface ApiRequest {
   timeoutMs?: number;
   /** Change only the version that was read: the ETag of that answer */
   ifMatch?: string;
+  /** Refuse to change something that exists */
+  createOnly?: boolean;
   /** Gives the request up */
   signal?: AbortSignal;
 }
@@ -263,11 +267,16 @@ async function send<T>(
     "User-Agent": USER_AGENT,
     "Authorization": `Bearer ${token}`,
     ...(request.ifMatch ? { "If-Match": request.ifMatch } : {}),
+    ...(request.createOnly ? { "If-None-Match": "*" } : {}),
   };
   let body: BodyInit | undefined;
   if (request.file) {
     body = new FormData();
-    body.append("file", new Blob([request.file as BlobPart]), "file");
+    for (const [name, value] of Object.entries(request.form ?? {})) {
+      body.append(name, String(value));
+    }
+    const part = request.form ? "context" : "file";
+    body.append(part, new Blob([request.file as BlobPart]), part);
   } else if (request.body !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(request.body);
