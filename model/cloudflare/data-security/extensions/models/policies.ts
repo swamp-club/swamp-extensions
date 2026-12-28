@@ -130,7 +130,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Policies. Registered at `@swamp/cloudflare/data-security/policies`. */
 export const model = {
   type: "@swamp/cloudflare/data-security/policies",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.09.29.1",
@@ -159,6 +159,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -300,7 +305,7 @@ export const model = {
           apiToken: g.apiToken,
           apiKey: g.apiKey,
           email: g.email,
-        });
+        }, { "pageSize": null });
         const matches = items.filter((item) => {
           for (const [key, val] of filters) {
             if (String((item as Record<string, unknown>)[key]) !== val) {

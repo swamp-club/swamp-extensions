@@ -1,4 +1,9 @@
-import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { generateCloudflareLibFile } from "./libGenerator.ts";
 import { findBareSpecifiers } from "../shared/importSpecifiers.ts";
 
@@ -29,6 +34,24 @@ interface CloudflareLib {
     id: string,
     auth?: AuthOverrides,
   ) => Promise<{ existed: boolean }>;
+  listAll: (
+    endpoint: string,
+    style: "page" | "cursor" | "offset" | "none",
+    queryParams?: Record<string, string>,
+    auth?: AuthOverrides,
+    options?: {
+      itemsPath?: string[];
+      pageSize?: { param: string; size: number } | null;
+      cursorParam?: string;
+      nextPath?: string[];
+    },
+  ) => Promise<Record<string, unknown>[]>;
+  matchListed: (
+    items: Record<string, unknown>[],
+    filters: [string, string][],
+    fields: Record<string, string>,
+    unlisted: string[],
+  ) => { applied: [string, string][]; matches: Record<string, unknown>[] };
 }
 
 async function importFreshLib(): Promise<
@@ -781,4 +804,289 @@ Deno.test(
 
 Deno.test("generateCloudflareLibFile - imports only explicit or relative specifiers", () => {
   assertEquals(findBareSpecifiers(generateCloudflareLibFile()), []);
+});
+
+// ---------------------------------------------------------------------------
+// listAll: where the items are, and every way a list is paged
+// ---------------------------------------------------------------------------
+
+type ListArgs = Parameters<CloudflareLib["listAll"]>;
+
+/** Runs listAll on "/things"; `respond` answers each request by its query. */
+async function runList(
+  style: ListArgs[1],
+  options: ListArgs[4],
+  respond: (query: URLSearchParams, request: number) => unknown,
+): Promise<{ items: Record<string, unknown>[]; queries: string[] }> {
+  const restore = withTestToken();
+  const { mod, cleanup } = await importFreshLib();
+  const originalFetch = globalThis.fetch;
+  const queries: string[] = [];
+  globalThis.fetch = ((input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith("/tokens/verify")) {
+      return Promise.resolve(okTokenVerify());
+    }
+    if (queries.length >= 20) throw new Error("listAll does not stop");
+    queries.push(url.searchParams.toString());
+    const answer = respond(url.searchParams, queries.length);
+    return Promise.resolve(
+      answer instanceof Response ? answer : Response.json(answer),
+    );
+  }) as typeof fetch;
+  try {
+    const items = await mod.listAll(
+      "/things",
+      style,
+      undefined,
+      undefined,
+      options,
+    );
+    return { items, queries };
+  } finally {
+    globalThis.fetch = originalFetch;
+    await cleanup();
+    restore();
+  }
+}
+
+const numbered = (from: number, count: number) =>
+  Array.from({ length: count }, (_, i) => ({ id: String(from + i) }));
+
+Deno.test("listAll: reads the items from every documented location", async () => {
+  const items = numbered(1, 2);
+  const cases: [string[] | undefined, unknown][] = [
+    [undefined, { success: true, result: items }],
+    [["result", "buckets"], { success: true, result: { buckets: items } }],
+    [["items"], { items, next: null }],
+    [[], items],
+    // The spec promised a nested list, the API returns a plain one.
+    [["result", "buckets"], { success: true, result: items }],
+  ];
+  for (const [itemsPath, body] of cases) {
+    const { items: got } = await runList("none", { itemsPath }, () => body);
+    assertEquals(got, items);
+  }
+});
+
+Deno.test("listAll: a null list is empty, a missing one is an error", async () => {
+  const itemsPath = ["result", "buckets"];
+  for (
+    const body of [
+      { success: true, result: null },
+      { success: true, result: { buckets: null } },
+      { success: true, result: { buckets: [] } },
+    ]
+  ) {
+    const { items } = await runList("none", { itemsPath }, () => body);
+    assertEquals(items, []);
+  }
+  for (
+    const body of [
+      { success: true },
+      { success: true, result: {} },
+      { success: true, result: { buckets: { a: 1 } } },
+    ]
+  ) {
+    await assertRejects(
+      () => runList("none", { itemsPath }, () => body),
+      Error,
+      "returned no list in result.buckets: GET /things",
+    );
+  }
+  await assertRejects(
+    () => runList("page", undefined, () => ({ result: { rules: [] } })),
+    Error,
+    "returned no list in result: GET /things",
+  );
+});
+
+Deno.test("listAll: page lists end by total_pages, total_count or a short page", async () => {
+  const pageOf = (q: URLSearchParams, total: number, size: number) => {
+    const from = (Number(q.get("page")) - 1) * size;
+    return numbered(from + 1, Math.max(0, Math.min(size, total - from)));
+  };
+  const byPages = await runList("page", undefined, (q) => ({
+    result: pageOf(q, 250, 100),
+    result_info: { total_pages: 3 },
+  }));
+  assertEquals(byPages.items.length, 250);
+  assertEquals(byPages.queries[2], "per_page=100&page=3");
+  assertEquals(byPages.queries.length, 3);
+
+  // The server returns fewer than asked for, so only the count can tell.
+  const byCount = await runList("page", undefined, (q) => ({
+    result: pageOf(q, 120, 50),
+    result_info: { total_count: 120 },
+  }));
+  assertEquals(byCount.items.length, 120);
+  assertEquals(byCount.queries.length, 3);
+
+  const byShortPage = await runList(
+    "page",
+    { pageSize: { param: "perPage", size: 50 } },
+    (q) => ({ result: pageOf(q, 70, 50) }),
+  );
+  assertEquals(byShortPage.items.length, 70);
+  assertEquals(byShortPage.queries, ["perPage=50&page=1", "perPage=50&page=2"]);
+});
+
+Deno.test("listAll: an error past a full last page ends the list, any other is thrown", async () => {
+  const failOn2 = (status: number, result_info?: unknown) =>
+    runList(
+      "page",
+      undefined,
+      (_q, n) =>
+        n === 1
+          ? { result: numbered(1, 100), result_info }
+          : new Response(JSON.stringify({ success: false }), { status }),
+    );
+
+  // Nothing said whether page 2 exists, and the API says it does not.
+  for (const status of [400, 404, 416, 422]) {
+    assertEquals((await failOn2(status)).items.length, 100, String(status));
+  }
+  // Not about the page, or a page the API itself announced.
+  await assertRejects(() => failOn2(403), Error, "returned 403");
+  await assertRejects(() => failOn2(500), Error, "returned 500");
+  await assertRejects(
+    () => failOn2(400, { total_pages: 2 }),
+    Error,
+    "returned 400",
+  );
+  await assertRejects(
+    () => failOn2(400, { total_count: 150 }),
+    Error,
+    "returned 400",
+  );
+});
+
+Deno.test("listAll: follows the next token wherever it is returned", async () => {
+  const cases: [
+    ListArgs[4],
+    (next: string | null) => unknown,
+    string,
+  ][] = [
+    [undefined, (cursor) => ({ result_info: { cursor } }), "cursor"],
+    [
+      { nextPath: ["result_info", "next_cursor"] },
+      (next_cursor) => ({ result_info: { next_cursor } }),
+      "cursor",
+    ],
+    [
+      {
+        cursorParam: "page_token",
+        nextPath: ["result_info", "next_page_token"],
+      },
+      (next_page_token) => ({ result_info: { next_page_token } }),
+      "page_token",
+    ],
+    [{ nextPath: ["next"] }, (next) => ({ next }), "cursor"],
+  ];
+  for (const [options, info, param] of cases) {
+    const { items, queries } = await runList("cursor", options, (_q, n) => ({
+      result: numbered(n, 1),
+      ...info(n < 3 ? `t${n}` : null) as Record<string, unknown>,
+    }));
+    assertEquals(items, numbered(1, 3));
+    assertEquals(queries, [
+      "per_page=100",
+      `per_page=100&${param}=t1`,
+      `per_page=100&${param}=t2`,
+    ]);
+  }
+});
+
+Deno.test("listAll: offset lists advance by the items read", async () => {
+  const { items, queries } = await runList(
+    "offset",
+    { pageSize: { param: "limit", size: 50 } },
+    (q) => ({
+      result: numbered(
+        Number(q.get("offset")) + 1,
+        q.get("offset") === "0" ? 50 : 10,
+      ),
+    }),
+  );
+  assertEquals(items.length, 60);
+  assertEquals(queries, ["limit=50&offset=0", "limit=50&offset=50"]);
+});
+
+Deno.test("listAll: stops when the server ignores the paging parameters", async () => {
+  for (const style of ["page", "cursor", "offset"] as const) {
+    const { items, queries } = await runList(style, undefined, () => ({
+      result: numbered(1, 100),
+      result_info: { cursor: "same", total_count: 500 },
+    }));
+    assertEquals(items.length, 100, style);
+    assertEquals(queries.length, 2, style);
+  }
+});
+
+Deno.test("matchListed: renamed fields, and fields the list leaves out", async () => {
+  const { mod, cleanup } = await importFreshLib();
+  try {
+    const items = [
+      { name: "a", storage_class: "Standard" },
+      { name: "b", storage_class: "Standard", note: "x" },
+    ];
+    const fields = { storageClass: "storage_class" };
+
+    // A renamed field is compared under the name the list uses.
+    assertEquals(
+      mod.matchListed(
+        items,
+        [["name", "a"], ["storageClass", "Standard"]],
+        fields,
+        [],
+      ).matches,
+      [items[0]],
+    );
+    assertEquals(
+      mod.matchListed(items, [["storageClass", "Other"]], fields, []).matches,
+      [],
+    );
+
+    // The API may still return the argument's own name.
+    assertEquals(
+      mod.matchListed(
+        [{ storageClass: "Standard" }],
+        [["storageClass", "Standard"]],
+        fields,
+        [],
+      ).matches.length,
+      1,
+    );
+
+    // No item has `hint`: it is dropped, and not reported as applied.
+    assertEquals(
+      mod.matchListed(items, [["name", "a"], ["hint", "z"]], {}, ["hint"]),
+      { applied: [["name", "a"]], matches: [items[0]] },
+    );
+
+    // `note` is compared with the item that has it. The other item is not
+    // matched on nothing at all.
+    assertEquals(
+      mod.matchListed(items, [["note", "x"]], {}, ["note"]).matches,
+      [items[1]],
+    );
+    assertEquals(
+      mod.matchListed(items, [["name", "b"], ["note", "y"]], {}, ["note"])
+        .matches,
+      [],
+    );
+
+    // Nothing left to compare is an error, unless the list is empty.
+    assertThrows(
+      () => mod.matchListed(items, [["hint", "z"]], {}, ["hint"]),
+      Error,
+      "Cannot look up by hint",
+    );
+    assertEquals(mod.matchListed([], [["hint", "z"]], {}, ["hint"]), {
+      applied: [["hint", "z"]],
+      matches: [],
+    });
+  } finally {
+    await cleanup();
+  }
 });

@@ -121,7 +121,14 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Deals. Registered at `@swamp/cloudflare/pay-per-use/deals`. */
 export const model = {
   type: "@swamp/cloudflare/pay-per-use/deals",
-  version: "2026.12.05.1",
+  version: "2026.12.28.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -223,7 +230,7 @@ export const model = {
           apiToken: g.apiToken,
           apiKey: g.apiKey,
           email: g.email,
-        });
+        }, { "itemsPath": ["result", "deals"] });
         const matches = items.filter((item) => {
           for (const [key, val] of filters) {
             if (String((item as Record<string, unknown>)[key]) !== val) {

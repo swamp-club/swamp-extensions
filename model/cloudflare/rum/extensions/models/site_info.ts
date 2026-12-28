@@ -31,6 +31,7 @@ import { z } from "npm:zod@4.6.7";
 import {
   create,
   listAll,
+  matchListed,
   read,
   remove,
   storeDeleted,
@@ -108,7 +109,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Site Info. Registered at `@swamp/cloudflare/rum/site-info`. */
 export const model = {
   type: "@swamp/cloudflare/rum/site-info",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -157,6 +158,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -268,14 +274,12 @@ export const model = {
           apiKey: g.apiKey,
           email: g.email,
         });
-        const matches = items.filter((item) => {
-          for (const [key, val] of filters) {
-            if (String((item as Record<string, unknown>)[key]) !== val) {
-              return false;
-            }
-          }
-          return true;
-        });
+        const { applied, matches } = matchListed(items, filters, {}, [
+          "enabled",
+          "host",
+          "lite",
+          "zone_tag",
+        ]);
         const resultName = `lookup-${
           (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
             /\.\./g,
@@ -287,17 +291,17 @@ export const model = {
             const missHandle = await context.writeResource(
               "lookupResult",
               resultName,
-              { found: false, filters: Object.fromEntries(filters) },
+              { found: false, filters: Object.fromEntries(applied) },
             );
             return { dataHandles: [missHandle] };
           }
-          const filterDesc = filters.map(([k, v]) =>
+          const filterDesc = applied.map(([k, v]) =>
             `${k}=${JSON.stringify(v)}`
           ).join(", ");
           throw new Error(`No site info found matching filters: ${filterDesc}`);
         }
         if (matches.length > 1) {
-          const filterDesc = filters.map(([k, v]) =>
+          const filterDesc = applied.map(([k, v]) =>
             `${k}=${JSON.stringify(v)}`
           ).join(", ");
           throw new Error(
@@ -320,7 +324,7 @@ export const model = {
           resultName,
           {
             found: true,
-            filters: Object.fromEntries(filters),
+            filters: Object.fromEntries(applied),
             id: result.id?.toString(),
           },
         );

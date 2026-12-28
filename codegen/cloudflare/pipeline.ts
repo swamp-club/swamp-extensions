@@ -194,6 +194,25 @@ export interface CloudflareProperty {
 
 export type CloudflareScope = "account" | "zone" | "both";
 
+/** How a list operation is paged (see detectList). */
+export type CloudflarePaginationStyle = "page" | "cursor" | "offset" | "none";
+
+/**
+ * Where a list operation differs from what the generated `listAll` assumes.
+ * Only the differences are set, and they are emitted into the lookup call as
+ * they are, so the names must match `ListOptions` in libGenerator.ts.
+ */
+export interface CloudflareListOptions {
+  /** Keys leading to the item array, [] for the body itself (default: result) */
+  itemsPath?: string[];
+  /** Page-size query parameter (default: per_page=100), null when there is none */
+  pageSize?: { param: string; size: number } | null;
+  /** Query parameter that takes the next token (default: cursor) */
+  cursorParam?: string;
+  /** Keys leading to the next token (default: result_info.cursor) */
+  nextPath?: string[];
+}
+
 export interface CloudflareResource {
   /** Path segment after scope prefix, e.g., "dns_records", "d1/database" */
   resourcePath: string;
@@ -255,7 +274,16 @@ export interface CloudflareResource {
   /** Properties only valid at create time (not in update body) */
   createOnlyProperties: Set<string>;
   /** Pagination style detected from GET list endpoint */
-  paginationStyle: "page" | "cursor" | "none";
+  paginationStyle: CloudflarePaginationStyle;
+  /** What the list does differently from the listAll defaults, if anything */
+  listOptions?: CloudflareListOptions;
+  /**
+   * Field names the list's items have, unset when the spec does not say. A
+   * lookup cannot count on filtering by any other field.
+   */
+  listItemFields?: Set<string>;
+  /** This resource's LOOKUP_FIELD_MAP entry */
+  lookupFieldMap?: Record<string, string | null>;
   /** Suffix appended to the base endpoint for list operations (e.g. "/list" when the API uses a separate list sub-endpoint) */
   listEndpointSuffix: string;
 }
@@ -438,6 +466,14 @@ export async function generateCloudflareModels(options: {
       }; update the list`,
     );
   }
+  const staleLookup = staleLookupFields(resources);
+  if (staleLookup.length > 0) {
+    throw new Error(
+      `LOOKUP_FIELD_MAP entries not in the spec: ${
+        staleLookup.join(", ")
+      }; update the map`,
+    );
+  }
   console.log(
     `Parsed ${resources.length} resources, skipped ${skipped.length}`,
   );
@@ -583,6 +619,17 @@ export async function generateCloudflareModels(options: {
       filePath: "extensions/models/_lib/cloudflare.ts",
       sourceCode: libCode,
     };
+
+    // The lib ships inside the package, so a change to it alone must bump the
+    // manifest too, or the package is never published with it.
+    try {
+      const existingLib = await Deno.readTextFile(
+        `${serviceOutputDir}/${libFile.filePath}`,
+      );
+      if (existingLib !== await formatFile(libCode, ".ts")) hasChanges = true;
+    } catch {
+      hasChanges = true;
+    }
 
     // Check if README/LICENSE changed (compare with disk)
     const firstSlug = svcResources[0]?.modelSlug ?? serviceName;
@@ -954,6 +1001,7 @@ interface OApiParameter {
   name: string;
   in?: string;
   required?: boolean;
+  schema?: OApiSchema;
 }
 
 interface OApiOperation {
@@ -1304,12 +1352,14 @@ function buildResource(
 
   // Detect pagination style and list endpoint. Some Cloudflare APIs route
   // listing through a /list sub-endpoint instead of GET on the base path.
-  let paginationStyle = detectPagination(baseMethods.get);
+  let listOp = baseMethods.get;
   let listEndpointSuffix = "";
-  if (!baseMethods.get && paths[basePath + "/list"]?.get) {
+  if (!listOp && paths[basePath + "/list"]?.get) {
     listEndpointSuffix = "/list";
-    paginationStyle = detectPagination(paths[basePath + "/list"].get);
+    listOp = paths[basePath + "/list"].get;
   }
+  const list = detectList(listOp, spec);
+  const lookupFieldMap = LOOKUP_FIELD_MAP[`${service}/${modelSlug}`];
 
   // Build display name
   const displayName = lastSegment
@@ -1345,7 +1395,10 @@ function buildResource(
     namingField,
     syntheticName,
     createOnlyProperties,
-    paginationStyle,
+    paginationStyle: list.style,
+    ...(list.options ? { listOptions: list.options } : {}),
+    ...(list.itemFields ? { listItemFields: list.itemFields } : {}),
+    ...(lookupFieldMap ? { lookupFieldMap } : {}),
     listEndpointSuffix,
   };
 }
@@ -1361,16 +1414,244 @@ function resolveNamingField(
   return { field: "name", synthetic: true };
 }
 
-function detectPagination(
-  getOp: OApiOperation | undefined,
-): "page" | "cursor" | "none" {
-  if (!getOp?.parameters) return "none";
-  const queryParams = (getOp.parameters ?? [])
-    .filter((p) => !p.in || p.in === "query")
-    .map((p) => p.name);
-  if (queryParams.includes("cursor")) return "cursor";
-  if (queryParams.includes("page")) return "page";
-  return "none";
+/** Page-size query parameters, in order of preference. */
+const PAGE_SIZE_PARAMS = [
+  "per_page",
+  "perPage",
+  "page_size",
+  "pageSize",
+  "limit",
+];
+
+/** Items asked for per page, unless the spec documents a lower maximum. */
+const PAGE_SIZE = 100;
+
+/** Query parameters that take the next token of a cursor-paged list. */
+const CURSOR_PARAMS = ["cursor", "page_token"];
+
+/** Where a cursor-paged list can return its next token. */
+const NEXT_TOKEN_PATHS = [
+  ["result_info", "cursor"],
+  ["result_info", "next_cursor"],
+  ["result_info", "next_page_token"],
+  ["next"],
+];
+
+/**
+ * Work out from the spec how a list operation is paged, where its response
+ * holds the items, and which fields the items have.
+ */
+function detectList(
+  op: OApiOperation | undefined,
+  spec: OApiSpec,
+): {
+  style: CloudflarePaginationStyle;
+  options?: CloudflareListOptions;
+  itemFields?: Set<string>;
+} {
+  if (!op) return { style: "none" };
+  const params = new Map(
+    (op.parameters ?? [])
+      .filter((p) => !p.in || p.in === "query")
+      .map((p) => [p.name, p]),
+  );
+  const body = (op.responses?.["200"] ?? op.responses?.["201"])
+    ?.content?.["application/json"]?.schema;
+  const options: CloudflareListOptions = {};
+
+  const { itemsPath, items } = locateItems(body, spec);
+  if (itemsPath.join(".") !== "result") options.itemsPath = itemsPath;
+  const itemFields = new Set(
+    items.flatMap((s) => Object.keys(propertySchemas(s.items, spec))),
+  );
+
+  const cursorParam = CURSOR_PARAMS.find((name) => params.has(name));
+  const nextPath = NEXT_TOKEN_PATHS.find((p) => hasPath(body, p, spec));
+  // Page numbers are preferred where the response counts the pages: dns
+  // records also take a cursor, but only return one after an empty `cursor`
+  // is sent. They also serve lists that document no next token to follow.
+  const usePage = params.has("page") &&
+    (!cursorParam || !nextPath ||
+      hasPath(body, ["result_info", "total_pages"], spec));
+
+  let style: CloudflarePaginationStyle = "none";
+  if (usePage) {
+    style = "page";
+  } else if (cursorParam) {
+    style = "cursor";
+    if (cursorParam !== "cursor") options.cursorParam = cursorParam;
+    if (nextPath && nextPath !== NEXT_TOKEN_PATHS[0]) {
+      options.nextPath = nextPath;
+    }
+  } else if (params.has("offset") && params.has("limit")) {
+    style = "offset";
+  }
+
+  if (style !== "none") {
+    const param = PAGE_SIZE_PARAMS.find((name) => params.has(name));
+    if (!param) {
+      options.pageSize = null;
+    } else {
+      const maximum = params.get(param)?.schema?.maximum;
+      const size = Math.min(PAGE_SIZE, maximum ?? PAGE_SIZE);
+      if (param !== "per_page" || size !== PAGE_SIZE) {
+        options.pageSize = { param, size };
+      }
+    }
+  }
+
+  return {
+    style,
+    ...(Object.keys(options).length > 0 ? { options } : {}),
+    ...(itemFields.size > 0 ? { itemFields } : {}),
+  };
+}
+
+/**
+ * Find the item array in a list response: `result`, or the only array in it
+ * (r2 `result.buckets`), or the only array beside the envelope fields (cni
+ * `items`), or the body itself. When none or several fit, `result` is kept and
+ * the generated listAll reports it if the API returns something else.
+ */
+function locateItems(
+  body: OApiSchema | undefined,
+  spec: OApiSpec,
+): { itemsPath: string[]; items: OApiSchema[] } {
+  const onlyArray = (
+    props: Record<string, OApiSchema[]>,
+  ): [string, OApiSchema[]] | undefined => {
+    const found = Object.entries(props)
+      .map(([k, v]): [string, OApiSchema[]] => [
+        k,
+        v.flatMap((s) => arraySchemas(s, spec)),
+      ])
+      .filter(([, arrays]) => arrays.length > 0);
+    return found.length === 1 ? found[0] : undefined;
+  };
+
+  const top = propertySchemas(body, spec);
+  const results = top.result ?? [];
+  const direct = results.flatMap((s) => arraySchemas(s, spec));
+  if (direct.length > 0) return { itemsPath: ["result"], items: direct };
+
+  const nestedProps: Record<string, OApiSchema[]> = {};
+  for (const s of results) {
+    for (const [k, v] of Object.entries(propertySchemas(s, spec))) {
+      (nestedProps[k] ??= []).push(...v);
+    }
+  }
+  const nested = onlyArray(nestedProps);
+  if (nested) return { itemsPath: ["result", nested[0]], items: nested[1] };
+
+  const { errors: _e, messages: _m, result: _r, result_info: _i, ...rest } =
+    top;
+  const beside = onlyArray(rest);
+  if (beside) return { itemsPath: [beside[0]], items: beside[1] };
+
+  const whole = arraySchemas(body, spec);
+  if (whole.length > 0) return { itemsPath: [], items: whole };
+  return { itemsPath: ["result"], items: [] };
+}
+
+/** Deepest allOf/anyOf/oneOf nesting searched; only a cycle goes further. */
+const MAX_COMPOSITION_DEPTH = 8;
+
+/** A schema and every schema it is composed of. */
+function composedSchemas(
+  schema: OApiSchema | undefined,
+  spec: OApiSpec,
+  depth = 0,
+): OApiSchema[] {
+  if (!schema || typeof schema !== "object" || depth > MAX_COMPOSITION_DEPTH) {
+    return [];
+  }
+  const own = schema.$ref ? resolveSchema(schema, spec) : schema;
+  return [
+    own,
+    ...[own.allOf, own.anyOf, own.oneOf].flatMap((members) =>
+      (members ?? []).flatMap((m) => composedSchemas(m, spec, depth + 1))
+    ),
+  ];
+}
+
+/** Every definition of each property a schema has in any of its branches. */
+function propertySchemas(
+  schema: OApiSchema | undefined,
+  spec: OApiSpec,
+): Record<string, OApiSchema[]> {
+  const result: Record<string, OApiSchema[]> = {};
+  for (const s of composedSchemas(schema, spec)) {
+    for (const [name, prop] of Object.entries(s.properties ?? {})) {
+      (result[name] ??= []).push(prop);
+    }
+  }
+  return result;
+}
+
+/** The array branches of a schema. */
+function arraySchemas(
+  schema: OApiSchema | undefined,
+  spec: OApiSpec,
+): OApiSchema[] {
+  return composedSchemas(schema, spec).filter((s) =>
+    s.type === "array" || !!s.items
+  );
+}
+
+/** Whether a schema documents a value at a path of property names. */
+function hasPath(
+  schema: OApiSchema | undefined,
+  path: string[],
+  spec: OApiSpec,
+): boolean {
+  let level = schema ? [schema] : [];
+  for (const key of path) {
+    level = level.flatMap((s) => propertySchemas(s, spec)[key] ?? []);
+  }
+  return level.length > 0;
+}
+
+/**
+ * Lookup arguments the list returns under another name, by
+ * `<service>/<modelSlug>`, or null for one that must not be a filter at all.
+ */
+export const LOOKUP_FIELD_MAP: Record<string, Record<string, string | null>> = {
+  "r2/buckets": {
+    storageClass: "storage_class",
+    // Best effort, and ignored when a bucket name is created again, so the
+    // bucket's location can differ from the hint it was created with.
+    locationHint: null,
+  },
+  "workers/namespaces": { name: "namespace_name" },
+  "workers/automations": {
+    afterInactivitySeconds: "inactivitySeconds",
+    policyId: "ansPolicyId",
+  },
+  "cache/origin-cloud-regions": { ip: "origin-ip" },
+};
+
+/**
+ * LOOKUP_FIELD_MAP entries that no longer fit the parsed spec, as
+ * `<service>/<modelSlug>.<field>`: the model or its argument is gone, or the
+ * list no longer has the field it maps to. Like staleNotSecretFields, a spec
+ * without the service is not checked.
+ */
+export function staleLookupFields(resources: CloudflareResource[]): string[] {
+  const services = new Set(resources.map((r) => r.service));
+  const stale: string[] = [];
+  for (const [key, fields] of Object.entries(LOOKUP_FIELD_MAP)) {
+    if (!services.has(key.split("/")[0])) continue;
+    const resource = resources.find((r) =>
+      `${r.service}/${r.modelSlug}` === key
+    );
+    for (const [arg, field] of Object.entries(fields)) {
+      const known = resource &&
+        (arg in resource.createProperties || arg in resource.updateProperties);
+      const listed = field === null || resource?.listItemFields?.has(field);
+      if (!known || !listed) stale.push(`${key}.${arg}`);
+    }
+  }
+  return stale;
 }
 
 // --- Schema extraction ---

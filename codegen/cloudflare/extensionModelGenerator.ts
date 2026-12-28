@@ -58,6 +58,9 @@ export function generateCloudflareExtensionModel(
   const helperImports: string[] = ["create", "listAll", "read", "tryRead"];
   if (resource.handlers.delete) helperImports.push("remove", "storeDeleted");
   if (resource.handlers.update) helperImports.push("update");
+  const filterFields = lookupFilterFields(resource);
+  const matching = lookupMatching(resource, filterFields);
+  if (matching) helperImports.push("matchListed");
   lines.push(
     `import { ${helperImports.join(", ")} } from "./_lib/cloudflare.ts";`,
   );
@@ -302,16 +305,6 @@ export function generateCloudflareExtensionModel(
   lines.push(`    },`);
 
   // --- lookup method ---
-  const skipFields = new Set(["account_id", "zone_id"]);
-  if (injectApiToken) skipFields.add("apiToken");
-  if (injectKeyPair) {
-    skipFields.add("apiKey");
-    skipFields.add("email");
-  }
-  if (resource.syntheticName && !allPropNames.has(resource.namingField)) {
-    skipFields.add("name");
-  }
-  const filterFields = collectFilterableFields(resource, skipFields);
   lines.push(`    lookup: {`);
   lines.push(
     `      description: "Look up an existing ${singular} by matching global argument values and import it into state",`,
@@ -348,19 +341,35 @@ export function generateCloudflareExtensionModel(
     );
   }
   const listTarget = resource.listEndpointSuffix ? "listEndpoint" : "endpoint";
-  lines.push(
-    `        const items = await listAll(${listTarget}, "${resource.paginationStyle}"${
-      authSuffix ? `, undefined${authSuffix}` : ""
-    });`,
-  );
-  lines.push(`        const matches = items.filter(item => {`);
-  lines.push(`          for (const [key, val] of filters) {`);
-  lines.push(
-    `            if (String((item as Record<string, unknown>)[key]) !== val) return false;`,
-  );
-  lines.push(`          }`);
-  lines.push(`          return true;`);
-  lines.push(`        });`);
+  const listArgs = [listTarget, JSON.stringify(resource.paginationStyle)];
+  if (resource.listOptions) {
+    listArgs.push(
+      `undefined${authSuffix || ", undefined"}`,
+      JSON.stringify(resource.listOptions),
+    );
+  } else if (authSuffix) {
+    listArgs.push(`undefined${authSuffix}`);
+  }
+  lines.push(`        const items = await listAll(${listArgs.join(", ")});`);
+  // The filters that decided the outcome: all of them, unless the list does
+  // not return every filter field.
+  const applied = matching ? "applied" : "filters";
+  if (matching) {
+    lines.push(
+      `        const { applied, matches } = matchListed(items, filters, ${
+        JSON.stringify(matching.fields)
+      }, ${JSON.stringify(matching.unlisted)});`,
+    );
+  } else {
+    lines.push(`        const matches = items.filter(item => {`);
+    lines.push(`          for (const [key, val] of filters) {`);
+    lines.push(
+      `            if (String((item as Record<string, unknown>)[key]) !== val) return false;`,
+    );
+    lines.push(`          }`);
+    lines.push(`          return true;`);
+    lines.push(`        });`);
+  }
   // Named from the query, not the result, so a miss and a later hit write the
   // same lookupResult record.
   lines.push(
@@ -371,12 +380,12 @@ export function generateCloudflareExtensionModel(
   lines.push(`        if (matches.length === 0) {`);
   lines.push(`          if (args.allowMissing) {`);
   lines.push(
-    `            const missHandle = await context.writeResource("lookupResult", resultName, { found: false, filters: Object.fromEntries(filters) });`,
+    `            const missHandle = await context.writeResource("lookupResult", resultName, { found: false, filters: Object.fromEntries(${applied}) });`,
   );
   lines.push(`            return { dataHandles: [missHandle] };`);
   lines.push(`          }`);
   lines.push(
-    `          const filterDesc = filters.map(([k, v]) => \`\${k}=\${JSON.stringify(v)}\`).join(", ");`,
+    `          const filterDesc = ${applied}.map(([k, v]) => \`\${k}=\${JSON.stringify(v)}\`).join(", ");`,
   );
   lines.push(
     `          throw new Error(\`No ${singular.toLowerCase()} found matching filters: \${filterDesc}\`);`,
@@ -384,7 +393,7 @@ export function generateCloudflareExtensionModel(
   lines.push(`        }`);
   lines.push(`        if (matches.length > 1) {`);
   lines.push(
-    `          const filterDesc = filters.map(([k, v]) => \`\${k}=\${JSON.stringify(v)}\`).join(", ");`,
+    `          const filterDesc = ${applied}.map(([k, v]) => \`\${k}=\${JSON.stringify(v)}\`).join(", ");`,
   );
   lines.push(
     `          throw new Error(\`Expected exactly 1 match, found \${matches.length} for filters: \${filterDesc}\`);`,
@@ -402,7 +411,7 @@ export function generateCloudflareExtensionModel(
     `        const handle = await context.writeResource("state", instanceName, result);`,
   );
   lines.push(
-    `        const resultHandle = await context.writeResource("lookupResult", resultName, { found: true, filters: Object.fromEntries(filters), id: result.${resource.identifyingField}?.toString() });`,
+    `        const resultHandle = await context.writeResource("lookupResult", resultName, { found: true, filters: Object.fromEntries(${applied}), id: result.${resource.identifyingField}?.toString() });`,
   );
   lines.push(`        return { dataHandles: [handle, resultHandle] };`);
   lines.push(`      },`);
@@ -1003,11 +1012,15 @@ function isScalar(prop: CloudflareProperty): boolean {
   return SCALAR_TYPES.has(prop.type);
 }
 
-function collectFilterableFields(
-  resource: CloudflareResource,
-  skipFields: Set<string>,
-): string[] {
+/** The global arguments a lookup filters by. */
+function lookupFilterFields(resource: CloudflareResource): string[] {
   const allProps = argProperties(resource);
+  // Scope arguments are part of the endpoint. Injected ones (credentials, the
+  // synthetic name) are not among the properties, so they need no exclusion.
+  const skipFields = new Set(["account_id", "zone_id"]);
+  for (const [name, field] of Object.entries(resource.lookupFieldMap ?? {})) {
+    if (field === null) skipFields.add(name);
+  }
   const result: string[] = [];
   for (const [name, prop] of Object.entries(allProps)) {
     if (skipFields.has(name)) continue;
@@ -1017,6 +1030,28 @@ function collectFilterableFields(
     result.push(name);
   }
   return result;
+}
+
+/**
+ * How a lookup matches its filters when the list does not return them all
+ * under their own name: the renamed fields, and the arguments the list is not
+ * known to return. Undefined when a plain comparison will do.
+ */
+function lookupMatching(
+  resource: CloudflareResource,
+  filterFields: string[],
+): { fields: Record<string, string>; unlisted: string[] } | undefined {
+  const listed = resource.listItemFields;
+  const fields: Record<string, string> = {};
+  const unlisted: string[] = [];
+  for (const name of filterFields) {
+    const field = resource.lookupFieldMap?.[name];
+    if (field) fields[name] = field;
+    else if (listed && !listed.has(name)) unlisted.push(name);
+  }
+  return Object.keys(fields).length > 0 || unlisted.length > 0
+    ? { fields, unlisted }
+    : undefined;
 }
 
 /**

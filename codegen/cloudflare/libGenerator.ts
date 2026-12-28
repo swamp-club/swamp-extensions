@@ -141,6 +141,13 @@ function authHeaders(auth: ResolvedAuth): Record<string, string> {
   return { "X-Auth-Key": auth.key, "X-Auth-Email": auth.email };
 }
 
+/** An error response from the API, with its HTTP status. */
+class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 async function request(
   method: string,
   path: string,
@@ -180,8 +187,9 @@ async function request(
 
     if (!resp.ok && resp.status !== 404) {
       const text = await resp.text();
-      throw new Error(
+      throw new ApiError(
         \`Cloudflare API error: \${method} \${path} returned \${resp.status}: \${text}\`,
+        resp.status,
       );
     }
 
@@ -284,86 +292,176 @@ export async function remove(
   return { existed: true };
 }
 
+/** How a list is paged: page numbers, a next token, an offset, or not at all. */
+export type ListStyle = "page" | "cursor" | "offset" | "none";
+
+/** Where a list operation differs from the usual Cloudflare list. */
+export interface ListOptions {
+  /** Keys leading to the item array, [] for the body itself (default: result). */
+  itemsPath?: string[];
+  /** Page-size query parameter (default: per_page=100), null to send none. */
+  pageSize?: { param: string; size: number } | null;
+  /** Query parameter that takes the next token (default: cursor). */
+  cursorParam?: string;
+  /** Keys leading to the next token (default: result_info.cursor). */
+  nextPath?: string[];
+}
+
+/** The value at a path of keys: null once a parent is null, else undefined when absent. */
+function valueAt(data: unknown, path: string[]): unknown {
+  let value = data;
+  for (const key of path) {
+    if (value === null) return null;
+    if (typeof value !== "object") return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
+
+/**
+ * The items of a list response. A list that is not where it is expected is an
+ * error: reading it as empty would report existing resources as missing.
+ */
+function listItems(
+  data: unknown,
+  path: string[],
+  endpoint: string,
+): Record<string, unknown>[] {
+  const result = valueAt(data, ["result"]);
+  if (Array.isArray(result)) return result;
+  const items = valueAt(data, path);
+  if (Array.isArray(items)) return items;
+  if (items === null || result === null) return [];
+  throw new Error(
+    \`Cloudflare API returned no list in \${path.join(".") || "the response body"}: GET \${endpoint}\`,
+  );
+}
+
+/** Statuses that can mean a requested page is past the end of the list. */
+const PAST_END = [400, 404, 416, 422];
+
 export async function listAll(
   endpoint: string,
-  style: "page" | "cursor" | "none",
+  style: ListStyle,
   queryParams?: Record<string, string>,
   auth?: AuthOverrides,
+  options: ListOptions = {},
 ): Promise<Record<string, unknown>[]> {
+  const {
+    itemsPath = ["result"],
+    pageSize = { param: "per_page", size: 100 },
+    cursorParam = "cursor",
+    nextPath = ["result_info", "cursor"],
+  } = options;
   const results: Record<string, unknown>[] = [];
   const params = new URLSearchParams(queryParams);
+  if (style !== "none" && pageSize) {
+    params.set(pageSize.param, String(pageSize.size));
+  }
 
-  if (style === "page") {
-    params.set("per_page", "100");
-    let page = 1;
-    while (true) {
-      params.set("page", String(page));
-      const resp = await request(
+  let previous: string | undefined;
+  // Set when the last page was full and nothing said whether another follows.
+  let guessing = false;
+  for (let page = 1;; page++) {
+    if (style === "page") params.set("page", String(page));
+    if (style === "offset") params.set("offset", String(results.length));
+    let resp: Response;
+    try {
+      resp = await request(
         "GET",
         \`\${endpoint}?\${params.toString()}\`,
         undefined,
         auth,
       );
-      const data = await resp.json() as Record<string, unknown>;
-      assertSuccess(data);
-      const items = data.result;
-      if (!Array.isArray(items) || items.length === 0) break;
-      for (const item of items) {
-        results.push(item as Record<string, unknown>);
-      }
-      const info = data.result_info as
-        | { total_pages?: number; page?: number }
-        | undefined;
-      if (!info?.total_pages || page >= info.total_pages) break;
-      page++;
+    } catch (err) {
+      if (
+        guessing && err instanceof ApiError && PAST_END.includes(err.status)
+      ) break;
+      throw err;
     }
-  } else if (style === "cursor") {
-    params.set("limit", "100");
-    let cursor: string | undefined;
-    while (true) {
-      if (cursor) params.set("cursor", cursor);
-      const resp = await request(
-        "GET",
-        \`\${endpoint}?\${params.toString()}\`,
-        undefined,
-        auth,
-      );
-      const data = await resp.json() as Record<string, unknown>;
-      assertSuccess(data);
-      const items = data.result;
-      if (!Array.isArray(items) || items.length === 0) break;
-      for (const item of items) {
-        results.push(item as Record<string, unknown>);
-      }
-      const info = data.result_info as { cursor?: string } | undefined;
-      cursor = info?.cursor;
-      if (!cursor) break;
+    if (guessing && resp.status === 404) {
+      await resp.text();
+      break;
     }
-  } else {
-    const resp = await request(
-      "GET",
-      \`\${endpoint}?\${params.toString()}\`,
-      undefined,
-      auth,
-    );
+    guessing = false;
     const data = await resp.json() as Record<string, unknown>;
     assertSuccess(data);
-    const items = data.result;
-    if (Array.isArray(items)) {
-      for (const item of items) {
-        results.push(item as Record<string, unknown>);
-      }
+    const items = listItems(data, itemsPath, endpoint);
+    if (items.length === 0) break;
+    // An endpoint that ignores the paging parameters repeats its first page.
+    const current = JSON.stringify(items);
+    if (current === previous) break;
+    previous = current;
+    for (const item of items) results.push(item);
+    if (style === "none") break;
+
+    if (style === "cursor") {
+      const next = valueAt(data, nextPath);
+      if (next === undefined || next === null || next === "") break;
+      params.set(cursorParam, String(next));
+      continue;
+    }
+    const totalPages = valueAt(data, ["result_info", "total_pages"]);
+    const totalCount = valueAt(data, ["result_info", "total_count"]);
+    if (style === "page" && typeof totalPages === "number" && totalPages > 0) {
+      if (page >= totalPages) break;
+    } else if (typeof totalCount === "number" && totalCount > 0) {
+      if (results.length >= totalCount) break;
+    } else if (pageSize && items.length < pageSize.size) {
+      break;
+    } else {
+      guessing = true;
     }
   }
 
   return results;
 }
 
+/**
+ * Match list items against lookup filters when the list does not return every
+ * filter field under its argument name. \`fields\` maps an argument to the field
+ * the list returns; the argument's own name is used for an item without it. An argument in \`unlisted\` is compared with the items that
+ * do carry it and ignored for the others; an item matches only when at least
+ * one argument was compared. \`applied\` holds the filters that could be compared.
+ */
+export function matchListed(
+  items: Record<string, unknown>[],
+  filters: [string, string][],
+  fields: Record<string, string>,
+  unlisted: string[],
+): { applied: [string, string][]; matches: Record<string, unknown>[] } {
+  if (items.length === 0) return { applied: filters, matches: [] };
+  const valueOf = (item: Record<string, unknown>, key: string) =>
+    (Object.hasOwn(fields, key) ? item[fields[key]] : undefined) ?? item[key];
+  const applied = filters.filter(([key]) =>
+    !unlisted.includes(key) ||
+    items.some((item) => valueOf(item, key) !== undefined)
+  );
+  if (applied.length === 0) {
+    throw new Error(
+      \`Cannot look up by \${
+        filters.map(([key]) => key).join(", ")
+      }: the Cloudflare list does not return it. Set another global argument to filter by, or use adopt with the ID\`,
+    );
+  }
+  const matches = items.filter((item) => {
+    let compared = 0;
+    for (const [key, val] of applied) {
+      const value = valueOf(item, key);
+      if (value === undefined && unlisted.includes(key)) continue;
+      if (String(value) !== val) return false;
+      compared++;
+    }
+    return compared > 0;
+  });
+  return { applied, matches };
+}
+
 export async function tryFindByField(
   endpoint: string,
   field: string,
   value: string,
-  style: "page" | "cursor" | "none",
+  style: ListStyle,
   auth?: AuthOverrides,
 ): Promise<Record<string, unknown> | null> {
   const items = await listAll(endpoint, style, undefined, auth);

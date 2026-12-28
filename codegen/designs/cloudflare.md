@@ -925,78 +925,83 @@ the meta but are stored in clear; the README lists them.
 
 ---
 
-## 10. Pagination
+## 10. Lists: Items and Pagination
 
-Cloudflare uses two pagination patterns that coexist across the API.
+`lookup` searches a resource's list operation, so a list that is read wrongly
+reports existing resources as missing (swamp-club #6312). `detectList()` derives
+from the spec where a list holds its items, how it is paged, and which fields
+its items have. Only what differs from the defaults is passed to `listAll()`, as
+its `options` argument.
 
-### Page-based pagination (dominant)
+### Where the items are
 
-Used by the majority of list endpoints (~143 with `page` parameter):
+| Response body             | Example        | `itemsPath`             |
+| ------------------------- | -------------- | ----------------------- |
+| `{ result: [...] }`       | most lists     | default                 |
+| `{ result: { x: [...] }}` | r2 `buckets`   | `["result", "buckets"]` |
+| `{ x: [...] }`            | cni `items`    | `["items"]`             |
+| `[...]`                   | cloudforce-one | `[]`                    |
 
-```
-GET /zones/{zone_id}/dns_records?page=1&per_page=50
-```
+The nested key is the only array in `result`, or the only one beside the
+envelope fields. With none or several candidates the default is kept.
 
-Response includes `result_info`:
+At run time a plain `result` array is always accepted, in case the API and the
+spec disagree. A null `result`, or null in place of the items, is an empty list.
+Anything else throws: a list that cannot be read must not look like an empty
+one, least of all to `allowMissing`.
 
-```json
-{
-  "result_info": {
-    "page": 1,
-    "per_page": 50,
-    "total_pages": 5,
-    "count": 50,
-    "total_count": 237
-  }
-}
-```
+### Paging styles
 
-The shared lib iterates by incrementing `page` until `page > total_pages`.
+| Style    | Chosen when                                         | Advances by                            |
+| -------- | --------------------------------------------------- | -------------------------------------- |
+| `page`   | `page` parameter, unless a cursor is the better fit | `page` + 1                             |
+| `cursor` | `cursor` or `page_token` parameter                  | the next token from the response       |
+| `offset` | `offset` and `limit` parameters                     | `offset` = items read so far           |
+| `none`   | otherwise                                           | nothing: one request, no paging params |
 
-### Cursor-based pagination (newer APIs)
+- An operation with both `page` and a cursor uses `page` when the response
+  documents `total_pages`, or documents no next token. DNS records are the case
+  that matters: they return a cursor only after an empty `cursor` is sent, so
+  following it from a plain request stops after the first page.
+- The next token is `result_info.cursor`, `result_info.next_cursor`,
+  `result_info.next_page_token` or a top-level `next`, whichever the response
+  documents (`nextPath`).
+- A `page` list ends at `total_pages`; without it, once `total_count` items are
+  read; without either, at a page shorter than requested. An `offset` list uses
+  the last two. Many lists document no `total_pages`, so its absence does not
+  mean there is one page.
+- After a full page with no totals, whether another page follows is a guess. A
+  400, 404, 416 or 422 to that request ends the list; after a page the response
+  announced it is an error, like every other failure.
+- Every style also ends at an empty page, or at one identical to the page before
+  it, which is what an endpoint that ignores the parameters returns.
 
-Used by newer endpoints (~24 with `cursor` parameter):
+### Page size
 
-```
-GET /accounts/{id}/workers/scripts?cursor=abc123&limit=50
-```
+100 items are requested, or the documented maximum when that is lower (pages
+projects: 10), through whichever parameter the operation documents: `per_page`,
+`perPage`, `page_size`, `pageSize` or `limit`. An operation with none gets none.
 
-Response includes a `cursor` field in `result_info`:
+### Lists that are still read to one page
 
-```json
-{
-  "result_info": {
-    "cursor": "next-page-token",
-    "count": 50
-  }
-}
-```
+`urlscanner/scan` takes a `next_cursor` but documents no token in its response,
+and `moq/relays` pages by creation time. A miss there does not prove absence.
 
-The shared lib iterates by passing the returned `cursor` until it's empty or
-absent.
-
-### Why both patterns in the shared lib
-
-The pipeline detects which pagination style an endpoint uses by checking its
-query parameters for `page` vs `cursor`. The detected style is stored in
-resource metadata, and the generated `list` / `checkExists` methods call the
-appropriate pagination helper.
-
-### Pagination helpers
+### Helper
 
 ```typescript
 export async function listAll(
   endpoint: string,
-  style: "page" | "cursor",
+  style: "page" | "cursor" | "offset" | "none",
   queryParams?: Record<string, string>,
+  auth?: AuthOverrides,
+  options?: {
+    itemsPath?: string[]; // default ["result"]
+    pageSize?: { param: string; size: number } | null; // default per_page=100
+    cursorParam?: string; // default "cursor"
+    nextPath?: string[]; // default ["result_info", "cursor"]
+  },
 ): Promise<Record<string, unknown>[]>;
-
-export async function tryFindByField(
-  endpoint: string,
-  field: string,
-  value: string,
-  style: "page" | "cursor",
-): Promise<Record<string, unknown> | null>;
 ```
 
 ---
@@ -1080,13 +1085,16 @@ state.
 1. Build a filter list from set GlobalArgs fields — **scalar types only**
    (string, number, integer, boolean). Objects, arrays, scope parameters
    (`account_id`, `zone_id`), injected auth fields (`apiToken`, `apiKey`,
-   `email`), and synthetic name fields are excluded.
+   `email`), and synthetic name fields are excluded, and so is a field that
+   `LOOKUP_FIELD_MAP` maps to null (see below).
 2. Require at least one filter (error if none set).
-3. Call `listAll(endpoint, paginationStyle, undefined, auth)`. When the resource
+3. Call `listAll(endpoint, paginationStyle, undefined, auth, listOptions)`, with
+   the options only where the list needs them (Section 10). When the resource
    has a `listEndpointSuffix` (e.g. `"/list"`), the endpoint passed to `listAll`
    is `baseEndpoint + suffix` — see Section 5.
 4. Filter results: for each item, every filter `[key, value]` must match
-   `String(item[key]) === value`.
+   `String(item[key]) === value`. Fields the list renames or leaves out are
+   matched by `matchListed()` instead (see below).
 5. Require exactly 1 match — error on 0 or >1, with the applied filters in the
    error message for debuggability. With `allowMissing: true`, 0 matches is
    recorded instead of thrown (see below); >1 always throws.
@@ -1103,6 +1111,31 @@ swamp model edit my-record
 swamp model method run my-record lookup
 # → lists all DNS records in the zone, finds the A record for www.example.com
 ```
+
+### Arguments the list does not return as they are
+
+Filters are named after request fields, and a list item can differ from the
+request. About 40 resources need more than a plain comparison, and use the
+shared `matchListed()`:
+
+- **Renamed fields** are listed in `LOOKUP_FIELD_MAP` in `pipeline.ts`: r2
+  `storageClass` is returned as `storage_class`, workers namespaces `name` as
+  `namespace_name`. An item without the new name is compared by the argument's
+  own. Generation fails when an entry no longer fits the spec.
+- **Fields mapped to null** are never filters. An r2 `locationHint` is best
+  effort and is ignored when a bucket name is created again, so filtering on it
+  would hide buckets that exist.
+- **Unlisted fields** are scalar arguments missing from the documented item
+  (`primary_location_hint` on d1 databases, `contents` on gateway pacfiles). One
+  is compared with the items that do carry it and ignored for the others, and
+  every match rests on at least one compared field. When only unlisted fields
+  are set and no item has any of them, lookup throws, also with `allowMissing`.
+
+A matched resource can therefore differ from the definition in an unlisted
+field. The filters in `lookupResult` and in error messages are only those that
+could be compared, under their argument names.
+
+A list whose items have no documented fields is filtered by every argument.
 
 ### Recording a miss — `allowMissing` and `lookupResult`
 
@@ -1345,6 +1378,9 @@ Before comparing, the pipeline formats the candidate with `deno fmt`, replaces
 version strings with a placeholder, and compares normalized content. This
 ensures idempotent regeneration.
 
+The manifest is also bumped when only the README, the license or the shared
+`_lib/cloudflare.ts` changed. Model versions stay as they are then.
+
 ---
 
 ## 16. Generated Output Structure
@@ -1396,7 +1432,7 @@ export const model = {
 ### Shared lib (`_lib/cloudflare.ts`)
 
 Exports: `create`, `read`, `tryRead`, `tryFindByField`, `update`, `remove`,
-`listAll`
+`listAll`, `matchListed`
 
 Key behaviors:
 
@@ -1408,7 +1444,7 @@ Key behaviors:
 - Rate-limit retry with `Retry-After` header support
 - 404 responses return `null` from `tryRead()` instead of throwing
 - All other non-OK responses throw with method, path, status, and body
-- Page-based and cursor-based pagination helpers
+- Page, cursor and offset pagination in `listAll()` (Section 10)
 - URL construction with scope prefix (`/accounts/{id}` or `/zones/{id}`)
 
 ### Manifest
@@ -1539,7 +1575,7 @@ Specific resource paths excluded from codegen:
 | Response envelope       | Fixed `result` key                      | Resource-name-keyed           | Resource-name-keyed   | Varies                         |
 | Identifier type         | 32-char hex string (uniform)            | Mixed (int, name, uuid, ip)   | Always numeric `id`   | Varies                         |
 | Update method           | PATCH preferred, PUT fallback           | PATCH preferred, PUT fallback | Always PUT            | Varies                         |
-| Pagination              | Page-based + cursor-based               | Page-based                    | Page-based            | Token-based / page-based       |
+| Pagination              | Page, cursor and offset                 | Page-based                    | Page-based            | Token-based / page-based       |
 | Auth                    | Bearer token or API key + email         | Bearer token                  | Bearer token          | IAM / OAuth2                   |
 | Rate limiting           | 429 retry with Retry-After              | Not handled                   | Not handled           | Not handled                    |
 | Manual overrides needed | Moderate (SERVICE_MAP, IDENTIFIER_MAP)  | High (5 override tables)      | None                  | Some                           |

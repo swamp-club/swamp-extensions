@@ -75,6 +75,9 @@ const GlobalArgsSchema = z.object({
   origin_connection_limit: z.number().int().min(5).describe(
     "The (soft) maximum number of connections the Hyperdrive is allowed to make to the origin database.\n\nMaximum allowed: 20 for free tier accounts, 100 for paid tier accounts.\nIf not specified, defaults to 20 for free tier and 60 for paid tier.\nCertain Cloudflare-managed origins may be permitted a higher limit.\nContact Cloudflare if you need a higher limit.\n",
   ).optional(),
+  startup_options: z.record(z.string(), z.unknown()).describe(
+    'Session variables for connections to the origin database. PostgreSQL interprets values according to the setting\'s type, so string values do not need SQL quotes. For MySQL, wrap string literals in single quotes within the JSON string (for example, `"time_zone": "\'+00:00\'"`).\nDouble an embedded single quote in a MySQL string literal; a backslash is treated as literal data.\nKeys must not be empty. The combined size of all keys and values must not exceed 4 KiB, measured in UTF-8 bytes after JSON decoding.\nOmit to start with no options on create or to preserve existing options on replace or edit.\nA supplied object replaces the entire map; use `{}` to clear it. Null is not accepted for the map or its entries.\nEmpty maps are omitted from responses. Do not include credentials or secrets in this field.\nSuccessful requests that supply startup options can include advisory messages in the top-level `messages` array.\n',
+  ).optional(),
   integration: z.record(z.string(), z.unknown()).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -123,6 +126,7 @@ const ResourceSchema = z.object({
   }).optional(),
   origin_connection_limit: z.number().optional(),
   restarted_on: z.string().optional(),
+  startup_options: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
@@ -152,6 +156,7 @@ const InputsSchema = z.object({
     service_id: z.string().optional(),
   }).optional(),
   origin_connection_limit: z.number().int().min(5).optional(),
+  startup_options: z.record(z.string(), z.unknown()).optional(),
   integration: z.record(z.string(), z.unknown()).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -161,7 +166,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Configs. Registered at `@swamp/cloudflare/hyperdrive/configs`. */
 export const model = {
   type: "@swamp/cloudflare/hyperdrive/configs",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -254,6 +259,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.2",
+      description: "Added: startup_options",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -294,6 +304,9 @@ export const model = {
         if (g.name !== undefined) body.name = g.name;
         if (g.origin_connection_limit !== undefined) {
           body.origin_connection_limit = g.origin_connection_limit;
+        }
+        if (g.startup_options !== undefined) {
+          body.startup_options = g.startup_options;
         }
         if (g.integration !== undefined) body.integration = g.integration;
         if (g.origin !== undefined) body.origin = g.origin;
@@ -482,6 +495,9 @@ export const model = {
         if (g.origin !== undefined) body.origin = g.origin;
         if (g.origin_connection_limit !== undefined) {
           body.origin_connection_limit = g.origin_connection_limit;
+        }
+        if (g.startup_options !== undefined) {
+          body.startup_options = g.startup_options;
         }
         const result = await update(endpoint, existing.id, body, "PATCH", {
           apiToken: g.apiToken,

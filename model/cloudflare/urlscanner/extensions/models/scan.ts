@@ -590,7 +590,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Scan. Registered at `@swamp/cloudflare/urlscanner/scan`. */
 export const model = {
   type: "@swamp/cloudflare/urlscanner/scan",
-  version: "2026.11.24.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -639,6 +639,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.24.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -752,7 +757,7 @@ export const model = {
           apiToken: g.apiToken,
           apiKey: g.apiKey,
           email: g.email,
-        });
+        }, { "itemsPath": ["result", "tasks"] });
         const matches = items.filter((item) => {
           for (const [key, val] of filters) {
             if (String((item as Record<string, unknown>)[key]) !== val) {

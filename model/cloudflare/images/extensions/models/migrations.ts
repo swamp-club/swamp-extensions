@@ -118,7 +118,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Migrations. Registered at `@swamp/cloudflare/images/migrations`. */
 export const model = {
   type: "@swamp/cloudflare/images/migrations",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.09.29.1",
@@ -142,6 +142,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -263,11 +268,11 @@ export const model = {
             "At least one global argument must be set to filter by",
           );
         }
-        const items = await listAll(endpoint, "none", undefined, {
+        const items = await listAll(endpoint, "offset", undefined, {
           apiToken: g.apiToken,
           apiKey: g.apiKey,
           email: g.email,
-        });
+        }, { "pageSize": { "param": "limit", "size": 100 } });
         const matches = items.filter((item) => {
           for (const [key, val] of filters) {
             if (String((item as Record<string, unknown>)[key]) !== val) {

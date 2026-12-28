@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import {
   generateCloudflareModels,
   parseResources,
+  staleLookupFields,
   staleNotSecretFields,
 } from "./pipeline.ts";
 import { model as graphqlAnalyticsModel } from "./standalone/analytics/graphql_analytics.ts";
@@ -1694,4 +1695,263 @@ Deno.test("staleNotSecretFields lists entries the spec no longer has", () => {
     staleNotSecretFields(resources),
     ["leaked-credential-checks/detections.password"],
   );
+});
+
+// ---------------------------------------------------------------------------
+// List operations: item location, paging and item fields
+// ---------------------------------------------------------------------------
+
+const itemList = {
+  type: "array",
+  items: { type: "object", properties: { id: { type: "string" } } },
+};
+
+/** The derived list description of a resource whose list operation is `list`. */
+function listOf(
+  body: unknown,
+  params: (string | [string, number])[] = [],
+  path = "things/items",
+) {
+  const base = `/accounts/{account_id}/${path}`;
+  const { resources } = parseResources({
+    paths: {
+      [base]: {
+        post: jsonBody({ name: { type: "string" } }),
+        get: {
+          parameters: params.map((p) => {
+            const [name, maximum] = Array.isArray(p) ? p : [p, undefined];
+            return { name, in: "query", schema: { type: "integer", maximum } };
+          }),
+          responses: body
+            ? { "200": { content: { "application/json": { schema: body } } } }
+            : {},
+        },
+      },
+      [`${base}/{item_id}`]: {
+        get: getOp({ id: { type: "string" } }),
+        delete: {},
+      },
+    },
+  } as unknown as OApiSpec);
+  const { paginationStyle, listOptions, listItemFields } = resources[0];
+  return { paginationStyle, listOptions, listItemFields };
+}
+
+const objectOf = (properties: Record<string, unknown>) => ({
+  type: "object",
+  properties,
+});
+const info = (...names: string[]) =>
+  objectOf(Object.fromEntries(names.map((n) => [n, { type: "string" }])));
+
+Deno.test("list items: located in every shape the spec uses", () => {
+  const envelope = objectOf({
+    success: { type: "boolean" },
+    errors: { type: "array", items: { type: "object" } },
+    messages: { type: "array", items: { type: "object" } },
+  });
+  const cases: [unknown, string[] | undefined][] = [
+    [objectOf({ result: itemList }), undefined],
+    // The generic envelope says anything, the operation says an array.
+    [{
+      allOf: [
+        objectOf({ result: { anyOf: [{ type: "object" }, itemList] } }),
+        objectOf({ result: itemList }),
+      ],
+    }, undefined],
+    [{
+      allOf: [
+        envelope,
+        objectOf({ result: { type: "object" } }),
+        objectOf({ result: objectOf({ buckets: itemList }) }),
+      ],
+    }, ["result", "buckets"]],
+    [objectOf({ items: itemList, next: { type: "integer" } }), ["items"]],
+    [{ allOf: [envelope, objectOf({ rules: itemList })] }, ["rules"]],
+    [itemList, []],
+    // Two candidates, or no schema: left at the default.
+    [objectOf({ result: objectOf({ a: itemList, b: itemList }) }), undefined],
+    [undefined, undefined],
+  ];
+  for (const [body, expected] of cases) {
+    assertEquals(
+      listOf(body).listOptions?.itemsPath,
+      expected,
+      JSON.stringify(body),
+    );
+  }
+  assertEquals(
+    [...listOf(objectOf({ result: itemList })).listItemFields ?? []],
+    ["id"],
+  );
+  assertEquals(listOf(undefined).listItemFields, undefined);
+});
+
+Deno.test("list paging: style, page size and next token come from the spec", () => {
+  const withInfo = (...names: string[]) =>
+    objectOf({ result: itemList, result_info: info(...names) });
+
+  // The defaults leave nothing to pass on.
+  assertEquals(
+    listOf(withInfo("total_pages"), ["page", ["per_page", 1000]]),
+    {
+      paginationStyle: "page",
+      listOptions: undefined,
+      listItemFields: new Set(["id"]),
+    },
+  );
+
+  const cases: [ReturnType<typeof listOf>, string, unknown][] = [
+    // Over the documented maximum, and other page-size names.
+    [listOf(withInfo(), ["page", ["per_page", 10]]), "page", {
+      pageSize: { param: "per_page", size: 10 },
+    }],
+    [listOf(withInfo(), ["page", ["perPage", 50]]), "page", {
+      pageSize: { param: "perPage", size: 50 },
+    }],
+    [listOf(withInfo(), ["page"]), "page", { pageSize: null }],
+    // dns records: a cursor is documented, but only returned once started.
+    [
+      listOf(withInfo("cursor", "total_pages"), ["cursor", "page", "per_page"]),
+      "page",
+      undefined,
+    ],
+    // No next token to follow, so page numbers.
+    [listOf(itemList, ["cursor", "page", "pageSize"]), "page", {
+      itemsPath: [],
+      pageSize: { param: "pageSize", size: 100 },
+    }],
+    [listOf(withInfo("cursor"), ["cursor", "per_page"]), "cursor", undefined],
+    [listOf(withInfo("next_cursor"), ["cursor", "per_page"]), "cursor", {
+      nextPath: ["result_info", "next_cursor"],
+    }],
+    [
+      listOf(withInfo("next_page_token"), ["page_token", "per_page"]),
+      "cursor",
+      {
+        cursorParam: "page_token",
+        nextPath: ["result_info", "next_page_token"],
+      },
+    ],
+    [
+      listOf(objectOf({ items: itemList, next: { type: "integer" } }), [
+        "cursor",
+        "limit",
+      ]),
+      "cursor",
+      {
+        itemsPath: ["items"],
+        nextPath: ["next"],
+        pageSize: { param: "limit", size: 100 },
+      },
+    ],
+    [listOf(withInfo(), ["offset", ["limit", 50]]), "offset", {
+      pageSize: { param: "limit", size: 50 },
+    }],
+    [listOf(withInfo(), ["limit"]), "none", undefined],
+  ];
+  for (const [got, style, options] of cases) {
+    assertEquals(got.paginationStyle, style);
+    assertEquals(got.listOptions, options as typeof got.listOptions);
+  }
+});
+
+Deno.test("staleLookupFields lists entries that no longer fit the spec", () => {
+  const bucketSpec = (
+    args: Record<string, { type: string }>,
+    fields: Record<string, { type: string }>,
+  ) =>
+    parseResources({
+      paths: {
+        "/accounts/{account_id}/r2/buckets": {
+          post: jsonBody(args),
+          get: getOp({
+            buckets: { type: "array", items: objectOf(fields) } as {
+              type: string;
+            },
+          }),
+        },
+        "/accounts/{account_id}/r2/buckets/{bucket_name}": {
+          get: getOp({ name: { type: "string" } }),
+        },
+      },
+    } as unknown as OApiSpec).resources;
+  const string = { type: "string" };
+
+  assertEquals(
+    staleLookupFields(
+      bucketSpec(
+        { name: string, storageClass: string, locationHint: string },
+        { name: string, storage_class: string },
+      ),
+    ),
+    [],
+  );
+  assertEquals(
+    staleLookupFields(
+      bucketSpec({ name: string, storageClass: string }, { name: string }),
+    ),
+    ["r2/buckets.storageClass", "r2/buckets.locationHint"],
+  );
+});
+
+Deno.test("a change to the shared lib alone bumps the manifest", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    const schemaPath = `${dir}/spec.json`;
+    const base = "/accounts/{account_id}/things/items";
+    await Deno.writeTextFile(
+      schemaPath,
+      JSON.stringify({
+        paths: {
+          [base]: { post: jsonBody({ name: { type: "string" } }) },
+          [`${base}/{item_id}`]: { get: getOp({ id: { type: "string" } }) },
+        },
+      }),
+    );
+    const outputDir = `${dir}/model`;
+    const generate = async () => {
+      const { services, errors } = await generateCloudflareModels({
+        outputDir,
+        schemaPath,
+        services: ["things"],
+      });
+      assertEquals(errors, []);
+      return services.get("things")!;
+    };
+    const first = await generate();
+    const out = `${outputDir}/cloudflare/things`;
+    await Deno.mkdir(`${out}/extensions/models/_lib`, { recursive: true });
+    for (
+      const file of [
+        ...first.models,
+        first.libFile,
+        first.manifest,
+        first.readmeFile,
+        first.licenseFile,
+      ]
+    ) {
+      await Deno.writeTextFile(`${out}/${file.filePath}`, file.sourceCode);
+    }
+    const fmt = await new Deno.Command("deno", {
+      args: ["fmt", "--no-config", "--quiet", out],
+    }).output();
+    assertEquals(fmt.success, true);
+    assertEquals((await generate()).hasChanges, false);
+
+    const libPath = `${out}/${first.libFile.filePath}`;
+    await Deno.writeTextFile(
+      libPath,
+      (await Deno.readTextFile(libPath)) + "// older\n",
+    );
+    const bumped = await generate();
+    assertEquals(bumped.modelChanges.map((c) => c.status), ["unchanged"]);
+    assertEquals(bumped.hasChanges, true);
+    assertEquals(
+      bumped.manifest.sourceCode === first.manifest.sourceCode,
+      false,
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 });
