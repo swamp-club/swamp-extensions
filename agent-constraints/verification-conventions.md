@@ -44,8 +44,8 @@ or failed.
    dependency nobody touched; each distinct package version is queried once) and
    `scripts/audit_actions.ts` (unpinned or outdated Actions).
 3. **Codegen idempotency** — when `codegen/` changed: generate Hetzner,
-   DigitalOcean, Tailscale and exe.dev twice. The second run must produce zero
-   new diffs.
+   DigitalOcean, Tailscale, exe.dev and E2B twice. The second run must produce
+   zero new diffs.
 4. **Model upgrade gate** (`scripts/check_upgrades.ts`) — for every model whose
    own `version` the change bumps, generated or hand-written. The gate reads the
    model files, not `manifest.yaml`: instances pin the model's `version`.

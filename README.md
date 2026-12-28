@@ -19,56 +19,56 @@ Official extensions for [swamp](https://github.com/systeminit/swamp).
 
 ## Audit Sink Extensions
 
-| Extension                                    | Description                                                                 | Dependencies                    |
-| -------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------- |
-| [`@swamp/sumologic-sink`](sinks/sumologic/)  | Sends `swamp serve` audit events to a Sumo Logic HTTP Logs and Metrics Source | None (HTTP source via `fetch`) |
+| Extension                                   | Description                                                                   | Dependencies                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------ |
+| [`@swamp/sumologic-sink`](sinks/sumologic/) | Sends `swamp serve` audit events to a Sumo Logic HTTP Logs and Metrics Source | None (HTTP source via `fetch`) |
 
 ## Workflow Extensions
 
-| Extension                                                                    | Description                                                                                     | Dependencies                                                             |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`@swamp/s3-datastore-bootstrap`](workflows/s3-bootstrap/)   | One-shot bootstrap that provisions an S3 bucket + least-privilege IAM policy and flips the current repo to `@swamp/s3-datastore`. | `@aws-sdk/client-s3`, `@aws-sdk/client-iam`, `@aws-sdk/client-sts` |
-| [`@swamp/gcs-datastore-bootstrap`](workflows/gcs-bootstrap/) | One-shot bootstrap that provisions a GCS bucket + least-privilege custom IAM role and flips the current repo to `@swamp/gcs-datastore`. | None (GCS + IAM JSON REST APIs via `fetch`) |
+| Extension                                                    | Description                                                                                                                             | Dependencies                                                       |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [`@swamp/s3-datastore-bootstrap`](workflows/s3-bootstrap/)   | One-shot bootstrap that provisions an S3 bucket + least-privilege IAM policy and flips the current repo to `@swamp/s3-datastore`.       | `@aws-sdk/client-s3`, `@aws-sdk/client-iam`, `@aws-sdk/client-sts` |
+| [`@swamp/gcs-datastore-bootstrap`](workflows/gcs-bootstrap/) | One-shot bootstrap that provisions a GCS bucket + least-privilege custom IAM role and flips the current repo to `@swamp/gcs-datastore`. | None (GCS + IAM JSON REST APIs via `fetch`)                        |
 
-Workflow extensions bundle a workflow YAML with one or more helper models so
-a multi-step operation (like bootstrapping another extension) can be executed
+Workflow extensions bundle a workflow YAML with one or more helper models so a
+multi-step operation (like bootstrapping another extension) can be executed
 end-to-end with a single `swamp workflow run`.
 
 ## CVE Extensions
 
-| Extension                                        | Description                                                                                              | Dependencies |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ------------ |
-| [`@swamp/cve/dirtyfrag`](cve/dirtyfrag/) | Detects and mitigates the Dirty Frag Linux privilege escalation (CVE-2026-43284 + CVE-2026-43500) | None (POSIX utilities + procfs/sysfs) |
-| [`@swamp/cve/emudhra`](cve/emudhra/) | Finds and fixes hosts and containers that still trust the eMudhra intermediate CAs compromised on 2026-10-19 (OS store, runtimes, Java, certifi, Cargo, Cloudflare agents) | openssl on the target for the full verdict |
-| [`@swamp/cve/http2shell`](cve/http2shell/) | Finds and fixes Brotli decoders exposed to the Node2Shell / HTTP2Shell RCE (CVE-2026-111497): system libbrotli, Node.js, Bun, Python Brotli/brotlicffi, .NET, Envoy/Istio, curl, lockfiles, on Linux, macOS, Windows and containers | None on targets (POSIX sh or PowerShell probe; mitigate uses the host's package manager) |
-| [`@swamp/cve/mini-shai-hulud`](cve/mini-shai-hulud/) | Scans deno.lock and package-lock.json for npm packages compromised in the May 2026 "Mini Shai-Hulud" supply chain attack (317 packages) | None |
-| [`@swamp/cve/php-rce-2026-10`](cve/php-rce-2026-10/) | Finds and patches PHP installs exposed to the critical PHP RCEs fixed on 2026-10-21 (CVE-2026-109618 + CVE-2026-109619) | None on targets (POSIX sh probe; mitigate uses the host's package manager) |
-| [`@swamp/cve/tailworm`](cve/tailworm/) | Finds and mitigates Tailscale and headscale hosts exposed to the Tailworm findings published 2026-10-24 (Tailscale SSH forwarding as root, serve forwards to the localapi, conn25 egress, headscale DoS) | The `tailscale` CLI on targets; mitigate uses nft, auditd and systemctl where present |
+| Extension                                            | Description                                                                                                                                                                                                                         | Dependencies                                                                             |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`@swamp/cve/dirtyfrag`](cve/dirtyfrag/)             | Detects and mitigates the Dirty Frag Linux privilege escalation (CVE-2026-43284 + CVE-2026-43500)                                                                                                                                   | None (POSIX utilities + procfs/sysfs)                                                    |
+| [`@swamp/cve/emudhra`](cve/emudhra/)                 | Finds and fixes hosts and containers that still trust the eMudhra intermediate CAs compromised on 2026-10-19 (OS store, runtimes, Java, certifi, Cargo, Cloudflare agents)                                                          | openssl on the target for the full verdict                                               |
+| [`@swamp/cve/http2shell`](cve/http2shell/)           | Finds and fixes Brotli decoders exposed to the Node2Shell / HTTP2Shell RCE (CVE-2026-111497): system libbrotli, Node.js, Bun, Python Brotli/brotlicffi, .NET, Envoy/Istio, curl, lockfiles, on Linux, macOS, Windows and containers | None on targets (POSIX sh or PowerShell probe; mitigate uses the host's package manager) |
+| [`@swamp/cve/mini-shai-hulud`](cve/mini-shai-hulud/) | Scans deno.lock and package-lock.json for npm packages compromised in the May 2026 "Mini Shai-Hulud" supply chain attack (317 packages)                                                                                             | None                                                                                     |
+| [`@swamp/cve/php-rce-2026-10`](cve/php-rce-2026-10/) | Finds and patches PHP installs exposed to the critical PHP RCEs fixed on 2026-10-21 (CVE-2026-109618 + CVE-2026-109619)                                                                                                             | None on targets (POSIX sh probe; mitigate uses the host's package manager)               |
+| [`@swamp/cve/tailworm`](cve/tailworm/)               | Finds and mitigates Tailscale and headscale hosts exposed to the Tailworm findings published 2026-10-24 (Tailscale SSH forwarding as root, serve forwards to the localapi, conn25 egress, headscale DoS)                            | The `tailscale` CLI on targets; mitigate uses nft, auditd and systemctl where present    |
 
 ## Container Image Extension
 
-| Extension                                              | Description                                                                                                                                                                | Dependencies |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Extension                                    | Description                                                                                                                                              | Dependencies                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | [`@swamp/container-image`](container-image/) | Build, run, and push container images via Docker, Podman, or Apple Containers. Supports OCI output format and multi-platform builds with digest capture. | None (shells out to `docker`/`podman`/`container`) |
 
 ## SSH Extension
 
-| Extension                    | Description                                                                                                                                                          | Dependencies |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Extension            | Description                                                                                                                                                                      | Dependencies                      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
 | [`@swamp/ssh`](ssh/) | Run commands, copy files, and open port forwards across a declared set of hosts over SSH. Supports OpenSSH ControlMaster and Tailscale transports with CEL-based host selectors. | None (shells out to `ssh`, `scp`) |
 
 ## Kubernetes Extension
 
-| Extension                                    | Description                                                                                                   | Dependencies              |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Extension                          | Description                                                                                                                                                                                                                                                                                                                  | Dependencies              |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | [`@swamp/kubernetes`](kubernetes/) | Kubernetes operational toolkit — 17 model types covering pods, deployments, statefulsets, services, RBAC, storage, networking, autoscaling, batch jobs, External Secrets, and more. Includes 14 ready-to-run workflows for namespace debugging, security audits, RBAC analysis, cluster health, and operational diagnostics. | `@kubernetes/client-node` |
 
 ## AI Extensions
 
-| Extension                                  | Description                                                                                                                                                  | Dependencies                              |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| [`@swamp/typesafe-ai`](typesafe-ai/) | Ask TypeSafe System One models (Jev) typed Noul, Choice, and Score questions and branch workflows on the calibrated answers stored as swamp resources. | None (TypeSafe REST API via `fetch`) |
-| [`@swamp/cloudflare/clef`](model/cloudflare/clef/) | Ask Cloudflare's Clef and Clef-flash decision models on Workers AI typed Noul, Choice, and Score questions (with optional images); answers are stored in the same shape as `@swamp/typesafe-ai`. Packaged by the Cloudflare codegen as a standalone model. | None (Workers AI REST API via `fetch`) |
+| Extension                                                | Description                                                                                                                                                                                                                                                               | Dependencies                           |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| [`@swamp/typesafe-ai`](typesafe-ai/)                     | Ask TypeSafe System One models (Jev) typed Noul, Choice, and Score questions and branch workflows on the calibrated answers stored as swamp resources.                                                                                                                    | None (TypeSafe REST API via `fetch`)   |
+| [`@swamp/cloudflare/clef`](model/cloudflare/clef/)       | Ask Cloudflare's Clef and Clef-flash decision models on Workers AI typed Noul, Choice, and Score questions (with optional images); answers are stored in the same shape as `@swamp/typesafe-ai`. Packaged by the Cloudflare codegen as a standalone model.                | None (Workers AI REST API via `fetch`) |
 | [`@swamp/cloudflare/clairic`](model/cloudflare/clairic/) | Extract typed values (text spans, numbers, dates, durations, lists, estimates, forecasts) from text and images with Cloudflare's Clairic model on Workers AI (preview); undetermined values are stored as null. Packaged by the Cloudflare codegen as a standalone model. | None (Workers AI REST API via `fetch`) |
 
 ## Model Extensions (Auto-Generated)
@@ -83,12 +83,12 @@ end-to-end with a single `swamp workflow run`.
 | [`@swamp/digitalocean`](model/digitalocean/)   | DigitalOcean infrastructure models  |
 | [`@swamp/tailscale`](model/tailscale/)         | Tailscale tailnet management models |
 | [`@swamp/exe-dev`](model/exe-dev/)             | exe.dev VM and sharing models       |
+| [`@swamp/e2b`](model/e2b/)                     | E2B sandbox and snapshot models     |
 
 AWS, Azure, Cloudflare, and GCP models are published per-service (e.g.,
 `@swamp/aws/ec2`, `@swamp/azure/compute`, `@swamp/cloudflare/dns`,
-`@swamp/gcp/compute`). All model
-extensions are auto-generated from provider schemas. See
-[Code Generation](#code-generation) for how to regenerate them.
+`@swamp/gcp/compute`). All model extensions are auto-generated from provider
+schemas. See [Code Generation](#code-generation) for how to regenerate them.
 
 ## Installation
 
@@ -204,25 +204,26 @@ swamp workflow run bootstrap-s3-datastore \
 ```
 
 The workflow's own README describes its inputs, prerequisites, and what it
-provisions (e.g. [`workflows/s3-bootstrap/README.md`](workflows/s3-bootstrap/README.md)).
+provisions (e.g.
+[`workflows/s3-bootstrap/README.md`](workflows/s3-bootstrap/README.md)).
 
 ### Contributing
 
-Swamp Extensions uses an **issue-driven contribution model**. We don't accept pull requests
-from external contributors. This isn't about
-gatekeeping; it's about supply chain security in the age of AI-generated code.
-When AI agents can produce large, plausible-looking changes, the only way to
-maintain quality and security is to tightly control the inputs to the
-development process.
+Swamp Extensions uses an **issue-driven contribution model**. We don't accept
+pull requests from external contributors. This isn't about gatekeeping; it's
+about supply chain security in the age of AI-generated code. When AI agents can
+produce large, plausible-looking changes, the only way to maintain quality and
+security is to tightly control the inputs to the development process.
 
 **Here's how it works:**
 
 1. **You file an issue** —
    [bug reports and feature requests](https://github.com/systeminit/swamp-extensions/issues)
    are very welcome. Be as detailed as you like.
-2. **We triage it** — A maintainer will start the triage workflow on the issue and Claude
-   analyzes the report, confirms bugs by tracing through the codebase, and
-   generates a detailed implementation plan right in the issue thread.
+2. **We triage it** — A maintainer will start the triage workflow on the issue
+   and Claude analyzes the report, confirms bugs by tracing through the
+   codebase, and generates a detailed implementation plan right in the issue
+   thread.
 3. **We build it** — System Initiative engineers (with AI agents under our
    direct control) implement the plan, with full test coverage and code review.
 4. **You get credit** — We're happy to include you as a co-author on any PR
@@ -234,9 +235,9 @@ having to worry about keeping a fork in sync. See
 
 ## Development
 
-Each extension is a standalone Deno package with its own `deno.json`, `deno.lock`,
-`manifest.yaml`, and source under `extensions/`. All npm dependencies are pinned
-to exact versions.
+Each extension is a standalone Deno package with its own `deno.json`,
+`deno.lock`, `manifest.yaml`, and source under `extensions/`. All npm
+dependencies are pinned to exact versions.
 
 ### Extension Patterns
 
@@ -245,20 +246,21 @@ export a `vault` object with `configSchema`, `createProvider(name, config)` that
 returns `{ get, put, list, getName }`. See `vault/aws-sm/` for the canonical
 example.
 
-**Datastore extensions** live in `datastore/<name>/extensions/datastores/<name>.ts`
-with shared library code in `_lib/`. They export a `datastore` object with
-`configSchema`, `createProvider(config)` that returns lock, verifier, and sync
-service factories. See `datastore/s3/` for the canonical example.
+**Datastore extensions** live in
+`datastore/<name>/extensions/datastores/<name>.ts` with shared library code in
+`_lib/`. They export a `datastore` object with `configSchema`,
+`createProvider(config)` that returns lock, verifier, and sync service
+factories. See `datastore/s3/` for the canonical example.
 
 **Audit sink extensions** live in `sinks/<name>/extensions/auditSinks/<name>.ts`
 and export an `auditSink` object with `configSchema` and
 `createSink(config, { signal })` that returns `{ write }`, plus optional `flush`
 and `close`. See `sinks/sumologic/` for the canonical example.
 
-**Model extensions** under `model/` are auto-generated — never edit by hand.
-AWS models are structured as `model/aws/<service>/` (one directory per service,
-~249 services). Cloudflare uses the same per-service layout (~69 services).
-Hetzner, DigitalOcean, Tailscale and exe.dev each have a single directory.
+**Model extensions** under `model/` are auto-generated — never edit by hand. AWS
+models are structured as `model/aws/<service>/` (one directory per service, ~249
+services). Cloudflare uses the same per-service layout (~69 services). Hetzner,
+DigitalOcean, Tailscale, exe.dev and E2B each have a single directory.
 
 **Workflow extensions** live in `workflows/<name>/` and list a workflow YAML
 under `extensions/workflows/` plus any helper models under `extensions/models/`
@@ -292,6 +294,7 @@ deno task fetch-schema:hetzner
 deno task fetch-schema:digitalocean
 deno task fetch-schema:tailscale
 deno task fetch-schema:exe-dev
+deno task fetch-schema:e2b
 deno task generate:aws
 deno task generate:azure
 deno task generate:cloudflare
@@ -300,6 +303,7 @@ deno task generate:hetzner
 deno task generate:digitalocean
 deno task generate:tailscale
 deno task generate:exe-dev
+deno task generate:e2b
 ```
 
 AWS, Cloudflare, and GCP support service filtering:
@@ -310,6 +314,7 @@ AWS, Cloudflare, and GCP support service filtering:
 Generation is idempotent — versions only bump when content changes.
 
 Design documents explain how each provider's schema is mapped to swamp models:
+
 - [AWS](codegen/designs/aws.md)
 - [Azure](codegen/designs/azure.md)
 - [Cloudflare](codegen/designs/cloudflare.md)
@@ -318,6 +323,7 @@ Design documents explain how each provider's schema is mapped to swamp models:
 - [DigitalOcean](codegen/designs/digitalocean.md)
 - [Tailscale](codegen/designs/tailscale.md)
 - [exe.dev](codegen/designs/exe-dev.md)
+- [E2B](codegen/designs/e2b.md)
 
 ## Publishing
 
@@ -333,8 +339,8 @@ CI auto-publishes when `manifest.yaml` changes on main and the version is new.
 Copyright (C) 2026 System Initiative, Inc.
 
 This program is free software: you can redistribute it and/or modify it under
-the terms of the GNU Affero General Public License version 3 as published by
-the Free Software Foundation, with the Swamp Extension and Definition Exception
+the terms of the GNU Affero General Public License version 3 as published by the
+Free Software Foundation, with the Swamp Extension and Definition Exception
 (found in [COPYING-EXCEPTION](COPYING-EXCEPTION)).
 
 See [COPYING](COPYING) for the full license text.

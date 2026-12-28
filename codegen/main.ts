@@ -10,7 +10,7 @@ await new Command()
   .name("codegen")
   .version("0.1.0")
   .description(
-    "Generate swamp extension models for AWS, Azure, Cloudflare, GCP, Hetzner Cloud, DigitalOcean, Vercel, Tailscale, and exe.dev",
+    "Generate swamp extension models for AWS, Azure, Cloudflare, GCP, Hetzner Cloud, DigitalOcean, Vercel, Tailscale, exe.dev, and E2B",
   )
   .command(
     "generate-models",

@@ -1,0 +1,89 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/e2b"
+version: "2026.12.28.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Create and run [E2B](https://e2b.dev) sandboxes from swamp: isolated Linux
+  microVMs that start in under a second. Use them to run untrusted code, builds
+  and tests, or to give an AI agent a machine of its own.
+
+  Everything goes over E2B's API with an API key, so there is no SDK or CLI to
+  install.
+
+  ## Highlights
+
+  - **Run commands** with stdout, stderr and the exit code stored as data. A
+    failing command fails the step, unless you accept its exit code.
+  - **Long jobs are not cut off**: a sandbox gets more time while a command runs,
+    and a lost connection loses neither the command nor its output.
+  - **Sandboxes have names**: E2B knows them only by an ID, so the name you pick is
+    kept with the sandbox and found again from any machine.
+  - **Files are not lost to the timeout**: a sandbox is paused when its time is up,
+    not deleted, and running a command or copying a file resumes it.
+  - **Copy files** up to 100MB either way, checked by SHA-256 and swapped into
+    place only when complete.
+  - **Limit the network**: allow or deny domains and address ranges, on a running
+    sandbox too, and have E2B add credentials that code inside never sees.
+  - **Snapshots and forks**: save a prepared sandbox once, memory and running
+    programs included, and start any number of others from it.
+  - **Safe to run again**: a lost answer never creates a second sandbox, and
+    deleting a missing one succeeds.
+
+  ## `@swamp/e2b/sandbox`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Create the sandbox. Refuses a name that is already taken |
+  | `get` | Read a sandbox and store it, without resuming it; also adopts an existing one |
+  | `sync` | Refresh the stored sandbox, recording it as not_found when it is gone |
+  | `list` | Store every sandbox that the API key can see, running or paused |
+  | `delete` | Delete a sandbox, running or paused. Snapshots taken of it are kept unless asked |
+  | `exec` | Run a shell command in a sandbox and store its output, resuming the sandbox if it is paused |
+  | `upload` | Copy a local file to a sandbox, replacing the destination once complete |
+  | `download` | Copy a file from a sandbox to a local file, replacing it once complete |
+  | `pause` | Save a sandbox and stop it, which ends compute charges. It can be resumed until its retention is up |
+  | `resume` | Resume a paused sandbox, for as long as its timeout says |
+  | `set_timeout` | Set how long a running sandbox still runs, longer or shorter than now |
+  | `set_retention` | Set how long E2B keeps a paused sandbox that nothing uses. For one that is paused, the time starts again |
+  | `update_network` | Replace the network rules of the running sandbox with those in the global arguments, at once |
+  | `snapshot` | Save a sandbox as a snapshot that others can start from. The sandbox goes on running, and is resumed first if it is paused |
+  | `fork` | Start a copy of a sandbox, with its files, programs and network rules. The snapshot made for it is deleted with the copy |
+
+  ## `@swamp/e2b/snapshot`
+
+  | Method | What it does |
+  | --- | --- |
+  | `get` | Read a snapshot and store it |
+  | `sync` | Refresh the stored snapshot, recording it as not_found when it is gone |
+  | `list` | Store every snapshot, or those of one sandbox |
+  | `delete` | Delete a snapshot. E2B refuses while a sandbox that was made from it exists |
+
+  See the README for setup, examples and what a sandbox costs to leave behind.
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - e2b
+  - sandbox
+  - sandboxes
+  - vm
+  - microvm
+  - cloud
+  - compute
+  - linux
+  - ai-agents
+  - remote-exec
+  - file-transfer
+  - snapshot
+releaseNotes: |
+  First release. Create and run E2B sandboxes from swamp.
+  - `sandbox`: create, pause, resume, fork and delete sandboxes; run commands;
+    upload and download files; change network rules; take snapshots.
+  - `snapshot`: read, list and delete snapshots.
+  - Generated from e2b-dev/E2B@3b5bddd7d9c4
+models:
+  - sandbox.ts
+  - snapshot.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [hetzner-cloud, digitalocean, tailscale, exe-dev]
+        model: [hetzner-cloud, digitalocean, tailscale, exe-dev, e2b]
     defaults:
       run:
         working-directory: model/${{ matrix.model }}

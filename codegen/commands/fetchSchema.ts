@@ -4,6 +4,7 @@ import { fetchAwsSchema } from "../aws/pipeline.ts";
 import { fetchAzureSchema } from "../azure/pipeline.ts";
 import { fetchCloudflareSchema } from "../cloudflare/pipeline.ts";
 import { fetchDigitalOceanSchema } from "../digitalocean/pipeline.ts";
+import { fetchE2bSchema } from "../e2b/pipeline.ts";
 import { fetchExeDevSchema } from "../exe-dev/pipeline.ts";
 import { fetchGcpSchema } from "../gcp/pipeline.ts";
 import { fetchHetznerSchema } from "../hetzner/pipeline.ts";
@@ -46,9 +47,12 @@ export async function fetchSchema(options: {
     case "exe-dev":
       await fetchExeDevSchema({ outputPath: options.outputPath });
       break;
+    case "e2b":
+      await fetchE2bSchema({ outputPath: options.outputPath });
+      break;
     default:
       throw new Error(
-        `Unsupported provider: ${options.provider}. Supported: "aws", "azure", "cloudflare", "gcp", "hetzner", "digitalocean", "vercel", "tailscale", "exe-dev".`,
+        `Unsupported provider: ${options.provider}. Supported: "aws", "azure", "cloudflare", "gcp", "hetzner", "digitalocean", "vercel", "tailscale", "exe-dev", "e2b".`,
       );
   }
 }

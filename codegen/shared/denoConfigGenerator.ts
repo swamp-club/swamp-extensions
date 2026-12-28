@@ -154,6 +154,11 @@ export function generateExeDevDenoConfig(): string {
   ) + "\n";
 }
 
+/**
+ * Generates a deno.json with import mappings for the E2B extension package.
+ */
+export const generateE2bDenoConfig = generateExeDevDenoConfig;
+
 export function generateAzureDenoConfig(): string {
   return JSON.stringify(
     {
