@@ -9,6 +9,7 @@ import {
   generateDescription,
   generateReadme,
   SANDBOX_WORKFLOW,
+  TEMPLATE_DEFINITION,
 } from "./docs.ts";
 import {
   checkCoverage,
@@ -116,6 +117,28 @@ Deno.test("settings follow the spec", () => {
   );
 });
 
+Deno.test("the secret parts of a registry login are marked", () => {
+  const registry = settings(FIXTURE_SCHEMA, "template")
+    .find(({ name }) => name === "fromImageRegistry")!.zod;
+  assertStringIncludes(registry, "z.union([z.strictObject({ type");
+  assertEquals(registry.match(/sensitive: true/g)!.length, 2);
+  const names = Object.keys(globalArgs(FIXTURE_SCHEMA, "template"));
+  assert(!names.includes("alias") && !names.includes("force"), "left out");
+});
+
+Deno.test("the example template uses settings and steps that exist", () => {
+  const { globalArguments } = parse(TEMPLATE_DEFINITION) as {
+    globalArguments: { steps: object[] };
+  };
+  const args = globalArgs(FIXTURE_SCHEMA, "template");
+  for (const name of Object.keys(globalArguments)) assert(name in args, name);
+  for (const step of globalArguments.steps) {
+    for (const name of Object.keys(step)) {
+      assertStringIncludes(args.steps, `${name}: z.`);
+    }
+  }
+});
+
 Deno.test("tokens are not among the stored fields", () => {
   const source = generateE2bModel({
     schema: FIXTURE_SCHEMA,
@@ -178,7 +201,10 @@ Deno.test("the README names methods, inputs and settings that exist", () => {
       assert(input in method.args, input);
     }
   }
-  const args = globalArgs(FIXTURE_SCHEMA, "sandbox");
+  const args = {
+    ...globalArgs(FIXTURE_SCHEMA, "sandbox"),
+    ...globalArgs(FIXTURE_SCHEMA, "secret"),
+  };
   for (const [, name] of readme.matchAll(/globalArguments:\n {2}(\w+):/g)) {
     assert(name in args, name);
   }
@@ -237,7 +263,11 @@ Deno.test("a release always has notes, and drift still generates", async () => {
       api.paths!["/robots"] = { get: {} };
     }));
     assertEquals(drifted.errors.length, 1);
-    assertEquals(drifted.models.length, 2, "its output is complete");
+    assertEquals(
+      drifted.models.length,
+      MODEL_NAMES.length,
+      "its output is complete",
+    );
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

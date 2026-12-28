@@ -2,8 +2,8 @@
 
 ## 1. Purpose
 
-The E2B provider generates `@swamp/e2b` in `model/e2b/`, with two models:
-`sandbox` and `snapshot`.
+The E2B provider generates `@swamp/e2b` in `model/e2b/`, with four models:
+`sandbox`, `snapshot`, `template` and `secret`.
 
 ```sh
 deno task fetch-schema:e2b   # read the API documents from E2B's repository
@@ -47,8 +47,8 @@ Errors do not stop generation. The command exits with 2, by which the nightly
 run keeps the output and still fails. A change of behaviour that the documents
 do not mention is not noticed.
 
-Templates, volumes and stored secrets are not covered yet. E2B's calls for its
-own operators and those marked `/unstable` are left out.
+Volumes are not covered yet: E2B turns them on for each account by request.
+E2B's calls for its own operators and those marked `/unstable` are left out.
 
 ---
 
@@ -105,7 +105,35 @@ copy's metadata, under `swamp-fork-snapshot`, and `delete` removes both. It
 first checks that the ID is a snapshot, because the same call deletes templates,
 and that E2B too says the sandbox was made from it.
 
-### Secrets
+### Templates
+
+The steps of a definition are this extension's own, in the manner of a
+Dockerfile. The spec says only that a step has a type and a list of words, which
+says nothing about what the words mean. E2B's SDK is the source for that.
+
+A `copy` step packs its files with a small writer of our own (`archive.ts`), so
+that the package needs no dependency. The archive holds no dates or owners, so
+the same files give the same hash, by which E2B finds the files and the step in
+its cache. Its top entry has the name of the source, because a file that is
+copied to a directory keeps its name. Links inside a directory stay links.
+
+The address for the upload is itself the permission. It is not in any error, and
+the API key is not sent there.
+
+`delete` looks for the template in the list of templates first: a snapshot can
+be read and deleted through the same calls, but is not in that list.
+
+### Stored secrets
+
+The value is never in a record. A plain placeholder is only the secret's name,
+and is stored. A randomized one is a credential, so it is in a field of its own
+that swamp puts in a vault.
+
+E2B does not return a header with a randomized placeholder. `fork` adds it from
+the rule of the definition that has the same visible headers, and warns about a
+rule that has no such match.
+
+### Secrets of a sandbox
 
 E2B returns the headers it injects and the tokens of the sandbox in plain text.
 Neither is stored. Only header values and the proxy's password are marked
@@ -128,7 +156,20 @@ Seen on the live API, and copied by the stand-in server in `fakeServer.ts`:
 - An unknown key in a network update is ignored, and the rules are cleared. The
   settings are strict for that reason.
 - Repeating a `state` in a query is refused; `running,paused` works.
-- Deleting a snapshot is refused while a sandbox made from it exists.
+- Deleting a snapshot or template is refused while a sandbox made from it
+  exists.
+- A secret is filled in only through a network rule. A placeholder in a header
+  that the program itself sends is passed on as it is.
+- For an address with a header rule, a sandbox sees a certificate of E2B's own
+  authority. It is in the system's list, which Python's `requests` and Node.js
+  do not use.
+- Creating a secret whose name is taken answers with "Secret cannot be modified
+  in its current state".
+- Starting a build answers 202 with an empty body.
+- Building a name again gives the same template ID, and the old build serves
+  until the new one is ready. A failed build changes nothing for sandboxes.
+- A template that has no build tagged `default` cannot be used without a tag.
+- `ENV` steps apply to the build only.
 
 ## 6. Tests
 

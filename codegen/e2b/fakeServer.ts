@@ -50,6 +50,12 @@ function envelope(message: Doc, last = false): Uint8Array {
 export class FakeE2b {
   readonly sandboxes = new Map<string, Doc>();
   readonly snapshots = new Map<string, Doc>();
+  readonly secrets = new Map<string, Doc>();
+  readonly templates = new Map<string, Doc>();
+  /** Files uploaded for builds, by their hash */
+  readonly uploads = new Map<string, Uint8Array>();
+  /** How a build ends: never, or well, or with this reason */
+  buildEnds: "never" | "well" | string = "well";
   readonly requests: Recorded[] = [];
   readonly faults: Fault[] = [];
   /** How many reads a sandbox takes to finish pausing */
@@ -141,7 +147,8 @@ export class FakeE2b {
     const path = decodeURIComponent(url.pathname);
     const content = new Uint8Array(await req.arrayBuffer());
     const type = req.headers.get("content-type") ?? "";
-    const text = type.includes("octet-stream") ? "" : new TextDecoder().decode(
+    const binary = type.includes("octet-stream") || path.startsWith("/store/");
+    const text = binary ? "" : new TextDecoder().decode(
       type.includes("connect") ? content.subarray(5) : content,
     );
     const body = text ? JSON.parse(text) as Doc : undefined;
@@ -168,6 +175,14 @@ export class FakeE2b {
     if (path === "/files" || path.startsWith("/process.Process/")) {
       const answer = await this.#inside(req, url, path, body, content, fault);
       return fault?.lose ? this.#lost() : answer;
+    }
+    if (path.startsWith("/store/")) {
+      if (req.headers.has("x-api-key")) return refuse(400, "key sent along");
+      if (url.searchParams.get("signature") !== "signed") {
+        return refuse(403, "unsigned");
+      }
+      this.uploads.set(path.slice("/store/".length), content);
+      return new Response();
     }
     if (req.headers.get("x-api-key") !== "test-key") {
       return refuse(401, "Invalid API key");
@@ -207,6 +222,13 @@ export class FakeE2b {
     query: URLSearchParams,
     body: Doc,
   ): Response {
+    if (path.startsWith("/secrets")) {
+      return this.#secrets(method, path.slice("/secrets/".length), query, body);
+    }
+    if (/^\/(v\d\/)?templates/.test(path)) {
+      const answer = this.#templates(method, path, query, body);
+      if (answer) return answer;
+    }
     if (path === "/v2/sandboxes" && method === "GET") {
       const wanted = [
         ...new URLSearchParams(query.get("metadata") ?? ""),
@@ -224,7 +246,9 @@ export class FakeE2b {
     }
     if (path === "/v2/sandboxes") {
       const template = String(body.templateID);
-      if (template !== "base" && !this.snapshots.has(template)) {
+      const known = template === "base" || this.snapshots.has(template) ||
+        [...this.templates.values()].some(({ name }) => name === template);
+      if (!known) {
         return refuse(404, `template '${template}' not found`);
       }
       const { sandboxID, envdAccessToken } = this.add(body);
@@ -273,7 +297,17 @@ export class FakeE2b {
         doc.pauseMode = doc.saving;
       }
       const { from: _, saving: _s, ...answer } = doc;
-      return Response.json(answer);
+      return Response.json(
+        JSON.parse(JSON.stringify(answer, (key, value) =>
+          // A header with a randomized placeholder is left out.
+          key === "headers"
+            ? Object.fromEntries(
+              Object.entries(value as Doc).filter(([, text]) =>
+                !String(text).includes("e2b.secrets.v2.")
+              ),
+            )
+            : value)),
+      );
     }
     if (action === "paused-retention") {
       doc.pausedRetentionSeconds = body.pausedRetentionSeconds;
@@ -318,6 +352,162 @@ export class FakeE2b {
       return Response.json({ snapshotID, names }, { status: 201 });
     }
     return refuse(404, "no such path");
+  }
+
+  #secrets(
+    method: string,
+    id: string,
+    query: URLSearchParams,
+    body: Doc,
+  ): Response {
+    if (!id && method === "GET") {
+      return this.#page([...this.secrets.values()], query);
+    }
+    const doc = [...this.secrets.values()].find(({ secretID, name }) =>
+      secretID === id || name === (id || String(body.name)).toLowerCase()
+    );
+    if (!id) {
+      if (doc) {
+        return refuse(409, "Secret cannot be modified in its current state");
+      }
+      if (body.value === "refused") {
+        return refuse(400, `bad value ${body.value}`);
+      }
+      const name = String(body.name).toLowerCase();
+      const randomizedPlaceholder = body.randomizedPlaceholder ?? false;
+      const created = {
+        secretID: `sec_${this.#next++}`,
+        name,
+        currentVersion: 1,
+        metadata: body.metadata ?? {},
+        randomizedPlaceholder,
+        placeholder: `\${e2b.secrets.${
+          randomizedPlaceholder ? "v2.random" : name
+        }}`,
+      };
+      this.secrets.set(created.secretID, created);
+      return Response.json(created, { status: 201 });
+    }
+    if (!doc) return refuse(404, "Secret not found");
+    if (method === "DELETE") {
+      this.secrets.delete(String(doc.secretID));
+      return new Response(null, { status: 204 });
+    }
+    if (method === "GET") return Response.json(doc);
+    doc.currentVersion = Number(doc.currentVersion) + 1;
+    if (body.metadata) doc.metadata = body.metadata;
+    const { placeholder: _, ...answer } = doc;
+    return Response.json(answer);
+  }
+
+  /** Adds a template, as if made elsewhere. */
+  addTemplate(name: string): Doc {
+    const doc: Doc = { templateID: `tpl${this.#next++}`, name, tags: {} };
+    this.templates.set(String(doc.templateID), doc);
+    return doc;
+  }
+
+  #templates(
+    method: string,
+    path: string,
+    query: URLSearchParams,
+    body: Doc,
+  ): Response | undefined {
+    const done = () => new Response(null, { status: 204 });
+    const missing = () => refuse(404, "Template not found");
+    const find = (id: string) =>
+      [...this.templates.values()].find(({ templateID, name }) =>
+        templateID === id || name === id
+      );
+    const shown = ({ templateID, name, status, public: open }: Doc) => ({
+      templateID,
+      names: [`team/${name}`],
+      public: open ?? false,
+      buildStatus: status,
+      createdBy: { id: "1", email: "someone@example.com" },
+    });
+    if (path === "/v3/templates") {
+      const doc = find(String(body.name)) ??
+        this.addTemplate(String(body.name));
+      const buildID = `build${this.#next++}`;
+      const tags = body.tags ?? ["default"];
+      for (const tag of tags as string[]) (doc.tags as Doc)[tag] = buildID;
+      Object.assign(doc, { status: "waiting", buildID, reads: 0 });
+      const { templateID } = doc;
+      return Response.json({ templateID, buildID, tags }, { status: 202 });
+    }
+    if (path === "/v2/templates") {
+      return this.#page([...this.templates.values()].map(shown), query);
+    }
+    if (path === "/templates/tags") {
+      const [name, tag] = String(body.name ?? body.target).split(":");
+      const tags = find(name)?.tags as Doc | undefined;
+      if (!tags || (tag && !tags[tag])) return missing();
+      for (const one of body.tags as string[]) {
+        if (tag) tags[one] = tags[tag];
+        else if (one === "default") {
+          return refuse(400, "Cannot delete the 'default' tag");
+        } else delete tags[one];
+      }
+      return tag ? Response.json({ tags: body.tags }, { status: 201 }) : done();
+    }
+    const [, id, rest = ""] =
+      path.match(/^(?:\/v2)?\/templates\/([^/]+)(?:\/(.+))?$/) ?? [];
+    const doc = find(id);
+    if (!doc) {
+      if (method === "DELETE") return undefined;
+      // A snapshot can be read as a template, but is not listed as one.
+      const snapshot = this.snapshots.has(`${id}:default`);
+      return snapshot
+        ? Response.json({ templateID: id, names: [] })
+        : missing();
+    }
+    if (rest === "tags") {
+      return this.#page(
+        Object.entries(doc.tags as Doc).map(([tag, buildID]) => ({
+          tag,
+          buildID,
+        })),
+        query,
+      );
+    }
+    if (rest.startsWith("files/")) {
+      const hash = rest.slice("files/".length);
+      return Response.json({
+        present: this.uploads.has(hash),
+        url: `${this.url}/store/${hash}?signature=signed`,
+      }, { status: 201 });
+    }
+    if (rest.endsWith("/status")) {
+      const log = ["[base] FROM", "[1/1] RUN it", "[1/1] [stderr]: oh no"].map((
+        message,
+        i,
+      ) => ({ message, step: i ? "1" : "base", level: "info" }));
+      const from = Number(query.get("logsOffset") ?? 0);
+      const ended = Number(doc.reads) > 0 && this.buildEnds !== "never";
+      doc.reads = Number(doc.reads) + 1;
+      if (ended) doc.status = this.buildEnds === "well" ? "ready" : "error";
+      return Response.json({
+        status: doc.status,
+        logEntries: log.slice(from, from + 2),
+        ...(doc.status === "error"
+          ? { reason: { message: this.buildEnds, step: "1" } }
+          : {}),
+      });
+    }
+    if (rest.startsWith("builds/")) {
+      if (doc.status !== "waiting") {
+        return refuse(400, "build is not in waiting state");
+      }
+      doc.status = "building";
+      return new Response(null, { status: 202 });
+    }
+    if (method === "PATCH") doc.public = body.public;
+    if (method === "DELETE") {
+      this.templates.delete(String(doc.templateID));
+      return done();
+    }
+    return Response.json(shown(doc));
   }
 
   async #inside(

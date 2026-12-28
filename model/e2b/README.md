@@ -131,7 +131,7 @@ elsewhere, use its ID as the name.
 | `metadata`               | The sandbox's metadata. Labels to find the sandbox by. The key swamp-name is taken: it holds the name.                                                                                                                                                                                                                                                                                                                                                            |
 | `network`                | The sandbox's network. Rules are not part of a snapshot, so a sandbox made from one needs them again.                                                                                                                                                                                                                                                                                                                                                             |
 | `pausedRetentionSeconds` | Seconds a paused sandbox may stay unused before it is deleted, from 1 hour to 100 years. The clock restarts every time a run of the sandbox ends, by pause or by kill. Null means the sandbox is never deleted automatically. The default here is 7 days.                                                                                                                                                                                                         |
-| `templateID`             | Identifier of the required template. Name or ID of a template, or the ID of a snapshot such as "abc123:default".                                                                                                                                                                                                                                                                                                                                                  |
+| `templateID`             | Identifier of the required template. Name or ID of a template, with a tag if you like ("my-template:v2"), or the ID of a snapshot such as "abc123:default".                                                                                                                                                                                                                                                                                                       |
 | `timeout`                | Time to live for the sandbox in seconds. The default here is 300. exec gives the sandbox more time while a command runs.                                                                                                                                                                                                                                                                                                                                          |
 | `volumeMounts`           | The sandbox's volumeMounts.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -203,8 +203,22 @@ adds the header on the way out, so code in the sandbox can call the API without
 being able to read the key. Write each header as one expression, as above: swamp
 refuses plain text around a secret.
 
+To add a header, E2B opens the HTTPS connection with a certificate of its own,
+and installs that in the sandbox. `curl` accepts it. Python's `requests` and
+Node.js bring their own list of certificates and fail to verify it until you
+name the system's:
+
+```yaml
+globalArguments:
+  envVars:
+    REQUESTS_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
+    NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+```
+
 `update_network` replaces the rules of the running sandbox at once. A rule that
 is no longer in the global arguments is gone, so `network: {}` opens everything.
+To change a key without touching the rules, store it with the
+[secret model](#swampe2bsecret).
 
 **A snapshot does not hold the network rules.** A sandbox you create from one
 starts open unless its definition has `network` too. `fork` copies the rules.
@@ -230,13 +244,149 @@ globalArguments:
 when you delete the copy, unless another sandbox uses it. To keep one, take it
 with `snapshot`.
 
+E2B does not return a header that has a
+[randomized placeholder](#swampe2bsecret). `fork` takes it from the definition
+of the sandbox, and warns about every rule that is not in there as it is in
+force.
+
+## `@swamp/e2b/template`
+
+| Method        | What it does                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `build`       | Build the template, or build it again, and wait until it is done. Sandboxes that exist keep what they started from |
+| `get`         | Read a template and store it, with its tags                                                                        |
+| `sync`        | Refresh the stored template, recording it as not_found when it is gone                                             |
+| `list`        | Store every template of the project                                                                                |
+| `delete`      | Delete a template with all its builds. E2B refuses while a sandbox that was made from it exists                    |
+| `add_tags`    | Point tags at the build that another tag points at, such as to make v2 the default                                 |
+| `remove_tags` | Remove tags. E2B refuses to remove default                                                                         |
+| `set_public`  | Let every E2B user start sandboxes from the template, or only your project                                         |
+
+A template is what a sandbox starts from. `build` takes an image or another
+template, does the steps in order, and saves the result:
+
+```yaml
+# In a definition named python-tools
+globalArguments:
+  name: python-tools
+  fromImage: python:3.12-slim
+  steps:
+    - { run: apt-get update && apt-get install -y git, user: root }
+    - { copy: requirements.txt, to: /srv/app/ }
+    - { run: pip install -r /srv/app/requirements.txt, user: root }
+    - { copy: ./src, to: /srv/app/src, exclude: [.git, "*.log"] }
+    - { workdir: /srv/app }
+```
+
+```bash
+swamp model method run python-tools build
+```
+
+A sandbox uses it with `templateID: python-tools`.
+
+| Step         | What it does                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `run`        | Runs a shell command, as `user` if set                                                      |
+| `copy`, `to` | Copies a local file, or the content of a directory. Also takes `user`, `mode` and `exclude` |
+| `env`        | Sets environment variables for the steps that follow                                        |
+| `workdir`    | Sets the directory for later steps, and for commands in sandboxes                           |
+| `user`       | Sets the user for later steps, and for sandboxes                                            |
+
+- **Steps do not run as root** unless they say `user: root`.
+- **`env` ends with the build.** For sandboxes, set `envVars` on the sandbox.
+- **Keep secrets out of the steps.** They would stay in the template and its
+  log.
+- **`copy` takes everything in a directory.** Name what to leave out in
+  `exclude`, such as `.git`, `node_modules` or `.env`; `.dockerignore` is not
+  read. A new directory belongs to root, and what is in it to the user.
+- **Files have a fixed date**, 1 January 2000, so that unchanged files do not
+  cause a rebuild.
+- E2B skips steps it has done before. `skipCache: true` does them all again, for
+  example to get newer packages.
+
+The log of the last build is in the `<name>.build` record. When a build fails,
+sandboxes go on using the last one that worked.
+
+### Settings
+
+| Argument            | What it sets                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cpuCount`          | CPU cores for the sandbox.                                                                                                                                                                                                                                                                                                                                   |
+| `fromImage`         | Image to use as a base for the template build. Such as python:3.12-slim. Set this or fromTemplate.                                                                                                                                                                                                                                                           |
+| `fromImageRegistry` | The login for a private registry that fromImage is in. Wire the secret parts with vault.get(...) expressions.                                                                                                                                                                                                                                                |
+| `fromTemplate`      | Template to use as a base for the template build. Such as base. Set this or fromImage.                                                                                                                                                                                                                                                                       |
+| `maxCpuCount`       | Maximum CPU count the template's sandboxes can be resized to; makes the template resizable. Must be at least cpuCount.                                                                                                                                                                                                                                       |
+| `maxMemoryMB`       | Memory the template's sandboxes can grow to, in MiB. memoryMB is what they boot with; the rest is added when a sandbox asks for it. Must be at least memoryMB, and the difference a multiple of 128 MiB.                                                                                                                                                     |
+| `memoryMB`          | Memory for the sandbox in MiB.                                                                                                                                                                                                                                                                                                                               |
+| `minFreeDiskMb`     | Requested minimum free space after the template's build steps, in MiB. Omit to use the team's default. Set to 0 to request no minimum free-disk growth. The filesystem is never shrunk, including inherited or already-larger filesystems. Growth is best effort, so filesystem metadata can leave the available space slightly below the requested minimum. |
+| `readyCmd`          | Ready check command to execute in the template after the build. Repeated until it succeeds; the template is saved then.                                                                                                                                                                                                                                      |
+| `startCmd`          | Start command to execute in the template after the build. Sandboxes start with this program already running, such as a server.                                                                                                                                                                                                                               |
+| `tags`              | Tags to assign to the template build. Without any, the build gets the tag default, which a sandbox uses unless it names another.                                                                                                                                                                                                                             |
+
+### Tags
+
+A build gets the tags in `tags`, or `default`. A sandbox uses `default` unless
+its `templateID` names another, such as `python-tools:v2`. To try a version
+before everyone gets it, build it with `tags: [v2]` and then move the default:
+
+```bash
+swamp model method run python-tools add_tags \
+  --input '{"from": "v2", "tags": ["default"]}'
+```
+
+## `@swamp/e2b/secret`
+
+| Method   | What it does                                                                                                                  |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `create` | Store the secret in E2B. Refuses a name that is already taken                                                                 |
+| `update` | Give the secret the value, and the metadata if set, of the global arguments. Running sandboxes use it from their next request |
+| `get`    | Read a secret and store what is known of it, never its value                                                                  |
+| `sync`   | Refresh the stored secret, recording it as not_found when it is gone                                                          |
+| `list`   | Store every secret of the project, without the values                                                                         |
+| `delete` | Delete a secret. Running sandboxes stop sending it from their next request                                                    |
+
+Use it to let code in a sandbox call an API without giving it the key. The key
+stays in your vault, and E2B gets it from there:
+
+```yaml
+# The secret, in a definition named example-key
+globalArguments:
+  name: example-key
+  value: ${{ vault.get("e2b", "EXAMPLE_KEY") }}
+```
+
+```yaml
+# The sandbox
+globalArguments:
+  network:
+    rules:
+      api.example.com:
+        - transform:
+            headers:
+              Authorization: ${{ "Bearer " + data.latest("example-key", "example-key").attributes.placeholder }}
+```
+
+**E2B fills in a secret only where a network rule says so.** A placeholder in
+`envVars` alone is sent as it is. The rule applies to HTTPS requests.
+
+To change the key, put the new value in the vault and run `update`. Running
+sandboxes send the new one from their next request.
+
+By default E2B adds the header to every request to that address. To add it only
+to requests that ask for it, set `randomizedPlaceholder: true`. The placeholder
+is then a random text that swamp keeps in your default vault, in the
+`randomPlaceholder` field. Use it in the rule, give it to the program in
+`envVars`, and have the program send exactly the header of the rule. E2B removes
+the header from any other request.
+
 ## What keeps costing money
 
 - **A running sandbox** is charged for CPU and memory, even when idle. `pause`
   ends that.
-- **Paused sandboxes and snapshots** take up storage. Paused sandboxes are
-  deleted after `pausedRetentionSeconds`. Snapshots stay until you delete them;
-  `delete` with `deleteSnapshots: true` removes those of the sandbox.
+- **Paused sandboxes, snapshots and templates** take up storage. Paused
+  sandboxes are deleted after `pausedRetentionSeconds`. Snapshots stay until you
+  delete them; `delete` with `deleteSnapshots: true` removes those of the
+  sandbox.
 - If E2B deletes a fork by itself, the snapshot it was made from stays. The
   `snapshot` model's `list` shows it.
 
@@ -245,6 +395,12 @@ with `snapshot`.
 - **401**: the API key is wrong, or belongs to another E2B domain.
 - **404 on create**: there is no template with that `templateID`, or your key
   cannot see it.
+- **A certificate error in a sandbox**: see
+  [Limiting the network](#limiting-the-network).
+- **404 "tag 'default' does not exist"**: the template was only built with other
+  tags. Name one in `templateID`, or give the build `default` with `add_tags`.
+- **400 on deleting a template or snapshot**: a sandbox that was made from it
+  still exists. Delete that first.
 - **400 `sandbox_cpu_count_disabled`**: this template has a fixed size, so leave
   out `cpuCount` and `memoryMB`.
 - **"was paused" during `exec`**: the sandbox ran for as long as your plan

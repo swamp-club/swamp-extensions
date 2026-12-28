@@ -177,7 +177,7 @@ const GlobalArgsSchema = z.object({
       "Seconds a paused sandbox may stay unused before it is deleted, from 1 hour to 100 years. The clock restarts every time a run of the sandbox ends, by pause or by kill. Null means the sandbox is never deleted automatically. The default here is 7 days.",
     ).default(604800),
   templateID: z.string().describe(
-    'Identifier of the required template. Name or ID of a template, or the ID of a snapshot such as "abc123:default".',
+    'Identifier of the required template. Name or ID of a template, with a tag if you like ("my-template:v2"), or the ID of a snapshot such as "abc123:default".',
   ).default("base"),
   timeout: z.number().int().min(1).describe(
     "Time to live for the sandbox in seconds. The default here is 300. exec gives the sandbox more time while a command runs.",
@@ -323,7 +323,14 @@ const NETWORK_SETTINGS = [
 /** Swamp extension model for E2B sandbox. Registered at `@swamp/e2b/sandbox`. */
 export const model = {
   type: "@swamp/e2b/sandbox",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: RESOURCES,
   methods: {

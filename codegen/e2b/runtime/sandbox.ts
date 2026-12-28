@@ -197,6 +197,52 @@ const LIFETIME = [
   "pausedRetentionSeconds",
 ];
 
+const isHidden = (value: unknown) =>
+  String(value).includes("${e2b.secrets.v2.");
+
+/** The headers of a rule that E2B returns, in a form to compare. */
+const shownIn = (headers: Doc) =>
+  JSON.stringify(
+    Object.entries(headers).filter(([, value]) => !isHidden(value))
+      .map(([name, value]) => [name.toLowerCase(), String(value).trim()])
+      .sort(),
+  );
+
+/**
+ * E2B leaves out a header that has a randomized placeholder. This puts those
+ * of the definition back into the rules that are in force. A rule that is not
+ * in the definition could have had such a header too, so it is `unsure`.
+ */
+function withHidden(
+  live: unknown,
+  own: unknown,
+): { rules: Doc; unsure: boolean } {
+  let unsure = false;
+  const rules = Object.fromEntries(
+    Object.entries(asRecord(live) ?? {}).map(([domain, list]) => {
+      const known = asRecord(own)?.[domain];
+      const candidates = (Array.isArray(known) ? known : []).map((rule) =>
+        asRecord(asRecord(asRecord(rule)?.transform)?.headers) ?? {}
+      );
+      const filled = (Array.isArray(list) ? list : []).map((rule) => {
+        const transform = asRecord(asRecord(rule)?.transform);
+        if (!transform) return rule;
+        const shown = shownIn(asRecord(transform.headers) ?? {});
+        const at = candidates.findIndex((one) => shownIn(one) === shown);
+        if (at < 0) {
+          unsure = true;
+          return rule;
+        }
+        // Each rule of the definition stands for one that is in force.
+        const [headers] = candidates.splice(at, 1);
+        return { ...rule, transform: { ...transform, headers } };
+      });
+      return [domain, filled];
+    }),
+  );
+  return { rules, unsure };
+}
+
 /**
  * Starts a copy of a sandbox under a name of its own. E2B's own fork call
  * cannot be used: it gives the copy the name of the original, and deletes it
@@ -233,6 +279,21 @@ export async function forkSandbox(
       throw new Error(
         `Sandbox "${name}" uses a proxy whose password E2B does not return; ` +
           "fork it with the definition that created it",
+      );
+    }
+  }
+  if (network.rules) {
+    const { rules, unsure } = withHidden(
+      network.rules,
+      asRecord(own.network)?.rules,
+    );
+    network.rules = rules;
+    if (unsure) {
+      context.logger.warning(
+        "The copy {name} may lack a network header: E2B does not return one " +
+          "with a randomized placeholder. If the sandbox has any, fork it " +
+          "with a definition that holds its current rules",
+        { name: copy },
       );
     }
   }

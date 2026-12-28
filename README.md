@@ -83,7 +83,7 @@ end-to-end with a single `swamp workflow run`.
 | [`@swamp/digitalocean`](model/digitalocean/)   | DigitalOcean infrastructure models  |
 | [`@swamp/tailscale`](model/tailscale/)         | Tailscale tailnet management models |
 | [`@swamp/exe-dev`](model/exe-dev/)             | exe.dev VM and sharing models       |
-| [`@swamp/e2b`](model/e2b/)                     | E2B sandbox and snapshot models     |
+| [`@swamp/e2b`](model/e2b/)                     | E2B sandbox and template models     |
 
 AWS, Azure, Cloudflare, and GCP models are published per-service (e.g.,
 `@swamp/aws/ec2`, `@swamp/azure/compute`, `@swamp/cloudflare/dns`,

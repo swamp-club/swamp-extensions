@@ -12,11 +12,15 @@ export const LIB_FILES = [
   "files.ts",
   "snapshot.ts",
   "sandbox.ts",
+  "secret.ts",
+  "archive.ts",
+  "template.ts",
 ];
 
 export interface Schema {
   $ref?: string;
   allOf?: Schema[];
+  oneOf?: Schema[];
   type?: string;
   description?: string;
   deprecated?: boolean;
@@ -33,6 +37,7 @@ export interface Schema {
   minItems?: number;
   maxItems?: number;
   pattern?: string;
+  format?: string;
 }
 
 interface Operation {
@@ -72,6 +77,21 @@ export const OPERATIONS = [
   "PUT /sandboxes/{sandboxID}/paused-retention",
   "GET /snapshots",
   "DELETE /templates/{templateID}",
+  "GET /secrets",
+  "POST /secrets",
+  "GET /secrets/{secretID}",
+  "POST /secrets/{secretID}",
+  "DELETE /secrets/{secretID}",
+  "GET /v2/templates",
+  "POST /v3/templates",
+  "GET /v2/templates/{templateID}",
+  "PATCH /v2/templates/{templateID}",
+  "GET /templates/{templateID}/files/{hash}",
+  "POST /v2/templates/{templateID}/builds/{buildID}",
+  "GET /templates/{templateID}/builds/{buildID}/status",
+  "GET /templates/{templateID}/tags",
+  "POST /templates/tags",
+  "DELETE /templates/tags",
 ];
 
 /** Operations left out on purpose, with the reason. */
@@ -82,6 +102,16 @@ export const SKIPPED: Record<string, string> = {
   "GET /sandboxes/metrics": "monitoring",
   "GET /sandboxes/{sandboxID}/metrics": "monitoring",
   "GET /v2/sandboxes/{sandboxID}/logs": "monitoring",
+  "GET /default-templates": "E2B's own templates",
+  "GET /templates/{templateID}": "same as its v2, with every build",
+  "GET /templates/{templateID}/builds": "history",
+  "GET /templates/{templateID}/builds/{buildID}/logs":
+    "the status of a build has them too",
+  "GET /templates/aliases/{alias}": "same as reading the template",
+  "GET /templates/{templateID}/tags/groups": "same as the list of tags",
+  "GET /templates/{templateID}/tags/count": "same as the list of tags",
+  "GET /templates/{templateID}/tags/exists": "same as the list of tags",
+  "GET /templates/{templateID}/tags/{tag}/assignments": "history",
 };
 
 /** Parts of the API that are left out whole, with the reason. */
@@ -94,12 +124,7 @@ export const SKIPPED_AREAS: Record<string, string> = {
   "/clusters/": "for operators of E2B itself",
   "/api-keys": "management of the account",
   "/events/": "monitoring",
-  "/templates": "not covered yet",
-  "/v2/templates": "not covered yet",
-  "/v3/templates": "not covered yet",
-  "/default-templates": "not covered yet",
   "/volumes": "not covered yet",
-  "/secrets": "not covered yet",
 };
 
 /** What the runtime needs of the service inside a sandbox. */
@@ -206,30 +231,60 @@ function resolve(schema: E2bSchema, value: Schema, depth = 0): Schema {
 // --- Settings ---
 
 /** Settings that this model gives a value when E2B's own would surprise. */
-const DEFAULTS: Record<string, string> = {
-  templateID: `"base"`,
-  timeout: "300",
-  autoPause: "true",
-  pausedRetentionSeconds: "604800",
+const DEFAULTS: Partial<Record<ModelName, Record<string, string>>> = {
+  sandbox: {
+    templateID: `"base"`,
+    timeout: "300",
+    autoPause: "true",
+    pausedRetentionSeconds: "604800",
+  },
+};
+
+/** Used in place of a description in the spec that would mislead. */
+const OWN_TEXT: Partial<Record<ModelName, Record<string, string>>> = {
+  secret: {
+    value:
+      "The secret itself. Wire with a vault.get(...) expression. Needed by create and update.",
+    metadata: "Labels of your own, at most 32. Not secret.",
+  },
+  template: {
+    fromImageRegistry:
+      "The login for a private registry that fromImage is in. Wire the secret parts with vault.get(...) expressions.",
+  },
 };
 
 /** Advice that the spec leaves out of a setting's description. */
-const EXTRA_TEXT: Record<string, string> = {
-  autoPause:
-    "On by default here, so that files outlive the timeout. false deletes the sandbox instead.",
-  envVars:
-    "Supply secret values with vault.get(...) expressions; they are not stored in swamp's records.",
-  mcp:
-    "Supply secret values with vault.get(...) expressions; they are not stored in swamp's records.",
-  metadata:
-    "Labels to find the sandbox by. The key swamp-name is taken: it holds the name.",
-  pausedRetentionSeconds: "The default here is 7 days.",
-  templateID:
-    'Name or ID of a template, or the ID of a snapshot such as "abc123:default".',
-  timeout:
-    "The default here is 300. exec gives the sandbox more time while a command runs.",
-  network:
-    "Rules are not part of a snapshot, so a sandbox made from one needs them again.",
+const EXTRA_TEXT: Partial<Record<ModelName, Record<string, string>>> = {
+  sandbox: {
+    autoPause:
+      "On by default here, so that files outlive the timeout. false deletes the sandbox instead.",
+    envVars:
+      "Supply secret values with vault.get(...) expressions; they are not stored in swamp's records.",
+    mcp:
+      "Supply secret values with vault.get(...) expressions; they are not stored in swamp's records.",
+    metadata:
+      "Labels to find the sandbox by. The key swamp-name is taken: it holds the name.",
+    pausedRetentionSeconds: "The default here is 7 days.",
+    templateID:
+      'Name or ID of a template, with a tag if you like ("my-template:v2"), or the ID of a snapshot such as "abc123:default".',
+    timeout:
+      "The default here is 300. exec gives the sandbox more time while a command runs.",
+    network:
+      "Rules are not part of a snapshot, so a sandbox made from one needs them again.",
+  },
+  secret: {
+    randomizedPlaceholder:
+      "The placeholder is then stored in your swamp vault, as randomPlaceholder. See the README.",
+  },
+  template: {
+    fromImage: "Such as python:3.12-slim. Set this or fromTemplate.",
+    fromTemplate: "Such as base. Set this or fromImage.",
+    startCmd:
+      "Sandboxes start with this program already running, such as a server.",
+    readyCmd: "Repeated until it succeeds; the template is saved then.",
+    tags:
+      "Without any, the build gets the tag default, which a sandbox uses unless it names another.",
+  },
 };
 
 /**
@@ -258,6 +313,11 @@ function inputZod(schema: E2bSchema, value: Schema): string {
   const limit = (name: string, value?: number) =>
     value === undefined ? "" : `.${name}(${value})`;
   const zod = () => {
+    if (s.oneOf) {
+      return `z.union([${
+        s.oneOf.map((one) => inputZod(schema, one)).join(", ")
+      }])`;
+    }
     switch (type) {
       case "boolean":
         return "z.boolean()";
@@ -266,6 +326,11 @@ function inputZod(schema: E2bSchema, value: Schema): string {
         return `z.number()${type === "integer" ? ".int()" : ""}` +
           limit("min", s.minimum) + limit("max", s.maximum);
       case "string":
+        if (s.format === "password") {
+          return `${SECRET}${limit("min", s.minLength)}${
+            limit("max", s.maxLength)
+          }`;
+        }
         if (s.enum) {
           return `z.enum([${s.enum.map(String).map(str).join(", ")}])`;
         }
@@ -291,7 +356,9 @@ function inputZod(schema: E2bSchema, value: Schema): string {
     }
     const fields = Object.entries(s.properties).map(([name, field]) =>
       `${key(name)}: ${
-        SENSITIVE[name] ??
+        (resolve(schema, field).format === "password"
+          ? undefined
+          : SENSITIVE[name]) ??
           described(
             inputZod(schema, field),
             resolve(schema, field).description,
@@ -309,7 +376,23 @@ export interface Setting {
   zod: string;
 }
 
-const CREATE = "POST /v2/sandboxes";
+/** The operations whose fields are the settings of a model. */
+const SETTINGS_FROM: Record<ModelName, string[]> = {
+  sandbox: ["POST /v2/sandboxes"],
+  snapshot: [],
+  secret: ["POST /secrets"],
+  template: [
+    "POST /v3/templates",
+    "POST /v2/templates/{templateID}/builds/{buildID}",
+  ],
+};
+
+/** Fields that a model sets by itself or describes in its own words. */
+const OWN_FIELDS: Partial<Record<ModelName, string[]>> = {
+  secret: ["name"],
+  template: ["name", "steps", "force"],
+};
+
 const NETWORK = "PUT /sandboxes/{sandboxID}/network";
 
 function body(schema: E2bSchema, name: string): Record<string, Schema> {
@@ -324,26 +407,47 @@ function body(schema: E2bSchema, name: string): Record<string, Schema> {
   );
 }
 
-/** The settings of a new sandbox, in alphabetical order. */
-export const settings = (schema: E2bSchema): Setting[] =>
-  Object.entries(body(schema, CREATE)).map(([name, field]) => {
-    const text = [
-      flat(resolve(schema, field).description ?? `The sandbox's ${name}.`)
+/** The settings of a model that one operation takes. */
+const settingsOf = (
+  schema: E2bSchema,
+  model: ModelName,
+  operation: string,
+): Setting[] =>
+  Object.entries(body(schema, operation)).filter(([name]) =>
+    !OWN_FIELDS[model]?.includes(name)
+  ).map(([name, field]) => {
+    const text = OWN_TEXT[model]?.[name] ?? [
+      flat(resolve(schema, field).description ?? `The ${model}'s ${name}.`)
         .replace(/([^.])$/, "$1."),
-      EXTRA_TEXT[name],
+      EXTRA_TEXT[model]?.[name],
     ].filter(Boolean).join(" ");
     return {
       name,
       text,
       zod: described(inputZod(schema, field), text) +
-        (DEFAULTS[name] ? `.default(${DEFAULTS[name]})` : ".optional()"),
+        (DEFAULTS[model]?.[name]
+          ? `.default(${DEFAULTS[model][name]})`
+          : ".optional()"),
     };
   });
+
+/** The settings of a model that the spec describes, in alphabetical order. */
+export const settings = (
+  schema: E2bSchema,
+  model: ModelName = "sandbox",
+): Setting[] =>
+  SETTINGS_FROM[model].flatMap((name) => settingsOf(schema, model, name))
+    .sort((a, b) => a.name < b.name ? -1 : 1);
 
 // --- Stored fields ---
 
 /** Answered by E2B, but never stored */
-const NOT_STORED = ["envdAccessToken", "trafficAccessToken", "clientID"];
+const NOT_STORED = [
+  "envdAccessToken",
+  "trafficAccessToken",
+  "clientID",
+  "createdBy",
+];
 
 /**
  * Zod for a value that E2B returned. Every field may be missing or null and
@@ -624,11 +728,146 @@ const SNAPSHOT_METHODS: Method[] = [
   },
 ];
 
-export const MODEL_NAMES = ["sandbox", "snapshot"] as const;
+const SECRET_NAME =
+  'z.string().describe("Secret name or E2B ID; defaults to the name global argument.").optional()';
+
+const SECRET_METHODS: Method[] = [
+  {
+    name: "create",
+    description:
+      "Store the secret in E2B. Refuses a name that is already taken",
+    args: {},
+    call: "createSecret(context)",
+  },
+  {
+    name: "update",
+    description:
+      "Give the secret the value, and the metadata if set, of the global arguments. Running sandboxes use it from their next request",
+    args: {},
+    call: "updateSecret(context)",
+  },
+  {
+    name: "get",
+    description: "Read a secret and store what is known of it, never its value",
+    args: { name: SECRET_NAME },
+    call: "getSecret(context, args)",
+  },
+  {
+    name: "sync",
+    description:
+      "Refresh the stored secret, recording it as not_found when it is gone",
+    args: {},
+    call: "syncSecret(context)",
+  },
+  {
+    name: "list",
+    description: "Store every secret of the project, without the values",
+    args: {},
+    call: "listAndStoreSecrets(context)",
+  },
+  {
+    name: "delete",
+    description:
+      "Delete a secret. Running sandboxes stop sending it from their next request",
+    kind: "action",
+    args: { name: SECRET_NAME },
+    call: "deleteSecret(context, args)",
+  },
+];
+
+const TEMPLATE_NAME =
+  'z.string().describe("Template name or E2B ID; defaults to the name global argument.").optional()';
+const TAG = "z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/)";
+
+const TEMPLATE_METHODS: Method[] = [
+  {
+    name: "build",
+    description:
+      "Build the template, or build it again, and wait until it is done. Sandboxes that exist keep what they started from",
+    args: {
+      timeoutSeconds:
+        'z.number().positive().max(86400).default(1800).describe("How long to wait. E2B goes on building after that.")',
+      skipCache:
+        'z.boolean().default(false).describe("Run every step again, also those that E2B has built before.")',
+    },
+    call: "buildTemplate(context, args, REQUEST_SETTINGS, START_SETTINGS)",
+  },
+  {
+    name: "get",
+    description: "Read a template and store it, with its tags",
+    args: { name: TEMPLATE_NAME },
+    call: "getTemplate(context, args)",
+  },
+  {
+    name: "sync",
+    description:
+      "Refresh the stored template, recording it as not_found when it is gone",
+    args: {},
+    call: "syncTemplate(context)",
+  },
+  {
+    name: "list",
+    description: "Store every template of the project",
+    args: {},
+    call: "listAndStoreTemplates(context)",
+  },
+  {
+    name: "delete",
+    description:
+      "Delete a template with all its builds. E2B refuses while a sandbox that was made from it exists",
+    kind: "action",
+    args: { name: TEMPLATE_NAME },
+    call: "deleteTemplate(context, args)",
+  },
+  {
+    name: "add_tags",
+    description:
+      "Point tags at the build that another tag points at, such as to make v2 the default",
+    args: {
+      name: TEMPLATE_NAME,
+      from: `${TAG}.default("default").describe("Tag of the build to use.")`,
+      tags:
+        `z.array(${TAG}).min(1).describe("Tags to give it. One that is in use is moved.")`,
+    },
+    call: "addTags(context, args)",
+  },
+  {
+    name: "remove_tags",
+    description: "Remove tags. E2B refuses to remove default",
+    args: {
+      name: TEMPLATE_NAME,
+      tags: `z.array(${TAG}).min(1).describe("Tags to remove.")`,
+    },
+    call: "removeTags(context, args)",
+  },
+  {
+    name: "set_public",
+    description:
+      "Let every E2B user start sandboxes from the template, or only your project",
+    args: {
+      name: TEMPLATE_NAME,
+      public:
+        'z.boolean().describe("true shows its files to anyone who knows its name.")',
+    },
+    call: "setPublic(context, args)",
+  },
+];
+
+export const MODEL_NAMES = [
+  "sandbox",
+  "snapshot",
+  "template",
+  "secret",
+] as const;
 export type ModelName = typeof MODEL_NAMES[number];
 
-export const methods = (model: ModelName): Method[] =>
-  model === "sandbox" ? SANDBOX_METHODS : SNAPSHOT_METHODS;
+const ALL_METHODS: Record<ModelName, Method[]> = {
+  sandbox: SANDBOX_METHODS,
+  snapshot: SNAPSHOT_METHODS,
+  template: TEMPLATE_METHODS,
+  secret: SECRET_METHODS,
+};
+export const methods = (model: ModelName): Method[] => ALL_METHODS[model];
 
 // --- Model files ---
 
@@ -639,24 +878,53 @@ const CONNECTION: Record<string, string> = {
     'z.string().regex(/^[A-Za-z0-9.-]+(:[0-9]+)?$/).describe("Domain of a self-hosted E2B. Defaults to the E2B_DOMAIN environment variable, or else e2b.app.").optional()',
 };
 
-export function globalArgs(
-  schema: E2bSchema,
-  model: ModelName,
-): Record<string, string> {
-  if (model === "snapshot") {
-    return {
-      ...CONNECTION,
-      snapshotId:
-        'z.string().describe("Snapshot that sync, and by default get and delete, act on, such as abc123:default.").optional()',
-    };
-  }
-  return {
-    ...CONNECTION,
+const USER = 'z.string().min(1).describe("User, such as root.")';
+/** E2B's own form of a step is a type and a list of words. */
+const STEPS = `z.array(z.union([
+  z.strictObject({ run: z.string().min(1).describe("Shell command."), user: ${USER}.optional() }),
+  z.strictObject({
+    copy: z.string().min(1).describe("Local file or directory, at most 100MB."),
+    to: z.string().min(1).describe("Where to. A file goes into a directory if this ends in a slash; the content of a directory goes into this one."),
+    user: ${USER}.optional(),
+    mode: z.string().regex(/^[0-7]{3,4}$/).describe("Octal file mode, e.g. 755.").optional(),
+    exclude: z.array(z.string().min(1)).describe("Names to leave out, such as .git, node_modules or *.log. With a slash, a path below the directory.").optional(),
+  }),
+  z.strictObject({ env: z.record(z.string(), z.string()).describe("Environment variables for the steps that follow. Sandboxes do not get them.") }),
+  z.strictObject({ workdir: z.string().min(1).describe("Directory for the steps that follow, and for commands in sandboxes.") }),
+  z.strictObject({ user: ${USER} }),
+])).describe("What to do on top of the image or template, in order. Do not put secrets here: they would be in the template and in its log.").optional()`;
+
+/** What a definition stands for, and the settings that are not in the spec. */
+const OWN_ARGS: Record<ModelName, Record<string, string>> = {
+  sandbox: {
     name:
       'z.string().max(128).regex(/^[a-zA-Z0-9_-]+$/).describe("Name of the sandbox, unique among those of the API key. Kept in its metadata, since E2B gives sandboxes only an ID. Needed by create.").optional()',
-    ...Object.fromEntries(settings(schema).map(({ name, zod }) => [name, zod])),
-  };
-}
+  },
+  snapshot: {
+    snapshotId:
+      'z.string().describe("Snapshot that sync, and by default get and delete, act on, such as abc123:default.").optional()',
+  },
+  template: {
+    name:
+      'z.string().regex(/^[a-z0-9][a-z0-9_-]{0,127}$/).describe("Name of the template, unique in the project, without a tag. Needed by build.").optional()',
+    steps: STEPS,
+  },
+  secret: {
+    name:
+      'z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).describe("Name of the secret, unique in the project. E2B keeps it in lower case. Needed by create and update.").optional()',
+  },
+};
+
+export const globalArgs = (
+  schema: E2bSchema,
+  model: ModelName,
+): Record<string, string> => ({
+  ...CONNECTION,
+  ...OWN_ARGS[model],
+  ...Object.fromEntries(
+    settings(schema, model).map(({ name, zod }) => [name, zod]),
+  ),
+});
 
 const object = (fields: Record<string, string>) =>
   `z.object({\n${
@@ -687,6 +955,54 @@ function resources(schema: E2bSchema, model: ModelName): string {
       "A snapshot",
       `z.looseObject({ ${snapshot}, status: z.string().nullish(), ${GONE_FIELDS} })`,
     );
+  }
+  if (model === "secret") {
+    const { placeholder, ...secret } = answer(
+      schema,
+      "GET /secrets/{secretID}",
+      "200",
+    );
+    if (!placeholder) throw new Error("A secret has no placeholder any more");
+    return resource(
+      "state",
+      "A secret, without its value",
+      `z.looseObject({ ${
+        storedFields(schema, secret)
+      }, placeholder: z.string().nullish(), randomPlaceholder: z.string().optional().meta({ sensitive: true }), status: z.string().nullish(), ${GONE_FIELDS} })`,
+    );
+  }
+  if (model === "template") {
+    const tag = storedFields(
+      schema,
+      answer(schema, "GET /templates/{templateID}/tags", "200"),
+    );
+    return [
+      resource(
+        "state",
+        "A template and its tags",
+        `z.looseObject({ name: z.string(), ${
+          storedFields(
+            schema,
+            answer(schema, "GET /v2/templates/{templateID}", "200"),
+          )
+        }, tags: z.array(z.looseObject({ ${tag} })).nullish(), status: z.string().nullish(), ${GONE_FIELDS} })`,
+      ),
+      resource(
+        "build",
+        "The last build, with its log",
+        `z.looseObject({
+        template: z.string(),
+        templateID: z.string(),
+        buildID: z.string(),
+        status: z.string(),
+        tags: z.array(z.string()).nullish(),
+        reason: z.string().nullish(),
+        log: z.string(),
+        startedAt: z.string(),
+        durationMs: z.number(),
+      })`,
+      ),
+    ].join("\n");
   }
   const sandbox = storedFields(
     schema,
@@ -756,6 +1072,23 @@ const INTRO: Record<ModelName, string> = {
  *
  * @module
  */`,
+  template: `/**
+ * Swamp extension model for E2B templates.
+ *
+ * What a sandbox starts from: an image or another template, and the steps done
+ * on top of it. \`build\` runs them in E2B; no Docker is needed. Use the
+ * template's name as the \`templateID\` of a sandbox.
+ *
+ * @module
+ */`,
+  secret: `/**
+ * Swamp extension model for secrets stored in E2B.
+ *
+ * E2B puts the value into requests as they leave a sandbox, where a network
+ * rule of the sandbox says so. Code in the sandbox never sees it.
+ *
+ * @module
+ */`,
 };
 
 const IMPORTS: Record<ModelName, string> = {
@@ -781,6 +1114,24 @@ import {
   listAndStoreSnapshots,
   syncSnapshot,
 } from "./_lib/snapshot.ts";`,
+  template: `import {
+  addTags,
+  buildTemplate,
+  deleteTemplate,
+  getTemplate,
+  listAndStoreTemplates,
+  removeTags,
+  setPublic,
+  syncTemplate,
+} from "./_lib/template.ts";`,
+  secret: `import {
+  createSecret,
+  deleteSecret,
+  getSecret,
+  listAndStoreSecrets,
+  syncSecret,
+  updateSecret,
+} from "./_lib/secret.ts";`,
 };
 
 export function generateE2bModel(input: {
@@ -792,11 +1143,24 @@ export function generateE2bModel(input: {
   const { schema, model, version, upgradesBlock } = input;
   const list = (name: string, fields: string[]) =>
     `const ${name} = [${fields.map(str).join(", ")}];`;
-  const tables = model === "snapshot" ? "" : [
-    "/** Global arguments that are sent to E2B. */",
-    list("CREATE_SETTINGS", settings(schema).map(({ name }) => name)),
-    list("NETWORK_SETTINGS", Object.keys(body(schema, NETWORK))),
-  ].join("\n") + "\n\n";
+  const sent: Partial<Record<ModelName, string[]>> = {
+    sandbox: [
+      list("CREATE_SETTINGS", settings(schema).map(({ name }) => name)),
+      list("NETWORK_SETTINGS", Object.keys(body(schema, NETWORK))),
+    ],
+    template: ["REQUEST_SETTINGS", "START_SETTINGS"].map((name, i) =>
+      list(
+        name,
+        settingsOf(schema, model, SETTINGS_FROM.template[i])
+          .map(({ name }) => name),
+      )
+    ),
+  };
+  const tables = sent[model]
+    ? `/** Global arguments that are sent to E2B. */\n${
+      sent[model].join("\n")
+    }\n\n`
+    : "";
   const table = methods(model).map((method) => {
     const usesArgs = /\bargs\b/.test(method.call);
     return `    ${method.name}: {

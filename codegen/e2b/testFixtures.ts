@@ -86,15 +86,71 @@ const schemas: Record<string, Schema> = {
     pausedRetentionSeconds: { type: "integer", nullable: true },
   }),
   Snapshot: object({ snapshotID: text(), names: list }),
+  Secret: object({
+    secretID: text(),
+    name: text(),
+    currentVersion: number,
+    metadata: map,
+    randomizedPlaceholder: flag,
+    placeholder: text(),
+  }),
+  NewSecret: object({
+    name: text(),
+    value: { type: "string", format: "password", description: "A marker" },
+    metadata: map,
+    randomizedPlaceholder: flag,
+  }),
+  TemplateRequest: object({
+    name: text(),
+    tags: list,
+    cpuCount: ref("CpuCount"),
+    alias: { type: "string", deprecated: true },
+  }),
+  Registry: {
+    oneOf: [
+      object({
+        type: { type: "string", enum: ["registry"] },
+        username: text(),
+        password: { type: "string", format: "password" },
+      }),
+      object({
+        type: { type: "string", enum: ["gcp"] },
+        serviceAccountJson: { type: "string", format: "password" },
+      }),
+    ],
+  },
+  TemplateStart: object({
+    fromImage: text(),
+    fromTemplate: text(),
+    fromImageRegistry: ref("Registry"),
+    startCmd: text(),
+    readyCmd: text(),
+    steps: list,
+    force: flag,
+  }),
+  Template: object({
+    templateID: text(),
+    names: list,
+    public: flag,
+    buildStatus: text(),
+    createdBy: object({ email: text() }),
+  }),
+  Tag: object({ tag: text(), buildID: text() }),
 };
 
 const BODIES: Record<string, Schema> = {
   "POST /v2/sandboxes": ref("New"),
   "PUT /sandboxes/{sandboxID}/network": ref("NetworkUpdate"),
+  "POST /secrets": ref("NewSecret"),
+  "POST /v3/templates": ref("TemplateRequest"),
+  "POST /v2/templates/{templateID}/builds/{buildID}": ref("TemplateStart"),
 };
 const ANSWERS: Record<string, Schema> = {
   "GET /sandboxes/{sandboxID}": ref("Sandbox"),
   "GET /snapshots": { type: "array", items: ref("Snapshot") },
+  "GET /secrets/{secretID}": ref("Secret"),
+  "GET /v2/templates/{templateID}": ref("Template"),
+  "GET /templates/{templateID}/tags": { type: "array", items: ref("Tag") },
 };
 
 export const FIXTURE_SCHEMA: E2bSchema = {

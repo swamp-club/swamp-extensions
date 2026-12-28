@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/e2b"
-version: "2026.12.28.1"
+version: "2026.12.28.2"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [E2B](https://e2b.dev) sandboxes from swamp: isolated Linux
@@ -25,6 +25,11 @@ description: |
     place only when complete.
   - **Limit the network**: allow or deny domains and address ranges, on a running
     sandbox too, and have E2B add credentials that code inside never sees.
+  - **Your own templates**: describe what a sandbox starts from in a few steps, and
+    E2B builds it. No Docker needed.
+  - **Secrets that code cannot read**: keep a key in your vault, store it in E2B
+    from there, and have E2B add it to requests as they leave the sandbox. A new
+    value applies to running sandboxes at once.
   - **Snapshots and forks**: save a prepared sandbox once, memory and running
     programs included, and start any number of others from it.
   - **Safe to run again**: a lost answer never creates a second sandbox, and
@@ -59,6 +64,30 @@ description: |
   | `list` | Store every snapshot, or those of one sandbox |
   | `delete` | Delete a snapshot. E2B refuses while a sandbox that was made from it exists |
 
+  ## `@swamp/e2b/template`
+
+  | Method | What it does |
+  | --- | --- |
+  | `build` | Build the template, or build it again, and wait until it is done. Sandboxes that exist keep what they started from |
+  | `get` | Read a template and store it, with its tags |
+  | `sync` | Refresh the stored template, recording it as not_found when it is gone |
+  | `list` | Store every template of the project |
+  | `delete` | Delete a template with all its builds. E2B refuses while a sandbox that was made from it exists |
+  | `add_tags` | Point tags at the build that another tag points at, such as to make v2 the default |
+  | `remove_tags` | Remove tags. E2B refuses to remove default |
+  | `set_public` | Let every E2B user start sandboxes from the template, or only your project |
+
+  ## `@swamp/e2b/secret`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Store the secret in E2B. Refuses a name that is already taken |
+  | `update` | Give the secret the value, and the metadata if set, of the global arguments. Running sandboxes use it from their next request |
+  | `get` | Read a secret and store what is known of it, never its value |
+  | `sync` | Refresh the stored secret, recording it as not_found when it is gone |
+  | `list` | Store every secret of the project, without the values |
+  | `delete` | Delete a secret. Running sandboxes stop sending it from their next request |
+
   See the README for setup, examples and what a sandbox costs to leave behind.
 repository: "https://github.com/swamp-club/swamp-extensions"
 labels:
@@ -74,15 +103,17 @@ labels:
   - remote-exec
   - file-transfer
   - snapshot
+  - template
+  - secrets
 releaseNotes: |
-  First release. Create and run E2B sandboxes from swamp.
-  - `sandbox`: create, pause, resume, fork and delete sandboxes; run commands;
-    upload and download files; change network rules; take snapshots.
-  - `snapshot`: read, list and delete snapshots.
+  - Added: template, secret
+  - Updated: sandbox
   - Generated from e2b-dev/E2B@3b5bddd7d9c4
 models:
   - sandbox.ts
+  - secret.ts
   - snapshot.ts
+  - template.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

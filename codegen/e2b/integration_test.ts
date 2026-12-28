@@ -48,6 +48,8 @@ const load = async (model: ModelName) =>
 const MODELS = {
   sandbox: await load("sandbox"),
   snapshot: await load("snapshot"),
+  template: await load("template"),
+  secret: await load("secret"),
 };
 const { timing } = await import(`file://${dir}/_lib/e2b.ts`) as {
   timing: Record<string, number>;
@@ -886,4 +888,367 @@ scenario("the snapshot model reads, lists and deletes", async (h) => {
   await h.run("snapshot", "delete", {}, { id: "base" });
   assertEquals(h.fake.calls(/DELETE/), []);
   await failure(h.run("snapshot", "get", {}, { id: "../x" }));
+});
+
+// --- Secrets ---
+
+const SECRET = { name: "My-Key", value: "secret-value" };
+
+scenario("a secret is created, changed and deleted", async (h) => {
+  const [made] = await h.run("secret", "create", {
+    ...SECRET,
+    metadata: { owner: "me" },
+  });
+  assertEquals([made.name, made.data.placeholder], [
+    "my-key",
+    "${e2b.secrets.my-key}",
+  ]);
+  assert(
+    (await failure(h.run("secret", "create", SECRET))).includes("Run update"),
+  );
+  const [changed] = await h.run("secret", "update", {
+    ...SECRET,
+    value: "another-value",
+  });
+  assertEquals(changed.data.currentVersion, 2);
+  assertEquals(changed.data.placeholder, made.data.placeholder);
+  assertEquals(changed.data.metadata, { owner: "me" });
+  assertEquals((await h.run("secret", "list")).length, 1);
+  await h.run("secret", "get", {}, { name: String(made.data.secretID) });
+  assert(!JSON.stringify(h.written).includes("-value"));
+
+  const [gone] = await h.run("secret", "delete", {}, { name: "My-Key" });
+  assertEquals([gone.deleted, gone.name, gone.data.status], [
+    true,
+    "my-key",
+    "deleted",
+  ]);
+  const [again] = await h.run("secret", "sync", SECRET);
+  assertEquals([again.name, again.data.status], ["my-key", "not_found"]);
+  for (const method of ["get", "update"]) {
+    const message = await failure(h.run("secret", method, SECRET));
+    assert(message.includes("not found"), message);
+  }
+});
+
+scenario("a secret's value stays out of errors", async (h) => {
+  const message = await failure(
+    h.run("secret", "create", { name: "a", value: "refused" }),
+  );
+  assert(message.includes("bad value ***"), message);
+  assert(
+    (await failure(h.run("secret", "create", { name: "a" }))).includes(
+      "Set value",
+    ),
+  );
+});
+
+scenario("a lost answer does not make a second secret", async (h) => {
+  h.fake.faults.push({ match: /POST \/secrets/, lose: true });
+  await h.run("secret", "create", SECRET);
+  assertEquals(h.fake.secrets.size, 1);
+});
+
+scenario("a randomized placeholder is kept as a credential", async (h) => {
+  const own = { ...SECRET, randomizedPlaceholder: true };
+  const [made] = await h.run("secret", "create", own);
+  assertEquals(made.data.placeholder, undefined);
+  const placeholder = made.data.randomPlaceholder;
+  assertEquals(placeholder, "${e2b.secrets.v2.random}");
+
+  const network = {
+    rules: {
+      "a.example": [{ transform: { headers: { Key: placeholder } } }],
+      "b.example": [{
+        transform: { headers: { Plain: "x", Key: placeholder } },
+      }],
+    },
+  };
+  await h.run("sandbox", "create", { name: "one", network });
+  // A rule that is newer than the definition is kept.
+  const live = h.fake.named("one").network as { rules: Doc };
+  const added = { "c.example": [{ transform: { headers: { New: "y" } } }] };
+  live.rules = { ...live.rules, ...added };
+  await h.run("sandbox", "fork", { name: "one", network }, { newName: "two" });
+  const sent = () =>
+    h.fake.requests.findLast(({ method, path }) =>
+      method === "POST" && path === "/v2/sandboxes"
+    )!.body!.network as Doc;
+  assertEquals(sent().rules, { ...network.rules, ...added });
+  assert(h.warnings[0].includes("two may lack"), "of the newer rule");
+
+  // Without it, and with the rules of one address the other way round.
+  const plain = { transform: { headers: { Plain: "x" } } };
+  const both = { transform: { headers: { Other: "z", Key: placeholder } } };
+  const ordered = { rules: { "a.example": [plain, both] } };
+  const turned = { rules: { "a.example": [both, plain] } };
+  await h.run("sandbox", "create", { name: "four", network: ordered });
+  h.warnings.length = 0;
+  await h.run("sandbox", "fork", { name: "four", network: turned }, {
+    newName: "five",
+  });
+  assertEquals(sent().rules, ordered.rules);
+  assertEquals(h.warnings, []);
+  // A header next to a plain one is missed by nobody but swamp.
+  await h.run("sandbox", "fork", {}, { name: "four", newName: "six" });
+  assertEquals(h.warnings.length, 1);
+
+  h.fake.secrets.get(String(made.data.secretID))!.placeholder = null;
+  const [listed] = await h.run("secret", "list");
+  assert(!("randomPlaceholder" in listed.data));
+
+  const [gone] = await h.run("secret", "delete", own);
+  assert(!("randomPlaceholder" in gone.data));
+}, { create: false });
+
+// --- Templates ---
+
+const TEMPLATE = { name: "tools", fromImage: "debian" };
+
+/** The step that a build was started with. */
+const started = (h: Harness) =>
+  h.fake.requests.findLast(({ path }) => /\/builds\/[^/]+$/.test(path))!.body!;
+
+scenario("a template is built from steps and files", async (h) => {
+  const files = `${h.fake.home}/my app`;
+  await Deno.mkdir(`${files}/sub/node_modules`, { recursive: true });
+  await Deno.writeTextFile(`${files}/run.sh`, "echo hi");
+  await Deno.chmod(`${files}/run.sh`, 0o755);
+  await Deno.writeTextFile(`${files}/sub/node_modules/x`, "x");
+  await Deno.writeTextFile(`${files}/sub/a.log`, "x");
+  await Deno.writeTextFile(`${files}/sub/${"é".repeat(70)}`, "long");
+  await Deno.symlink("run.sh", `${files}/link`);
+  const globals = {
+    ...TEMPLATE,
+    tags: ["default", "v1"],
+    cpuCount: 2,
+    startCmd: "serve",
+    fromImageRegistry: { type: "registry", username: "u", password: "hidden" },
+    steps: [
+      { env: { A: "1", B: "2" } },
+      { run: "make", user: "root" },
+      { copy: files, to: "/srv", exclude: ["node_modules/", "sub/*.log"] },
+      { copy: `${files}/run.sh`, to: "/bin/run", user: "root", mode: "755" },
+      { workdir: "/srv" },
+      { user: "app" },
+    ],
+  };
+  const written = await h.run("template", "build", globals);
+  assertEquals(written.map(({ spec, name }) => [spec, name]), [
+    ["build", "tools.build"],
+    ["build", "tools.build"],
+    ["state", "tools"],
+  ]);
+  const [early, build, state] = written.map(({ data }) => data);
+  assertEquals([early.status, early.buildID], ["waiting", build.buildID]);
+  assertEquals(build.status, "ready");
+  assert(String(build.log).endsWith("oh no"), "the log is read to its end");
+  assertEquals((state.tags as Doc[]).map(({ tag }) => tag), ["default", "v1"]);
+  assert(!JSON.stringify(h.written).includes("example.com"), "who made it");
+  assert(!JSON.stringify(h.written).includes("hidden"));
+
+  const { steps, ...rest } = started(h);
+  const [, , directory, file] = steps as { filesHash: string }[];
+  assertEquals(steps, [
+    { type: "ENV", args: ["A", "1", "B", "2"] },
+    { type: "RUN", args: ["make", "root"] },
+    {
+      type: "COPY",
+      args: ["my app", "/srv", "", ""],
+      filesHash: directory.filesHash,
+    },
+    {
+      type: "COPY",
+      args: ["run.sh", "/bin/run", "root", "0755"],
+      filesHash: file.filesHash,
+    },
+    { type: "WORKDIR", args: ["/srv"] },
+    { type: "USER", args: ["app"] },
+  ]);
+  assertEquals(rest, {
+    fromImage: "debian",
+    fromImageRegistry: globals.fromImageRegistry,
+    startCmd: "serve",
+    force: false,
+  });
+
+  // The system's own tar can read what was packed.
+  const out = `${h.fake.home}/out`;
+  await Deno.mkdir(out);
+  await Deno.writeFile(
+    `${out}.tgz`,
+    h.fake.uploads.get(directory.filesHash)!,
+  );
+  const tar = await new Deno.Command("tar", {
+    args: ["-xzf", `${out}.tgz`, "-C", out],
+  }).output();
+  assert(tar.success, new TextDecoder().decode(tar.stderr));
+  assertEquals(await Deno.readTextFile(`${out}/my app/run.sh`), "echo hi");
+  assertEquals((await Deno.stat(`${out}/my app/run.sh`)).mode! & 0o777, 0o755);
+  assertEquals(await Deno.readLink(`${out}/my app/link`), "run.sh");
+  assertEquals(
+    (await Array.fromAsync(Deno.readDir(`${out}/my app/sub`)))
+      .map(({ name }) => name.normalize("NFC")),
+    ["é".repeat(70)],
+  );
+
+  // The same files are not sent again, and a new date does not change them.
+  await Deno.utime(`${files}/run.sh`, 1, 1);
+  h.fake.requests.length = 0;
+  await h.run("template", "build", globals, { skipCache: true });
+  assertEquals(h.fake.calls(/PUT/), []);
+  assertEquals(started(h).force, true);
+  assertEquals(h.fake.templates.size, 1);
+}, { create: false });
+
+scenario("a build that fails says why", async (h) => {
+  h.fake.buildEnds = "exit status 3";
+  const message = await failure(h.run("template", "build", TEMPLATE));
+  assert(message.includes("exit status 3 oh no."), message);
+  assert(message.includes('"tools.build"'), message);
+  assertEquals(h.written.map(({ data }) => data.status ?? data.buildStatus), [
+    "waiting",
+    "error",
+    "error",
+  ]);
+}, { create: false });
+
+scenario("a build that swamp loses sight of keeps its record", async (h) => {
+  // The first look works, the second does not.
+  h.fake.faults.push({ match: /\/status$/ }, {
+    match: /\/status$/,
+    status: 400,
+  });
+  const message = await failure(h.run("template", "build", TEMPLATE));
+  assert(message.includes("may still be building"), message);
+  const { status, buildID, log } = h.last;
+  assertEquals([status, typeof buildID], ["unknown", "string"]);
+  assert(String(log).includes("FROM"), "the log so far");
+  h.fake.faults[0].times = 0;
+  h.fake.faults[1].times = 1;
+  assert(
+    (await failure(h.run("template", "build", TEMPLATE))).includes(
+      "may still be building",
+    ),
+    "refused at the first look",
+  );
+
+  h.fake.faults.push({ match: /POST .*\/builds\//, status: 400 });
+  assert(
+    (await failure(h.run("template", "build", TEMPLATE))).includes(
+      "did not start",
+    ),
+  );
+  assertEquals(h.last.status, "not_started");
+}, { create: false });
+
+scenario("a build that takes too long goes on", async (h) => {
+  h.fake.buildEnds = "never";
+  const message = await failure(
+    h.run("template", "build", TEMPLATE, { timeoutSeconds: 0.05 }),
+  );
+  assert(message.includes("E2B goes on with it"), message);
+  assertEquals(h.written[1].data.status, "building");
+}, { create: false });
+
+scenario("lost answers do not start a second build", async (h) => {
+  h.fake.faults.push(
+    { match: /POST \/v3\/templates/, lose: true },
+    { match: /POST .*\/builds\//, lose: true },
+  );
+  const [, { data }] = await h.run("template", "build", TEMPLATE);
+  assertEquals(data.status, "ready");
+  assertEquals(h.fake.calls(/POST \/v3/).length, 2);
+}, { create: false });
+
+scenario("a build refuses what cannot work before it starts", async (h) => {
+  const cases: [Doc, string][] = [
+    [{ fromImage: undefined }, "either fromImage"],
+    [{ fromTemplate: "base" }, "either fromImage"],
+    [{ steps: [{ copy: "/no/such/file", to: "/" }] }, "Cannot read"],
+    [{
+      fromImage: undefined,
+      fromTemplate: "base",
+      fromImageRegistry: { type: "gcp", serviceAccountJson: "{}" },
+    }, "needs fromImage"],
+  ];
+  for (const [change, text] of cases) {
+    const message = await failure(
+      h.run("template", "build", { ...TEMPLATE, ...change }),
+    );
+    assert(message.includes(text), message);
+  }
+  const large = `${h.fake.home}/large`;
+  await Deno.writeTextFile(large, "");
+  await Deno.truncate(large, 101 * 1024 * 1024);
+  const tooLarge = await failure(
+    h.run("template", "build", {
+      ...TEMPLATE,
+      steps: [{ copy: large, to: "/" }],
+    }),
+  );
+  assert(tooLarge.includes("with exclude"), tooLarge);
+  for (const step of [{ rum: "x" }, { copy: "x" }, { run: "x", to: "y" }]) {
+    await failure(h.run("template", "build", { ...TEMPLATE, steps: [step] }));
+  }
+  assertEquals(h.fake.requests, []);
+}, { create: false });
+
+scenario("a failed upload does not show its address", async (h) => {
+  const file = `${h.fake.home}/f`;
+  await Deno.writeTextFile(file, "x");
+  h.fake.faults.push({ match: /PUT \/store/, status: 403 });
+  const message = await failure(
+    h.run("template", "build", {
+      ...TEMPLATE,
+      steps: [{ copy: file, to: "/" }],
+    }),
+  );
+  assert(message.includes('the files of "f": the store answered 403'), message);
+  assert(!message.includes("sign"), message);
+  assertEquals(h.last.status, "not_started");
+}, { create: false });
+
+scenario("templates are tagged, shared and listed", async (h) => {
+  await h.run("template", "build", TEMPLATE);
+  const tags = ([{ data }]: Written[]) =>
+    (data.tags as Doc[]).map(({ tag }) => tag);
+  assertEquals(
+    tags(
+      await h.run("template", "add_tags", TEMPLATE, { tags: ["v1", "v2"] }),
+    ),
+    ["default", "v1", "v2"],
+  );
+  assertEquals(
+    tags(await h.run("template", "remove_tags", TEMPLATE, { tags: ["v1"] })),
+    ["default", "v2"],
+  );
+  const [open] = await h.run("template", "set_public", TEMPLATE, {
+    public: true,
+  });
+  assertEquals(open.data.public, true);
+  for (const name of ["b", "c"]) h.fake.addTemplate(name);
+  assertEquals(
+    (await h.run("template", "list")).map(({ name }) => name),
+    ["tools", "b", "c"],
+  );
+}, { create: false });
+
+scenario("deleting a template leaves snapshots alone", async (h) => {
+  await h.run("sandbox", "snapshot");
+  const id = String(h.last.snapshotID).split(":")[0];
+  const message = await failure(
+    h.run("template", "delete", {}, { name: id }),
+  );
+  assert(message.includes("use the snapshot model"), message);
+  assertEquals(h.fake.snapshots.size, 1);
+
+  h.fake.addTemplate("tools");
+  const [gone] = await h.run("template", "delete", TEMPLATE);
+  assertEquals([gone.deleted, gone.data.status], [true, "deleted"]);
+  const [again] = await h.run("template", "sync", TEMPLATE);
+  assertEquals([again.deleted, again.data.status], [true, "not_found"]);
+  for (const name of ["tools", "a:b", "../x"]) {
+    await failure(h.run("template", "get", {}, { name }));
+  }
 });

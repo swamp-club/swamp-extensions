@@ -179,13 +179,13 @@ export function cleanText(text: string): string {
 
 /** One request to make. */
 export interface ApiRequest {
-  method: "GET" | "POST" | "PUT" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   query?: Record<string, string | undefined>;
   headers?: Record<string, string>;
   body?: Doc;
   /** A body that is not JSON */
-  raw?: { type: string; content: Uint8Array };
+  raw?: { type?: string; content: Uint8Array };
   /** Values to remove from error messages, besides the key */
   secrets?: string[];
   /** Makes E2B answer a repeat like the first request, doing nothing again */
@@ -273,8 +273,8 @@ async function send<T>(
     ...headers,
     ...request.headers,
   };
-  if (request.raw) sent["Content-Type"] = request.raw.type;
-  else if (request.body) sent["Content-Type"] = "application/json";
+  const type = request.raw ? request.raw.type : "application/json";
+  if (type && (request.raw || request.body)) sent["Content-Type"] = type;
   if (request.once) sent["Idempotency-Key"] = crypto.randomUUID();
   for (let attempt = 0;; attempt++) {
     const mayRetry = attempt < MAX_RETRIES && !request.signal?.aborted;
@@ -323,7 +323,10 @@ async function sendApi(
       headers: resp.headers,
     }),
   );
-  if (status === 204) return { value: {}, headers };
+  // Done, or accepted, and nothing to say about it.
+  if (status === 204 || (status === 202 && !text)) {
+    return { value: {}, headers };
+  }
   const value = parseJson(text);
   if (value === undefined) {
     throw new E2bError(
@@ -372,6 +375,33 @@ export async function listAll(
       throw new Error(`E2B API: GET ${path} repeats a page`);
     }
     seen.add(nextToken);
+  }
+}
+
+/**
+ * Uploads to an address that E2B gave out. The address itself is the
+ * permission, so it stays out of errors, and the key is not sent there.
+ */
+export async function uploadTo(
+  url: string,
+  headers: Record<string, string>,
+  content: Uint8Array,
+  what: string,
+): Promise<void> {
+  try {
+    await send(url, headers, {
+      method: "PUT",
+      path: "",
+      raw: { content },
+      timeoutMs: timing.copyTimeoutMs,
+    }, (resp) => resp.body?.cancel());
+  } catch (error) {
+    const status = error instanceof E2bError ? error.status : null;
+    throw new Error(
+      `Could not upload ${what}: ${
+        status ? `the store answered ${status}` : "the connection was lost"
+      }`,
+    );
   }
 }
 
