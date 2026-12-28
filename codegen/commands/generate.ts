@@ -977,10 +977,12 @@ async function generateVercelProvider(options: {
   for (const [serviceName, serviceResult] of vercelServices) {
     const serviceOutputDir = `${options.outputDir}/vercel/${serviceName}`;
 
-    const libPath = `${serviceOutputDir}/${serviceResult.libFile.filePath}`;
-    const libDir = libPath.substring(0, libPath.lastIndexOf("/"));
-    await Deno.mkdir(libDir, { recursive: true });
-    await Deno.writeTextFile(libPath, serviceResult.libFile.sourceCode);
+    for (const libFile of serviceResult.libFiles) {
+      const libPath = `${serviceOutputDir}/${libFile.filePath}`;
+      const libDir = libPath.substring(0, libPath.lastIndexOf("/"));
+      await Deno.mkdir(libDir, { recursive: true });
+      await Deno.writeTextFile(libPath, libFile.sourceCode);
+    }
 
     for (const model of serviceResult.models) {
       const modelPath = `${serviceOutputDir}/${model.filePath}`;
@@ -1087,6 +1089,9 @@ async function generateVercelProvider(options: {
     for (const err of vercelErrors) {
       console.log(`    ${err}`);
     }
+    // Exit 2 tells the nightly regeneration the run finished with errors: the
+    // output is complete, but the job must not pass silently.
+    Deno.exitCode = 2;
   }
   console.log(`  Date prefix: ${vercelDatePrefix}`);
   console.log(`  Output directory: ${options.outputDir}`);

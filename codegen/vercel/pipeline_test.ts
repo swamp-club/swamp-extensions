@@ -38,9 +38,11 @@ async function writeGeneratedFiles(
       writtenFiles.push(fullPath);
     }
 
-    const libPath = `${serviceDir}/${svc.libFile.filePath}`;
-    await Deno.writeTextFile(libPath, svc.libFile.sourceCode);
-    writtenFiles.push(libPath);
+    for (const libFile of svc.libFiles) {
+      const libPath = `${serviceDir}/${libFile.filePath}`;
+      await Deno.writeTextFile(libPath, libFile.sourceCode);
+      writtenFiles.push(libPath);
+    }
 
     await Deno.writeTextFile(
       `${serviceDir}/${svc.denoConfigFile.filePath}`,

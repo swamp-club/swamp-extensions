@@ -1,0 +1,85 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/vercel/sandboxes"
+version: "2026.12.28.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Create and run [Vercel Sandboxes](https://vercel.com/docs/sandbox) from swamp:
+  isolated Linux microVMs that start in seconds. Use them to run untrusted code,
+  builds and tests, or to give an AI agent a machine of its own.
+
+  Everything goes over Vercel's REST API with an access token, so there is no SDK
+  or CLI to install.
+
+  ## Highlights
+
+  - **Run commands** with stdout, stderr and the exit code stored as data. A
+    failing command fails the step, unless you accept its exit code.
+  - **Long jobs are not cut off**: a sandbox's session is extended while a command
+    runs, and a lost connection picks the output up where it stopped.
+  - **Copy files** up to 100MB either way, checked by SHA-256 and swapped into
+    place only when complete.
+  - **Stopped sandboxes wake up**: running a command or copying a file starts a
+    persistent sandbox again with its files as they were.
+  - **Limit the network**: allow or deny domains and address ranges, on a running
+    sandbox too, and have Vercel add credentials that code inside never sees.
+  - **Snapshots and forks**: save a prepared sandbox once, and start any number of
+    others from it.
+  - **Safe to run again**: a lost answer never creates a second sandbox, and
+    deleting a missing one succeeds.
+
+  ## `@swamp/vercel/sandboxes/sandbox`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Create the sandbox. Refuses a name that is already taken in the project |
+  | `get` | Read a sandbox and store it, without starting it; also adopts an existing one |
+  | `sync` | Refresh the stored sandbox, recording it as not_found when it is gone |
+  | `list` | Store every sandbox of the project |
+  | `update` | Apply the settings that can change. The network policy, ports and tags take effect at once, the rest when the sandbox next starts |
+  | `delete` | Stop and delete a sandbox. Its snapshots are kept unless asked |
+  | `exec` | Run a shell command in a sandbox and store its output, starting the sandbox if it is stopped |
+  | `upload` | Copy a local file to a sandbox, replacing the destination once complete |
+  | `download` | Copy a file from a sandbox to a local file, replacing it once complete |
+  | `stop` | Stop a sandbox, which ends compute charges. A persistent one saves its files first |
+  | `resume` | Start a stopped sandbox from its latest snapshot |
+  | `extend_timeout` | Give a running sandbox more time before Vercel stops it |
+  | `snapshot` | Save a sandbox's files as a snapshot that others can start from. Vercel stops the sandbox to do so |
+  | `fork` | Create a new sandbox from the settings and latest snapshot of another |
+
+  ## `@swamp/vercel/sandboxes/snapshot`
+
+  | Method | What it does |
+  | --- | --- |
+  | `get` | Read a snapshot and store it |
+  | `sync` | Refresh the stored snapshot, recording it as not_found when it is gone |
+  | `list` | Store every snapshot of the project, or of one sandbox |
+  | `delete` | Delete a snapshot. Sandboxes that would start from it no longer can |
+
+  See the README for setup, examples and what a sandbox costs to leave behind.
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - vercel
+  - sandboxes
+  - sandbox
+  - vm
+  - microvm
+  - cloud
+  - compute
+  - linux
+  - ai-agents
+  - remote-exec
+  - file-transfer
+  - snapshot
+releaseNotes: |
+  First release. Create and run Vercel sandboxes from swamp.
+  - `sandbox`: create, update, stop, resume, fork and delete sandboxes; run
+    commands; upload and download files; take snapshots.
+  - `snapshot`: read, list and delete snapshots.
+models:
+  - sandbox.ts
+  - snapshot.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []
