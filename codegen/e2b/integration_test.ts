@@ -50,6 +50,7 @@ const MODELS = {
   snapshot: await load("snapshot"),
   template: await load("template"),
   secret: await load("secret"),
+  volume: await load("volume"),
 };
 const { timing } = await import(`file://${dir}/_lib/e2b.ts`) as {
   timing: Record<string, number>;
@@ -151,6 +152,7 @@ function scenario(
       const saved = Deno.env.toObject();
       Deno.env.set("E2B_API_URL", h.fake.url);
       Deno.env.set("E2B_SANDBOX_URL", h.fake.url);
+      Deno.env.set("E2B_VOLUME_API_URL", h.fake.url);
       Deno.env.delete("E2B_API_KEY");
       try {
         if (options.create !== false) {
@@ -1252,3 +1254,102 @@ scenario("deleting a template leaves snapshots alone", async (h) => {
     await failure(h.run("template", "get", {}, { name }));
   }
 });
+
+// --- Volumes ---
+
+const VOLUME = { name: "cache" };
+
+scenario("a volume is created, listed and deleted", async (h) => {
+  const [made] = await h.run("volume", "create", VOLUME);
+  assertEquals([made.name, Object.keys(made.data)], [
+    "cache",
+    ["volumeID", "name"],
+  ]);
+  assert(
+    (await failure(h.run("volume", "create", VOLUME))).includes("exists"),
+  );
+  await h.run("volume", "create", { name: "other" });
+  assertEquals((await h.run("volume", "list")).length, 2);
+  const id = String(made.data.volumeID);
+  assertEquals(
+    (await h.run("volume", "get", {}, { name: id }))[0].name,
+    "cache",
+  );
+  const [gone] = await h.run("volume", "delete", VOLUME);
+  assertEquals([gone.deleted, gone.data.status], [true, "deleted"]);
+  const [again] = await h.run("volume", "sync", VOLUME);
+  assertEquals([again.deleted, again.data.status], [true, "not_found"]);
+  await failure(h.run("volume", "get", VOLUME));
+  assertEquals(h.fake.volumes.size, 1);
+  assert(!JSON.stringify(h.written).includes("token-"));
+}, { create: false });
+
+scenario("a lost answer still gives the volume that was made", async (h) => {
+  h.fake.faults.push({ match: /POST \/volumes/, lose: true });
+  await h.run("volume", "create", VOLUME);
+  assertEquals(h.last.name, "cache");
+  assertEquals(h.fake.calls(/POST \/volumes/).length, 1);
+  // One that was not made is an error.
+  h.fake.faults.push({ match: /POST \/volumes/, status: 500 });
+  await failure(h.run("volume", "create", { name: "other" }));
+}, { create: false });
+
+scenario("a volume in use is only deleted when forced", async (h) => {
+  await h.run("volume", "create", VOLUME);
+  const volumeMounts = [{ name: "cache", path: "/mnt" }];
+  await h.run("sandbox", "create", { name: "user", volumeMounts });
+  // A copy needs the mounts too, whichever definition makes it.
+  await h.run("sandbox", "fork", {}, { name: "user", newName: "copy" });
+  assertEquals(h.fake.named("copy").volumeMounts, volumeMounts);
+  await h.run("sandbox", "pause", {}, { name: "copy" });
+  const message = await failure(h.run("volume", "delete", VOLUME));
+  assert(message.includes("in use by user, copy."), message);
+  assertEquals(h.fake.volumes.size, 1);
+  await h.run("volume", "delete", VOLUME, { force: true });
+  assertEquals(h.fake.volumes.size, 0);
+}, { create: false });
+
+scenario("files go to and from a volume", async (h) => {
+  await h.run("volume", "create", VOLUME);
+  const local = `${h.fake.home}/local`;
+  const back = `${h.fake.home}/back`;
+  await Deno.writeTextFile(local, "some content");
+  const [up] = await h.run("volume", "upload", VOLUME, {
+    source: local,
+    destination: "/a b/é#?.txt",
+    mode: "755",
+  });
+  assertEquals([up.name, up.data.size], ["cache.file", 12]);
+  assertEquals(
+    h.fake.requests.findLast(({ method }) => method === "PUT")!.query.mode,
+    "493",
+  );
+  h.fake.faults.push({ match: /GET .*\/file$/, lose: true });
+  const [down] = await h.run("volume", "download", VOLUME, {
+    source: "/a b/é#?.txt",
+    destination: back,
+  });
+  assertEquals(await Deno.readTextFile(back), "some content");
+  assertEquals(down.data.sha256, up.data.sha256);
+  assertEquals((await Deno.stat(back)).mode! & 0o022, 0);
+
+  const paths = async (args: Doc) =>
+    ((await h.run("volume", "list_files", VOLUME, args))[0].data.files as Doc[])
+      .map(({ path }) => path);
+  assertEquals(await paths({}), ["/a b"]);
+  assertEquals(await paths({ depth: 2 }), ["/a b", "/a b/é#?.txt"]);
+
+  const refused = async (method: string, args: Doc, text: string) => {
+    const message = await failure(h.run("volume", method, VOLUME, args));
+    assert(message.includes(text), message);
+    assert(!message.includes("token-"));
+  };
+  await refused("download", { source: "/a b", destination: back }, "directory");
+  await refused("download", { source: "/no", destination: back }, "no such");
+  await refused("upload", { source: h.fake.home, destination: "/x" }, "not a");
+  await refused("upload", { source: local, destination: "/x/" }, "not a dir");
+  for (let i = 0; i < 2; i++) {
+    await h.run("volume", "delete_path", VOLUME, { path: "/a b" });
+  }
+  assertEquals(h.fake.content.size, 0);
+}, { create: false });

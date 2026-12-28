@@ -19,9 +19,9 @@ swamp vault put e2b E2B_API_KEY
 ```
 
 For a self-hosted E2B, set `domain` or the `E2B_DOMAIN` environment variable. As
-in E2B's own tools, `E2B_API_URL` and `E2B_SANDBOX_URL` replace the two
-addresses that follow from it. Your key and the sandbox's access token are sent
-there, so set them only to a server you trust.
+in E2B's own tools, `E2B_API_URL`, `E2B_SANDBOX_URL` and `E2B_VOLUME_API_URL`
+replace the addresses that follow from it. Your key and the access tokens are
+sent there, so set them only to a server you trust.
 
 ## Quick start
 
@@ -133,7 +133,7 @@ elsewhere, use its ID as the name.
 | `pausedRetentionSeconds` | Seconds a paused sandbox may stay unused before it is deleted, from 1 hour to 100 years. The clock restarts every time a run of the sandbox ends, by pause or by kill. Null means the sandbox is never deleted automatically. The default here is 7 days.                                                                                                                                                                                                         |
 | `templateID`             | Identifier of the required template. Name or ID of a template, with a tag if you like ("my-template:v2"), or the ID of a snapshot such as "abc123:default".                                                                                                                                                                                                                                                                                                       |
 | `timeout`                | Time to live for the sandbox in seconds. The default here is 300. exec gives the sandbox more time while a command runs.                                                                                                                                                                                                                                                                                                                                          |
-| `volumeMounts`           | The sandbox's volumeMounts.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `volumeMounts`           | The sandbox's volumeMounts. Volumes to mount, each by its name and the directory for it. Fixed once the sandbox exists, and not part of a snapshot.                                                                                                                                                                                                                                                                                                               |
 
 ### Timeout, pause and resume
 
@@ -248,6 +248,50 @@ E2B does not return a header that has a
 [randomized placeholder](#swampe2bsecret). `fork` takes it from the definition
 of the sandbox, and warns about every rule that is not in there as it is in
 force.
+
+It does not hold volumes either, and programs that use one fail in a sandbox
+made from the snapshot. Give it the same `volumeMounts`. `fork` does that by
+itself.
+
+## `@swamp/e2b/volume`
+
+| Method        | What it does                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `create`      | Create the volume. Refuses a name that is already taken                                      |
+| `get`         | Read a volume and store it; also adopts an existing one                                      |
+| `sync`        | Refresh the stored volume, recording it as not_found when it is gone                         |
+| `list`        | Store every volume of the project                                                            |
+| `delete`      | Delete a volume with everything in it. Refuses while a sandbox has it mounted, unless forced |
+| `upload`      | Copy a local file to a volume, replacing one that is there. No sandbox is needed             |
+| `download`    | Copy a file from a volume to a local file, replacing it once complete                        |
+| `list_files`  | Store what is in a directory of a volume                                                     |
+| `delete_path` | Delete a file, or a directory with everything in it, from a volume                           |
+
+A sandbox mounts a volume when it is created:
+
+```yaml
+globalArguments:
+  volumeMounts:
+    - { name: cache, path: /mnt/cache }
+```
+
+What one sandbox writes there, the others see. To put a file there without a
+sandbox:
+
+```bash
+swamp model method run cache upload \
+  --input source=data.csv --input destination=/in/data.csv
+```
+
+- **E2B enables volumes on request.** Without that, `create` fails with "use of
+  volumes is not enabled"; ask E2B's support.
+- **A deleted volume breaks the sandboxes that have it mounted**, and E2B does
+  not stop you. `delete` here refuses while there are any, unless `force` is
+  set.
+- **File modes do not protect files.** Any user in any sandbox with the volume
+  can change what is on it, so mount one only where you trust the code.
+- **An upload writes in place.** If it is interrupted, the file can be
+  incomplete until you run it again.
 
 ## `@swamp/e2b/template`
 
@@ -383,7 +427,7 @@ the header from any other request.
 
 - **A running sandbox** is charged for CPU and memory, even when idle. `pause`
   ends that.
-- **Paused sandboxes, snapshots and templates** take up storage. Paused
+- **Paused sandboxes, snapshots, templates and volumes** take up storage. Paused
   sandboxes are deleted after `pausedRetentionSeconds`. Snapshots stay until you
   delete them; `delete` with `deleteSnapshots: true` removes those of the
   sandbox.

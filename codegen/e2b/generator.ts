@@ -15,6 +15,7 @@ export const LIB_FILES = [
   "secret.ts",
   "archive.ts",
   "template.ts",
+  "volume.ts",
 ];
 
 export interface Schema {
@@ -59,6 +60,8 @@ export interface E2bSchema {
   };
   /** The API of the service inside a sandbox, which copies files */
   envd: { paths?: Record<string, Record<string, unknown>> };
+  /** The API for the files in a volume */
+  volumes: { paths?: Record<string, Record<string, unknown>> };
   /** The protocol by which that service runs commands */
   process: string;
 }
@@ -77,6 +80,10 @@ export const OPERATIONS = [
   "PUT /sandboxes/{sandboxID}/paused-retention",
   "GET /snapshots",
   "DELETE /templates/{templateID}",
+  "GET /volumes",
+  "POST /volumes",
+  "GET /volumes/{volumeID}",
+  "DELETE /volumes/{volumeID}",
   "GET /secrets",
   "POST /secrets",
   "GET /secrets/{secretID}",
@@ -124,7 +131,18 @@ export const SKIPPED_AREAS: Record<string, string> = {
   "/clusters/": "for operators of E2B itself",
   "/api-keys": "management of the account",
   "/events/": "monitoring",
-  "/volumes": "not covered yet",
+};
+
+/** The calls for the files in a volume: true for those the runtime uses. */
+const VOLUME_CONTENT: Record<string, boolean> = {
+  "GET /volumecontent/{volumeID}/path": true,
+  "DELETE /volumecontent/{volumeID}/path": true,
+  "GET /volumecontent/{volumeID}/dir": true,
+  "GET /volumecontent/{volumeID}/file": true,
+  "PUT /volumecontent/{volumeID}/file": true,
+  // An upload makes the directories it needs and sets the mode.
+  "POST /volumecontent/{volumeID}/dir": false,
+  "PATCH /volumecontent/{volumeID}/path": false,
 };
 
 /** What the runtime needs of the service inside a sandbox. */
@@ -184,6 +202,25 @@ export function checkCoverage(schema: E2bSchema): string[] {
       errors.push(
         `coverage: ${method.toUpperCase()} /files is gone from the service ` +
           "inside sandboxes",
+      );
+    }
+  }
+  const content = Object.entries(schema.volumes?.paths ?? {}).flatMap((
+    [path, methods],
+  ) =>
+    METHODS.filter((method) => methods[method])
+      .map((method) => `${method.toUpperCase()} ${path}`)
+  );
+  for (const name of Object.keys(VOLUME_CONTENT)) {
+    if (!content.includes(name)) {
+      errors.push(`coverage: ${name} is gone from the API for volumes`);
+    }
+  }
+  for (const name of content) {
+    if (!(name in VOLUME_CONTENT)) {
+      errors.push(
+        `coverage: ${name} is new; use or skip it in ` +
+          "codegen/e2b/generator.ts",
       );
     }
   }
@@ -269,6 +306,8 @@ const EXTRA_TEXT: Partial<Record<ModelName, Record<string, string>>> = {
       'Name or ID of a template, with a tag if you like ("my-template:v2"), or the ID of a snapshot such as "abc123:default".',
     timeout:
       "The default here is 300. exec gives the sandbox more time while a command runs.",
+    volumeMounts:
+      "Volumes to mount, each by its name and the directory for it. Fixed once the sandbox exists, and not part of a snapshot.",
     network:
       "Rules are not part of a snapshot, so a sandbox made from one needs them again.",
   },
@@ -381,6 +420,7 @@ const SETTINGS_FROM: Record<ModelName, string[]> = {
   sandbox: ["POST /v2/sandboxes"],
   snapshot: [],
   secret: ["POST /secrets"],
+  volume: ["POST /volumes"],
   template: [
     "POST /v3/templates",
     "POST /v2/templates/{templateID}/builds/{buildID}",
@@ -390,6 +430,7 @@ const SETTINGS_FROM: Record<ModelName, string[]> = {
 /** Fields that a model sets by itself or describes in its own words. */
 const OWN_FIELDS: Partial<Record<ModelName, string[]>> = {
   secret: ["name"],
+  volume: ["name"],
   template: ["name", "steps", "force"],
 };
 
@@ -853,11 +894,104 @@ const TEMPLATE_METHODS: Method[] = [
   },
 ];
 
+const VOLUME_NAME =
+  'z.string().describe("Volume name or E2B ID; defaults to the name global argument.").optional()';
+
+const VOLUME_METHODS: Method[] = [
+  {
+    name: "create",
+    description: "Create the volume. Refuses a name that is already taken",
+    args: {},
+    call: "createVolume(context)",
+  },
+  {
+    name: "get",
+    description: "Read a volume and store it; also adopts an existing one",
+    args: { name: VOLUME_NAME },
+    call: "getVolume(context, args)",
+  },
+  {
+    name: "sync",
+    description:
+      "Refresh the stored volume, recording it as not_found when it is gone",
+    args: {},
+    call: "syncVolume(context)",
+  },
+  {
+    name: "list",
+    description: "Store every volume of the project",
+    args: {},
+    call: "listAndStoreVolumes(context)",
+  },
+  {
+    name: "delete",
+    description:
+      "Delete a volume with everything in it. Refuses while a sandbox has it mounted, unless forced",
+    kind: "action",
+    args: {
+      name: VOLUME_NAME,
+      force:
+        'z.boolean().default(false).describe("Delete it under running and paused sandboxes too. Their programs then fail to read it.")',
+    },
+    call: "deleteVolume(context, args)",
+  },
+  {
+    name: "upload",
+    description:
+      "Copy a local file to a volume, replacing one that is there. No sandbox is needed",
+    args: {
+      name: VOLUME_NAME,
+      source: 'z.string().min(1).describe("Local file, at most 100MB.")',
+      destination:
+        'z.string().min(1).describe("File path in the volume, from its top. Directories are created.")',
+      mode:
+        'z.string().regex(/^[0-7]{3,4}$/).describe("Octal file mode, e.g. 755. E2B uses 666 without it.").optional()',
+    },
+    call: "uploadToVolume(context, args)",
+  },
+  {
+    name: "download",
+    description:
+      "Copy a file from a volume to a local file, replacing it once complete",
+    args: {
+      name: VOLUME_NAME,
+      source:
+        'z.string().min(1).describe("File path in the volume, from its top, at most 100MB.")',
+      destination:
+        'z.string().min(1).describe("Local file path; its directory must exist.")',
+    },
+    call: "downloadFromVolume(context, args)",
+  },
+  {
+    name: "list_files",
+    description: "Store what is in a directory of a volume",
+    args: {
+      name: VOLUME_NAME,
+      path:
+        'z.string().min(1).default("/").describe("Directory in the volume.")',
+      depth:
+        'z.number().int().min(1).max(100).default(1).describe("How many levels to go down.")',
+    },
+    call: "listFiles(context, args)",
+  },
+  {
+    name: "delete_path",
+    description:
+      "Delete a file, or a directory with everything in it, from a volume",
+    args: {
+      name: VOLUME_NAME,
+      path: 'z.string().min(1).describe("File or directory in the volume.")',
+    },
+    call: "deletePath(context, args)",
+  },
+];
+
 export const MODEL_NAMES = [
   "sandbox",
   "snapshot",
   "template",
   "secret",
+  "volume",
 ] as const;
 export type ModelName = typeof MODEL_NAMES[number];
 
@@ -866,6 +1000,7 @@ const ALL_METHODS: Record<ModelName, Method[]> = {
   snapshot: SNAPSHOT_METHODS,
   template: TEMPLATE_METHODS,
   secret: SECRET_METHODS,
+  volume: VOLUME_METHODS,
 };
 export const methods = (model: ModelName): Method[] => ALL_METHODS[model];
 
@@ -912,6 +1047,10 @@ const OWN_ARGS: Record<ModelName, Record<string, string>> = {
   secret: {
     name:
       'z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).describe("Name of the secret, unique in the project. E2B keeps it in lower case. Needed by create and update.").optional()',
+  },
+  volume: {
+    name:
+      'z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).describe("Name of the volume, unique in the project. Needed by create.").optional()',
   },
 };
 
@@ -970,6 +1109,41 @@ function resources(schema: E2bSchema, model: ModelName): string {
         storedFields(schema, secret)
       }, placeholder: z.string().nullish(), randomPlaceholder: z.string().optional().meta({ sensitive: true }), status: z.string().nullish(), ${GONE_FIELDS} })`,
     );
+  }
+  if (model === "volume") {
+    const volume = storedFields(schema, answer(schema, "GET /volumes", "200"));
+    return [
+      resource(
+        "state",
+        "A volume",
+        `z.looseObject({ ${volume}, status: z.string().nullish(), ${GONE_FIELDS} })`,
+      ),
+      resource(
+        "file",
+        "The last file copied to or from the volume",
+        `z.looseObject({
+        volume: z.string(),
+        direction: z.enum(["upload", "download"]),
+        source: z.string(),
+        destination: z.string(),
+        size: z.number(),
+        sha256: z.string(),
+        copiedAt: z.string(),
+      })`,
+      ),
+      resource(
+        "files",
+        "The last list of files",
+        `z.looseObject({
+        volume: z.string(),
+        path: z.string(),
+        depth: z.number(),
+        files: z.array(z.looseObject({ path: z.string().nullish(), type: z.string().nullish(), size: z.number().nullish(), mode: z.number().nullish(), mtime: z.string().nullish() })),
+        truncated: z.boolean(),
+        listedAt: z.string(),
+      })`,
+      ),
+    ].join("\n");
   }
   if (model === "template") {
     const tag = storedFields(
@@ -1081,6 +1255,15 @@ const INTRO: Record<ModelName, string> = {
  *
  * @module
  */`,
+  volume: `/**
+ * Swamp extension model for E2B volumes.
+ *
+ * Storage that outlives sandboxes and that several can use at once. A sandbox
+ * mounts one with its \`volumeMounts\` setting. Files can be copied to and from
+ * a volume without a sandbox.
+ *
+ * @module
+ */`,
   secret: `/**
  * Swamp extension model for secrets stored in E2B.
  *
@@ -1124,6 +1307,17 @@ import {
   setPublic,
   syncTemplate,
 } from "./_lib/template.ts";`,
+  volume: `import {
+  createVolume,
+  deletePath,
+  deleteVolume,
+  downloadFromVolume,
+  getVolume,
+  listAndStoreVolumes,
+  listFiles,
+  syncVolume,
+  uploadToVolume,
+} from "./_lib/volume.ts";`,
   secret: `import {
   createSecret,
   deleteSecret,

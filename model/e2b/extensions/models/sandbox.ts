@@ -187,7 +187,9 @@ const GlobalArgsSchema = z.object({
       name: z.string().describe("Name of the volume"),
       path: z.string().describe("Path of the volume"),
     }),
-  ).describe("The sandbox's volumeMounts.").optional(),
+  ).describe(
+    "The sandbox's volumeMounts. Volumes to mount, each by its name and the directory for it. Fixed once the sandbox exists, and not part of a snapshot.",
+  ).optional(),
 });
 
 const RESOURCES = {
@@ -323,10 +325,15 @@ const NETWORK_SETTINGS = [
 /** Swamp extension model for E2B sandbox. Registered at `@swamp/e2b/sandbox`. */
 export const model = {
   type: "@swamp/e2b/sandbox",
-  version: "2026.12.28.2",
+  version: "2026.12.28.3",
   upgrades: [
     {
       toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.3",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

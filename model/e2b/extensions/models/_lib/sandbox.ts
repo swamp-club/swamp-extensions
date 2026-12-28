@@ -283,7 +283,11 @@ export async function forkSandbox(
   const settings = own === g ? pick(g, fields) : pick(g, LIFETIME);
   // Fixed by the snapshot.
   for (const field of ["cpuCount", "memoryMB"]) delete settings[field];
-  // A snapshot does not hold the network rules. Without them the copy could
+  // A snapshot does not hold volumes: programs in the copy would fail to read
+  // them. They are set for good when a sandbox is created.
+  const mounts = Array.isArray(doc.volumeMounts) ? doc.volumeMounts : [];
+  settings.volumeMounts = mounts.length ? mounts : undefined;
+  // Nor does it hold the network rules. Without them the copy could
   // reach what the original cannot.
   const network = { ...asRecord(doc.network) };
   const proxy = asRecord(network.egressProxy);

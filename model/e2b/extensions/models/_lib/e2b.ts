@@ -607,6 +607,23 @@ export const sendInside = <T>(
     read,
   );
 
+/** Makes a request about the content of a volume, with the volume's token. */
+export const sendToVolume = <T>(
+  g: E2bArgs,
+  volume: Doc,
+  request: ApiRequest,
+  read: (resp: Response) => T | Promise<T>,
+): Promise<T> => {
+  const token = String(volume.token ?? "");
+  // As in E2B's SDKs. Only a cluster of one's own has a domain of its own.
+  const url = Deno.env.get("E2B_VOLUME_API_URL") ||
+    `https://api.${volume.domain || domainOf(g)}`;
+  return send(trimmed(url), { "Authorization": `Bearer ${token}` }, {
+    ...request,
+    secrets: [token],
+  }, read);
+};
+
 /** Reads a file in a sandbox, but no more than `max` bytes of it. */
 export const readInside = (
   session: Session,

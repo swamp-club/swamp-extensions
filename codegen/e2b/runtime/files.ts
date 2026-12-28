@@ -14,7 +14,7 @@ import {
   timing,
 } from "./e2b.ts";
 
-const MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const SCRIPT_TIMEOUT_MS = 5 * 60_000;
 
 /** Quotes a value for sh. */
@@ -34,7 +34,7 @@ function remotePath(path: string): string {
   return path.startsWith("/") ? path : `./${path}`;
 }
 
-async function sha256(bytes: Uint8Array): Promise<string> {
+export async function sha256(bytes: Uint8Array): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
   return Array.from(
     new Uint8Array(hash),
@@ -42,7 +42,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   ).join("");
 }
 
-const tooLarge = (path: string, size: number) =>
+export const tooLarge = (path: string, size: number) =>
   new Error(
     `"${path}" is ${size} bytes; at most ${MAX_FILE_BYTES} can be copied`,
   );
@@ -165,6 +165,38 @@ export async function uploadFile(
   });
 }
 
+/** Writes a local file, replacing one that is there when complete. */
+export async function writeLocal(
+  destination: string,
+  content: Uint8Array,
+  mode: number,
+): Promise<void> {
+  // A replaced file keeps its mode, as in an upload. A new one takes the
+  // one given.
+  // A link is written through, by replacing the file it points to.
+  const link = await Deno.lstat(destination).catch(() => null);
+  const local = link?.isSymlink
+    ? await Deno.realPath(destination).catch(() => {
+      throw new Error(`"${destination}" is a broken link`);
+    })
+    : destination;
+  const existing = await Deno.stat(local).catch(() => null);
+  const temporary = `${local}.swamp-${crypto.randomUUID()}`;
+  try {
+    await Deno.writeFile(temporary, content, { createNew: true, mode: 0o600 });
+    if (Deno.build.os !== "windows") {
+      await Deno.chmod(
+        temporary,
+        existing?.mode ? existing.mode & 0o777 : mode,
+      );
+    }
+    await Deno.rename(temporary, local);
+  } catch (error) {
+    await Deno.remove(temporary).catch(() => {});
+    throw error;
+  }
+}
+
 /** Reads a file from a sandbox into a local one, replacing it when complete. */
 export async function downloadFile(
   context: MethodContext,
@@ -220,33 +252,11 @@ export async function downloadFile(
     );
   }
 
-  // A replaced file keeps its mode, as in an upload. A new one takes the
-  // sandbox's, but never lets other people write to it.
-  // A link is written through, by replacing the file it points to.
-  const link = await Deno.lstat(args.destination).catch(() => null);
-  const local = link?.isSymlink
-    ? await Deno.realPath(args.destination).catch(() => {
-      throw new Error(`"${args.destination}" is a broken link`);
-    })
-    : args.destination;
-  const existing = await Deno.stat(local).catch(() => null);
-  const remoteMode = /^[0-7]{3,4}$/.test(modeText ?? "")
-    ? parseInt(modeText, 8) & 0o755
-    : 0o644;
-  const temporary = `${local}.swamp-${crypto.randomUUID()}`;
-  try {
-    await Deno.writeFile(temporary, content, { createNew: true, mode: 0o600 });
-    if (Deno.build.os !== "windows") {
-      await Deno.chmod(
-        temporary,
-        existing?.mode ? existing.mode & 0o777 : remoteMode,
-      );
-    }
-    await Deno.rename(temporary, local);
-  } catch (error) {
-    await Deno.remove(temporary).catch(() => {});
-    throw error;
-  }
+  await writeLocal(
+    args.destination,
+    content,
+    /^[0-7]{3,4}$/.test(modeText ?? "") ? parseInt(modeText, 8) & 0o755 : 0o644,
+  );
   return await store(context, session.name, {
     direction: "download",
     source: args.source,

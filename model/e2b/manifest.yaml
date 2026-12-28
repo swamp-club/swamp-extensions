@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/e2b"
-version: "2026.12.28.2"
+version: "2026.12.28.3"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [E2B](https://e2b.dev) sandboxes from swamp: isolated Linux
@@ -30,6 +30,8 @@ description: |
   - **Secrets that code cannot read**: keep a key in your vault, store it in E2B
     from there, and have E2B add it to requests as they leave the sandbox. A new
     value applies to running sandboxes at once.
+  - **Volumes**: storage that outlives sandboxes and that several can use at once.
+    Copy files in and out without starting a sandbox.
   - **Snapshots and forks**: save a prepared sandbox once, memory and running
     programs included, and start any number of others from it.
   - **Safe to run again**: a lost answer never creates a second sandbox, and
@@ -88,6 +90,20 @@ description: |
   | `list` | Store every secret of the project, without the values |
   | `delete` | Delete a secret. Running sandboxes stop sending it from their next request |
 
+  ## `@swamp/e2b/volume`
+
+  | Method | What it does |
+  | --- | --- |
+  | `create` | Create the volume. Refuses a name that is already taken |
+  | `get` | Read a volume and store it; also adopts an existing one |
+  | `sync` | Refresh the stored volume, recording it as not_found when it is gone |
+  | `list` | Store every volume of the project |
+  | `delete` | Delete a volume with everything in it. Refuses while a sandbox has it mounted, unless forced |
+  | `upload` | Copy a local file to a volume, replacing one that is there. No sandbox is needed |
+  | `download` | Copy a file from a volume to a local file, replacing it once complete |
+  | `list_files` | Store what is in a directory of a volume |
+  | `delete_path` | Delete a file, or a directory with everything in it, from a volume |
+
   See the README for setup, examples and what a sandbox costs to leave behind.
 repository: "https://github.com/swamp-club/swamp-extensions"
 labels:
@@ -105,8 +121,10 @@ labels:
   - snapshot
   - template
   - secrets
+  - volume
+  - storage
 releaseNotes: |
-  - Added: template, secret
+  - Added: volume
   - Updated: sandbox
   - Generated from e2b-dev/E2B@3b5bddd7d9c4
 models:
@@ -114,6 +132,7 @@ models:
   - secret.ts
   - snapshot.ts
   - template.ts
+  - volume.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

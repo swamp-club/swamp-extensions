@@ -71,6 +71,7 @@ const schemas: Record<string, Schema> = {
       metadata: map,
       envVars: ref("EnvVars"),
       mcp: { type: "object", additionalProperties: {} },
+      volumeMounts: { type: "array", items: ref("Mount") },
       secure: { type: "boolean", deprecated: true },
     }),
     required: ["templateID"],
@@ -85,6 +86,8 @@ const schemas: Record<string, Schema> = {
     network: ref("Network"),
     pausedRetentionSeconds: { type: "integer", nullable: true },
   }),
+  Volume: object({ volumeID: text(), name: text() }),
+  Mount: { ...object({ name: text(), path: text() }), required: ["name"] },
   Snapshot: object({ snapshotID: text(), names: list }),
   Secret: object({
     secretID: text(),
@@ -141,6 +144,7 @@ const schemas: Record<string, Schema> = {
 const BODIES: Record<string, Schema> = {
   "POST /v2/sandboxes": ref("New"),
   "PUT /sandboxes/{sandboxID}/network": ref("NetworkUpdate"),
+  "POST /volumes": object({ name: text() }),
   "POST /secrets": ref("NewSecret"),
   "POST /v3/templates": ref("TemplateRequest"),
   "POST /v2/templates/{templateID}/builds/{buildID}": ref("TemplateStart"),
@@ -148,6 +152,7 @@ const BODIES: Record<string, Schema> = {
 const ANSWERS: Record<string, Schema> = {
   "GET /sandboxes/{sandboxID}": ref("Sandbox"),
   "GET /snapshots": { type: "array", items: ref("Snapshot") },
+  "GET /volumes": { type: "array", items: ref("Volume") },
   "GET /secrets/{secretID}": ref("Secret"),
   "GET /v2/templates/{templateID}": ref("Template"),
   "GET /templates/{templateID}/tags": { type: "array", items: ref("Tag") },
@@ -157,6 +162,13 @@ export const FIXTURE_SCHEMA: E2bSchema = {
   revision: "0123456789abcdef0123456789abcdef01234567",
   api: { paths: {}, components: { schemas } },
   envd: { paths: { "/files": { get: {}, post: {} } } },
+  volumes: {
+    paths: {
+      "/volumecontent/{volumeID}/path": { get: {}, patch: {}, delete: {} },
+      "/volumecontent/{volumeID}/dir": { get: {}, post: {} },
+      "/volumecontent/{volumeID}/file": { get: {}, put: {} },
+    },
+  },
   process: `service Process {
     rpc Connect(ConnectRequest) returns (stream ConnectResponse);
     rpc Start(StartRequest) returns (stream StartResponse);

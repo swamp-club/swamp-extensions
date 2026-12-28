@@ -39,7 +39,7 @@ const setting = (schema: E2bSchema, name: string) =>
 
 Deno.test("coverage reports drift in both directions", () => {
   assertEquals(checkCoverage(FIXTURE_SCHEMA), []);
-  const schema = changed(({ api, envd }) => {
+  const schema = changed(({ api, envd, volumes }) => {
     delete api.paths!["/sandboxes/{sandboxID}/pause"];
     delete api.paths!["/sandboxes/metrics"];
     Object.assign(api.paths!["/v2/sandboxes"].post as object, {
@@ -51,6 +51,8 @@ Deno.test("coverage reports drift in both directions", () => {
     api.paths!["/sandboxes/old"] = { get: { deprecated: true } };
     api.paths!["/unstable/sandboxes/new"] = { get: {} };
     envd.paths = {};
+    delete volumes.paths!["/volumecontent/{volumeID}/file"].put;
+    volumes.paths!["/volumecontent/{volumeID}/move"] = { post: {} };
   });
   schema.process = schema.process.replace("exit_code", "status_code");
   assertEquals(checkCoverage(schema).map((e) => e.replace("coverage: ", "")), [
@@ -62,6 +64,9 @@ Deno.test("coverage reports drift in both directions", () => {
     "GET /robots is new; use or skip it in codegen/e2b/generator.ts",
     "GET /files is gone from the service inside sandboxes",
     "POST /files is gone from the service inside sandboxes",
+    "PUT /volumecontent/{volumeID}/file is gone from the API for volumes",
+    "POST /volumecontent/{volumeID}/move is new; use or skip it in " +
+    "codegen/e2b/generator.ts",
     "the exit code is gone from the process protocol",
   ]);
 });

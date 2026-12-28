@@ -52,6 +52,9 @@ export class FakeE2b {
   readonly snapshots = new Map<string, Doc>();
   readonly secrets = new Map<string, Doc>();
   readonly templates = new Map<string, Doc>();
+  readonly volumes = new Map<string, Doc>();
+  /** What is in the volumes: bytes, or null for a directory */
+  readonly content = new Map<string, Uint8Array | null>();
   /** Files uploaded for builds, by their hash */
   readonly uploads = new Map<string, Uint8Array>();
   /** How a build ends: never, or well, or with this reason */
@@ -128,6 +131,7 @@ export class FakeE2b {
       pausedRetentionSeconds: body.pausedRetentionSeconds ?? null,
       expiresAt: null,
       from: body.templateID,
+      volumeMounts: body.volumeMounts ?? [],
     };
     this.sandboxes.set(id, doc);
     this.#runFor(doc, Number(body.timeout ?? 15));
@@ -147,7 +151,9 @@ export class FakeE2b {
     const path = decodeURIComponent(url.pathname);
     const content = new Uint8Array(await req.arrayBuffer());
     const type = req.headers.get("content-type") ?? "";
-    const binary = type.includes("octet-stream") || path.startsWith("/store/");
+    const binary = type.includes("octet-stream") ||
+      path.startsWith("/store/") ||
+      path.startsWith("/volumecontent/") && req.method === "PUT";
     const text = binary ? "" : new TextDecoder().decode(
       type.includes("connect") ? content.subarray(5) : content,
     );
@@ -174,6 +180,10 @@ export class FakeE2b {
 
     if (path === "/files" || path.startsWith("/process.Process/")) {
       const answer = await this.#inside(req, url, path, body, content, fault);
+      return fault?.lose ? this.#lost() : answer;
+    }
+    if (path.startsWith("/volumecontent/")) {
+      const answer = this.#volumeContent(req, url, path, content);
       return fault?.lose ? this.#lost() : answer;
     }
     if (path.startsWith("/store/")) {
@@ -222,6 +232,9 @@ export class FakeE2b {
     query: URLSearchParams,
     body: Doc,
   ): Response {
+    if (path.startsWith("/volumes")) {
+      return this.#volumes(method, path.slice("/volumes/".length), body);
+    }
     if (path.startsWith("/secrets")) {
       return this.#secrets(method, path.slice("/secrets/".length), query, body);
     }
@@ -352,6 +365,87 @@ export class FakeE2b {
       return Response.json({ snapshotID, names }, { status: 201 });
     }
     return refuse(404, "no such path");
+  }
+
+  #volumes(method: string, id: string, body: Doc): Response {
+    // This list has no pages.
+    const shown = [...this.volumes.values()]
+      .map(({ volumeID, name }) => ({ volumeID, name }));
+    if (!id && method === "GET") return Response.json(shown);
+    if (!id) {
+      if (shown.some(({ name }) => name === body.name)) {
+        return refuse(400, `Volume with name '${body.name}' already exists`);
+      }
+      const volumeID = `vol-${this.#next++}`;
+      const doc = { volumeID, name: body.name, token: `token-${volumeID}` };
+      this.volumes.set(volumeID, doc);
+      return Response.json(doc, { status: 201 });
+    }
+    const doc = this.volumes.get(id);
+    if (!doc) return refuse(404, "Volume not found");
+    if (method === "GET") return Response.json(doc);
+    this.volumes.delete(id);
+    return new Response(null, { status: 204 });
+  }
+
+  #volumeContent(
+    req: Request,
+    url: URL,
+    route: string,
+    content: Uint8Array,
+  ): Response {
+    const [, , id, what] = route.split("/");
+    if (
+      req.headers.has("x-api-key") ||
+      req.headers.get("authorization") !==
+        `Bearer ${this.volumes.get(id)?.token}`
+    ) return refuse(401, "bad token");
+    const path = `/${(url.searchParams.get("path") ?? "").replace(/^\/+/, "")}`;
+    const missing = () =>
+      Response.json({ code: "PATH_NOT_FOUND", message: "no such file" }, {
+        status: 404,
+      });
+    const entry = (path: string) => {
+      const bytes = this.content.get(path);
+      return {
+        name: path.split("/").at(-1),
+        path,
+        type: bytes ? "file" : "directory",
+        size: bytes?.length ?? 6144,
+        mode: 0o666,
+      };
+    };
+    if (req.method === "PUT") {
+      const parts = path.split("/").slice(1, -1);
+      parts.forEach((_, i) =>
+        this.content.set(`/${parts.slice(0, i + 1).join("/")}`, null)
+      );
+      this.content.set(path, content);
+      return Response.json(entry(path), { status: 201 });
+    }
+    if (what === "dir") {
+      const depth = Number(url.searchParams.get("depth"));
+      const top = path === "/" ? "" : path;
+      return Response.json(
+        [...this.content.keys()].filter((one) =>
+          one.startsWith(`${top}/`) &&
+          one.slice(top.length + 1).split("/").length <= depth
+        ).map(entry),
+      );
+    }
+    if (!this.content.has(path)) return missing();
+    if (req.method === "DELETE") {
+      for (const one of this.content.keys()) {
+        if (one === path || one.startsWith(`${path}/`)) {
+          this.content.delete(one);
+        }
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (what === "path") return Response.json(entry(path));
+    const bytes = this.content.get(path);
+    // The real one breaks the connection for a directory.
+    return bytes ? new Response(bytes as BodyInit) : this.#lost();
   }
 
   #secrets(

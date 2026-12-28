@@ -87,8 +87,13 @@ export async function fetchE2bSchema(options?: {
   const source =
     `https://raw.githubusercontent.com/${SPEC_REPO}/${revision}/spec`;
   console.log(`  Source: ${source}`);
-  const [api, envd, process] = await Promise.all(
-    ["openapi.yml", "envd/envd.yaml", "envd/process/process.proto"].map(
+  const [api, envd, process, volumes] = await Promise.all(
+    [
+      "openapi.yml",
+      "envd/envd.yaml",
+      "envd/process/process.proto",
+      "openapi-volumecontent.yml",
+    ].map(
       (name) => fetchText(`${source}/${name}`),
     ),
   );
@@ -96,6 +101,7 @@ export async function fetchE2bSchema(options?: {
     revision,
     api: parse(api),
     envd: parse(envd),
+    volumes: parse(volumes),
     process,
   } as E2bSchema;
   const paths = Object.keys(schema.api?.paths ?? {}).length;

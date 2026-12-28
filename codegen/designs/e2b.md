@@ -2,8 +2,8 @@
 
 ## 1. Purpose
 
-The E2B provider generates `@swamp/e2b` in `model/e2b/`, with four models:
-`sandbox`, `snapshot`, `template` and `secret`.
+The E2B provider generates `@swamp/e2b` in `model/e2b/`, with five models:
+`sandbox`, `snapshot`, `template`, `secret` and `volume`.
 
 ```sh
 deno task fetch-schema:e2b   # read the API documents from E2B's repository
@@ -19,7 +19,8 @@ from a spec.
 
 ## 2. The API
 
-There are two, with different keys.
+There are two for sandboxes, with different keys, and a third for the files in
+volumes (see [Volumes](#volumes)).
 
 |         | Management                  | Inside a sandbox (`envd`)                                                    |
 | ------- | --------------------------- | ---------------------------------------------------------------------------- |
@@ -47,7 +48,6 @@ Errors do not stop generation. The command exits with 2, by which the nightly
 run keeps the output and still fails. A change of behaviour that the documents
 do not mention is not noticed.
 
-Volumes are not covered yet: E2B turns them on for each account by request.
 E2B's calls for its own operators and those marked `/unstable` are left out.
 
 ---
@@ -133,6 +133,18 @@ E2B does not return a header with a randomized placeholder. `fork` adds it from
 the rule of the definition that has the same visible headers, and warns about a
 rule that has no such match.
 
+### Volumes
+
+The files in a volume have an API of their own, in a third document, with a
+token that comes with the volume and lasts an hour. It is read for every method
+and never stored.
+
+Creating a volume takes no `Idempotency-Key`, so it is not repeated. After a
+lost answer the runtime looks for the name, which it had seen to be free.
+
+E2B deletes a volume under the sandboxes that use it. `delete` reads their
+mounts first, which E2B does list, and refuses.
+
 ### Secrets of a sandbox
 
 E2B returns the headers it injects and the tokens of the sandbox in plain text.
@@ -170,6 +182,13 @@ Seen on the live API, and copied by the stand-in server in `fakeServer.ts`:
   until the new one is ready. A failed build changes nothing for sandboxes.
 - A template that has no build tagged `default` cannot be used without a tag.
 - `ENV` steps apply to the build only.
+- Reading a directory of a volume as a file breaks the connection, without a
+  status.
+- A sandbox made from a snapshot of one with a volume has the mount, but every
+  access fails with "Stale file handle" unless `volumeMounts` is given again.
+- Modes on a volume are stored but not applied: a normal user can write to a
+  file of mode 755 that belongs to another.
+- A volume is read only by ID, though sandboxes mount it by name.
 
 ## 6. Tests
 

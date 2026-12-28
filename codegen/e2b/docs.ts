@@ -25,6 +25,8 @@ export const LABELS = [
   "snapshot",
   "template",
   "secrets",
+  "volume",
+  "storage",
 ];
 
 export const RELEASE_NOTES =
@@ -133,6 +135,8 @@ install.
 - **Secrets that code cannot read**: keep a key in your vault, store it in E2B
   from there, and have E2B add it to requests as they leave the sandbox. A new
   value applies to running sandboxes at once.
+- **Volumes**: storage that outlives sandboxes and that several can use at once.
+  Copy files in and out without starting a sandbox.
 - **Snapshots and forks**: save a prepared sandbox once, memory and running
   programs included, and start any number of others from it.
 - **Safe to run again**: a lost answer never creates a second sandbox, and
@@ -169,8 +173,8 @@ swamp vault put e2b E2B_API_KEY
 \`\`\`
 
 For a self-hosted E2B, set \`domain\` or the \`E2B_DOMAIN\` environment variable.
-As in E2B's own tools, \`E2B_API_URL\` and \`E2B_SANDBOX_URL\` replace the two
-addresses that follow from it. Your key and the sandbox's access token are sent
+As in E2B's own tools, \`E2B_API_URL\`, \`E2B_SANDBOX_URL\` and
+\`E2B_VOLUME_API_URL\` replace the addresses that follow from it. Your key and the access tokens are sent
 there, so set them only to a server you trust.
 
 ## Quick start
@@ -323,6 +327,38 @@ E2B does not return a header that has a [randomized
 placeholder](#swampe2bsecret). \`fork\` takes it from the definition of the
 sandbox, and warns about every rule that is not in there as it is in force.
 
+It does not hold volumes either, and programs that use one fail in a sandbox made
+from the snapshot. Give it the same \`volumeMounts\`. \`fork\` does that by itself.
+
+## \`${EXTENSION_NAME}/volume\`
+
+${methodTable("volume")}
+
+A sandbox mounts a volume when it is created:
+
+\`\`\`yaml
+globalArguments:
+  volumeMounts:
+    - { name: cache, path: /mnt/cache }
+\`\`\`
+
+What one sandbox writes there, the others see. To put a file there without a
+sandbox:
+
+\`\`\`bash
+swamp model method run cache upload \\
+  --input source=data.csv --input destination=/in/data.csv
+\`\`\`
+
+- **E2B enables volumes on request.** Without that, \`create\` fails with "use of
+  volumes is not enabled"; ask E2B's support.
+- **A deleted volume breaks the sandboxes that have it mounted**, and E2B does not
+  stop you. \`delete\` here refuses while there are any, unless \`force\` is set.
+- **File modes do not protect files.** Any user in any sandbox with the volume can
+  change what is on it, so mount one only where you trust the code.
+- **An upload writes in place.** If it is interrupted, the file can be incomplete
+  until you run it again.
+
 ## \`${EXTENSION_NAME}/template\`
 
 ${methodTable("template")}
@@ -419,7 +455,7 @@ the header from any other request.
 
 - **A running sandbox** is charged for CPU and memory, even when idle. \`pause\`
   ends that.
-- **Paused sandboxes, snapshots and templates** take up storage. Paused sandboxes are
+- **Paused sandboxes, snapshots, templates and volumes** take up storage. Paused sandboxes are
   deleted after \`pausedRetentionSeconds\`. Snapshots stay until you delete them;
   \`delete\` with \`deleteSnapshots: true\` removes those of the sandbox.
 - If E2B deletes a fork by itself, the snapshot it was made from stays. The
