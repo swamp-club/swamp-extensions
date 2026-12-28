@@ -264,7 +264,8 @@ export function downloadCommand(
   const url = shellEscape(g.url);
   const out = shellEscape(staged);
   if (tool === "curl") {
-    const protos = g.allowInsecureUrl ? "=https,http,ftp" : "=https";
+    // Quoted: zsh, the default login shell on macOS, expands a bare =word.
+    const protos = g.allowInsecureUrl ? "'=https,http,ftp'" : "'=https'";
     return `curl -fsSL --proto ${protos} --proto-redir ${protos} ` +
       `--connect-timeout ${g.connectTimeout} --max-time ${g.timeout} ` +
       `-o ${out} ${url}`;
@@ -323,7 +324,7 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/fetch",
-  version: "2026.12.15.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -390,6 +391,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

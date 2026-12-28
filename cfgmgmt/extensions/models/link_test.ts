@@ -197,3 +197,35 @@ Deno.test("link check: a numeric owner is read back as an id", async () => {
     );
   });
 });
+
+Deno.test("link check: owner and group are read with either stat dialect", async () => {
+  await withFakeSsh([
+    { match: "test -L", stdout: "ISLINK\n" },
+    { match: "readlink", stdout: "/opt/app/current\n" },
+    { match: "stat -f", stdout: "app|staff\n" },
+  ], async () => {
+    const ctx = fakeContext(args({
+      target: "/opt/app/current",
+      owner: "app",
+      group: "staff",
+    }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+  });
+});
+
+Deno.test("link check: a failed stat is recorded as failed, not as drift", async () => {
+  await withFakeSsh([
+    { match: "test -L", stdout: "ISLINK\n" },
+    { match: "readlink", stdout: "/opt/app/current\n" },
+    { match: "stat -c", exitCode: 1 },
+  ], async () => {
+    const ctx = fakeContext(args({ target: "/opt/app/current", owner: "app" }));
+    await assertRejects(
+      () => model.methods.check.execute({}, ctx),
+      Error,
+      "stat ",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+  });
+});

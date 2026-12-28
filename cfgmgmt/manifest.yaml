@@ -1,10 +1,10 @@
 manifestVersion: 1
 name: "@swamp/cfgmgmt"
-version: "2026.12.15.2"
+version: "2026.12.28.1"
 license: "AGPL-3.0-or-later"
 description: |
-  SSH-based configuration management for Linux, with package and command
-  models for macOS.
+  SSH-based configuration management for Linux, with file, package and command
+  models for macOS too.
 
   Manage remote systems over SSH using the check/apply pattern — every model
   is idempotent and reports whether resources are compliant, non-compliant,
@@ -63,9 +63,9 @@ description: |
 
   - OpenSSH client (`ssh`, `scp`) on the runner.
   - `sudo` on the target for any model run with `become: true`.
-  - GNU coreutils (`stat`, `readlink -f`) on targets managed by the file
+  - `stat` (GNU or BSD) and `readlink -f` on targets managed by the file
     models (file, template, directory, copy_file, line, fetch, certificate,
-    authorized_key): these models support Linux targets.
+    authorized_key, link, git): these models support Linux and macOS targets.
 
   ## Moving from @adam/cfgmgmt
 

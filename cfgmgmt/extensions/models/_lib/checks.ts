@@ -89,6 +89,46 @@ export async function replaceSymlinkOrRefuse(
   );
 }
 
+/** The BSD `stat -f` spelling of each `stat -c` directive statProbe accepts. */
+const BSD_DIRECTIVES: Record<string, string> = {
+  "%F": "%HT",
+  "%U": "%Su",
+  "%G": "%Sg",
+  "%u": "%u",
+  "%g": "%g",
+  // %Lp alone drops the setuid, setgid and sticky bits, and without the 03 it
+  // drops leading zeros: 4044 would read as 444.
+  "%a": "%Mp%03Lp",
+};
+
+/** BSD stat's file types (`%HT`) and the GNU `%F` wording for each. */
+const BSD_FILE_TYPES = [
+  ["Regular File", "regular file"],
+  ["Directory", "directory"],
+  ["Symbolic Link", "symbolic link"],
+  ["Fifo File", "fifo"],
+  ["Socket", "socket"],
+  ["Character Device", "character special file"],
+  ["Block Device", "block special file"],
+];
+
+/**
+ * `format` for `stat -f`. Throws on a directive with no known equivalent, so
+ * a new caller cannot silently read the wrong field on macOS.
+ */
+function bsdStatFormat(format: string): string {
+  if (format.lastIndexOf("%F") > 0) {
+    throw new Error(`stat format ${format}: %F must come first`);
+  }
+  return format.replace(/%./g, (directive) => {
+    const bsd = BSD_DIRECTIVES[directive];
+    if (bsd === undefined) {
+      throw new Error(`stat format ${format}: no BSD form of ${directive}`);
+    }
+    return bsd;
+  });
+}
+
 /**
  * A remote command printing `stat -c <format>` for `path`, or `NOTFOUND`
  * when nothing is at the path. Only stat's own "no such file" (or a path
@@ -96,6 +136,13 @@ export async function replaceSymlinkOrRefuse(
  * such as permission denied on the path or a parent, exits non-zero. Run it
  * with execChecked so an unreadable path fails instead of looking absent.
  * With `follow`, a symlink is described by its target (`stat -L`).
+ *
+ * The host's own stat is used, GNU (`-c`) or BSD (`-f`, as on macOS), and the
+ * output reads as GNU's either way, with two differences callers must allow
+ * for: BSD modes have a leading zero (see normalizeMode), and an empty file
+ * is a `regular file`, not a `regular empty file`. A stat that takes neither
+ * flag is an error: its complaint about the flag can itself say "No such
+ * file".
  */
 export function statProbe(
   path: string,
@@ -103,11 +150,32 @@ export function statProbe(
   opts: { follow?: boolean } = {},
 ): string {
   const p = shellEscape(path);
-  const stat = opts.follow ? "stat -L" : "stat";
-  return `out=$(LC_ALL=C ${stat} -c ${shellEscape(format)} ${p} 2>&1) && ` +
-    `printf '%s\\n' "$out" || case "$out" in ` +
+  const stat = opts.follow ? "LC_ALL=C stat -L" : "LC_ALL=C stat";
+  const bsd = [
+    `out=$(${stat} -f ${shellEscape(bsdStatFormat(format))} ${p} 2>&1); rc=$?`,
+  ];
+  if (format.startsWith("%F")) {
+    const rename = BSD_FILE_TYPES.map(([from, to]) => `-e 's/^${from}/${to}/'`)
+      .join(" ");
+    bsd.push(
+      `if [ $rc -eq 0 ]; then out=$(printf '%s\\n' "$out" | sed ${rename}); fi`,
+    );
+  }
+  if (opts.follow) {
+    // For a dangling link, BSD stat -L describes the link; GNU's fails.
+    bsd.push(
+      `if [ $rc -eq 0 ] && [ -L ${p} ] && [ ! -e ${p} ]; then ` +
+        `rc=1; out="No such file or directory"; fi`,
+    );
+  }
+  return `if LC_ALL=C stat -c %n / >/dev/null 2>&1; then ` +
+    `out=$(${stat} -c ${shellEscape(format)} ${p} 2>&1); rc=$?; ` +
+    `elif LC_ALL=C stat -f %HT / >/dev/null 2>&1; then ${bsd.join("; ")}; ` +
+    `else echo "stat on this host takes neither -c nor -f formats" >&2; ` +
+    `exit 1; fi; ` +
+    `if [ $rc -eq 0 ]; then printf '%s\\n' "$out"; else case "$out" in ` +
     `*"No such file or directory"*|*"Not a directory"*) echo NOTFOUND ;; ` +
-    `*) printf '%s\\n' "$out" >&2; exit 1 ;; esac`;
+    `*) printf '%s\\n' "$out" >&2; exit 1 ;; esac; fi`;
 }
 
 /**
@@ -119,6 +187,21 @@ export function getentProbe(db: "passwd" | "group", name: string): string {
   return `getent ${db} ${
     shellEscape(name)
   }; rc=$?; if [ $rc -eq 2 ]; then echo NOTFOUND; else exit $rc; fi`;
+}
+
+/**
+ * A remote command printing `name`'s passwd entry, or `NOTFOUND`: getent's
+ * where the host has it, otherwise (macOS) BSD's `id -P`, cut to the same
+ * seven fields and without the password. Run it with execChecked.
+ */
+export function passwdProbe(name: string): string {
+  return `if command -v getent >/dev/null 2>&1; then ${
+    getentProbe("passwd", name)
+  }; else out=$(LC_ALL=C id -P -- ${shellEscape(name)} 2>&1); rc=$?; ` +
+    `if [ $rc -eq 0 ]; then printf '%s\\n' "$out" | ` +
+    `awk -F: -v OFS=: '{ print $1, "x", $3, $4, $8, $9, $10 }'; ` +
+    `else case "$out" in *"no such user"*) echo NOTFOUND ;; ` +
+    `*) printf '%s\\n' "$out" >&2; exit 1 ;; esac; fi; fi`;
 }
 
 /** Hash tools a remote file can be checked with. */

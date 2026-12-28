@@ -330,13 +330,13 @@ Deno.test("fetch: http and ftp are refused unless allowInsecureUrl", async () =>
     );
     await model.methods.apply.execute({}, ctx);
     const curl = (await fake.commands()).find((c) => c.includes("curl -f"))!;
-    assertStringIncludes(curl, "--proto =https,http,ftp");
+    assertStringIncludes(curl, "--proto '=https,http,ftp'");
   });
 });
 
 Deno.test("fetch: curl keeps redirects on https and bounds the download", () => {
   const cmd = downloadCommand("curl", args(), "/opt/x.stage");
-  assertStringIncludes(cmd, "--proto =https --proto-redir =https");
+  assertStringIncludes(cmd, "--proto '=https' --proto-redir '=https'");
   assertStringIncludes(cmd, "--connect-timeout 30 --max-time 600");
   const custom = downloadCommand(
     "curl",

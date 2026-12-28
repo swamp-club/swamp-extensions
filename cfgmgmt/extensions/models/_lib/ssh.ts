@@ -772,7 +772,13 @@ export function installStagedScript(
     '    echo "refusing to write through $dest: a symlink owned by uid $lu" >&2',
     "    exit 1",
     "  fi",
-    '  dest=$(readlink -f -- "$dest")',
+    // macOS readlink -f exits 1 on a dangling link and may print only part of
+    // the target, so its output is no place to write.
+    '  if ! target=$(readlink -f -- "$dest"); then',
+    '    echo "cannot resolve the symlink $dest: its target may be missing" >&2',
+    "    exit 1",
+    "  fi",
+    "  dest=$target",
     "fi",
     'new=""',
     // The staged file may sit in the SSH user's private staging dir, which
@@ -784,7 +790,7 @@ export function installStagedScript(
     'cp "$tmp" "$new"',
     'if [ -e "$dest" ]; then',
     '  own=$(stat -L -c %u:%g "$dest" 2>/dev/null || stat -L -f %u:%g "$dest")',
-    '  mode=$(stat -L -c %a "$dest" 2>/dev/null || stat -L -f %Lp "$dest")',
+    '  mode=$(stat -L -c %a "$dest" 2>/dev/null || stat -L -f %Mp%03Lp "$dest")',
     '  if ! chown "$own" "$new" 2>/dev/null; then',
     // Writing in place keeps the file's existing mode, which may let others
     // read it: never do that with private content.

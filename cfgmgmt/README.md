@@ -32,10 +32,12 @@ access to the target hosts, and `sudo` on the targets for anything run with
 
 Targets need a POSIX shell. The models that inspect or write files (`file`,
 `template`, `directory`, `copy_file`, `line`, `fetch`, `certificate`,
-`authorized_key`, and anything else that writes a file) also need GNU coreutils
-`stat` and `readlink -f`, so they support Linux targets. On a macOS target, use
-`node`, `homebrew`, `exec` and the `debug_*` models; the file models stop with a
-`stat` error there rather than guess.
+`authorized_key`, `link`, `git`) support Linux and macOS targets: they use the
+host's own `stat`, GNU or BSD, and `readlink -f`. One difference on macOS: a
+write through a symlink whose target does not exist is refused, where Linux
+creates the target. On a macOS target you can also use `node`, `homebrew`,
+`exec` and the `debug_*` models. The other models, `user` and `group` included,
+are written for Linux.
 
 ```bash
 swamp extension pull @swamp/cfgmgmt

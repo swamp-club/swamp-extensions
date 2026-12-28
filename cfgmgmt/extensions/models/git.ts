@@ -29,7 +29,7 @@ import { ownershipFormat, sameOwner } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
-import { execChecked } from "./_lib/checks.ts";
+import { execChecked, statProbe } from "./_lib/checks.ts";
 
 const GlobalArgsSchema = z.object({
   path: z.string().describe("Local path for the repository"),
@@ -155,12 +155,11 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   const isGitRepo = gitCheck.stdout.trim() === "Y";
 
   if (!isGitRepo) {
-    const stat = await execSudo(
+    const stat = await execChecked(
       client,
-      `stat -c '${ownershipFormat(g.owner, g.group)}' ${
-        shellEscape(g.path)
-      } 2>/dev/null`,
+      statProbe(g.path, ownershipFormat(g.owner, g.group)),
       so,
+      `stat ${g.path}`,
     );
     const parts1 = stat.stdout.trim().split("|");
     return {
@@ -189,12 +188,11 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
     `git -C ${shellEscape(g.path)} remote get-url origin 2>/dev/null`,
     so,
   );
-  const stat = await execSudo(
+  const stat = await execChecked(
     client,
-    `stat -c '${ownershipFormat(g.owner, g.group)}' ${
-      shellEscape(g.path)
-    } 2>/dev/null`,
+    statProbe(g.path, ownershipFormat(g.owner, g.group)),
     so,
+    `stat ${g.path}`,
   );
   const parts2 = stat.stdout.trim().split("|");
 
@@ -282,7 +280,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/git",
-  version: "2026.12.15.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -349,6 +347,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

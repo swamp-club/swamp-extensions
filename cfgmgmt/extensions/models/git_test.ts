@@ -194,3 +194,33 @@ Deno.test("git apply: a failure is logged at error level", async () => {
     },
   );
 });
+
+Deno.test("git check: owner and group are read with either stat dialect", async () => {
+  for (const isRepo of ["Y", "N"]) {
+    await withFakeSsh([
+      { match: "'/srv/app' &&", stdout: "Y\n" },
+      { match: "'/srv/app/.git' &&", stdout: `${isRepo}\n` },
+      { match: "stat -f", stdout: "app|staff\n" },
+    ], async () => {
+      const ctx = fakeContext(args({ owner: "app", group: "staff" }));
+      await model.methods.check.execute({}, ctx);
+      const current = ctx.writes[0].data.current as Record<string, unknown>;
+      assertEquals([current.owner, current.group], ["app", "staff"]);
+    });
+  }
+});
+
+Deno.test("git check: a failed stat is recorded as failed, not as drift", async () => {
+  await withFakeSsh([
+    { match: "stat -c", exitCode: 1 },
+    ...EXISTING,
+  ], async () => {
+    const ctx = fakeContext(args({ owner: "app" }));
+    await assertRejects(
+      () => model.methods.check.execute({}, ctx),
+      Error,
+      "stat /srv/app",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+  });
+});

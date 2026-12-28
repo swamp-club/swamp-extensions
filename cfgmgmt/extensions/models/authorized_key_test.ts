@@ -256,3 +256,22 @@ Deno.test("authorized_key apply: connecting as the owner needs no sudo", async (
     assertEquals(touching.some((c) => c.startsWith("sudo")), false);
   });
 });
+
+Deno.test("authorized_key check: the home directory comes from id -P without getent", async () => {
+  await withFakeSsh([
+    // What the probe prints on macOS, once id -P is cut to a passwd entry.
+    { match: "id -P", stdout: "alice:x:501:20:Alice:/Users/alice:/bin/zsh\n" },
+    { match: "cat '", stdout: `${TARGET}\n` },
+    { match: "authorized_keys", stdout: "regular file\n" },
+    { match: "stat -c", stdout: "directory\n" },
+  ], async () => {
+    const ctx = fakeContext(args({ ensure: "present" }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    assertEquals(
+      (ctx.writes[0].data.current as Record<string, unknown>)
+        .authorizedKeysPath,
+      "/Users/alice/.ssh/authorized_keys",
+    );
+  });
+});

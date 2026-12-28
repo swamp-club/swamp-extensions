@@ -70,7 +70,7 @@ export function assertCreatableName(name: string, kind: "user" | "group") {
 const isId = (v: string | undefined) => v !== undefined && /^[0-9]+$/.test(v);
 
 /**
- * The `stat -c` format for a path's owner and group, as `owner|group`. A
+ * The statProbe format for a path's owner and group, as `owner|group`. A
  * numeric owner or group in the definition is read back as a number (`%u`,
  * `%g`) and a name as a name (`%U`, `%G`), so the comparison with the
  * definition is like for like.

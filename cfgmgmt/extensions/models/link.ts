@@ -29,7 +29,7 @@ import { ownershipFormat, sameOwner } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
-import { execChecked } from "./_lib/checks.ts";
+import { execChecked, statProbe } from "./_lib/checks.ts";
 
 const GlobalArgsSchema = z.object({
   path: z.string().describe("Path where the symlink should exist"),
@@ -122,12 +122,11 @@ async function gather(client: SshConn, path: string, g: GlobalArgs) {
         group: null,
       };
     }
-    const statResult = await execSudo(
+    const statResult = await execChecked(
       client,
-      `stat -c '${ownershipFormat(g.owner, g.group)}' ${
-        shellEscape(path)
-      } 2>/dev/null`,
+      statProbe(path, ownershipFormat(g.owner, g.group)),
       so,
+      `stat ${path}`,
     );
     const parts1 = statResult.stdout.trim().split("|");
     const owner1 = parts1.length >= 2 ? parts1[0] || null : null;
@@ -148,12 +147,11 @@ async function gather(client: SshConn, path: string, g: GlobalArgs) {
   );
   const linkTarget = targetResult.stdout.trim();
 
-  const statResult = await execSudo(
+  const statResult = await execChecked(
     client,
-    `stat -c '${ownershipFormat(g.owner, g.group)}' ${
-      shellEscape(path)
-    } 2>/dev/null`,
+    statProbe(path, ownershipFormat(g.owner, g.group)),
     so,
+    `stat ${path}`,
   );
   const parts2 = statResult.stdout.trim().split("|");
   const owner = parts2.length >= 2 ? parts2[0] || null : null;
@@ -198,7 +196,7 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/link",
-  version: "2026.12.15.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -265,6 +263,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

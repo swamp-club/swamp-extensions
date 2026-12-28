@@ -28,7 +28,7 @@ import {
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { getConnection, shellEscape, writeFileAs } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
-import { execChecked, getentProbe, statProbe } from "./_lib/checks.ts";
+import { execChecked, passwdProbe, statProbe } from "./_lib/checks.ts";
 
 const GlobalArgsSchema = z.object({
   user: z.string().describe("User whose authorized_keys file to manage"),
@@ -171,13 +171,13 @@ function noLinks(sshDir: string, akPath: string): string {
 async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   const key = desiredKey(g);
   const so = sudoOpts(g);
-  // getent's own status matters: "no such user" (exit 2) is a clear error,
-  // and any other failure must not pass for an empty home directory.
+  // Only "no such user" reads as NOTFOUND, a clear error below; any other
+  // failure must not pass for an empty home directory.
   const entry = (await execChecked(
     client,
-    getentProbe("passwd", g.user),
+    passwdProbe(g.user),
     so,
-    `getent passwd ${g.user}`,
+    `looking up user ${g.user}`,
   )).stdout.trim();
   const home = entry === "NOTFOUND" ? "" : entry.split(":")[5] ?? "";
   if (!home) {
@@ -253,7 +253,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/authorized_key",
-  version: "2026.12.15.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -319,6 +319,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

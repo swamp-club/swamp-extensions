@@ -187,7 +187,7 @@ function detectChanges(
  */
 export const model = {
   type: "@swamp/cfgmgmt/homebrew",
-  version: "2026.12.15.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -255,6 +255,11 @@ export const model = {
       toVersion: "2026.12.15.2",
       description:
         "upgrade records the formulae and casks it changed in the new optional packageChanges field; attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

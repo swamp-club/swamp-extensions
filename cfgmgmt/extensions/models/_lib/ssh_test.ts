@@ -349,6 +349,59 @@ Deno.test("staged install writes through a symlink, keeping the target's mode", 
   }
 });
 
+Deno.test("staged install keeps setuid, setgid and sticky bits", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    // 4044: BSD stat drops the owner's zero unless its format asks for it.
+    for (const mode of [0o4755, 0o2750, 0o1644, 0o4044]) {
+      await Deno.writeTextFile(`${dir}/dest`, "old");
+      await Deno.chmod(`${dir}/dest`, mode);
+      await Deno.writeTextFile(`${dir}/staged`, "new");
+      assertEquals(await runInstall(`${dir}/staged`, `${dir}/dest`), 0);
+      assertEquals((await Deno.stat(`${dir}/dest`)).mode! & 0o7777, mode);
+      await Deno.chmod(`${dir}/dest`, 0o600);
+      assertEquals(await Deno.readTextFile(`${dir}/dest`), "new");
+      await Deno.remove(`${dir}/dest`);
+    }
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("staged install says why it cannot write through a dangling symlink", async () => {
+  const dir = await Deno.makeTempDir();
+  const bin = await Deno.makeTempDir();
+  try {
+    await Deno.symlink(`${dir}/nowhere`, `${dir}/link`);
+    await Deno.writeTextFile(`${dir}/staged`, "new");
+    // macOS readlink -f prints a path for a dangling link but exits 1, with
+    // no message; GNU's resolves it.
+    await Deno.writeTextFile(
+      `${bin}/readlink`,
+      `#!/bin/sh\necho '${dir}/nowhere'\nexit 1\n`,
+      { mode: 0o755 },
+    );
+    const out = await new Deno.Command("sh", {
+      args: ["-c", installStagedScript(`${dir}/staged`, `${dir}/link`, "x")],
+      env: { PATH: `${bin}:/usr/bin:/bin` },
+      stderr: "piped",
+    }).output();
+    assertEquals(out.code, 1);
+    assertStringIncludes(
+      new TextDecoder().decode(out.stderr),
+      `cannot resolve the symlink ${dir}/link`,
+    );
+    // Nothing was written where the link points (the caller removes staged).
+    assertEquals(
+      [...Deno.readDirSync(dir)].map((e) => e.name).sort(),
+      ["link", "staged"],
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+    await Deno.remove(bin, { recursive: true });
+  }
+});
+
 Deno.test("staged install gives a new file mode 0644", async () => {
   const dir = await Deno.makeTempDir();
   try {
