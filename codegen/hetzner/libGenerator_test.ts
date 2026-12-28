@@ -1045,3 +1045,137 @@ Deno.test("summarizeTimeSeries: null stats for an empty series or one without a 
     await cleanup();
   }
 });
+
+// ---------------------------------------------------------------------------
+// storeDeleted
+// ---------------------------------------------------------------------------
+
+type Stored = Record<string, {
+  spec?: string;
+  gone?: boolean;
+  data: Record<string, unknown>;
+}>;
+
+/** What storeDeleted writes: "name" when marked as deleted, else "name (all)". */
+async function markedBy(
+  stored: Stored,
+  id: number,
+  options: {
+    instanceName?: string;
+    suffix?: string;
+    queryData?: () => Promise<unknown>;
+  } = {},
+): Promise<string[]> {
+  const tmp = await Deno.makeTempFile({ suffix: ".ts" });
+  try {
+    await Deno.writeTextFile(tmp, generateHetznerLibFile());
+    const { storeDeleted } = await import(`file://${tmp}`);
+    const written: string[] = [];
+    const context = {
+      modelId: "m",
+      dataOutputOverrides: options.suffix
+        ? ["state", "lookupResult", "metrics"].map((specName) => ({
+          specName,
+          resolvedVarySuffix: options.suffix,
+        }))
+        : undefined,
+      queryData: options.queryData ??
+        (() =>
+          Promise.resolve(
+            Object.entries(stored).map(([name, record]) => ({
+              name,
+              specName: record.spec ?? "state",
+              lifecycle: record.gone ? "deleted" : "active",
+              attributes: record.data,
+            })),
+          )),
+      writeResource: (
+        _spec: string,
+        name: string,
+        _data: unknown,
+        opts?: { lifecycle?: string },
+      ) => {
+        written.push(opts?.lifecycle === "deleted" ? name : `${name} (all)`);
+        return Promise.resolve({ name });
+      },
+    };
+    await storeDeleted(context, options.instanceName ?? "web", {
+      id,
+      existed: true,
+      status: "deleted",
+    });
+    return written.sort();
+  } finally {
+    await Deno.remove(tmp);
+  }
+}
+
+const fleet: Stored = {
+  web: { data: { id: 1, name: "web" } },
+  db: { data: { id: 2, name: "db" } },
+};
+
+Deno.test("storeDeleted marks only the records with the deleted id", async () => {
+  assertEquals(await markedBy(fleet, 1), ["web"]);
+  assertEquals(await markedBy(fleet, 2), ["db"], "not the definition's own");
+  assertEquals(
+    await markedBy({ ...fleet, old: { data: { id: 1, name: "old" } } }, 1),
+    ["old", "web"],
+    "also one stored under a former name",
+  );
+});
+
+Deno.test("storeDeleted marks the lookup result and metrics of the resource", async () => {
+  const stored: Stored = {
+    ...fleet,
+    "lookup-web": { spec: "lookupResult", data: { found: true, id: "1" } },
+    "metrics-web": { spec: "metrics", data: { time_series: {} } },
+    "metrics-db": { spec: "metrics", data: { time_series: {} } },
+  };
+  assertEquals(await markedBy(stored, 1), ["lookup-web", "metrics-web", "web"]);
+  assertEquals(await markedBy(stored, 2), ["db", "metrics-db"]);
+  assertEquals(
+    await markedBy({
+      ...stored,
+      "lookup-web": { spec: "lookupResult", data: { found: true, id: "9" } },
+      "metrics-web": { ...stored["metrics-web"], gone: true },
+    }, 1),
+    ["web"],
+  );
+});
+
+Deno.test("storeDeleted never writes a resource without records over another", async () => {
+  assertEquals(await markedBy({}, 1), ["web"]);
+  assertEquals(await markedBy(fleet, 3), ["3"]);
+  assertEquals(
+    await markedBy({ ...fleet, "3": { data: { id: 4, name: "3" } } }, 3),
+    ["id-3"],
+  );
+});
+
+Deno.test("storeDeleted leaves it to swamp when it cannot read the records", async () => {
+  assertEquals(
+    await markedBy(fleet, 1, {
+      queryData: () => Promise.reject(new Error("no")),
+    }),
+    ["web (all)"],
+  );
+});
+
+Deno.test("storeDeleted takes a workflow's vary suffix off the names", async () => {
+  const stored: Stored = {
+    "web-eu": { data: { id: 1, name: "web" } },
+    "db-eu": { data: { id: 2, name: "db" } },
+    "metrics-web-eu": { spec: "metrics", data: { time_series: {} } },
+  };
+  assertEquals(await markedBy(stored, 1, { suffix: "eu" }), [
+    "metrics-web",
+    "web",
+  ]);
+  assertEquals(
+    await markedBy({ "web-prod-eu": { data: { id: 1, name: "web" } } }, 1, {
+      suffix: "eu",
+    }),
+    ["web (all)"],
+  );
+});

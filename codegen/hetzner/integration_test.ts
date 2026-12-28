@@ -57,6 +57,9 @@ function createMockHetznerServer(): {
           meta: { pagination: { next_page: null } },
         });
       }
+      if (req.method === "DELETE" && path === "/v1/servers/1") {
+        return new Response(null, { status: 204 });
+      }
       if (req.method === "GET" && path === "/v1/servers/1") {
         return Response.json({ server: { id: 1, name: "web-1" } });
       }
@@ -157,6 +160,7 @@ interface GeneratedModel {
   methods: Record<
     string,
     {
+      arguments: { safeParse: (input: unknown) => { success: boolean } };
       execute: (
         args: Record<string, unknown>,
         context: Record<string, unknown>,
@@ -426,6 +430,42 @@ Deno.test({
         },
       );
 
+      await t.step(
+        "delete marks only the records of the deleted server",
+        async () => {
+          // The definition is named after another server than the deleted one.
+          const { context } = createMockContext({ name: "db", token: "t7" });
+          const writes: unknown[] = [];
+          const result = await model.methods.delete.execute({ id: 1 }, {
+            ...context,
+            modelId: "m",
+            queryData: () =>
+              Promise.resolve([
+                { id: 1, name: "web-1" },
+                { id: 2, name: "db" },
+              ].map((attributes) => ({
+                name: attributes.name,
+                specName: "state",
+                lifecycle: "active",
+                attributes,
+              }))),
+            writeResource: (
+              spec: string,
+              name: string,
+              data: Record<string, unknown>,
+              options: unknown,
+            ) => {
+              writes.push([spec, name, data.id, data.status, options]);
+              return { name };
+            },
+          });
+          assertEquals(writes, [
+            ["state", "web-1", 1, "deleted", { lifecycle: "deleted" }],
+          ]);
+          assertEquals(result.dataHandles, [{ name: "web-1" }]);
+        },
+      );
+
       await t.step("create with every required field posts them", async () => {
         const { context } = createMockContext({
           name: "web-2",
@@ -484,6 +524,29 @@ Deno.test({
             "ubuntu-24.04-101",
             "ubuntu-24.04-102",
           ]);
+        },
+      );
+
+      await t.step(
+        "list takes a single type, as swamp fills in from the definition",
+        async () => {
+          assertEquals(
+            ["snapshot", ["snapshot", "backup"], undefined, "floppy"].map(
+              (type) =>
+                model.methods.list.arguments.safeParse({ type }).success,
+            ),
+            [true, true, true, false],
+          );
+          const before = mock.requests.length;
+          const { context } = createMockContext({ token: "i2" });
+          await model.methods.list.execute({ type: "snapshot" }, context);
+          for (
+            const call of mock.requests.slice(before).filter((r) =>
+              r.path === "/v1/images"
+            )
+          ) {
+            assertEquals(call.query.getAll("type"), ["snapshot"]);
+          }
         },
       );
 

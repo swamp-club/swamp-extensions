@@ -35,6 +35,7 @@ import {
   postAction,
   read,
   remove,
+  storeDeleted,
   summarizeTimeSeries,
   tryRead,
   update,
@@ -209,7 +210,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Hetzner Cloud server. Registered at `@swamp/hetzner-cloud/servers`. */
 export const model = {
   type: "@swamp/hetzner-cloud/servers",
-  version: "2026.11.13.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.04.02.1",
@@ -321,6 +322,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -488,13 +494,12 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, instanceName, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -545,7 +550,20 @@ export const model = {
           "Hetzner label selector to filter results, e.g. env=production,role!=db",
         ).optional(),
         name: z.string().describe("Filter resources by their name.").optional(),
-        status: z.array(
+        status: z.union([
+          z.array(
+            z.enum([
+              "running",
+              "initializing",
+              "starting",
+              "stopping",
+              "off",
+              "deleting",
+              "migrating",
+              "rebuilding",
+              "unknown",
+            ]),
+          ),
           z.enum([
             "running",
             "initializing",
@@ -557,11 +575,15 @@ export const model = {
             "rebuilding",
             "unknown",
           ]),
-        ).describe("Filter resources by status. May be used multiple times.")
+        ]).describe("Filter resources by status. May be used multiple times.")
           .optional(),
       }),
       execute: async (
-        args: { label_selector?: string; name?: string; status?: string[] },
+        args: {
+          label_selector?: string;
+          name?: string;
+          status?: string[] | string;
+        },
         context: any,
       ) => {
         const g = context.globalArgs;

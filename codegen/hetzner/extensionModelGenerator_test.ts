@@ -1171,7 +1171,7 @@ Deno.test("list emits typed filter arguments and forwards them as query params",
   const list = methodBlock(generateImages(), "list");
   assertStringIncludes(
     list,
-    'type: z.array(z.enum(["system","app","snapshot","backup"])).describe("Filter by type.").optional()',
+    'type: z.union([z.array(z.enum(["system","app","snapshot","backup"])), z.enum(["system","app","snapshot","backup"])]).describe("Filter by type.").optional()',
   );
   assertStringIncludes(list, "include_deprecated: z.boolean().optional()");
   assertStringIncludes(

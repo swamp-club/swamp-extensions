@@ -33,6 +33,7 @@ import {
   postAction,
   read,
   remove,
+  storeDeleted,
   tryRead,
   update,
 } from "./_lib/hetzner.ts";
@@ -84,7 +85,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Hetzner Cloud image. Registered at `@swamp/hetzner-cloud/images`. */
 export const model = {
   type: "@swamp/hetzner-cloud/images",
-  version: "2026.11.03.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.06.10.2",
@@ -128,6 +129,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.03.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -218,13 +224,12 @@ export const model = {
             ? args.id.toString()
             : `${current?.name}-${args.id.toString()}`).replace(/[\/\\]/g, "_")
             .replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, instanceName, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     list: {
@@ -237,28 +242,32 @@ export const model = {
         architecture: z.enum(["x86", "arm"]).describe(
           "Filter resources by cpu architecture.",
         ).optional(),
-        bound_to: z.array(z.string()).describe(
+        bound_to: z.union([z.array(z.string()), z.string()]).describe(
           "Filter Images by their linked Server ID. May be used multiple times.",
         ).optional(),
         include_deprecated: z.boolean().describe("Include deprecated Images.")
           .optional(),
         name: z.string().describe("Filter resources by their name.").optional(),
-        status: z.array(z.enum(["available", "creating", "unavailable"]))
-          .describe("Filter resources by status. May be used multiple times.")
+        status: z.union([
+          z.array(z.enum(["available", "creating", "unavailable"])),
+          z.enum(["available", "creating", "unavailable"]),
+        ]).describe("Filter resources by status. May be used multiple times.")
           .optional(),
-        type: z.array(z.enum(["system", "app", "snapshot", "backup"])).describe(
-          "Filter resources by type. May be used multiple times.",
-        ).optional(),
+        type: z.union([
+          z.array(z.enum(["system", "app", "snapshot", "backup"])),
+          z.enum(["system", "app", "snapshot", "backup"]),
+        ]).describe("Filter resources by type. May be used multiple times.")
+          .optional(),
       }),
       execute: async (
         args: {
           label_selector?: string;
           architecture?: string;
-          bound_to?: string[];
+          bound_to?: string[] | string;
           include_deprecated?: boolean;
           name?: string;
-          status?: string[];
-          type?: string[];
+          status?: string[] | string;
+          type?: string[] | string;
         },
         context: any,
       ) => {

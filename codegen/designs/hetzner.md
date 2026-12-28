@@ -287,7 +287,7 @@ data.latest("servers", "web-1").attributes.id
 | `create` | `globalArgs.{namingField}` or `"current"`                                                              |
 | `get`    | For natural names: `result.{namingField}` from API response. For synthetic: `globalArgs.{namingField}` |
 | `update` | `globalArgs.{namingField}` or `"current"` (reads existing data by this key)                            |
-| `delete` | `globalArgs.{namingField}`, falling back to `args.id.toString()`                                       |
+| `delete` | The stored records with that `id`; if none, `globalArgs.{namingField}` or `args.id.toString()`         |
 
 ### Non-unique names
 
@@ -309,6 +309,23 @@ such resources those methods take a required `id` argument, call the API by id
 without reading stored state, and name state from the API response like
 `get`/`adopt`. `delete` reads the resource first (`tryRead`) so the deletion
 record lands on the same instance; a 404 falls back to `<id>`.
+
+### Marking deleted records
+
+After a method of kind `delete`, swamp marks every record of the definition as
+deleted, unless the method marked its own with the `lifecycle` option of
+`writeResource` (swamp-club#6454). `storeDeleted` in `_lib/hetzner.ts` does that
+for the records of the deleted resource.
+
+- **Which records.** Every state record whose `id` is the deleted one, whatever
+  its name, with the lookup result and metrics stored for that name.
+- **No record.** The final state goes under the usual name (see the table
+  above), or under the id when that name holds another resource.
+- **When it cannot tell**, because the stored records cannot be read or belong
+  to another variation of a workflow's output (`vary`), it marks nothing, and
+  swamp marks them all.
+- **Older swamp** (before 20261227.224248.0) ignores the option and marks all.
+- **`sync`** does not mark a resource it finds gone.
 
 ### Synthetic names
 
@@ -690,6 +707,11 @@ other shape is skipped with a warning. Filters are sorted by name so output is
 deterministic. Array filters are sent as repeated query parameters
 (`type=snapshot&type=backup`), Hetzner's form-explode style, and booleans as
 `"true"`/`"false"`.
+
+Swamp fills a method argument the definition sets as a global argument of the
+same name. So `list` on a definition with a `name` or `type` returns only what
+matches it, and array filters also take a single value, since the `type` of a
+certificate, image or placement group is one.
 
 `list` writes to the same `state` resource kind that `create`/`get`/`update`/
 `sync` manage — matching the GCP provider's list factory rather than a separate

@@ -243,6 +243,122 @@ export async function update(
   return unwrap(data);
 }
 
+function safeName(value: string): string {
+  return value.replace(/[\\/\\\\]/g, "_").replace(/\\.\\./g, "_").replace(/\\0/g, "");
+}
+
+interface StoredRecord {
+  name: string;
+  specName: string;
+  lifecycle?: string;
+  attributes: Record<string, unknown>;
+}
+
+/** What storeDeleted needs from swamp's execution context. */
+export interface DeleteContext {
+  modelId: string;
+  dataOutputOverrides?: { specName: string; resolvedVarySuffix?: string }[];
+  /** Missing on older versions of swamp */
+  queryData?(predicate: string): Promise<unknown[]>;
+  writeResource(
+    spec: string,
+    name: string,
+    data: unknown,
+    options?: { lifecycle: "deleted" },
+  ): Promise<unknown>;
+}
+
+/**
+ * Stores the final state of a deleted resource and marks every record of it as
+ * deleted: its state, whatever name each is stored under, and the lookup result
+ * and metrics that go with them. The definition's other records stay as they
+ * are. When its records cannot be told apart, nothing is marked here, and swamp
+ * marks all of the definition's.
+ */
+export async function storeDeleted(
+  context: DeleteContext,
+  /** The name to store it under when no record of it exists */
+  instanceName: string,
+  state: { id: number } & Record<string, unknown>,
+): Promise<{ dataHandles: unknown[] }> {
+  const unmarked = async () => ({
+    dataHandles: [await context.writeResource("state", instanceName, state)],
+  });
+  let records: StoredRecord[];
+  try {
+    if (!context.queryData) return await unmarked();
+    records = await context.queryData(
+      \`modelId == \${JSON.stringify(context.modelId)} && attributes != null\`,
+    ) as StoredRecord[];
+  } catch (error) {
+    // The resource is already gone, so a failed lookup must not fail the method.
+    console.warn(\`[DELETE] Could not read the stored records: \${error}\`);
+    return await unmarked();
+  }
+
+  // Swamp adds a workflow's vary suffix to every name written.
+  const suffixOf = (spec: string): string => {
+    const suffix = context.dataOutputOverrides
+      ?.find((override) => override.specName === spec)
+      ?.resolvedVarySuffix;
+    return suffix ? \`-\${suffix}\` : "";
+  };
+  const stateSuffix = suffixOf("state");
+  const states = records.filter((record) => record.specName === "state");
+  const names: string[] = [];
+  for (const { name, attributes } of states) {
+    if (attributes.id !== state.id) continue;
+    if (stateSuffix) {
+      const base = name.slice(0, -stateSuffix.length);
+      // "web-prod-eu" also ends in "-eu", but belongs to another variation.
+      const own = name === base + stateSuffix && [
+        instanceName,
+        attributes.name,
+        state.id,
+        \`\${attributes.name}-\${state.id}\`,
+        \`id-\${state.id}\`,
+      ].some((value) => value != null && safeName(String(value)) === base);
+      if (!own) return await unmarked();
+      names.push(base);
+    } else {
+      names.push(name);
+    }
+  }
+  if (names.length === 0) {
+    // Never stored. The definition's name may hold another resource by now.
+    const free = [instanceName, String(state.id), \`id-\${state.id}\`].find((
+      name,
+    ) => !states.some((record) => record.name === name + stateSuffix));
+    if (free === undefined) return await unmarked();
+    names.push(free);
+  }
+
+  const gone = { lifecycle: "deleted" } as const;
+  const dataHandles = [];
+  for (const name of names) {
+    dataHandles.push(await context.writeResource("state", name, state, gone));
+    for (
+      const [spec, base] of [
+        ["lookupResult", \`lookup-\${name}\`],
+        ["metrics", \`metrics-\${name}\`],
+      ]
+    ) {
+      const record = records.find((record) =>
+        record.specName === spec && record.name === base + suffixOf(spec) &&
+        record.lifecycle !== "deleted" &&
+        // A later lookup may have found another resource, or none.
+        (spec !== "lookupResult" || record.attributes.id === String(state.id))
+      );
+      if (record) {
+        dataHandles.push(
+          await context.writeResource(spec, base, record.attributes, gone),
+        );
+      }
+    }
+  }
+  return { dataHandles };
+}
+
 /**
  * Delete a Hetzner resource. Retries on 422 \`resource_in_use\` because Hetzner
  * processes detach propagation asynchronously — an immediate firewall DELETE

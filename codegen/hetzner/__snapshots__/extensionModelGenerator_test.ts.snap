@@ -31,7 +31,7 @@ snapshot[`generateHetznerExtensionModel - all handlers, natural name 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, update, listAll } from "./_lib/hetzner.ts";
+import { create, read, tryRead, remove, storeDeleted, update, listAll } from "./_lib/hetzner.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("Name of the server").optional(),
@@ -141,13 +141,12 @@ export const model = {
       execute: async (args: { id: number }, context: any) => {
         const { existed } = await remove("/servers", args.id, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, instanceName, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -464,7 +463,7 @@ snapshot[`generateHetznerExtensionModel - synthetic name 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, listAll } from "./_lib/hetzner.ts";
+import { create, read, tryRead, remove, storeDeleted, listAll } from "./_lib/hetzner.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("Instance name for this resource (used as the unique identifier in the factory pattern)"),
@@ -542,13 +541,12 @@ export const model = {
       execute: async (args: { id: number }, context: any) => {
         const { existed } = await remove("/primary_ips", args.id, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, instanceName, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -638,7 +636,7 @@ snapshot[`generateHetznerExtensionModel - label-based naming 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, update, listAll } from "./_lib/hetzner.ts";
+import { create, read, tryRead, remove, storeDeleted, update, listAll } from "./_lib/hetzner.ts";
 
 const GlobalArgsSchema = z.object({
   label: z.string().describe("User-defined label").optional(),
@@ -736,13 +734,12 @@ export const model = {
       execute: async (args: { id: number }, context: any) => {
         const { existed } = await remove("/placement_groups", args.id, context.globalArgs.token);
         const instanceName = (context.globalArgs.label?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, instanceName, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -865,7 +862,7 @@ snapshot[`generateHetznerExtensionModel - with upgrades block 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, update, listAll } from "./_lib/hetzner.ts";
+import { create, read, tryRead, remove, storeDeleted, update, listAll } from "./_lib/hetzner.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe("Name of the SSH key").optional(),
@@ -974,13 +971,12 @@ export const model = {
       execute: async (args: { id: number }, context: any) => {
         const { existed } = await remove("/ssh_keys", args.id, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, instanceName, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1309,7 +1305,7 @@ snapshot[`generateHetznerExtensionModel - properties with enums and constraints 
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead, remove, update, listAll } from "./_lib/hetzner.ts";
+import { create, read, tryRead, remove, storeDeleted, update, listAll } from "./_lib/hetzner.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().max(128).describe("Firewall name").optional(),
@@ -1417,13 +1413,12 @@ export const model = {
       execute: async (args: { id: number }, context: any) => {
         const { existed } = await remove("/firewalls", args.id, context.globalArgs.token);
         const instanceName = (context.globalArgs.name?.toString() ?? args.id.toString()).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, instanceName, {
           id: args.id,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {

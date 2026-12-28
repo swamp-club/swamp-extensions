@@ -209,7 +209,7 @@ export function generateHetznerExtensionModel(
   ) {
     helperImports.push("tryRead");
   }
-  if (resource.handlers.delete) helperImports.push("remove");
+  if (resource.handlers.delete) helperImports.push("remove", "storeDeleted");
   if (resource.handlers.update) helperImports.push("update");
   if (resource.handlers.list || hasLookup) helperImports.push("listAll");
   if (resource.actions.length > 0) helperImports.push("postAction");
@@ -541,7 +541,7 @@ export function generateHetznerExtensionModel(
       };`,
     );
     lines.push(
-      `        const handle = await context.writeResource("state", instanceName, {`,
+      `        return await storeDeleted(context, instanceName, {`,
     );
     lines.push(`          id: args.id,`);
     lines.push(`          existed,`);
@@ -550,7 +550,6 @@ export function generateHetznerExtensionModel(
     );
     lines.push(`          deletedAt: new Date().toISOString(),`);
     lines.push(`        });`);
-    lines.push(`        return { dataHandles: [handle] };`);
     lines.push(`      },`);
     lines.push(`    },`);
   }
@@ -622,7 +621,7 @@ export function generateHetznerExtensionModel(
       const ts = f.kind === "boolean"
         ? "boolean"
         : f.kind === "string-array" || f.kind === "enum-array"
-        ? "string[]"
+        ? "string[] | string"
         : "string";
       return `${f.name}?: ${ts}`;
     });
@@ -1239,10 +1238,12 @@ function listFilterZod(filter: HetznerListFilter): string {
       return "z.boolean()";
     case "enum":
       return `z.enum(${values})`;
+    // Swamp fills an argument the definition sets under the same name, such as
+    // the `type` of a placement group, so these take a single value too.
     case "string-array":
-      return "z.array(z.string())";
+      return "z.union([z.array(z.string()), z.string()])";
     case "enum-array":
-      return `z.array(z.enum(${values}))`;
+      return `z.union([z.array(z.enum(${values})), z.enum(${values})])`;
     default:
       return "z.string()";
   }
