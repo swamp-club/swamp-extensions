@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/ssh"
-version: "2026.11.26.1"
+version: "2026.12.28.1"
 license: "AGPL-3.0-or-later"
 description: |
   Run commands, copy files, and open port forwards across a declared set of
@@ -137,8 +137,8 @@ description: |
   ## Requirements
 
   - OpenSSH client (`ssh`, `scp`) on the runner; `ssh-agent` and `ssh-add`
-    (OpenSSH 8.x+) for agent-loaded `identityContent`, which otherwise falls
-    back to a temp file.
+    (OpenSSH 8.x+) and `sh` for agent-loaded `identityContent`, which
+    otherwise falls back to a temp file.
   - `rsync` if any `copy` call sets `useRsync: true`.
   - `tailscale` if any host uses the `tailscale` transport.
   - `sshpass` if any host uses `auth.kind: password`.

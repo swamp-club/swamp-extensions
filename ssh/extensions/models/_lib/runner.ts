@@ -35,9 +35,11 @@
  *                              Copies use scp with
  *                              `ProxyCommand=tailscale nc %h %p`.
  *
- * Every spawn goes through `Deno.Command(bin, { args })` — never `sh -c`
- * locally. Option values are guarded against newlines/NUL at schema time
- * (see schemas.ts) so a host record can't smuggle extra `-o` flags.
+ * Every spawn goes through `Deno.Command(bin, { args })`. The one local
+ * `sh -c` is the constant script that holds the per-call ssh-agent (see
+ * identities.ts); values reach it as arguments, never as script text.
+ * Option values are guarded against newlines/NUL at schema time (see
+ * schemas.ts) so a host record can't smuggle extra `-o` flags.
  *
  * @module
  */
@@ -953,13 +955,171 @@ export function setCommandExecutor(executor: CommandExecutor): void {
   activeExecutor = executor;
 }
 
-/** Restore the production Deno.Command executor. */
+/** Restore the production executor and process holder. */
 export function resetCommandExecutor(): void {
   activeExecutor = denoExecutor;
+  activeHolder = undefined;
+}
+
+/** What to start and hold; see {@link HeldProcess}. */
+export interface HoldRequest {
+  command: string;
+  args: string[];
+  /** How long the process may take to print its first line. */
+  startTimeoutMs: number;
+  signal: AbortSignal;
 }
 
 /**
- * Run one local helper process (ssh-agent, ssh-add) through the
+ * A process that lives until its stdin closes. Only this process holds the
+ * other end, so the kernel closes it however this process ends, SIGKILL
+ * included.
+ */
+export interface HeldProcess {
+  pid: number;
+  /** The first line it printed, which also says it is ready. */
+  firstLine: string;
+  /** Close stdin and wait up to `waitMs` for the exit; false if it did not. */
+  release(waitMs: number): Promise<boolean>;
+  /** SIGKILL it. For a process that `release` could not end. */
+  kill(): void;
+}
+
+/** Injectable process holder. The default shells out via Deno.Command. */
+export type ProcessHolder = (req: HoldRequest) => Promise<HeldProcess>;
+
+/** How long a process that failed to start gets to exit by itself. */
+const FAILED_START_WAIT_MS = 1_000;
+
+/**
+ * Production holder. The process is detached (its own session), so a terminal
+ * Ctrl-C or a signal to swamp's process group does not reach it: cleanup that
+ * runs after a cancel may still need it.
+ */
+export const denoHolder: ProcessHolder = async (req) => {
+  const child = new Deno.Command(req.command, {
+    args: req.args,
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+    detached: true,
+  }).spawn();
+
+  const kill = () => {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // Already exited — ignore.
+    }
+  };
+  const release = async (waitMs: number): Promise<boolean> => {
+    await child.stdin.close().catch(() => {});
+    return await settlesWithin(child.status, waitMs);
+  };
+
+  const stdout = child.stdout.getReader();
+  const stderr = child.stderr.getReader();
+  let errText = "";
+  const errRead = (async () => {
+    const decoder = new TextDecoder();
+    try {
+      while (true) {
+        const { done, value } = await stderr.read();
+        if (done) return;
+        errText += decoder.decode(value, { stream: true });
+      }
+    } catch {
+      // Cancelled — keep what was read.
+    }
+  })();
+  const readLine = async (): Promise<string | undefined> => {
+    const decoder = new TextDecoder();
+    let text = "";
+    try {
+      while (!text.includes("\n")) {
+        const { done, value } = await stdout.read();
+        if (done) return undefined;
+        text += decoder.decode(value, { stream: true });
+      }
+    } catch {
+      return undefined;
+    }
+    return text.slice(0, text.indexOf("\n")).trim();
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const gaveUp = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), req.startTimeoutMs);
+    onAbort = () => resolve(undefined);
+    if (req.signal.aborted) onAbort();
+    else req.signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    const firstLine = await Promise.race([readLine(), gaveUp]);
+    if (firstLine === undefined) {
+      const exited = await release(FAILED_START_WAIT_MS);
+      if (!exited) kill();
+      const { code } = await child.status;
+      await settlesWithin(errRead, POST_KILL_DRAIN_MS);
+      throw new Error(
+        `${req.command} did not start (${
+          req.signal.aborted ? "cancelled" : `exit ${code}`
+        }): ${errText.trim()}`,
+      );
+    }
+    child.unref();
+    return { pid: child.pid, firstLine, release, kill };
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) req.signal.removeEventListener("abort", onAbort);
+    // Nothing more is read from it, and an open pipe would outlive the call.
+    await Promise.allSettled([stdout.cancel(), stderr.cancel()]);
+  }
+};
+
+/** Does `promise` settle within `ms`? */
+async function settlesWithin(
+  promise: Promise<unknown>,
+  ms: number,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise.then(() => true, () => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let activeHolder: ProcessHolder | undefined;
+
+/** Replace the process holder (test seam). `resetCommandExecutor` undoes it. */
+export function setProcessHolder(holder: ProcessHolder): void {
+  activeHolder = holder;
+}
+
+/**
+ * Start a held process through the active holder. With a replaced command
+ * executor and no replaced holder this refuses, so a test that fakes
+ * ssh-agent's helpers cannot start a real agent by accident.
+ */
+export async function holdProcess(req: HoldRequest): Promise<HeldProcess> {
+  if (activeHolder !== undefined) return await activeHolder(req);
+  if (activeExecutor !== denoExecutor) {
+    throw new Error(
+      `the command executor is replaced but the process holder is not; not starting ${req.command}`,
+    );
+  }
+  return await denoHolder(req);
+}
+
+/**
+ * Run one local helper process (ssh-add, a probe) through the
  * active executor, so tests intercept it like every other spawn.
  */
 export function executeCommand(req: ExecRequest): Promise<ExecOutcome> {
@@ -984,6 +1144,7 @@ export const KNOWN_HOSTS_COMMAND_PROBE_TIMEOUT_MS = 10_000;
 export async function probeKnownHostsCommand(
   ssh: string,
   timeoutMs: number = KNOWN_HOSTS_COMMAND_PROBE_TIMEOUT_MS,
+  cancel?: AbortSignal,
 ): Promise<boolean> {
   const args = [
     "-F",
@@ -1001,9 +1162,12 @@ export async function probeKnownHostsCommand(
       args,
       env: {},
       capture: true,
-      signal: AbortSignal.timeout(
-        Math.min(timeoutMs, KNOWN_HOSTS_COMMAND_PROBE_TIMEOUT_MS),
-      ),
+      signal: anySignal([
+        AbortSignal.timeout(
+          Math.min(timeoutMs, KNOWN_HOSTS_COMMAND_PROBE_TIMEOUT_MS),
+        ),
+        ...(cancel ? [cancel] : []),
+      ]),
     });
   } catch (err) {
     throw new Error(
@@ -1053,6 +1217,8 @@ export interface RunOptions {
   capture: boolean;
   /** The args object recorded into each RunResult (post-redaction). */
   recordedArgs: Record<string, unknown>;
+  /** Stops the batch: the run was cancelled (or its cleanup ran out of time). */
+  signal: AbortSignal;
   /**
    * Exit codes that count as success for the fail-fast decision. Omitted →
    * only 0. Methods that never widen their success criteria (open, check,
@@ -1092,6 +1258,9 @@ export interface HostRunResult {
  *   remote work).
  * - Each host gets its own timeout via `AbortSignal.timeout`. A timed-out
  *   process is killed and surfaces `signal: "SIGTERM"`.
+ * - `signal` stops the whole batch: in-flight processes are killed and
+ *   surface `signal: "SIGTERM"` with a `cancelled` error, which tells them
+ *   from a timeout; hosts not yet started are recorded as skipped.
  *
  * Results are returned in input order regardless of completion order.
  */
@@ -1101,23 +1270,36 @@ export async function runHosts(
 ): Promise<HostRunResult[]> {
   const results = new Array<HostRunResult>(plans.length);
   const failFastController = new AbortController();
+  // One listener per batch on the run's signal, removed below: that signal
+  // outlives the batch.
+  const cancelController = new AbortController();
+  const onCancel = () => cancelController.abort();
+  if (opts.signal.aborted) onCancel();
+  else opts.signal.addEventListener("abort", onCancel, { once: true });
+  const cancelled = cancelController.signal;
   let nextIndex = 0;
 
   async function worker(): Promise<void> {
     while (true) {
+      if (cancelled.aborted) return;
       if (opts.failFast && failFastController.signal.aborted) return;
       const i = nextIndex++;
       if (i >= plans.length) return;
 
       const plan = plans[i];
-      const result = await runSingle(plan, opts, failFastController.signal);
+      const result = await runSingle(
+        plan,
+        opts,
+        failFastController.signal,
+        cancelled,
+      );
       results[i] = result;
 
       const failed = result.error !== undefined ||
         (result.exitCode !== null &&
           !isExitAllowed(result.exitCode, opts.okExitCodes)) ||
         result.signal !== null;
-      if (opts.failFast && failed) {
+      if (opts.failFast && failed && !cancelled.aborted) {
         failFastController.abort();
       }
     }
@@ -1126,9 +1308,13 @@ export async function runHosts(
   const workerCount = Math.max(1, Math.min(opts.parallel, plans.length));
   const workers: Promise<void>[] = [];
   for (let i = 0; i < workerCount; i++) workers.push(worker());
-  await Promise.all(workers);
+  try {
+    await Promise.all(workers);
+  } finally {
+    opts.signal.removeEventListener("abort", onCancel);
+  }
 
-  // Hosts skipped by fail-fast never ran — record them as cancelled.
+  // Hosts skipped by fail-fast or a cancel never ran — record them as such.
   for (let i = 0; i < plans.length; i++) {
     if (results[i] === undefined) {
       const plan = plans[i];
@@ -1144,7 +1330,9 @@ export async function runHosts(
         signal: null,
         args: opts.recordedArgs,
         argv: plan.argv,
-        error: "skipped: fail-fast triggered by an earlier host",
+        error: failFastController.signal.aborted
+          ? "skipped: fail-fast triggered by an earlier host"
+          : "skipped: the run was cancelled",
       };
     }
   }
@@ -1152,14 +1340,18 @@ export async function runHosts(
   return results;
 }
 
+/** `error` of a host whose process was stopped by a cancel. */
+const CANCELLED_ERROR = "cancelled: the run was stopped before it finished";
+
 async function runSingle(
   plan: HostPlan,
   opts: RunOptions,
   failFastSignal: AbortSignal,
+  cancelled: AbortSignal,
 ): Promise<HostRunResult> {
   const startedAt = new Date();
   const timeout = AbortSignal.timeout(opts.timeoutSec * 1000);
-  const combined = anySignal([timeout, failFastSignal]);
+  const combined = anySignal([timeout, failFastSignal, cancelled]);
 
   const base = {
     method: opts.method,
@@ -1209,7 +1401,13 @@ async function runSingle(
     // other signal) reports a non-null `signal`. Normalize the exit code to
     // null in that case so the RunResult reads "killed by <signal>" rather
     // than the synthesized 128+n shell convention.
-    const killedSignal = timeout.aborted ? "SIGTERM" : outcome.signal;
+    // ssh catches SIGTERM and exits 255, so a cancelled process is told by the
+    // cancel, not by its exit; one that still finished cleanly keeps its 0.
+    const wasCancelled = !timeout.aborted && cancelled.aborted &&
+      outcome.code !== 0;
+    const killedSignal = timeout.aborted || wasCancelled
+      ? "SIGTERM"
+      : outcome.signal;
     return {
       ...base,
       finishedAt: finishedAt.toISOString(),
@@ -1219,6 +1417,7 @@ async function runSingle(
       stdout: opts.capture ? outcome.stdout : undefined,
       stderr: opts.capture ? outcome.stderr : undefined,
       ...(outcome.outputTruncated ? { outputTruncated: true } : {}),
+      ...(wasCancelled ? { error: CANCELLED_ERROR } : {}),
     };
   } catch (err) {
     const finishedAt = new Date();
@@ -1241,7 +1440,7 @@ async function runSingle(
  * `AbortSignal.any` exists in modern runtimes; we implement it directly to
  * avoid depending on its presence.
  */
-function anySignal(signals: AbortSignal[]): AbortSignal {
+export function anySignal(signals: AbortSignal[]): AbortSignal {
   const controller = new AbortController();
   for (const sig of signals) {
     if (sig.aborted) {

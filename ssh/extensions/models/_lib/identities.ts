@@ -21,13 +21,20 @@
  * `ssh-add -t <lifetime> -` over stdin; its public half comes back from
  * `ssh-add -L`. The private key never touches disk. Each host then points at the
  * agent (`IdentityAgent`) and its own `.pub` (`-i`), with IdentitiesOnly so
- * ssh offers exactly that key. The agent is killed after the call; the `-t`
- * lifetime bounds exposure if the process dies before cleanup.
+ * ssh offers exactly that key.
+ *
+ * The agent ends with the call, and with swamp however swamp ends
+ * (swamp-club #6250): it runs under a helper shell ({@link AGENT_HOLDER})
+ * that waits on a pipe only this process holds. When the pipe closes the
+ * helper kills the agent and removes the directory. If the helper itself is
+ * killed, ssh-agent notices within about 10s that its command is gone and
+ * exits; the `-t` lifetime bounds the key beyond that.
  *
  * File path (mode file, or auto when no agent can be started): write the key
  * to a 0600 temp file and pass `-i`, removed after the call.
  *
- * Every spawn goes through `executeCommand`, the runner's executor seam.
+ * Every spawn goes through the runner's seams, `executeCommand` and
+ * `holdProcess`.
  * Temp directories avoid paths with whitespace: ssh splits
  * `UserKnownHostsFile` (and other `-o` path values) on spaces.
  *
@@ -35,7 +42,12 @@
  */
 
 import type { EffectiveHost } from "./hosts.ts";
-import { executeCommand } from "./runner.ts";
+import {
+  anySignal,
+  executeCommand,
+  type HeldProcess,
+  holdProcess,
+} from "./runner.ts";
 
 export type IdentityContentMode = "auto" | "agent" | "file";
 
@@ -45,6 +57,8 @@ export interface IdentityOptions {
   sshAddBinary: string;
   /** Seconds the agent keeps each key (ssh-add -t). */
   keyLifetimeSec: number;
+  /** The run's cancel signal. */
+  signal: AbortSignal;
   logger: { warn(message: string, ...args: unknown[]): void };
 }
 
@@ -55,6 +69,26 @@ export interface PreparedIdentities {
 
 // macOS sockaddr_un.sun_path is 104 bytes including the NUL.
 const UNIX_SOCKET_MAX = 103;
+
+const HELPER_TIMEOUT_MS = 30_000;
+
+/**
+ * How long the helper gets to end the agent. It takes milliseconds; the bound
+ * keeps a cancelled call within the few seconds swamp waits for a method.
+ */
+const AGENT_RELEASE_MS = 1_000;
+
+/**
+ * Runs as ssh-agent's command, with the agent's directory as its argument.
+ * It ignores the signals a service manager or terminal sends to every
+ * process, or it would die before removing the directory. `cat` returns when
+ * the pipe closes.
+ */
+const AGENT_HOLDER = `trap "" TERM INT HUP
+echo "$SSH_AGENT_PID"
+cat >/dev/null
+kill "$SSH_AGENT_PID" 2>/dev/null
+rm -rf -- "$1"`;
 
 /**
  * Canonical key text: LF line endings, no trailing whitespace, one final
@@ -80,6 +114,7 @@ async function helper(
   command: string,
   args: string[],
   env: Record<string, string>,
+  cancel: AbortSignal,
   stdin?: string,
 ): Promise<string> {
   const out = await executeCommand({
@@ -88,7 +123,7 @@ async function helper(
     env,
     stdin,
     capture: true,
-    signal: AbortSignal.timeout(30_000),
+    signal: anySignal([AbortSignal.timeout(HELPER_TIMEOUT_MS), cancel]),
   });
   if (out.code !== 0) {
     throw new Error(
@@ -162,29 +197,24 @@ async function prepareAgent(
   const dir = await makeSafeTempDir("swamp-ssh-agent-");
   await Deno.chmod(dir, 0o700);
   const socket = `${dir}/a.sock`;
-  let agentPid: string | undefined;
+  let agent: HeldProcess | undefined;
+  // Set only once checked: 0 and -1 would signal whole groups of processes.
+  let agentPid: number | undefined;
 
   const cleanup = async () => {
-    if (agentPid !== undefined) {
+    if (agent !== undefined && !await agent.release(AGENT_RELEASE_MS)) {
+      // The helper is stuck: end the agent itself, then the helper.
       try {
-        await helper(opts.sshAgentBinary, ["-k"], {
-          SSH_AGENT_PID: agentPid,
-          SSH_AUTH_SOCK: socket,
-        });
+        if (agentPid !== undefined) Deno.kill(agentPid, "SIGTERM");
       } catch {
-        // `ssh-agent -k` failed; make sure the process still goes away. The
-        // key lifetime bounds anything left behind if this fails too.
-        try {
-          Deno.kill(Number(agentPid), "SIGTERM");
-        } catch {
-          // Already gone.
-        }
+        // Already gone.
       }
+      agent.kill();
     }
     try {
       await Deno.remove(dir, { recursive: true });
     } catch {
-      // Already removed — ignore.
+      // The helper already removed it — ignore.
     }
   };
 
@@ -192,15 +222,16 @@ async function prepareAgent(
     if (socket.length > UNIX_SOCKET_MAX) {
       throw new Error(`agent socket path too long (${socket.length} bytes)`);
     }
-    const started = await helper(
-      opts.sshAgentBinary,
-      ["-s", "-a", socket],
-      {},
-    );
-    agentPid = started.match(/SSH_AGENT_PID=(\d+)/)?.[1];
-    if (agentPid === undefined) {
+    agent = await holdProcess({
+      command: opts.sshAgentBinary,
+      args: ["-a", socket, "sh", "-c", AGENT_HOLDER, "swamp-ssh-agent", dir],
+      startTimeoutMs: HELPER_TIMEOUT_MS,
+      signal: opts.signal,
+    });
+    if (!/^[1-9]\d*$/.test(agent.firstLine)) {
       throw new Error("ssh-agent did not report SSH_AGENT_PID");
     }
+    agentPid = Number(agent.firstLine);
 
     // One .pub per distinct key. Keys are added one at a time to a fresh
     // agent, so the line `ssh-add -L` lists after an add that it did not
@@ -214,10 +245,11 @@ async function prepareAgent(
         opts.sshAddBinary,
         ["-t", String(opts.keyLifetimeSec), "-"],
         env,
+        opts.signal,
         key,
       );
     const list = async () =>
-      (await helper(opts.sshAddBinary, ["-L"], env))
+      (await helper(opts.sshAddBinary, ["-L"], env, opts.signal))
         .split("\n").map((l) => l.trim()).filter((l) => l !== "");
     const pubByKey = new Map<string, string>();
     const pubById = new Map<string, string>();
@@ -246,7 +278,7 @@ async function prepareAgent(
           // listed. Find out which by loading it alone, then reload the rest.
           // Nothing has connected yet, so briefly emptying the agent is safe;
           // a failed reload throws and the caller kills the agent.
-          await helper(opts.sshAddBinary, ["-D"], env);
+          await helper(opts.sshAddBinary, ["-D"], env, opts.signal);
           await add(key);
           const alone = await list();
           pubPath = alone.length === 1
@@ -308,10 +340,13 @@ export async function prepareIdentities(
   if (!hosts.some(needsIdentity)) {
     return { hosts, cleanup: () => Promise.resolve() };
   }
+  if (opts.signal.aborted) throw new Error("the run was cancelled");
   if (opts.mode === "file") return await prepareFiles(hosts);
   try {
     return await prepareAgent(hosts, opts);
   } catch (err) {
+    // Not a reason to put the key on disk: the call is over.
+    if (opts.signal.aborted) throw new Error("the run was cancelled");
     const reason = err instanceof Error ? err.message : String(err);
     if (opts.mode === "agent") {
       throw new Error(

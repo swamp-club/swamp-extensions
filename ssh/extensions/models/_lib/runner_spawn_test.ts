@@ -22,7 +22,9 @@ import {
 import {
   type CommandExecutor,
   denoExecutor,
+  denoHolder,
   type ExecRequest,
+  holdProcess,
   type HostPlan,
   isExitAllowed,
   probeKnownHostsCommand,
@@ -69,6 +71,7 @@ function baseOpts() {
     failFast: false,
     capture: true,
     recordedArgs: { command: "uptime" },
+    signal: new AbortController().signal,
   };
 }
 
@@ -1009,6 +1012,81 @@ Deno.test("probeKnownHostsCommand: bounded by the call's timeout, capped at 10s"
     assert(Date.now() - started < 5_000, "used the call's 50ms, not 10s");
     assertStringIncludes((err as Error).message, "refusing to connect");
     assert(seen[0].aborted);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// held processes (swamp-club #6250) — real subprocesses
+// ---------------------------------------------------------------------------
+
+function hold(script: string, startTimeoutMs = 5_000) {
+  return {
+    command: "sh",
+    args: ["-c", script],
+    startTimeoutMs,
+    signal: new AbortController().signal,
+  };
+}
+
+Deno.test("denoHolder: reports the first line and ends when released", async () => {
+  const p = await denoHolder(hold("echo ready; cat >/dev/null"));
+  assertEquals(p.firstLine, "ready");
+  assertEquals(await p.release(5_000), true);
+});
+
+Deno.test("denoHolder: release says when the process ignored it; kill ends it", async () => {
+  const p = await denoHolder(hold("echo ready; exec sleep 30"));
+  assertEquals(await p.release(50), false);
+  p.kill();
+  assertEquals(await p.release(5_000), true);
+});
+
+Deno.test("denoHolder: a process that exits without a line fails with its stderr", async () => {
+  const err = await assertRejects(
+    () => denoHolder(hold("echo no such thing >&2; exit 3")),
+    Error,
+  );
+  assertStringIncludes(err.message, "exit 3");
+  assertStringIncludes(err.message, "no such thing");
+});
+
+Deno.test("denoHolder: a process that never gets ready is ended", async () => {
+  await assertRejects(
+    () => denoHolder(hold("cat >/dev/null", 50)),
+    Error,
+    "did not start",
+  );
+});
+
+Deno.test("holdProcess: refuses to start a real process under a fake executor", async () => {
+  setCommandExecutor(() =>
+    Promise.resolve({ code: 0, signal: null, stdout: "", stderr: "" })
+  );
+  try {
+    await assertRejects(
+      () => holdProcess(hold("echo ready")),
+      Error,
+      "process holder is not",
+    );
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("runHosts: a process that finished cleanly as the cancel came keeps exit 0", async () => {
+  const run = new AbortController();
+  setCommandExecutor(() => {
+    run.abort();
+    return Promise.resolve({ code: 0, signal: null, stdout: "", stderr: "" });
+  });
+  try {
+    const [r] = await runHosts([plan("web-1")], {
+      ...baseOpts(),
+      signal: run.signal,
+    });
+    assertEquals([r.exitCode, r.signal, r.error], [0, null, undefined]);
   } finally {
     resetCommandExecutor();
   }

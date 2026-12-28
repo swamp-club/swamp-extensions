@@ -213,17 +213,16 @@ When `identityContent` is set, the key never appears in argv or persisted
 resources, and no external scripting or pre-loaded ssh-agent is required. How it
 reaches ssh depends on the global `identityContentMode`:
 
-| Mode             | Behavior                                                                                                                                                                                                                                                                                                                                            |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto` (default) | Start a private `ssh-agent` for the call, load the key with `ssh-add -t <lifetime> -` over stdin, and point ssh at it (`IdentityAgent`, plus `-i` on the derived public key with `IdentitiesOnly=yes` so exactly that key is offered). The key never touches disk; the agent is killed afterwards. Falls back to `file` if no agent can be started. |
-| `agent`          | As `auto`, but fail the call instead of falling back — for fleets that must never write key material to disk.                                                                                                                                                                                                                                       |
-| `file`           | Write the key to a temporary file (mode 0600), pass `-i <tmpfile>`, and remove the file when the method completes.                                                                                                                                                                                                                                  |
+| Mode             | Behavior                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto` (default) | Start a private `ssh-agent` for the call, load the key with `ssh-add -t <lifetime> -` over stdin, and point ssh at it (`IdentityAgent`, plus `-i` on the derived public key with `IdentitiesOnly=yes` so exactly that key is offered). The key never touches disk; the agent ends with the call, or with swamp. Falls back to `file` if no agent can be started. |
+| `agent`          | As `auto`, but fail the call instead of falling back — for fleets that must never write key material to disk.                                                                                                                                                                                                                                                    |
+| `file`           | Write the key to a temporary file (mode 0600), pass `-i <tmpfile>`, and remove the file when the method completes.                                                                                                                                                                                                                                               |
 
 The agent path needs `ssh-agent` and `ssh-add` from OpenSSH 8.x or newer
 (`ssh-add -` reads the key from stdin). Each key's agent lifetime is
 `4 × timeoutSec × ⌈hosts / parallel⌉ + 60s` — enough for every batch of the call
-— so a key left behind by a crashed runner expires on its own; on a large fleet
-with long timeouts that bound can be hours. The agent holds every
+— which on a large fleet with long timeouts can be hours. The agent holds every
 `identityContent` key in the call, so agent-loaded hosts always use
 `IdentitiesOnly=yes` (whatever `identitiesOnly` says) and offer only their own
 key; a configured `identityAgent` is replaced for the call, with a warning. The
@@ -232,6 +231,23 @@ which overrides `extraOptions` and `ForwardAgent yes` in the runner's
 `ssh_config` (otherwise a target could sign as any other host in the call).
 Hosts may carry the same key in different encodings (PEM or OpenSSH format);
 they share one loaded key.
+
+The agent does not outlive swamp, however swamp ends: a small `sh` helper holds
+it, and when swamp is gone (even after `kill -9`) the helper ends the agent and
+removes its `swamp-ssh-agent-<id>` directory at once. If the helper is killed
+too, the agent exits by itself within about 10 seconds, but the directory
+(socket and public key, never the private key) can stay. The helper needs `sh`
+on the runner; without it, `auto` falls back to a key file and `agent` fails.
+
+Versions before 2026.12.28.1 left the agent running when swamp was stopped
+during a call. This version does not remove those. List them with:
+
+```bash
+ps -eo pid,etime,args | grep '[s]wamp-ssh-agent-'
+```
+
+An agent older than your longest call is a leftover: `kill` its pid and delete
+the directory shown in its arguments.
 
 `identityFile` and `identityContent` are mutually exclusive. Setting both is a
 validation error. Setting neither is fine — the SSH agent is consulted.
@@ -933,6 +949,17 @@ exec failed on 2/4 host(s): db-1 (exit 9: permission denied); web-3 (killed by S
 
 Hosts skipped by `failFast` are recorded with a `skipped:` error and are not
 counted as failures — they never ran.
+
+### When a run is cancelled
+
+Ctrl-C, `--timeout` and `swamp workflow cancel` stop a call: running `ssh`,
+`scp` and `rsync` processes are killed, no further host starts, and the method
+fails. A killed host is recorded with a `cancelled:` error, a host that never
+started with `skipped: the run was cancelled`. As with a timeout, only the local
+process is stopped; the remote command may run on until it ends.
+
+An interrupted atomic copy still tries to remove its staging file, for up to 2
+seconds. A host that does not answer in that time can keep one.
 
 ### Recipes
 

@@ -312,6 +312,7 @@ export function throwOnHostFailures(
  * shared `Targeting` shape.
  */
 function runOptions(
+  ctx: FleetContext,
   g: GlobalArgs,
   t: Targeting,
   method: string,
@@ -326,6 +327,45 @@ function runOptions(
     capture: t.captureOutput ?? g.captureOutput,
     recordedArgs,
     okExitCodes,
+    signal: ctx.signal,
+  };
+}
+
+/**
+ * Fail a cancelled call, so it never reports success. Runs after the results
+ * are recorded: they say what each host got to.
+ */
+function throwIfCancelled(ctx: FleetContext, method: string): void {
+  if (ctx.signal.aborted) {
+    throw new Error(`${method} was cancelled before it finished`);
+  }
+}
+
+/**
+ * How long cleanup over ssh (staging files, ControlMasters) may go on after a
+ * cancel. Swamp waits about 4s for a method to stop; this leaves room for
+ * reading the last output and ending the agent.
+ */
+const CLEANUP_AFTER_CANCEL_MS = 2_000;
+
+/** A signal that fires `ms` after `source` does; `dispose` drops the timer. */
+function delayedSignal(
+  source: AbortSignal,
+  ms: number,
+): { signal: AbortSignal; dispose(): void } {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const start = () => {
+    timer = setTimeout(() => controller.abort(), ms);
+  };
+  if (source.aborted) start();
+  else source.addEventListener("abort", start, { once: true });
+  return {
+    signal: controller.signal,
+    dispose() {
+      source.removeEventListener("abort", start);
+      clearTimeout(timer);
+    },
   };
 }
 
@@ -338,7 +378,7 @@ async function argvContextFor(
   g: GlobalArgs,
   host: EffectiveHost,
   methodEnv: Record<string, string> | undefined,
-  prepared: PreparedCall,
+  prepared: Pick<PreparedCall, "hostKeys">,
 ): Promise<ArgvContext> {
   let cp: string | undefined;
   if (host.transport.kind === "ssh" && host.transport.controlMaster.enabled) {
@@ -386,14 +426,17 @@ interface HostKeyState {
 interface PreparedCall {
   hosts: EffectiveHost[];
   hostKeys: Map<string, HostKeyState>;
+  /**
+   * For cleanup over ssh, which must still run after a cancel: fires a short
+   * while after the run's signal, once for all the cleanup of the call.
+   */
+  cleanupSignal: AbortSignal;
   cleanup(): Promise<void>;
 }
 
 /** For spawns that never verify a host key (tailscale probes). */
-const NO_PREPARATION: PreparedCall = {
-  hosts: [],
+const NO_PREPARATION: Pick<PreparedCall, "hostKeys"> = {
   hostKeys: new Map(),
-  cleanup: () => Promise.resolve(),
 };
 
 /**
@@ -447,8 +490,10 @@ async function prepareCall(
     // only bounds a crash.
     keyLifetimeSec: 4 * timeoutSec * Math.ceil(selected.length / parallel) +
       60,
+    signal: ctx.signal,
     logger: ctx.logger,
   });
+  const afterCancel = delayedSignal(ctx.signal, CLEANUP_AFTER_CANCEL_MS);
 
   const hostKeys = new Map<string, HostKeyState>();
   let dir: string | undefined;
@@ -456,6 +501,7 @@ async function prepareCall(
   // known_hosts file.
   let neutraliseKnownHostsCommand: boolean | undefined;
   const cleanup = async () => {
+    afterCancel.dispose();
     await identities.cleanup();
     if (dir !== undefined) {
       try {
@@ -507,6 +553,7 @@ async function prepareCall(
       neutraliseKnownHostsCommand ??= await probeKnownHostsCommand(
         g.sshBinary,
         timeoutSec * 1000,
+        ctx.signal,
       );
       dir ??= await makeSafeTempDir("swamp-ssh-hosts-");
       const alias = await hostKeyAlias(host.address, port);
@@ -533,10 +580,17 @@ async function prepareCall(
     }
   } catch (err) {
     await cleanup();
+    // A probe cut off by a cancel would otherwise blame the ssh client.
+    if (ctx.signal.aborted) throw new Error("the run was cancelled");
     throw err;
   }
 
-  return { hosts: identities.hosts, hostKeys, cleanup };
+  return {
+    hosts: identities.hosts,
+    hostKeys,
+    cleanupSignal: afterCancel.signal,
+    cleanup,
+  };
 }
 
 async function fingerprintsOf(keys: ParsedKey[]): Promise<string[]> {
@@ -558,6 +612,7 @@ function sameFingerprints(a: readonly string[], b: readonly string[]): boolean {
 async function retireMasters(
   g: GlobalArgs,
   hosts: EffectiveHost[],
+  signal: AbortSignal,
 ): Promise<void> {
   const plans: HostPlan[] = [];
   for (const host of hosts) {
@@ -582,6 +637,7 @@ async function retireMasters(
     failFast: false,
     capture: true,
     recordedArgs: {},
+    signal,
   });
 }
 
@@ -629,7 +685,9 @@ async function settleHostKeys(
     }
     throw err;
   } finally {
-    if (rejected.length > 0 && !opts.repin) await retireMasters(g, rejected);
+    if (rejected.length > 0 && !opts.repin) {
+      await retireMasters(g, rejected, prepared.cleanupSignal);
+    }
   }
   if (writeError !== undefined) throw writeError;
   return handles;
@@ -869,9 +927,10 @@ export async function runExec(
 
     const results = await runHosts(
       plans,
-      runOptions(g, args, "exec", recordedArgs, args.okExitCodes),
+      runOptions(ctx, g, args, "exec", recordedArgs, args.okExitCodes),
     );
     const handles = await settleAndRecord(ctx, g, prepared, results);
+    throwIfCancelled(ctx, "exec");
     throwOnHostFailures(results, "exec", args.okExitCodes);
     return { dataHandles: handles };
   } finally {
@@ -915,9 +974,10 @@ export async function runScript(
 
     const results = await runHosts(
       plans,
-      runOptions(g, args, "script", recordedArgs, args.okExitCodes),
+      runOptions(ctx, g, args, "script", recordedArgs, args.okExitCodes),
     );
     const handles = await settleAndRecord(ctx, g, prepared, results);
+    throwIfCancelled(ctx, "script");
     throwOnHostFailures(results, "script", args.okExitCodes);
     return { dataHandles: handles };
   } finally {
@@ -955,13 +1015,14 @@ export async function runCopy(
     };
 
     const results = args.atomic
-      ? await runAtomicCopy(args, g, prepared, recordedArgs)
-      : await runPlainCopy(args, g, prepared, recordedArgs);
+      ? await runAtomicCopy(args, ctx, g, prepared, recordedArgs)
+      : await runPlainCopy(args, ctx, g, prepared, recordedArgs);
     // Atomic results carry the finalize exec's output (a key refusal there
     // happens in the prepare exec, which exits 255 like any exec).
     const handles = await settleAndRecord(ctx, g, prepared, results, {
       transfer: !args.atomic,
     });
+    throwIfCancelled(ctx, "copy");
     throwOnHostFailures(results, "copy");
     return { dataHandles: handles };
   } finally {
@@ -971,6 +1032,7 @@ export async function runCopy(
 
 async function runPlainCopy(
   args: CopyArgs,
+  ctx: FleetContext,
   g: GlobalArgs,
   prepared: PreparedCall,
   recordedArgs: Record<string, unknown>,
@@ -992,7 +1054,7 @@ async function runPlainCopy(
       env: envFor(host, args.env),
     });
   }
-  return await runHosts(plans, runOptions(g, args, "copy", recordedArgs));
+  return await runHosts(plans, runOptions(ctx, g, args, "copy", recordedArgs));
 }
 
 async function sha256FileHex(path: string): Promise<string> {
@@ -1051,6 +1113,7 @@ function stageError(stage: string, r: HostRunResult): string {
  */
 async function runAtomicCopy(
   args: CopyArgs,
+  ctx: FleetContext,
   g: GlobalArgs,
   prepared: PreparedCall,
   recordedArgs: Record<string, unknown>,
@@ -1062,7 +1125,7 @@ async function runAtomicCopy(
     staging.set(host.name, stagingPath(args.dst, randomToken()));
   }
   const hostByName = new Map(prepared.hosts.map((h) => [h.name, h]));
-  const opts = runOptions(g, args, "copy", recordedArgs);
+  const opts = runOptions(ctx, g, args, "copy", recordedArgs);
 
   const remotePlans = async (
     hosts: EffectiveHost[],
@@ -1090,7 +1153,7 @@ async function runAtomicCopy(
   const ready = prepares.filter((r) => !stageFailed(r)).map((r) =>
     hostByName.get(r.host)!
   );
-  const uploads = await runPlainCopy(args, g, prepared, recordedArgs, {
+  const uploads = await runPlainCopy(args, ctx, g, prepared, recordedArgs, {
     hosts: ready,
     staging,
   });
@@ -1140,7 +1203,7 @@ async function runAtomicCopy(
         toClean,
         (h) => atomicCleanupCommand(staging.get(h.name)!),
       ),
-      noFailFast,
+      { ...noFailFast, signal: prepared.cleanupSignal },
     );
   }
 
@@ -1328,6 +1391,7 @@ export async function runOpen(
       failFast: args.failFast ?? g.failFast,
       capture: true,
       recordedArgs: {},
+      signal: ctx.signal,
     });
 
     const handles = [...tailscaleHandles];
@@ -1348,6 +1412,7 @@ export async function runOpen(
         );
       }
     }
+    throwIfCancelled(ctx, "open");
     return { dataHandles: handles };
   } finally {
     await prepared.cleanup();
@@ -1389,6 +1454,7 @@ export async function runCheck(
     failFast: args.failFast ?? g.failFast,
     capture: true,
     recordedArgs: {},
+    signal: ctx.signal,
   });
 
   const handles: DataHandle[] = [];
@@ -1404,6 +1470,7 @@ export async function runCheck(
       ),
     );
   }
+  throwIfCancelled(ctx, "check");
   return { dataHandles: handles };
 }
 
@@ -1445,6 +1512,7 @@ export async function runClose(
     failFast: args.failFast ?? g.failFast,
     capture: true,
     recordedArgs: {},
+    signal: ctx.signal,
   });
 
   const handles = [...skipHandles];
@@ -1462,6 +1530,7 @@ export async function runClose(
       ),
     );
   }
+  throwIfCancelled(ctx, "close");
   return { dataHandles: handles };
 }
 
@@ -1486,6 +1555,7 @@ export async function runForward(
   const now = new Date().toISOString();
 
   for (const host of selected) {
+    throwIfCancelled(ctx, "forward");
     if (args.action === "list") {
       // Enumerate every forwardState resource belonging to this host and
       // re-emit it as a handle. OpenSSH has no list-forwards control op, so
@@ -1542,6 +1612,7 @@ export async function runForward(
           failFast: false,
           capture: true,
           recordedArgs: { action: "open", spec, type: args.type },
+          signal: ctx.signal,
         });
         if (res.error || res.exitCode !== 0) {
           throw new Error(
@@ -1574,14 +1645,17 @@ export async function runForward(
           argv: sshForwardArgv(bins.ssh, cp, "cancel", args.type, spec, host),
           env: envFor(host, args.env),
         };
-        await runHosts([plan], {
+        const [res] = await runHosts([plan], {
           method: "forward",
           parallel: 1,
           timeoutSec: args.timeoutSec ?? g.defaultTimeoutSec,
           failFast: false,
           capture: true,
           recordedArgs: { action: "cancel", spec, type: args.type },
+          signal: ctx.signal,
         });
+        // Cut off, so the forward may still be open: do not record it closed.
+        if (res.exitCode === null) throwIfCancelled(ctx, "forward");
       }
       handles.push(
         await ctx.writeResource("forwardState", inst, {
@@ -1602,6 +1676,7 @@ export async function runForward(
     }
   }
 
+  throwIfCancelled(ctx, "forward");
   return { dataHandles: handles };
 }
 
@@ -1685,11 +1760,12 @@ export async function runCollectHostPublicKey(
 
     const results = await runHosts(
       plans,
-      runOptions(g, args, "collect-host-public-key", recordedArgs),
+      runOptions(ctx, g, args, "collect-host-public-key", recordedArgs),
     );
 
     const handles = await settleAndRecord(ctx, g, prepared, results);
 
+    throwIfCancelled(ctx, "collect-host-public-key");
     throwOnHostFailures(results, "collect-host-public-key");
 
     const now = new Date().toISOString();
@@ -1781,7 +1857,7 @@ export async function runRepin(
     }
 
     const results = await runHosts(plans, {
-      ...runOptions(g, args, "repin", {}),
+      ...runOptions(ctx, g, args, "repin", {}),
       capture: true,
     });
     // Taken before settling, which sets `error` on a host whose pin write
@@ -1799,9 +1875,10 @@ export async function runRepin(
       // pin write threw: the tofu ControlPath does not change on repin, so
       // later calls would otherwise keep multiplexing over it until
       // ControlPersist expires.
-      await retireMasters(g, probed);
+      await retireMasters(g, probed, prepared.cleanupSignal);
     }
 
+    throwIfCancelled(ctx, "repin");
     throwOnHostFailures(results, "repin");
     return { dataHandles: handles };
   } finally {

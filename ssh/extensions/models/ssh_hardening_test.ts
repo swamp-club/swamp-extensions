@@ -35,10 +35,13 @@ import { model } from "./ssh.ts";
 import {
   type CommandExecutor,
   denoExecutor,
+  denoHolder,
   type ExecOutcome,
   type ExecRequest,
+  type HoldRequest,
   resetCommandExecutor,
   setCommandExecutor,
+  setProcessHolder,
 } from "./_lib/runner.ts";
 import type { FleetContext } from "./_lib/operations.ts";
 import { computeFingerprint, hostKeyPinName } from "./_lib/host_keys.ts";
@@ -164,11 +167,29 @@ function recording(
   };
 }
 
+/** Fake per-call agents started since `setExecutor`, and whether they ended. */
+const agents: { req: HoldRequest; released: boolean }[] = [];
+
 /**
  * Install `executor`, answering the KnownHostsCommand probe as an OpenSSH
  * 8.5+ client so the executor only sees the connections it scripts.
+ * ssh-agent is faked too; see `agents`.
  */
 function setExecutor(executor: CommandExecutor): void {
+  agents.length = 0;
+  setProcessHolder((req) => {
+    const agent = { req, released: false };
+    agents.push(agent);
+    return Promise.resolve({
+      pid: 4241,
+      firstLine: "4242",
+      release: () => {
+        agent.released = true;
+        return Promise.resolve(true);
+      },
+      kill: () => {},
+    });
+  });
   setCommandExecutor((req) =>
     isKnownHostsCommandProbe(req)
       ? ok(MODERN_CLIENT_PROBE_STDOUT)
@@ -905,7 +926,7 @@ const PEM_1_RSA =
   "-----BEGIN RSA PRIVATE KEY-----\none\n-----END RSA PRIVATE KEY-----\n";
 
 /**
- * Fake ssh-agent / ssh-add: `ssh-add -` loads the key on stdin, `ssh-add -L`
+ * Fake ssh-add: `ssh-add -` loads the key on stdin, `ssh-add -L`
  * lists loaded keys in load order, as the real agent does. Like the real
  * agent it holds a key once, whatever its encoding; `ssh-add -D` empties it.
  * `failAddAt` fails only the nth key load (1-based). ssh succeeds.
@@ -919,13 +940,6 @@ function agentExecutor(
   let adds = 0;
   return (req) => {
     requests.push(req);
-    if (req.command === "ssh-agent") {
-      return ok(
-        req.args[0] === "-k"
-          ? ""
-          : "SSH_AUTH_SOCK=/x; export SSH_AUTH_SOCK;\nSSH_AGENT_PID=4242; export SSH_AGENT_PID;\n",
-      );
-    }
     if (req.command === "ssh-add" && req.args[0] === "-L") {
       return ok(loaded.map((l) => l + "\n").join(""));
     }
@@ -1000,8 +1014,8 @@ Deno.test({
         model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
         h.ctx,
       );
-      const agentStart = requests.find((r) => r.command === "ssh-agent")!;
-      const socket = agentStart.args[2];
+      assertEquals(agents.length, 1);
+      const socket = agents[0].req.args[1];
       const ssh = requests.filter((r) => r.command === "ssh");
       for (const r of ssh) {
         assertEquals(opt(r, "IdentityAgent"), socket);
@@ -1017,10 +1031,7 @@ Deno.test({
       assert(adds.every((r) => r.args[0] === "-t" && r.args.at(-1) === "-"));
       assertEquals(adds[0].env.SSH_AUTH_SOCK, socket);
       // Agent killed, socket directory removed.
-      const kill = requests.find((r) =>
-        r.command === "ssh-agent" && r.args[0] === "-k"
-      )!;
-      assertEquals(kill.env.SSH_AGENT_PID, "4242");
+      assert(agents[0].released);
       assert(!(await exists(socket.slice(0, socket.lastIndexOf("/")))));
     } finally {
       resetCommandExecutor();
@@ -1122,9 +1133,7 @@ Deno.test({
         assertEquals(opt(r, "IdentityAgent"), undefined);
       }
       assert(h.warns.some((w) => w.includes("temporary key file")));
-      assert(
-        requests.some((r) => r.command === "ssh-agent" && r.args[0] === "-k"),
-      );
+      assertEquals(agents.map((a) => a.released), [true]);
     } finally {
       resetCommandExecutor();
     }
@@ -1152,9 +1161,7 @@ Deno.test({
         "agent refused operation",
       );
       assert(!requests.some((r) => r.command === "ssh"), "never connected");
-      assert(
-        requests.some((r) => r.command === "ssh-agent" && r.args[0] === "-k"),
-      );
+      assertEquals(agents.map((a) => a.released), [true]);
     } finally {
       resetCommandExecutor();
     }
@@ -1179,9 +1186,7 @@ Deno.test({
       assertEquals(opt(ssh, "IdentityAgent"), undefined);
       assert(h.warns.some((w) => w.includes("temporary key file")));
       // The partially started agent was still killed.
-      assert(
-        requests.some((r) => r.command === "ssh-agent" && r.args[0] === "-k"),
-      );
+      assertEquals(agents.map((a) => a.released), [true]);
     } finally {
       resetCommandExecutor();
     }
@@ -1415,6 +1420,7 @@ Deno.test({
         );
         return await ok();
       });
+      setProcessHolder(denoHolder);
       await model.methods.exec.execute(
         model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
         h.ctx,
@@ -2162,6 +2168,482 @@ Deno.test("tofu: an unsupported key algorithm is refused instead of pinned", asy
       "unsupported host key algorithm 'ssh-future-2030'",
     );
     assert(!h.writes.some((w) => w.specName === "hostKeyPin"));
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// interrupted runs (swamp-club #6250)
+// ---------------------------------------------------------------------------
+
+/** Is `pid` running (a zombie nobody reaped yet does not count)? */
+async function running(pid: number): Promise<boolean> {
+  const out = await new Deno.Command("ps", {
+    args: ["-o", "stat=", "-p", String(pid)],
+  }).output();
+  const stat = new TextDecoder().decode(out.stdout).trim();
+  return stat !== "" && !stat.startsWith("Z");
+}
+
+/** Poll `check` until it holds or `ms` passed; returns whether it held. */
+async function within(
+  ms: number,
+  check: () => Promise<boolean>,
+): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await check()) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return await check();
+}
+
+function signal(pid: number, sig: Deno.Signal): void {
+  try {
+    Deno.kill(pid, sig);
+  } catch {
+    // Already gone.
+  }
+}
+
+/** Stands in for swamp: prepares an agent, reports what it started, waits. */
+const STAND_IN = `
+const [lib, keyFile, ending] = Deno.args;
+const { prepareIdentities } = await import(lib + "identities.ts");
+const { denoHolder, setProcessHolder } = await import(lib + "runner.ts");
+let held;
+setProcessHolder(async (req) => held = await denoHolder(req));
+const { hosts } = await prepareIdentities([{
+  name: "web-1", address: "10.0.0.1", tags: [], attrs: {}, env: {},
+  transport: {
+    kind: "ssh", user: "deploy", port: 22, auth: { kind: "key" },
+    connectTimeoutSec: 10, extraOptions: [],
+    controlMaster: { enabled: false, persistSec: 0 },
+    identityContent: await Deno.readTextFile(keyFile),
+  },
+}], {
+  mode: "agent", sshAgentBinary: "ssh-agent", sshAddBinary: "ssh-add",
+  keyLifetimeSec: 60, logger: { warn() {} },
+  signal: new AbortController().signal,
+});
+console.log(JSON.stringify({
+  socket: hosts[0].transport.identityAgent,
+  agent: Number(held.firstLine),
+  helper: held.pid,
+}));
+if (ending === "exit") Deno.exit(1);
+setTimeout(() => {}, 20_000);
+`;
+
+for (
+  const ending of [
+    "SIGKILL",
+    "exit",
+    // How systemd stops a service: every process in it gets the signal.
+    "SIGTERM to all",
+  ]
+) {
+  Deno.test({
+    name: `identityContent agent: ends with swamp, however it ends: ${ending}`,
+    ignore: !haveOpenSsh,
+    fn: async () => {
+      const work = await Deno.makeTempDir();
+      let child: Deno.ChildProcess | undefined;
+      let started:
+        | { socket: string; agent: number; helper: number }
+        | undefined;
+      try {
+        const gen = await new Deno.Command("ssh-keygen", {
+          args: ["-q", "-t", "ed25519", "-N", "", "-f", `${work}/k`],
+        }).output();
+        assert(gen.success);
+        await Deno.writeTextFile(`${work}/stand_in.ts`, STAND_IN);
+        child = new Deno.Command(Deno.execPath(), {
+          args: [
+            "run",
+            "--no-check",
+            "--no-lock",
+            `--config=${new URL("../../deno.json", import.meta.url).pathname}`,
+            "--allow-read",
+            "--allow-write",
+            "--allow-env",
+            "--allow-run",
+            `${work}/stand_in.ts`,
+            new URL("./_lib/", import.meta.url).href,
+            `${work}/k`,
+            ending,
+          ],
+          stdout: "piped",
+          stderr: "inherit",
+        }).spawn();
+        const reader = child.stdout.getReader();
+        let line = "";
+        while (!line.includes("\n")) {
+          const { done, value } = await reader.read();
+          assert(!done, "the stand-in reported what it started");
+          line += new TextDecoder().decode(value);
+        }
+        await reader.cancel();
+        started = JSON.parse(line);
+        const { socket, agent, helper } = started!;
+        if (ending !== "exit") assert(await running(agent));
+
+        if (ending === "SIGKILL") child.kill("SIGKILL");
+        if (ending === "SIGTERM to all") {
+          for (const pid of [helper, agent, child.pid]) signal(pid, "SIGTERM");
+        }
+        await child.status;
+
+        assert(
+          await within(5_000, async () => !await running(agent)),
+          "agent ended",
+        );
+        const dir = socket.slice(0, socket.lastIndexOf("/"));
+        assert(
+          await within(5_000, async () => !await exists(dir)),
+          "agent directory removed",
+        );
+      } finally {
+        // Only matters when the test failed: end what the child started.
+        if (started && await running(started.agent)) {
+          signal(started.agent, "SIGTERM");
+        }
+        if (child) {
+          signal(child.pid, "SIGKILL");
+          await child.status;
+        }
+        await Deno.remove(work, { recursive: true });
+      }
+    },
+  });
+}
+
+Deno.test("identityContent agent: a helper that will not end has its agent ended for it", async () => {
+  const h = harness(fleet({ identityContent: PEM_1 }));
+  const inner = agentExecutor([]);
+  setExecutor(inner);
+  // Stands in for the agent; cleanup signals it by the pid the helper printed.
+  const agent = new Deno.Command("sleep", { args: ["30"] }).spawn();
+  let helperKilled = false;
+  setProcessHolder(() =>
+    Promise.resolve({
+      pid: 0,
+      firstLine: String(agent.pid),
+      release: () => Promise.resolve(false),
+      kill: () => {
+        helperKilled = true;
+      },
+    })
+  );
+  try {
+    await model.methods.exec.execute(
+      model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
+      h.ctx,
+    );
+    assertEquals((await agent.status).signal, "SIGTERM");
+    assert(helperKilled);
+  } finally {
+    signal(agent.pid, "SIGKILL");
+    await agent.status;
+    resetCommandExecutor();
+  }
+});
+
+for (const printed of ["", "0", "-1", "12 34"]) {
+  Deno.test(`identityContent agent: never signals a pid it did not get (${JSON.stringify(printed)})`, async () => {
+    const h = harness(
+      fleet({ identityContent: PEM_1 }, { identityContentMode: "agent" }),
+    );
+    setExecutor(agentExecutor([]));
+    let helperKilled = false;
+    setProcessHolder(() =>
+      Promise.resolve({
+        pid: 0,
+        firstLine: printed,
+        release: () => Promise.resolve(false),
+        kill: () => {
+          helperKilled = true;
+        },
+      })
+    );
+    // Recorded, never sent: a regression would signal the test runner itself.
+    const signalled: number[] = [];
+    const realKill = Deno.kill;
+    Deno.kill = (pid) => {
+      signalled.push(pid);
+    };
+    try {
+      await assertRejects(
+        () =>
+          model.methods.exec.execute(
+            model.methods.exec.arguments.parse({
+              hosts: "all",
+              command: "true",
+            }),
+            h.ctx,
+          ),
+        Error,
+        "did not report SSH_AGENT_PID",
+      );
+      assertEquals(signalled, []);
+      assert(helperKilled);
+    } finally {
+      Deno.kill = realKill;
+      resetCommandExecutor();
+    }
+  });
+}
+
+Deno.test("cancel: during the KnownHostsCommand probe, the error says so", async () => {
+  const h = cancellable(fleet({ hostKeys: [KEY_A] }));
+  setCommandExecutor((req) => {
+    queueMicrotask(h.cancel);
+    return untilKilled(req);
+  });
+  try {
+    await assertRejects(
+      () =>
+        model.methods.exec.execute(
+          model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
+          h.ctx,
+        ),
+      Error,
+      "the run was cancelled",
+    );
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+/** Settles like a real process: killed once the request's signal fires. */
+function untilKilled(req: ExecRequest): Promise<ExecOutcome> {
+  // ssh catches SIGTERM and exits 255 rather than dying of it.
+  const killed = { code: 255, signal: null, stdout: "", stderr: "" };
+  return new Promise((resolve) => {
+    if (req.signal.aborted) return resolve(killed);
+    req.signal.addEventListener("abort", () => resolve(killed), { once: true });
+  });
+}
+
+/** A harness whose run can be cancelled. */
+function cancellable(globalArgs: Record<string, unknown>) {
+  const h = harness(globalArgs);
+  const run = new AbortController();
+  h.ctx.signal = run.signal;
+  return { ...h, cancel: () => run.abort() };
+}
+
+const TWO_HOSTS = [
+  { name: "a", address: "10.0.0.1" },
+  { name: "b", address: "10.0.0.2" },
+];
+
+Deno.test("cancel: exec stops ssh, starts no more hosts, records both and fails", async () => {
+  const h = cancellable({
+    ...fleet({ identityContent: PEM_1 }),
+    defaultParallel: 1,
+    failFast: true,
+    hosts: TWO_HOSTS,
+  });
+  const requests: ExecRequest[] = [];
+  const inner = agentExecutor(requests);
+  setExecutor((req) => {
+    if (req.command !== "ssh") return inner(req);
+    requests.push(req);
+    queueMicrotask(h.cancel);
+    return untilKilled(req);
+  });
+  try {
+    await assertRejects(
+      () =>
+        model.methods.exec.execute(
+          model.methods.exec.arguments.parse({
+            hosts: "all",
+            command: "sleep 60",
+            okExitCodes: "any",
+          }),
+          h.ctx,
+        ),
+      Error,
+      "exec was cancelled",
+    );
+    assertEquals(requests.filter((r) => r.command === "ssh").length, 1);
+    const runs = h.writes.filter((w) => w.specName === "runResult");
+    assertEquals(runs.map((w) => w.data.host), ["a", "b"]);
+    assertEquals(runs[0].data.signal, "SIGTERM");
+    assertEquals(runs[0].data.exitCode, null);
+    assertStringIncludes(String(runs[0].data.error), "cancelled:");
+    assertEquals(runs[1].data.error, "skipped: the run was cancelled");
+    assertEquals(agents.map((a) => a.released), [true]);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+for (const mode of ["auto", "agent", "file"] as const) {
+  Deno.test(`cancel: while loading the key, ${mode} mode writes no key file`, async () => {
+    const h = cancellable(
+      fleet({ identityContent: PEM_1 }, { identityContentMode: mode }),
+    );
+    const requests: ExecRequest[] = [];
+    setExecutor((req) => {
+      requests.push(req);
+      h.cancel();
+      return untilKilled(req);
+    });
+    // File mode spawns nothing first: cancel before the call instead.
+    if (mode === "file") h.cancel();
+    try {
+      await assertRejects(
+        () =>
+          model.methods.exec.execute(
+            model.methods.exec.arguments.parse({
+              hosts: "all",
+              command: "true",
+            }),
+            h.ctx,
+          ),
+        Error,
+        "the run was cancelled",
+      );
+      assert(!requests.some((r) => r.command === "ssh"), "never connected");
+      assert(!h.warns.some((w) => w.includes("temporary key file")));
+      assert(agents.every((a) => a.released));
+    } finally {
+      resetCommandExecutor();
+    }
+  });
+}
+
+Deno.test("cancel: an atomic copy still removes its staging file, with the agent up", async () => {
+  const src = await Deno.makeTempFile();
+  const h = cancellable(fleet({ identityContent: PEM_1 }));
+  const requests: ExecRequest[] = [];
+  const inner = agentExecutor(requests);
+  let cleanup: { aborted: boolean; agentUp: boolean } | undefined;
+  setExecutor((req) => {
+    if (req.command === "scp") {
+      queueMicrotask(h.cancel);
+      return untilKilled(req);
+    }
+    if (req.command === "ssh" && req.args.at(-1)!.startsWith("rm -f -- ")) {
+      cleanup = { aborted: req.signal.aborted, agentUp: !agents[0].released };
+    }
+    return inner(req);
+  });
+  try {
+    await assertRejects(
+      () =>
+        model.methods.copy.execute(
+          model.methods.copy.arguments.parse({
+            hosts: "all",
+            src,
+            dst: "/etc/app.conf",
+            direction: "to",
+            atomic: true,
+          }),
+          h.ctx,
+        ),
+      Error,
+      "copy was cancelled",
+    );
+    assertEquals(cleanup, { aborted: false, agentUp: true });
+    assertEquals(agents.map((a) => a.released), [true]);
+  } finally {
+    resetCommandExecutor();
+    await Deno.remove(src);
+  }
+});
+
+Deno.test("cancel: staging cleanup that hangs is given up within swamp's 4s", async () => {
+  const src = await Deno.makeTempFile();
+  const h = cancellable(fleet({}));
+  let cancelledAt = 0;
+  setExecutor((req) => {
+    if (req.command === "scp") {
+      cancelledAt = Date.now();
+      queueMicrotask(h.cancel);
+      return untilKilled(req);
+    }
+    return req.args.at(-1)!.startsWith("rm -f -- ") && cancelledAt > 0
+      ? untilKilled(req)
+      : ok();
+  });
+  try {
+    await assertRejects(
+      () =>
+        model.methods.copy.execute(
+          model.methods.copy.arguments.parse({
+            hosts: "all",
+            src,
+            dst: "/etc/app.conf",
+            direction: "to",
+            atomic: true,
+          }),
+          h.ctx,
+        ),
+      Error,
+      "copy was cancelled",
+    );
+    const took = Date.now() - cancelledAt;
+    assert(took >= 1_500 && took < 4_000, `took ${took}ms`);
+  } finally {
+    resetCommandExecutor();
+    await Deno.remove(src);
+  }
+});
+
+for (const method of ["open", "check", "close"] as const) {
+  Deno.test(`cancel: ${method} audits the host as an error and fails`, async () => {
+    const h = cancellable(fleet({}));
+    setExecutor((req) => {
+      queueMicrotask(h.cancel);
+      return untilKilled(req);
+    });
+    try {
+      await assertRejects(
+        () =>
+          model.methods[method].execute(
+            model.methods[method].arguments.parse({ hosts: "all" }),
+            h.ctx,
+          ),
+        Error,
+        `${method} was cancelled`,
+      );
+      const audit = h.writes.filter((w) => w.specName === "masterAudit");
+      assertEquals(audit.map((w) => w.data.outcome), ["error"]);
+    } finally {
+      resetCommandExecutor();
+    }
+  });
+}
+
+Deno.test("cancel: a forward whose close was cut off is not recorded as closed", async () => {
+  const h = cancellable({ ...fleet({}), hosts: TWO_HOSTS });
+  let spawns = 0;
+  setExecutor((req) => {
+    spawns++;
+    queueMicrotask(h.cancel);
+    return untilKilled(req);
+  });
+  try {
+    await assertRejects(
+      () =>
+        model.methods.forward.execute(
+          model.methods.forward.arguments.parse({
+            hosts: "all",
+            action: "cancel",
+            type: "L",
+            spec: "8080:localhost:80",
+          }),
+          h.ctx,
+        ),
+      Error,
+      "forward was cancelled",
+    );
+    assertEquals(spawns, 1, "the second host was not started");
+    assertEquals(h.writes, []);
   } finally {
     resetCommandExecutor();
   }
