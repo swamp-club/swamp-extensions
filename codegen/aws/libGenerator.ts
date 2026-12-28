@@ -475,7 +475,7 @@ export async function deleteResource(
   typeName: string,
   identifier: string,
   credentials?: AwsCredentials,
-): Promise<{ existed: boolean }> {
+): Promise<{ existed: boolean; canonical?: string }> {
   const client = createClient(credentials);
 
   console.log(\`[DELETE] Starting delete for \${typeName} identifier: \${identifier}\`);
@@ -524,13 +524,183 @@ export async function deleteResource(
       );
     }
 
-    return { existed: true };
+    return { existed: true, canonical: response.ProgressEvent.Identifier };
   } catch (error: unknown) {
     if (isResourceNotFoundError(error)) {
       return { existed: false };
     }
     throw error;
   }
+}
+
+/** How a resource type names its resources, as property paths. */
+interface IdentifierPaths {
+  primary: string[];
+  /** Other property sets CloudControl accepts as the identifier */
+  additional?: string[][];
+}
+
+/** Joins the values at the paths as CloudControl does, or undefined if one is missing. */
+function joinedIdentifier(
+  source: Record<string, unknown>,
+  paths: string[],
+): string | undefined {
+  const parts = paths.map((path) =>
+    path.split("/").reduce<any>((value, key) => value?.[key], source)
+  );
+  return parts.length > 0 &&
+      parts.every((part) => part !== undefined && part !== null && part !== "")
+    ? parts.join("|")
+    : undefined;
+}
+
+/** Every identifier a stored record answers to, its primary one first. */
+function storedIdentifiers(
+  record: Record<string, unknown>,
+  ids: IdentifierPaths,
+): string[] {
+  return [
+    // list stores _identifier, and delete and sync store identifier
+    record._identifier,
+    joinedIdentifier(record, ids.primary),
+    record.identifier,
+    ...(ids.additional ?? []).map((paths) => joinedIdentifier(record, paths)),
+  ].filter((id): id is string => typeof id === "string" && id !== "");
+}
+
+/** The identifier given, with one in JSON form also in its joined form. */
+function identifierForms(identifier: string, ids: IdentifierPaths): string[] {
+  const forms = [identifier];
+  if (identifier.startsWith("{")) {
+    try {
+      const value = JSON.parse(identifier);
+      const given = Object.keys(value).sort().join();
+      for (const paths of [ids.primary, ...(ids.additional ?? [])]) {
+        // The JSON form names each property by the last part of its path. Its
+        // keys must be exactly these: {Id, Version} is not the policy {Id}.
+        const keys = paths.map((path) => path.split("/").pop()!);
+        const joined = [...keys].sort().join() === given
+          ? joinedIdentifier(value, keys)
+          : undefined;
+        if (joined !== undefined) forms.push(joined);
+      }
+    } catch { /* not JSON after all */ }
+  }
+  return forms;
+}
+
+/** Whether two different identifiers might be two ways to write the same one. */
+function mayBeSameIdentifier(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase() ||
+    a.startsWith("{") || b.startsWith("{") ||
+    a.startsWith("arn:") !== b.startsWith("arn:") ||
+    a.split("|").length !== b.split("|").length;
+}
+
+function safeName(value: string): string {
+  return value.replace(/[\\/\\\\]/g, "_").replace(/\\.\\./g, "_").replace(/\\0/g, "");
+}
+
+/**
+ * The names of the stored records of a resource, or undefined when they cannot
+ * be told apart from those of others.
+ */
+async function recordsOf(
+  context: any,
+  ids: IdentifierPaths,
+  instanceName: string,
+  forms: string[],
+  existed: boolean,
+): Promise<string[] | undefined> {
+  const records = await context.queryData(
+    \`modelId == \${JSON.stringify(context.modelId)} && specName == "state" && attributes != null\`,
+  ) as { name: string; lifecycle?: string; attributes: Record<string, unknown> }[];
+  const known = records.map((record) => ({
+    ...record,
+    ids: storedIdentifiers(record.attributes, ids),
+  }));
+  // A record may hold only the primary identifier, as list often stores, so
+  // that of a record that answers to the one given leads to the others.
+  const primaries = known
+    .filter((record) => record.ids.some((id) => forms.includes(id)))
+    .map((record) => record.ids[0]);
+  const matched = known.filter((record) =>
+    record.ids.some((id) => forms.includes(id)) ||
+    primaries.includes(record.ids[0])
+  );
+  // A live record is another resource's only if it has an identifier of a kind
+  // that is known for this one, with another value.
+  const knownForms = [...forms, ...matched.flatMap((record) => record.ids)];
+  const unclear = known.some((record) =>
+    record.lifecycle !== "deleted" && !matched.includes(record) &&
+    (!record.ids.some((id) =>
+      knownForms.some((form) => !mayBeSameIdentifier(id, form))
+    ) ||
+      // The one given may be of a kind this record does not hold, such as the
+      // ID of a key pair that was listed by name.
+      matched.length === 0 && ids.additional?.some((paths) =>
+          joinedIdentifier(record.attributes, paths) === undefined
+        ))
+  );
+  // When AWS deleted nothing, only a record without identifiers is unclear.
+  if (
+    unclear &&
+    (existed || known.some((r) => r.lifecycle !== "deleted" && r.ids.length === 0))
+  ) return undefined;
+  // Swamp adds this suffix to every name written, so take it off first.
+  const suffix = context.dataOutputOverrides
+    ?.find((override: any) => override.specName === "state")?.resolvedVarySuffix;
+  if (!suffix) return matched.map((record) => record.name);
+  const names: string[] = [];
+  for (const { name, attributes } of matched) {
+    const base = name.slice(0, -suffix.length - 1);
+    // "q-prod-eu" also ends in "-eu", but is the record of another variation.
+    const own = name === \`\${base}-\${suffix}\` &&
+      [instanceName, ...Object.values(attributes)].some((value) =>
+        typeof value === "string" && safeName(value) === base
+      );
+    if (!own) return undefined;
+    names.push(base);
+  }
+  return names;
+}
+
+/**
+ * Stores the final state of a deleted resource and marks every record of it as
+ * deleted, whatever name each is stored under. When its records cannot be told
+ * apart, nothing is marked here, and swamp marks all of the definition's.
+ */
+export async function storeDeleted(
+  context: any,
+  ids: IdentifierPaths,
+  instanceName: string,
+  /** What CloudControl called the resource, when it said */
+  canonical: string | undefined,
+  state: { identifier: string; existed: boolean } & Record<string, unknown>,
+): Promise<{ dataHandles: any[] }> {
+  let names: string[] | undefined;
+  try {
+    const forms = identifierForms(state.identifier, ids);
+    if (canonical) forms.push(canonical);
+    names = await recordsOf(context, ids, instanceName, forms, state.existed);
+  } catch (error) {
+    // The resource is already gone, so a failed lookup must not fail the method.
+    console.warn(\`[DELETE] Could not read the stored records: \${error}\`);
+  }
+  if (names === undefined) {
+    return { dataHandles: [await context.writeResource("state", instanceName, state)] };
+  }
+  // Never stored: record it under its own identifier, not another's name.
+  if (names.length === 0) {
+    names.push(safeName(state.identifier));
+  }
+  const dataHandles = [];
+  for (const name of names) {
+    dataHandles.push(
+      await context.writeResource("state", name, state, { lifecycle: "deleted" }),
+    );
+  }
+  return { dataHandles };
 }
 
 /**

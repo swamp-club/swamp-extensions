@@ -314,6 +314,13 @@ export async function generateAwsModels(options: {
       readOnly: normalizeOnlyProperties(cfSchema.readOnlyProperties),
       writeOnly: normalizeOnlyProperties(cfSchema.writeOnlyProperties),
       primaryIdentifier: normalizeOnlyProperties(cfSchema.primaryIdentifier),
+      ...(cfSchema.additionalIdentifiers?.length
+        ? {
+          additionalIdentifiers: cfSchema.additionalIdentifiers.map(
+            normalizeOnlyProperties,
+          ),
+        }
+        : {}),
     };
 
     const handlers: ResourceHandlers = {

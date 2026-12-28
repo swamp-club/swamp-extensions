@@ -160,7 +160,7 @@ export interface CfSchema extends SuperSchema {
   nonPublicDefinitions?: JSONPointer[];
   createOnlyProperties?: JSONPointer[];
   deprecatedProperties?: JSONPointer[];
-  additionalIdentifiers?: JSONPointer[];
+  additionalIdentifiers?: JSONPointer[][];
   required?: string[];
   resourceLink?: {
     $comment?: string;
@@ -209,4 +209,6 @@ export interface OnlyProperties {
   readOnly: string[];
   writeOnly: string[];
   primaryIdentifier: string[];
+  /** Other property sets that identify a resource (AWS only) */
+  additionalIdentifiers?: string[][];
 }

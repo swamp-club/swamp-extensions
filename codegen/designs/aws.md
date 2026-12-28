@@ -376,7 +376,7 @@ Examples:
 | `create` | Natural: `result.{field} ?? g.{field}`, Synthetic: `g.name ?? "current"`                    |
 | `get`    | Natural: `result.{field} ?? globalArgs.{field}`, Synthetic: `globalArgs.name ?? identifier` |
 | `update` | Natural: `g.{field} ?? "current"`, Synthetic: `g.name ?? "current"`                         |
-| `delete` | `args.identifier` (uses the identifier as the instance name for the deletion record)        |
+| `delete` | Every stored record of the resource, see "Marking deleted records"                          |
 
 ### Synthetic name exclusion from API calls
 
@@ -457,6 +457,34 @@ exponential backoff until the operation reaches a terminal state (`SUCCESS`,
 | Not found (delete)  | Same patterns                              | Return `{ existed: false }` |
 | Operation failed    | `FAILED` status from poll                  | Throw with status message   |
 | Operation cancelled | `CANCEL_COMPLETE` from poll                | Throw with message          |
+
+### Marking deleted records
+
+One definition can hold many resources, because `list` stores each under its
+identifier while `create` and `get` use the definition's name. After a method of
+kind `delete`, swamp marks every record of the definition as deleted, unless the
+method marked its own with the `lifecycle` option of `writeResource`
+(swamp-club#6454). `storeDeleted` in `_lib/aws.ts` does that for the records of
+the deleted resource, whatever their names.
+
+- **Which records.** A record matches on `_identifier`, on the schema's
+  `primaryIdentifier`, or on one of its `additionalIdentifiers`. The identifier
+  given may be in CloudControl's JSON form, and the one in CloudControl's answer
+  counts too. Other records with the same primary identifier as a match belong
+  to the resource too, since `list` often stores nothing else.
+- **When it cannot tell**, it marks nothing, and swamp marks them all. That is
+  the case when a live record holds no identifier, or only ones of another form
+  than those known for the deleted resource: an ARN against a name, another
+  number of parts, or another case. The same goes when nothing matches and a
+  live record lacks one of the type's `additionalIdentifiers`, as the one given
+  may be of that kind. It is also the case when a matching record belongs to
+  another variation of a workflow's output (`vary`).
+- **Nothing deleted.** If AWS says the resource did not exist, records in
+  another form are left alone, so a record of it under one of those stays
+  active.
+- **No record.** The final state is stored under the identifier itself.
+- **Older swamp** (before 20261227.224248.0) ignores the option and marks all.
+- **`sync`** does not mark a resource it finds gone.
 
 ### Client configuration
 

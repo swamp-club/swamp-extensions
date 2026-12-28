@@ -192,7 +192,7 @@ export function generateAwsExtensionModel(
   ];
   if (handlers.create) helperImports.push("createResource");
   if (handlers.update) helperImports.push("updateResource");
-  if (handlers.delete) helperImports.push("deleteResource");
+  if (handlers.delete) helperImports.push("deleteResource", "storeDeleted");
   if (handlers.list && !input.listMethod) helperImports.push("listResources");
   lines.push(
     `import { ${helperImports.join(", ")} } from "./_lib/aws.ts";`,
@@ -647,7 +647,7 @@ export function generateAwsExtensionModel(
       `        const credentials = _buildCredentials(context.globalArgs);`,
     );
     lines.push(
-      `        const { existed } = await deleteResource("${typeName}", args.identifier, credentials);`,
+      `        const { existed, canonical } = await deleteResource("${typeName}", args.identifier, credentials);`,
     );
     if (isSyntheticName) {
       lines.push(
@@ -667,7 +667,12 @@ export function generateAwsExtensionModel(
       );
     }
     lines.push(
-      `        const handle = await context.writeResource("state", instanceName, {`,
+      `        return await storeDeleted(context, ${
+        JSON.stringify({
+          primary: onlyProperties.primaryIdentifier,
+          additional: onlyProperties.additionalIdentifiers,
+        })
+      }, instanceName, canonical, {`,
     );
     lines.push(`          identifier: args.identifier,`);
     lines.push(`          existed,`);
@@ -676,7 +681,6 @@ export function generateAwsExtensionModel(
     );
     lines.push(`          deletedAt: new Date().toISOString(),`);
     lines.push(`        });`);
-    lines.push(`        return { dataHandles: [handle] };`);
     lines.push(`      },`);
     lines.push(`    },`);
   }

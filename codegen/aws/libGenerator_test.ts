@@ -311,3 +311,211 @@ Deno.test("generateAwsLibFile - credential classifier is given the error message
       .test(lib),
   );
 });
+
+/** Runs storeDeleted against records in memory; returns the names marked. */
+async function markedBy(
+  records: Record<string, Record<string, unknown>>,
+  identifier: string,
+  options: {
+    ids?: { primary: string[]; additional?: string[][] };
+    canonical?: string;
+    existed?: boolean;
+    suffix?: string;
+    fail?: boolean;
+  } = {},
+): Promise<string[] | "all"> {
+  const tmp = await Deno.makeTempFile({ suffix: ".ts" });
+  try {
+    await Deno.writeTextFile(
+      tmp,
+      generateAwsLibFile()
+        .replace(/^import\s+\{[\s\S]*?\}\s+from\s+"npm:@aws-sdk.*?";/m, "")
+        .replace(/^import\s+jsonpatch.*?;/m, ""),
+    );
+    const { storeDeleted } = await import(
+      `file://${tmp}?v=${crypto.randomUUID()}`
+    );
+    const marked: string[] = [];
+    let unmarked = 0;
+    await storeDeleted(
+      {
+        modelId: "m",
+        dataOutputOverrides: options.suffix
+          ? [{ specName: "state", resolvedVarySuffix: options.suffix }]
+          : undefined,
+        queryData: () =>
+          options.fail ? Promise.reject(new Error("down")) : Promise.resolve(
+            Object.entries(records).map(([name, { gone, ...attributes }]) => ({
+              name,
+              lifecycle: gone ? "deleted" : "active",
+              attributes,
+            })),
+          ),
+        writeResource(
+          _spec: string,
+          name: string,
+          _state: unknown,
+          o?: { lifecycle?: string },
+        ) {
+          const stored = options.suffix ? `${name}-${options.suffix}` : name;
+          if (o?.lifecycle === "deleted") marked.push(stored);
+          else unmarked++;
+          return Promise.resolve({ name: stored });
+        },
+      },
+      options.ids ?? { primary: ["Id"] },
+      "web",
+      options.canonical,
+      { identifier, existed: options.existed ?? true },
+    );
+    // A write without the mark leaves it to swamp, which marks every record.
+    return unmarked > 0 ? "all" : marked.sort();
+  } finally {
+    await Deno.remove(tmp);
+  }
+}
+
+Deno.test("storeDeleted marks every record of the resource and no other", async () => {
+  const records = {
+    web: { Id: "i-1" },
+    "i-1": { Id: "i-1", _identifier: "i-1" },
+    "i-2": { _identifier: "i-2" },
+  };
+  assertEquals(await markedBy(records, "i-1"), ["i-1", "web"]);
+  assertEquals(await markedBy(records, "i-2"), ["i-2"]);
+  assertEquals(await markedBy(records, "i-9"), ["i-9"], "never stored");
+  assertEquals(await markedBy({}, "a/b"), ["a_b"]);
+});
+
+Deno.test("storeDeleted accepts each form of an identifier", async () => {
+  const ids = {
+    primary: ["Arn"],
+    additional: [["Name"], ["ApiId", "Stage/Name"]],
+  };
+  const records = {
+    a: { Arn: "arn:x:a", Name: "a", ApiId: "1", Stage: { Name: "dev" } },
+    b: { Arn: "arn:x:b", Name: "b", ApiId: "2", Stage: { Name: "dev" } },
+  };
+  for (
+    const form of [
+      "arn:x:a",
+      "a",
+      "1|dev",
+      '{"Arn":"arn:x:a"}',
+      '{"ApiId":"1","Name":"dev"}',
+    ]
+  ) {
+    assertEquals(await markedBy(records, form, { ids }), ["a"], form);
+  }
+  assertEquals(
+    await markedBy(records, "alias", { ids, canonical: "arn:x:a" }),
+    ["a"],
+    "the identifier AWS answers with",
+  );
+});
+
+Deno.test("storeDeleted leaves it to swamp when it cannot tell", async () => {
+  const live = { a: { _identifier: "arn:x:a" }, b: { _identifier: "arn:x:b" } };
+  assertEquals(await markedBy(live, "a"), "all", "a name for an ARN");
+  assertEquals(
+    await markedBy({ a: { _identifier: "mydb" } }, "MyDB"),
+    "all",
+    "another case",
+  );
+  assertEquals(
+    await markedBy({ a: { _identifier: "x|y" } }, "x"),
+    "all",
+    "part of an identifier",
+  );
+  assertEquals(
+    await markedBy({ a: { Id: "1" }, b: { Other: "?" } }, "1"),
+    "all",
+    "a live record without an identifier",
+  );
+  assertEquals(
+    await markedBy({ a: { Id: "1" }, b: { gone: true } }, "1"),
+    ["a"],
+    "a deleted record without one does not matter",
+  );
+  assertEquals(await markedBy(live, "arn:x:a", { fail: true }), "all");
+  assertEquals(
+    await markedBy(live, "a", { existed: false }),
+    ["a"],
+    "nothing was deleted, so nothing else is marked",
+  );
+});
+
+Deno.test("storeDeleted takes a JSON identifier as a whole", async () => {
+  const ids = { primary: ["Arn"], additional: [["Id"], ["Id", "Version"]] };
+  const records = {
+    v1: { Arn: "arn:x:1", Id: "p", Version: "1" },
+    v2: { Arn: "arn:x:2", Id: "p", Version: "2" },
+  };
+  assertEquals(
+    await markedBy(records, '{"Id":"p","Version":"1"}', { ids }),
+    ["v1"],
+  );
+  assertEquals(
+    await markedBy(records, '{"Other":"p"}', { ids }),
+    "all",
+    "JSON that names no known identifier",
+  );
+});
+
+Deno.test("storeDeleted finds a record that holds only the primary identifier", async () => {
+  assertEquals(
+    await markedBy(
+      {
+        web: { DomainId: "d", FormId: "1", Name: "a" },
+        "d|1": { _identifier: "d|1" },
+        "d|2": { _identifier: "d|2" },
+      },
+      "a",
+      { ids: { primary: ["DomainId", "FormId"], additional: [["Name"]] } },
+    ),
+    ["d|1", "web"],
+  );
+});
+
+Deno.test("storeDeleted does not guess between kinds of identifier", async () => {
+  const ids = { primary: ["KeyName"], additional: [["KeyPairId"]] };
+  const listed = { a: { _identifier: "a" }, b: { _identifier: "b" } };
+  assertEquals(await markedBy(listed, "key-1", { ids }), "all");
+  assertEquals(await markedBy(listed, "a", { ids }), ["a"]);
+  assertEquals(
+    await markedBy({ a: { KeyName: "a", KeyPairId: "key-1" } }, "key-2", {
+      ids,
+    }),
+    ["key-2"],
+    "a record that holds every kind is another resource's",
+  );
+});
+
+Deno.test("storeDeleted does not overlook a record in another form", async () => {
+  assertEquals(
+    await markedBy(
+      { a: { Arn: "arn:x:a" }, old: { _identifier: "a" } },
+      "arn:x:a",
+      { ids: { primary: ["Arn"] } },
+    ),
+    "all",
+  );
+});
+
+Deno.test("storeDeleted writes to the varied names of a workflow", async () => {
+  const records = { "web-eu": { Id: "1" }, "2-eu": { Id: "2" } };
+  assertEquals(await markedBy(records, "1", { suffix: "eu" }), ["web-eu"]);
+  assertEquals(
+    await markedBy({ web: { Id: "1" } }, "1", { suffix: "eu" }),
+    "all",
+  );
+  assertEquals(
+    await markedBy(
+      { "q-eu": { Id: "q" }, "q-prod-eu": { Id: "q" } },
+      "q",
+      { suffix: "eu" },
+    ),
+    "all",
+    "another variation whose suffix ends the same",
+  );
+});

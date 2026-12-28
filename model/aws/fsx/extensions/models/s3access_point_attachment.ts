@@ -34,6 +34,7 @@ import {
   isResourceNotFoundError,
   listResources,
   readResource,
+  storeDeleted,
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
@@ -271,7 +272,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for FSx S3AccessPointAttachment. Registered at `@swamp/aws/fsx/s3access-point-attachment`. */
 export const model = {
   type: "@swamp/aws/fsx/s3access-point-attachment",
-  version: "2026.11.08.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -358,6 +359,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -437,7 +443,7 @@ export const model = {
       }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource(
+        const { existed, canonical } = await deleteResource(
           "AWS::FSx::S3AccessPointAttachment",
           args.identifier,
           credentials,
@@ -447,13 +453,18 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
-          identifier: args.identifier,
-          existed,
-          status: existed ? "deleted" : "not_found",
-          deletedAt: new Date().toISOString(),
-        });
-        return { dataHandles: [handle] };
+        return await storeDeleted(
+          context,
+          { "primary": ["Name"] },
+          instanceName,
+          canonical,
+          {
+            identifier: args.identifier,
+            existed,
+            status: existed ? "deleted" : "not_found",
+            deletedAt: new Date().toISOString(),
+          },
+        );
       },
     },
     sync: {

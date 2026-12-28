@@ -34,6 +34,7 @@ import {
   isResourceNotFoundError,
   listResources,
   readResource,
+  storeDeleted,
   updateResource,
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
@@ -428,7 +429,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IoT OTAUpdate. Registered at `@swamp/aws/iot/otaupdate`. */
 export const model = {
   type: "@swamp/aws/iot/otaupdate",
-  version: "2026.11.08.2",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.11.08.1",
@@ -437,6 +438,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -588,7 +594,7 @@ export const model = {
       }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource(
+        const { existed, canonical } = await deleteResource(
           "AWS::IoT::OTAUpdate",
           args.identifier,
           credentials,
@@ -598,13 +604,18 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
-          identifier: args.identifier,
-          existed,
-          status: existed ? "deleted" : "not_found",
-          deletedAt: new Date().toISOString(),
-        });
-        return { dataHandles: [handle] };
+        return await storeDeleted(
+          context,
+          { "primary": ["OtaUpdateArn"], "additional": [["OtaUpdateId"]] },
+          instanceName,
+          canonical,
+          {
+            identifier: args.identifier,
+            existed,
+            status: existed ? "deleted" : "not_found",
+            deletedAt: new Date().toISOString(),
+          },
+        );
       },
     },
     sync: {

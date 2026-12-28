@@ -31,7 +31,7 @@ snapshot[`generateAwsExtensionModel - all handlers, natural name 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource } from "./_lib/aws.ts";
+import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource, storeDeleted } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const GlobalArgsSchema = z.object({
@@ -141,15 +141,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe("The primary identifier of the S3 Bucket") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource("AWS::S3::Bucket", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource("AWS::S3::Bucket", args.identifier, credentials);
         const instanceName = (context.globalArgs.BucketName?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {"primary":["BucketName"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -219,7 +218,7 @@ snapshot[`generateAwsExtensionModel - synthetic name 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource } from "./_lib/aws.ts";
+import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource, storeDeleted } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const GlobalArgsSchema = z.object({
@@ -336,15 +335,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe("The primary identifier of the IAM Role") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource("AWS::IAM::Role", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource("AWS::IAM::Role", args.identifier, credentials);
         const instanceName = (context.globalArgs.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {"primary":["Arn"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -414,7 +412,7 @@ snapshot[`generateAwsExtensionModel - composite primary identifier 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource } from "./_lib/aws.ts";
+import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource, storeDeleted } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const GlobalArgsSchema = z.object({
@@ -532,15 +530,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe("The primary identifier of the EC2 SubnetRouteTableAssociation") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource("AWS::EC2::SubnetRouteTableAssociation", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource("AWS::EC2::SubnetRouteTableAssociation", args.identifier, credentials);
         const instanceName = (context.globalArgs.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {"primary":["SubnetId","RouteTableId"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -611,7 +608,7 @@ snapshot[`generateAwsExtensionModel - createOnly properties filtered in update 1
  */
 
 import { z } from "npm:zod@4.6.7";
-import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource } from "./_lib/aws.ts";
+import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource, storeDeleted } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const GlobalArgsSchema = z.object({
@@ -728,15 +725,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe("The primary identifier of the EC2 Instance") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource("AWS::EC2::Instance", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource("AWS::EC2::Instance", args.identifier, credentials);
         const instanceName = (context.globalArgs.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {"primary":["InstanceId"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -956,7 +952,7 @@ snapshot[`generateAwsExtensionModel - extracted schemas and StateSchema collisio
  */
 
 import { z } from "npm:zod@4.6.7";
-import { isResourceNotFoundError, readResource, createResource, deleteResource } from "./_lib/aws.ts";
+import { isResourceNotFoundError, readResource, createResource, deleteResource, storeDeleted } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const StateSchema = z.object({
@@ -1048,15 +1044,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe("The primary identifier of the ECS TaskDefinition") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource("AWS::ECS::TaskDefinition", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource("AWS::ECS::TaskDefinition", args.identifier, credentials);
         const instanceName = (context.globalArgs.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {"primary":["TaskDefinitionArn"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1126,7 +1121,7 @@ snapshot[`generateAwsExtensionModel - with upgrades block 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource } from "./_lib/aws.ts";
+import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource, storeDeleted } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const GlobalArgsSchema = z.object({
@@ -1247,15 +1242,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe("The primary identifier of the SQS Queue") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource("AWS::SQS::Queue", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource("AWS::SQS::Queue", args.identifier, credentials);
         const instanceName = (context.globalArgs.name?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {"primary":["QueueUrl"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1325,7 +1319,7 @@ snapshot[`generateAwsExtensionModel - with enrichment 1`] = `
  */
 
 import { z } from "npm:zod@4.6.7";
-import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource } from "./_lib/aws.ts";
+import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource, storeDeleted } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 import { DescribeDBClustersCommand, RDSClient } from "npm:@aws-sdk/client-rds@3.1197.0";
 
@@ -1449,15 +1443,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe("The primary identifier of the RDS DBCluster") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource("AWS::RDS::DBCluster", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource("AWS::RDS::DBCluster", args.identifier, credentials);
         const instanceName = (context.globalArgs.DBClusterIdentifier?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, "_").replace(/\\\\.\\\\./g, "_").replace(/\\\\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
+        return await storeDeleted(context, {"primary":["DBClusterIdentifier"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? "deleted" : "not_found",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1527,7 +1520,7 @@ snapshot[`generateAwsExtensionModel - with modelMethods 1`] = `
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource } from \\"./_lib/aws.ts\\";
+import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource, storeDeleted } from \\"./_lib/aws.ts\\";
 import type { AwsCredentials } from \\"./_lib/aws.ts\\";
 import { CloudFormationClient, ListStackInstancesCommand } from \\"npm:@aws-sdk/client-cloudformation@3.1197.0\\";
 
@@ -1665,15 +1658,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe(\\"The primary identifier of the CloudFormation StackSet\\") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource(\\"AWS::CloudFormation::StackSet\\", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource(\\"AWS::CloudFormation::StackSet\\", args.identifier, credentials);
         const instanceName = (context.globalArgs.StackSetName?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
-        const handle = await context.writeResource(\\"state\\", instanceName, {
+        return await storeDeleted(context, {\\"primary\\":[\\"StackSetName\\"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? \\"deleted\\" : \\"not_found\\",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
@@ -1778,7 +1770,7 @@ snapshot[`generateAwsExtensionModel - ownsResourceWrite hands the function an io
  */
 
 import { z } from \\"npm:zod@4.6.7\\";
-import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource } from \\"./_lib/aws.ts\\";
+import { isResourceNotFoundError, readResource, createResource, updateResource, deleteResource, storeDeleted } from \\"./_lib/aws.ts\\";
 import type { AwsCredentials } from \\"./_lib/aws.ts\\";
 import { CloudFormationClient, ListStackInstancesCommand } from \\"npm:@aws-sdk/client-cloudformation@3.1197.0\\";
 
@@ -1916,15 +1908,14 @@ export const model = {
       arguments: z.object({ identifier: z.string().describe(\\"The primary identifier of the CloudFormation StackSet\\") }),
       execute: async (args: { identifier: string }, context: any) => {
         const credentials = _buildCredentials(context.globalArgs);
-        const { existed } = await deleteResource(\\"AWS::CloudFormation::StackSet\\", args.identifier, credentials);
+        const { existed, canonical } = await deleteResource(\\"AWS::CloudFormation::StackSet\\", args.identifier, credentials);
         const instanceName = (context.globalArgs.StackSetName?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
-        const handle = await context.writeResource(\\"state\\", instanceName, {
+        return await storeDeleted(context, {\\"primary\\":[\\"StackSetName\\"]}, instanceName, canonical, {
           identifier: args.identifier,
           existed,
           status: existed ? \\"deleted\\" : \\"not_found\\",
           deletedAt: new Date().toISOString(),
         });
-        return { dataHandles: [handle] };
       },
     },
     sync: {
