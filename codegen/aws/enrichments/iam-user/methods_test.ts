@@ -5,10 +5,17 @@ import {
   assertStringIncludes,
 } from "@std/assert";
 import {
+  AccessKeyChangeOutputSchema,
+  AccessKeyInventoryOutputSchema,
+  activateAccessKey,
   type CustomMethodResourceIO,
+  deactivateAccessKey,
+  deleteAccessKey,
+  listAccessKeys,
   provisionAccessKey,
   verifyAccessKey,
 } from "./methods.ts";
+import { enrichment } from "./config.ts";
 import type { AwsCredentials } from "../../../../model/aws/iam/extensions/models/_lib/aws.ts";
 
 const ACCOUNT = "123456789012";
@@ -40,6 +47,9 @@ interface FakeAws {
   groups: string[];
   keys: string[];
   inactive: Set<string>;
+  // Creation date and last use per key id.
+  created: Record<string, string>;
+  lastUsed: Record<string, { date: string; service: string; region: string }>;
   calls: string[];
   // Access key id that signed each GetCallerIdentity request.
   stsSigners: string[];
@@ -61,6 +71,8 @@ function fakeAws(patch: Partial<FakeAws> = {}): FakeAws {
     groups: [],
     keys: [],
     inactive: new Set(),
+    created: {},
+    lastUsed: {},
     calls: [],
     stsSigners: [],
     nextKey: 1,
@@ -183,7 +195,11 @@ function handle(aws: FakeAws, params: URLSearchParams): Response {
             (v) =>
               `<UserName>${USER}</UserName><AccessKeyId>${v}</AccessKeyId><Status>${
                 aws.inactive.has(v) ? "Inactive" : "Active"
-              }</Status>`,
+              }</Status>${
+                aws.created[v]
+                  ? `<CreateDate>${aws.created[v]}</CreateDate>`
+                  : ""
+              }`,
           )
         }</AccessKeyMetadata>${tail}`,
       );
@@ -195,6 +211,23 @@ function handle(aws: FakeAws, params: URLSearchParams): Response {
         "CreateAccessKey",
         `<AccessKey><UserName>${USER}</UserName><AccessKeyId>${id}</AccessKeyId><Status>Active</Status><SecretAccessKey>${NEW_SECRET}</SecretAccessKey><CreateDate>2026-10-28T00:00:00Z</CreateDate></AccessKey>`,
       );
+    }
+    case "GetAccessKeyLastUsed": {
+      const used = aws.lastUsed[params.get("AccessKeyId")!];
+      return xml(
+        "GetAccessKeyLastUsed",
+        `<UserName>${USER}</UserName><AccessKeyLastUsed>${
+          used ? `<LastUsedDate>${used.date}</LastUsedDate>` : ""
+        }<ServiceName>${used?.service ?? "N/A"}</ServiceName><Region>${
+          used?.region ?? "N/A"
+        }</Region></AccessKeyLastUsed>`,
+      );
+    }
+    case "UpdateAccessKey": {
+      const id = params.get("AccessKeyId")!;
+      if (params.get("Status") === "Inactive") aws.inactive.add(id);
+      else aws.inactive.delete(id);
+      return xmlNoResult("UpdateAccessKey");
     }
     case "DeleteAccessKey": {
       const id = params.get("AccessKeyId");
@@ -935,4 +968,550 @@ test("verifyAccessKey records failing evidence when the key is rejected", async 
     String(io.writes[0].identityError),
     "SignatureDoesNotMatch",
   );
+});
+
+const KEY = "AKIAOLDKEY0000000001";
+const CHANGE_ARGS = {
+  UserName: USER,
+  targetAccessKeyId: KEY,
+  expectedAccountId: ACCOUNT,
+};
+
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
+/** The one record a run wrote, checked against its declared schema. */
+function onlyChange(io: { writes: Record<string, unknown>[] }) {
+  assertEquals(io.writes.length, 1);
+  return AccessKeyChangeOutputSchema.strict().parse(io.writes[0]);
+}
+
+test("listAccessKeys records every key from every page", async () => {
+  const aws = fakeAws({
+    keys: [KEY, "AKIANEVERUSED"],
+    inactive: new Set(["AKIANEVERUSED"]),
+    created: {
+      [KEY]: "2024-01-02T03:04:05Z",
+      AKIANEVERUSED: "2025-01-02T03:04:05Z",
+    },
+    lastUsed: {
+      [KEY]: {
+        date: "2026-02-03T04:05:00Z",
+        service: "s3",
+        region: "eu-west-1",
+      },
+    },
+    pageSize: 1,
+  });
+  const io = fakeIo();
+  await withAws(
+    aws,
+    () => listAccessKeys({ UserName: USER }, TEST_CREDENTIALS, io),
+  );
+  assertEquals(io.writes.length, 1);
+  const { observedAt: _, ...record } = AccessKeyInventoryOutputSchema.strict()
+    .parse(io.writes[0]);
+  assertEquals(record, {
+    userName: USER,
+    accountId: ACCOUNT,
+    keys: [
+      {
+        accessKeyId: KEY,
+        status: "Active",
+        createDate: "2024-01-02T03:04:05.000Z",
+        lastUsedDate: "2026-02-03T04:05:00.000Z",
+        lastUsedService: "s3",
+        lastUsedRegion: "eu-west-1",
+      },
+      {
+        accessKeyId: "AKIANEVERUSED",
+        status: "Inactive",
+        createDate: "2025-01-02T03:04:05.000Z",
+      },
+    ],
+  });
+});
+
+test("listAccessKeys records a user with no keys", async () => {
+  const io = fakeIo();
+  await withAws(
+    fakeAws(),
+    () => listAccessKeys({ UserName: USER }, TEST_CREDENTIALS, io),
+  );
+  assertEquals(io.writes[0].keys, []);
+});
+
+test("listAccessKeys refuses a missing user name and another account", async () => {
+  const aws = fakeAws({ keys: [KEY] });
+  const io = fakeIo();
+  await withAws(aws, async () => {
+    await assertRejects(
+      () => listAccessKeys({}, TEST_CREDENTIALS, io),
+      Error,
+      "UserName is required",
+    );
+    await assertRejects(
+      () =>
+        listAccessKeys(
+          { UserName: USER, expectedAccountId: "999999999999" },
+          TEST_CREDENTIALS,
+          io,
+        ),
+      Error,
+      "not the expected account",
+    );
+  });
+  assert(!aws.calls.includes("ListAccessKeys"));
+  assertEquals(io.writes, []);
+});
+
+test("listAccessKeys fails rather than report an unknown last use", async () => {
+  const io = fakeIo();
+  const aws = fakeAws({
+    keys: [KEY],
+    override: (action) =>
+      action === "GetAccessKeyLastUsed"
+        ? xmlError("AccessDenied", 403)
+        : undefined,
+  });
+  await withAws(aws, async () => {
+    const error = await assertRejects(
+      () => listAccessKeys({ UserName: USER }, TEST_CREDENTIALS, io),
+      Error,
+    );
+    assertEquals(error.name, "AccessDenied");
+  });
+  assertEquals(io.writes, []);
+});
+
+test("listAccessKeys surfaces a malformed non-XML 403", async () => {
+  const io = fakeIo();
+  const aws = fakeAws({
+    override: () => new Response("Forbidden", { status: 403 }),
+  });
+  await withAws(aws, async () => {
+    await assertRejects(
+      () => listAccessKeys({ UserName: USER }, TEST_CREDENTIALS, io),
+      Error,
+    );
+  });
+  assertEquals(io.writes, []);
+});
+
+test("deactivateAccessKey and activateAccessKey record before and after", async () => {
+  const aws = fakeAws({ keys: ["AKIAOTHER", KEY] });
+  const off = fakeIo();
+  const on = fakeIo();
+  await withAws(aws, async () => {
+    await deactivateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, off);
+    assertEquals([...aws.inactive], [KEY]);
+    await activateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, on);
+    assertEquals([...aws.inactive], []);
+  });
+  const { observedAt: _, ...record } = onlyChange(off);
+  assertEquals(record, {
+    userName: USER,
+    accountId: ACCOUNT,
+    accessKeyId: KEY,
+    action: "deactivate",
+    statusBefore: "Active",
+    statusAfter: "Inactive",
+    changed: true,
+    outcome: "confirmed",
+  });
+  const back = onlyChange(on);
+  assertEquals(
+    [back.action, back.statusBefore, back.statusAfter, back.changed],
+    ["activate", "Inactive", "Active", true],
+  );
+  // Without minUnusedDays the last-used permission is not needed.
+  assert(!aws.calls.includes("GetAccessKeyLastUsed"));
+});
+
+test("a key already in the wanted status is left alone and recorded once", async () => {
+  const aws = fakeAws({
+    keys: [KEY],
+    inactive: new Set([KEY]),
+    created: { [KEY]: daysAgo(1) },
+  });
+  const io = fakeIo();
+  // The key is too recent for minUnusedDays, which must not matter here.
+  const args = { ...CHANGE_ARGS, minUnusedDays: 90 };
+  await withAws(aws, async () => {
+    await deactivateAccessKey(args, TEST_CREDENTIALS, io);
+    await deactivateAccessKey(args, TEST_CREDENTIALS, io);
+  });
+  const record = onlyChange(io);
+  assertEquals([record.changed, record.outcome], [false, "unchanged"]);
+  assert(!aws.calls.includes("UpdateAccessKey"));
+});
+
+test("a repeated deactivateAccessKey keeps the record of the real change", async () => {
+  const aws = fakeAws({ keys: [KEY] });
+  const io = fakeIo();
+  await withAws(aws, async () => {
+    await deactivateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io);
+    await deactivateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io);
+  });
+  assertEquals(onlyChange(io).changed, true);
+});
+
+test("key changes refuse another account, an unknown key and missing inputs", async () => {
+  const aws = fakeAws({ keys: ["AKIAOTHER"] });
+  const io = fakeIo();
+  await withAws(aws, async () => {
+    for (
+      const change of [deactivateAccessKey, activateAccessKey, deleteAccessKey]
+    ) {
+      for (
+        const [args, message] of [
+          [{ expectedAccountId: "999999999999" }, "not the expected account"],
+          [{}, `has no access key ${KEY}`],
+          [{ UserName: undefined }, "UserName is required"],
+          [{ targetAccessKeyId: undefined }, "targetAccessKeyId is required"],
+          [{ expectedAccountId: undefined }, "expectedAccountId is required"],
+        ] as const
+      ) {
+        await assertRejects(
+          () => change({ ...CHANGE_ARGS, ...args }, TEST_CREDENTIALS, io),
+          Error,
+          message,
+        );
+      }
+    }
+  });
+  assert(!aws.calls.includes("UpdateAccessKey"));
+  assert(!aws.calls.includes("DeleteAccessKey"));
+  assertEquals(io.writes, []);
+});
+
+test("deactivateAccessKey refuses the key that signs the call", async () => {
+  const own = TEST_CREDENTIALS.accessKeyId!;
+  const aws = fakeAws({ keys: [own] });
+  await withAws(aws, async () => {
+    await assertRejects(
+      () =>
+        deactivateAccessKey(
+          { ...CHANGE_ARGS, targetAccessKeyId: own },
+          TEST_CREDENTIALS,
+          fakeIo(),
+        ),
+      Error,
+      "signs this call",
+    );
+  });
+  assert(!aws.calls.includes("UpdateAccessKey"));
+});
+
+test("minUnusedDays refuses a recent key and passes an old one", async () => {
+  const used = (days: number) => ({
+    [KEY]: { date: daysAgo(days), service: "s3", region: "us-east-1" },
+  });
+  const old = { [KEY]: daysAgo(400) };
+  const cases: Array<[Partial<FakeAws>, string | undefined]> = [
+    [{ created: old, lastUsed: used(89.9) }, "was last used at"],
+    [{ created: old, lastUsed: used(90.1) }, undefined],
+    [{ created: { [KEY]: daysAgo(89.9) } }, "was never used, but created at"],
+    [{ created: { [KEY]: daysAgo(90.1) } }, undefined],
+    [{}, "no last-used or creation date"],
+  ];
+  for (const [patch, refusal] of cases) {
+    for (const change of [deactivateAccessKey, deleteAccessKey]) {
+      const aws = fakeAws({
+        keys: [KEY],
+        inactive: new Set(change === deleteAccessKey ? [KEY] : []),
+        ...patch,
+      });
+      const io = fakeIo();
+      await withAws(aws, async () => {
+        const run = () =>
+          change({ ...CHANGE_ARGS, minUnusedDays: 90 }, TEST_CREDENTIALS, io);
+        if (refusal) await assertRejects(run, Error, refusal);
+        else await run();
+      });
+      assertEquals(io.writes.length, refusal ? 0 : 1);
+      assertEquals(
+        aws.calls.includes("UpdateAccessKey") ||
+          aws.calls.includes("DeleteAccessKey"),
+        !refusal,
+      );
+    }
+  }
+});
+
+test("minUnusedDays rejects a value it cannot check", async () => {
+  const aws = fakeAws({ keys: [KEY] });
+  await withAws(aws, async () => {
+    for (const minUnusedDays of [0, 1.5, NaN, "90"]) {
+      await assertRejects(
+        () =>
+          deactivateAccessKey(
+            { ...CHANGE_ARGS, minUnusedDays },
+            TEST_CREDENTIALS,
+            fakeIo(),
+          ),
+        Error,
+        "minUnusedDays must be",
+      );
+    }
+  });
+  assertEquals(aws.calls, []);
+});
+
+/** Shows the target as Active for the first `stale` listings after a change. */
+function laggingListing(aws: FakeAws, stale: number): void {
+  aws.override = (action) => {
+    if (
+      action !== "ListAccessKeys" || !aws.calls.includes("UpdateAccessKey") ||
+      stale-- <= 0
+    ) return undefined;
+    return xml(
+      "ListAccessKeys",
+      `<AccessKeyMetadata><member><UserName>${USER}</UserName><AccessKeyId>${KEY}</AccessKeyId><Status>Active</Status></member></AccessKeyMetadata><IsTruncated>false</IsTruncated>`,
+    );
+  };
+}
+
+test("deactivateAccessKey waits out a listing that lags", async () => {
+  const aws = fakeAws({ keys: [KEY] });
+  laggingListing(aws, 1);
+  const io = fakeIo();
+  await withAws(
+    aws,
+    () => deactivateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io),
+  );
+  assertEquals(onlyChange(io).outcome, "confirmed");
+});
+
+test("deactivateAccessKey survives one failed read of the new status", async () => {
+  const aws = fakeAws({ keys: [KEY] });
+  let failures = 1;
+  aws.override = (action) =>
+    action === "ListAccessKeys" && aws.calls.includes("UpdateAccessKey") &&
+      failures-- > 0
+      ? xmlError("AccessDenied", 403)
+      : undefined;
+  const io = fakeIo();
+  await withAws(
+    aws,
+    () => deactivateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io),
+  );
+  assertEquals(onlyChange(io).outcome, "confirmed");
+});
+
+test("a no-op is recorded over an earlier attempt that was not settled", async () => {
+  const io = fakeIo({
+    stored: {
+      action: "deactivate",
+      userName: USER,
+      statusAfter: "Active",
+      outcome: "unconfirmed",
+    },
+  });
+  await withAws(
+    fakeAws({ keys: [KEY] }),
+    () => activateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io),
+  );
+  const record = onlyChange(io);
+  assertEquals([record.action, record.outcome], ["activate", "unchanged"]);
+});
+
+test("key changes refuse a status they do not know", async () => {
+  const aws = fakeAws({
+    override: (action) =>
+      action === "ListAccessKeys"
+        ? xml(
+          "ListAccessKeys",
+          `<AccessKeyMetadata><member><AccessKeyId>${KEY}</AccessKeyId><Status>Expired</Status></member></AccessKeyMetadata><IsTruncated>false</IsTruncated>`,
+        )
+        : undefined,
+  });
+  const io = fakeIo();
+  await withAws(aws, async () => {
+    for (
+      const change of [deactivateAccessKey, activateAccessKey, deleteAccessKey]
+    ) {
+      await assertRejects(
+        () => change(CHANGE_ARGS, TEST_CREDENTIALS, io),
+        Error,
+        "has status Expired",
+      );
+    }
+  });
+  assert(!aws.calls.includes("UpdateAccessKey"));
+  assert(!aws.calls.includes("DeleteAccessKey"));
+  assertEquals(io.writes, []);
+});
+
+test("deactivateAccessKey fails and records a change that never shows", async () => {
+  const aws = fakeAws({ keys: [KEY] });
+  laggingListing(aws, Infinity);
+  const io = fakeIo();
+  await withAws(aws, async () => {
+    await assertRejects(
+      () => deactivateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io),
+      Error,
+      "IAM still lists it as Active",
+    );
+  });
+  const record = onlyChange(io);
+  assertEquals(
+    [record.outcome, record.statusAfter, record.changed],
+    ["unconfirmed", "Active", false],
+  );
+});
+
+test("deactivateAccessKey records a rejected request and an unreadable status", async () => {
+  const rejected = fakeIo();
+  const unreadable = fakeIo();
+  await withAws(
+    fakeAws({
+      keys: [KEY],
+      override: (action) =>
+        action === "UpdateAccessKey"
+          ? xmlError("AccessDenied", 403)
+          : undefined,
+    }),
+    async () => {
+      await assertRejects(
+        () => deactivateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, rejected),
+        Error,
+        "AccessDenied",
+      );
+    },
+  );
+  const failed = onlyChange(rejected);
+  assertEquals([failed.outcome, failed.statusAfter], ["failed", "Active"]);
+
+  const aws = fakeAws({ keys: [KEY] });
+  aws.override = (action) =>
+    action === "ListAccessKeys" && aws.calls.includes("UpdateAccessKey")
+      ? xmlError("AccessDenied", 403)
+      : undefined;
+  await withAws(aws, async () => {
+    await assertRejects(
+      () => deactivateAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, unreadable),
+      Error,
+      "could not be read back",
+    );
+  });
+  const unknown = onlyChange(unreadable);
+  assertEquals(
+    [unknown.outcome, unknown.statusAfter, unknown.changed],
+    ["unconfirmed", undefined, false],
+  );
+});
+
+test("deactivateAccessKey says what changed when the record cannot be written", async () => {
+  const aws = fakeAws({ keys: [KEY] });
+  await withAws(aws, async () => {
+    const error = await assertRejects(
+      () =>
+        deactivateAccessKey(
+          CHANGE_ARGS,
+          TEST_CREDENTIALS,
+          fakeIo({ writeFails: true }),
+        ),
+      Error,
+      "went from Active to Inactive",
+    );
+    assertStringIncludes(error.message, "could not be written");
+  });
+  assertEquals([...aws.inactive], [KEY]);
+});
+
+test("deleteAccessKey refuses an active key and deletes an inactive one", async () => {
+  const aws = fakeAws({ keys: [KEY, "AKIAOTHER"] });
+  const io = fakeIo();
+  await withAws(aws, async () => {
+    await assertRejects(
+      () => deleteAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io),
+      Error,
+      "is Active. Deactivate it first",
+    );
+    assertEquals(aws.keys, [KEY, "AKIAOTHER"]);
+    aws.inactive.add(KEY);
+    await deleteAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io);
+    assertEquals(aws.keys, ["AKIAOTHER"]);
+    // A re-run succeeds and adds nothing to the history.
+    await deleteAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io);
+  });
+  const record = onlyChange(io);
+  assertEquals(
+    [record.statusBefore, record.statusAfter, record.outcome],
+    ["Inactive", "absent", "confirmed"],
+  );
+  assertEquals(aws.calls.filter((c) => c === "DeleteAccessKey").length, 1);
+});
+
+test("deleteAccessKey re-runs after a delete that errored but was applied", async () => {
+  const aws = fakeAws({ keys: [KEY], inactive: new Set([KEY]) });
+  let offline = true;
+  aws.override = (action) => {
+    if (!offline) return undefined;
+    if (action === "DeleteAccessKey") {
+      aws.keys = [];
+      return xmlError("AccessDenied", 403, "applied anyway");
+    }
+    return action === "ListAccessKeys" && aws.calls.includes("DeleteAccessKey")
+      ? xmlError("AccessDenied", 403)
+      : undefined;
+  };
+  const io = fakeIo();
+  await withAws(aws, async () => {
+    await assertRejects(
+      () => deleteAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io),
+      Error,
+      "applied anyway",
+    );
+    offline = false;
+    await deleteAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, io);
+  });
+  assertEquals(
+    io.writes.map((w) => [w.outcome, w.statusAfter]),
+    [["failed", undefined], ["confirmed", "absent"]],
+  );
+});
+
+test("deleteAccessKey does not take another record for an earlier delete", async () => {
+  await withAws(fakeAws(), async () => {
+    for (
+      const stored of [
+        { action: "deactivate", userName: USER, statusAfter: "Inactive" },
+        { action: "delete", userName: "someone-else", statusAfter: "absent" },
+      ]
+    ) {
+      await assertRejects(
+        () =>
+          deleteAccessKey(CHANGE_ARGS, TEST_CREDENTIALS, fakeIo({ stored })),
+        Error,
+        "has no access key",
+      );
+    }
+  });
+});
+
+Deno.test("key method inputs share no name with a global argument, except UserName", async () => {
+  // swamp fills an input that is left out from the global argument of the
+  // same name, so an input called accessKeyId would get the caller's own key.
+  const { model } = await import(
+    "../../../../model/aws/iam/extensions/models/user.ts"
+  );
+  const globals = Object.keys(model.globalArguments.shape);
+  assert(globals.includes("accessKeyId"));
+  const names = [
+    "listAccessKeys",
+    "deactivateAccessKey",
+    "activateAccessKey",
+    "deleteAccessKey",
+  ];
+  const methods = enrichment.customMethods!.methods.filter((m) =>
+    names.includes(m.methodName)
+  );
+  assertEquals(methods.map((m) => m.methodName), names);
+  for (const method of methods) {
+    const inputs = method.argumentFields.map((f) => f.trim().split(":")[0]);
+    assertEquals(inputs.filter((i) => globals.includes(i)), ["UserName"]);
+  }
 });

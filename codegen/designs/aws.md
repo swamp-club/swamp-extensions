@@ -774,16 +774,16 @@ result payload, never in the instance name.
 
 ### Current enrichments
 
-| Resource                               | Strategy | Data added                                                                                                                                               | Output resources                                           |
-| -------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `AWS::RDS::DBCluster`                  | SDK      | `DBClusterMembers` with instance class, AZ, writer status                                                                                                | —                                                          |
-| `AWS::CertificateManager::Certificate` | SDK      | `NotAfter`, `NotBefore`, `Type`, `Status`, `RenewalEligibility`, `InUseBy`, `RenewalSummary` via `DescribeCertificate` (needs `acm:DescribeCertificate`) | —                                                          |
-| `AWS::Bedrock::KnowledgeBase`          | SDK      | `retrieve` method                                                                                                                                        | `retrieval` (7d)                                           |
-| `AWS::Events::EventBus`                | SDK      | `put_events` method                                                                                                                                      | `putEventsResult` (7d)                                     |
-| `AWS::CloudFormation::StackSet`        | SDK      | `listInstances`, `listOperations`, `describeOperation`, `detectDrift` methods                                                                            | `stackInstance`, `operation`, `driftDetection` (30d)       |
-| `AWS::Amplify::Branch`                 | SDK      | `listJobs`, `getJob` methods                                                                                                                             | `jobHistory`, `job` (30d)                                  |
-| `AWS::Amplify::Domain`                 | SDK      | `getDomainAssociation` method                                                                                                                            | `domainAssociation` (30d)                                  |
-| `AWS::IAM::User`                       | SDK      | `provisionAccessKey`, `verifyAccessKey` methods                                                                                                          | `observerAccessKey` (infinite), `accessVerification` (30d) |
+| Resource                               | Strategy | Data added                                                                                                                                               | Output resources                                                                                    |
+| -------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `AWS::RDS::DBCluster`                  | SDK      | `DBClusterMembers` with instance class, AZ, writer status                                                                                                | —                                                                                                   |
+| `AWS::CertificateManager::Certificate` | SDK      | `NotAfter`, `NotBefore`, `Type`, `Status`, `RenewalEligibility`, `InUseBy`, `RenewalSummary` via `DescribeCertificate` (needs `acm:DescribeCertificate`) | —                                                                                                   |
+| `AWS::Bedrock::KnowledgeBase`          | SDK      | `retrieve` method                                                                                                                                        | `retrieval` (7d)                                                                                    |
+| `AWS::Events::EventBus`                | SDK      | `put_events` method                                                                                                                                      | `putEventsResult` (7d)                                                                              |
+| `AWS::CloudFormation::StackSet`        | SDK      | `listInstances`, `listOperations`, `describeOperation`, `detectDrift` methods                                                                            | `stackInstance`, `operation`, `driftDetection` (30d)                                                |
+| `AWS::Amplify::Branch`                 | SDK      | `listJobs`, `getJob` methods                                                                                                                             | `jobHistory`, `job` (30d)                                                                           |
+| `AWS::Amplify::Domain`                 | SDK      | `getDomainAssociation` method                                                                                                                            | `domainAssociation` (30d)                                                                           |
+| `AWS::IAM::User`                       | SDK      | `provisionAccessKey`, `verifyAccessKey`, `listAccessKeys`, `deactivateAccessKey`, `activateAccessKey`, `deleteAccessKey` methods                         | `observerAccessKey`, `accessKeyChange` (infinite), `accessVerification`, `accessKeyInventory` (30d) |
 
 ### List method enrichment
 
@@ -907,14 +907,14 @@ globalArgs) and method-specific arguments (e.g. `operationId`).
 
 ### Current custom methods
 
-| Resource                        | Methods                                                               | SDK                                     |
-| ------------------------------- | --------------------------------------------------------------------- | --------------------------------------- |
-| `AWS::CloudFormation::StackSet` | `listInstances`, `listOperations`, `describeOperation`, `detectDrift` | `@aws-sdk/client-cloudformation`        |
-| `AWS::Bedrock::KnowledgeBase`   | `retrieve`                                                            | `@aws-sdk/client-bedrock-agent-runtime` |
-| `AWS::Events::EventBus`         | `put_events`                                                          | `@aws-sdk/client-eventbridge`           |
-| `AWS::Amplify::Branch`          | `listJobs`, `getJob`                                                  | `@aws-sdk/client-amplify`               |
-| `AWS::Amplify::Domain`          | `getDomainAssociation`                                                | `@aws-sdk/client-amplify`               |
-| `AWS::IAM::User`                | `provisionAccessKey`, `verifyAccessKey`                               | `@aws-sdk/client-iam`, `client-sts`     |
+| Resource                        | Methods                                                                                                                  | SDK                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| `AWS::CloudFormation::StackSet` | `listInstances`, `listOperations`, `describeOperation`, `detectDrift`                                                    | `@aws-sdk/client-cloudformation`        |
+| `AWS::Bedrock::KnowledgeBase`   | `retrieve`                                                                                                               | `@aws-sdk/client-bedrock-agent-runtime` |
+| `AWS::Events::EventBus`         | `put_events`                                                                                                             | `@aws-sdk/client-eventbridge`           |
+| `AWS::Amplify::Branch`          | `listJobs`, `getJob`                                                                                                     | `@aws-sdk/client-amplify`               |
+| `AWS::Amplify::Domain`          | `getDomainAssociation`                                                                                                   | `@aws-sdk/client-amplify`               |
+| `AWS::IAM::User`                | `provisionAccessKey`, `verifyAccessKey`, `listAccessKeys`, `deactivateAccessKey`, `activateAccessKey`, `deleteAccessKey` | `@aws-sdk/client-iam`, `client-sts`     |
 
 ### Bounded observation methods
 
@@ -1024,6 +1024,53 @@ the simulation or the deadline fails. An earlier passing record is never left as
 the latest. For a read-only observer, a useful `deniedActions` set is
 `iam:CreateAccessKey`, `iam:PutUserPolicy`, `iam:AttachUserPolicy`,
 `s3:PutObject` and `ec2:RunInstances`.
+
+### Managing existing access keys (IAM user)
+
+`listAccessKeys`, `deactivateAccessKey`, `activateAccessKey` and
+`deleteAccessKey` work on any key of any existing user, including users and keys
+swamp did not create. None of them reads or stores a secret.
+
+- **Naming the user and key.** `UserName` is an optional input that defaults to
+  the definition's `UserName`; an empty one is refused, because IAM would then
+  act on the caller's own user. The key input is `targetAccessKeyId`, not
+  `accessKeyId`: swamp fills an omitted input from the global argument of the
+  same name, and `accessKeyId` there is the caller's own credential.
+- **Listing.** `listAccessKeys` writes one `accessKeyInventory` record per user,
+  so a deleted key disappears from the latest record. AWS reports a key that was
+  never used with no date and `N/A` for the service and region; those fields are
+  left out. A failed `GetAccessKeyLastUsed` fails the call, so a missing date
+  never means "could not be read". `expectedAccountId` is optional here. swamp
+  masks values it reads from a vault, so when the definition takes `accessKeyId`
+  from one, that key, the caller's own, is listed as `***`.
+- **Checks before a change.** The caller's account must equal
+  `expectedAccountId`, and the key must be on the user with status `Active` or
+  `Inactive` (IAM also defines `Expired`). `deactivateAccessKey` refuses the key
+  that signs the call, and `deleteAccessKey` refuses a key that is not
+  `Inactive`. With `minUnusedDays`, those two also refuse a key used more
+  recently than that; a key never used counts from its creation date. AWS
+  last-used data can lag real use, so this catches mistakes and does not prove a
+  key is idle. A refusal writes nothing.
+- **Recording a change.** After the request is sent, the method lists the keys
+  again (up to 3 times, because IAM listings can lag) and writes an
+  `accessKeyChange` record, keyed by key id, with the status before and after.
+  If the request fails, or its effect cannot be confirmed, it still writes the
+  record, with `outcome` `failed` or `unconfirmed` and the error, and then fails
+  the run.
+- **Re-runs.** A key already in the wanted status is left alone. A record is
+  written only when the stored one does not already show that status as settled
+  (`confirmed` or `unchanged`), so a scheduled re-run does not push the real
+  change out of the kept versions. Deleting a key that is gone succeeds only
+  when this model's stored record shows it sent a delete for that key and user;
+  otherwise it refuses, so a mistyped key id is not reported as deleted.
+- **The swamp-owned key.** These methods also accept the key made by
+  `provisionAccessKey`. While it is inactive, `provisionAccessKey` refuses to
+  reuse it. After it is deleted, the leftover `swamp-owned-access-key-id` tag
+  names a missing key, which the next `provisionAccessKey` ignores.
+
+They need `iam:ListAccessKeys`, plus `iam:GetAccessKeyLastUsed` for
+`listAccessKeys` and `minUnusedDays`, `iam:UpdateAccessKey` to change a status
+and `iam:DeleteAccessKey` to delete.
 
 ---
 

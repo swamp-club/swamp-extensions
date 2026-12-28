@@ -42,6 +42,7 @@ import {
   type AccessKeyMetadata,
   CreateAccessKeyCommand,
   DeleteAccessKeyCommand,
+  GetAccessKeyLastUsedCommand,
   GetUserCommand,
   IAMClient,
   ListAccessKeysCommand,
@@ -53,6 +54,7 @@ import {
   type Tag,
   TagUserCommand,
   UntagUserCommand,
+  UpdateAccessKeyCommand,
 } from "npm:@aws-sdk/client-iam@3.1197.0";
 import {
   GetCallerIdentityCommand,
@@ -180,6 +182,41 @@ const AccessVerificationOutputSchema = z.object({
     pass: z.boolean(),
   })),
   passed: z.boolean(),
+  observedAt: z.string(),
+});
+
+const AccessKeyInventoryOutputSchema = z.object({
+  userName: z.string(),
+  accountId: z.string(),
+  keys: z.array(z.object({
+    accessKeyId: z.string(),
+    status: z.string(),
+    createDate: z.string().optional(),
+    // Absent when the key has never been used.
+    lastUsedDate: z.string().optional(),
+    lastUsedService: z.string().optional(),
+    lastUsedRegion: z.string().optional(),
+  })),
+  observedAt: z.string(),
+});
+
+const AccessKeyChangeOutputSchema = z.object({
+  userName: z.string(),
+  accountId: z.string(),
+  accessKeyId: z.string(),
+  action: z.enum(["deactivate", "activate", "delete"]),
+  // Active or Inactive as IAM reports it, or "absent" when the key is gone.
+  statusBefore: z.string(),
+  // Missing when the status could not be read back.
+  statusAfter: z.string().optional(),
+  changed: z.boolean(),
+  // confirmed: IAM shows the wanted status. unchanged: it already did.
+  // unconfirmed: the change was accepted but does not show. failed: the
+  // request itself failed.
+  outcome: z.enum(["confirmed", "unchanged", "unconfirmed", "failed"]),
+  // Only looked up when minUnusedDays is given.
+  lastUsedDate: z.string().optional(),
+  error: z.string().optional(),
   observedAt: z.string(),
 });
 
@@ -930,6 +967,378 @@ async function verifyAccessKey(
   }
 }
 
+/** Status recorded for a key that is not in the user's listing. */
+const IAM_USER_KEY_ABSENT = "absent";
+
+interface IamUserKeyLastUsed {
+  lastUsedDate?: string;
+  lastUsedService?: string;
+  lastUsedRegion?: string;
+}
+
+/**
+ * When and where a key was last used. AWS reports a key that was never used
+ * with no date and "N/A" for the service and region; those fields are left out.
+ */
+async function iamUserKeyLastUsed(
+  iam: IAMClient,
+  accessKeyId: string,
+): Promise<IamUserKeyLastUsed> {
+  const used = (await iam.send(
+    new GetAccessKeyLastUsedCommand({ AccessKeyId: accessKeyId }),
+  )).AccessKeyLastUsed;
+  if (!used) {
+    throw new Error(
+      `GetAccessKeyLastUsed returned no data for access key ${accessKeyId}`,
+    );
+  }
+  const known = (value: string | undefined) =>
+    value && value !== "N/A" ? value : undefined;
+  const service = known(used.ServiceName);
+  const region = known(used.Region);
+  return {
+    ...(used.LastUsedDate
+      ? { lastUsedDate: used.LastUsedDate.toISOString() }
+      : {}),
+    ...(service ? { lastUsedService: service } : {}),
+    ...(region ? { lastUsedRegion: region } : {}),
+  };
+}
+
+/** The caller's account; refuses when it is not the expected one, if given. */
+async function iamUserCallerAccount(
+  sts: STSClient,
+  expectedAccountId: unknown,
+): Promise<string> {
+  const account = (await sts.send(new GetCallerIdentityCommand({}))).Account;
+  if (!account) throw new Error("GetCallerIdentity returned no account");
+  if (expectedAccountId !== undefined && account !== expectedAccountId) {
+    throw new Error(
+      `refusing: credentials belong to account ${account}, not the expected account ${expectedAccountId}`,
+    );
+  }
+  return account;
+}
+
+/**
+ * Records every access key on an existing user, with its status, creation
+ * date and last use. Never returns a secret; IAM does not expose one here.
+ *
+ * A failed last-used lookup fails the call, so a key without `lastUsedDate`
+ * has never been used as far as AWS knows, never "could not be read".
+ */
+async function listAccessKeys(
+  args: Record<string, unknown>,
+  credentials: AwsCredentials,
+  io: CustomMethodResourceIO,
+): Promise<void> {
+  // Without a user name, IAM would list the caller's own keys.
+  const userName = args.UserName;
+  if (typeof userName !== "string" || userName === "") {
+    throw new Error("UserName is required to list access keys");
+  }
+  const iam = createIamUserIamClient(credentials);
+  const sts = createIamUserStsClient(credentials);
+  try {
+    const accountId = await iamUserCallerAccount(sts, args.expectedAccountId);
+    const keys: Record<string, unknown>[] = [];
+    for (const key of await iamUserListKeys(iam, userName)) {
+      if (!key.AccessKeyId) {
+        throw new Error(`IAM listed a key without an id on user ${userName}`);
+      }
+      keys.push({
+        accessKeyId: key.AccessKeyId,
+        status: key.Status ?? "unknown",
+        ...(key.CreateDate ? { createDate: key.CreateDate.toISOString() } : {}),
+        ...(await iamUserKeyLastUsed(iam, key.AccessKeyId)),
+      });
+    }
+    await io.write({
+      userName,
+      accountId,
+      keys,
+      observedAt: new Date().toISOString(),
+    });
+  } finally {
+    iam.destroy();
+    sts.destroy();
+  }
+}
+
+/**
+ * Refuses when the key was used less than `minUnusedDays` ago. A key that was
+ * never used counts from its creation date, so a new key is not taken for an
+ * abandoned one.
+ */
+function iamUserRequireUnused(
+  key: AccessKeyMetadata,
+  lastUsed: IamUserKeyLastUsed,
+  minUnusedDays: number,
+): void {
+  const since = lastUsed.lastUsedDate ?? key.CreateDate?.toISOString();
+  if (since === undefined) {
+    throw new Error(
+      `refusing: access key ${key.AccessKeyId} has no last-used or creation date, so minUnusedDays cannot be checked`,
+    );
+  }
+  const days = (Date.now() - Date.parse(since)) / 86_400_000;
+  if (!(days >= minUnusedDays)) {
+    throw new Error(
+      `refusing: access key ${key.AccessKeyId} was ${
+        lastUsed.lastUsedDate ? "last used" : "never used, but created"
+      } at ${since}, less than ${minUnusedDays} day(s) ago`,
+    );
+  }
+}
+
+async function iamUserFindKey(
+  iam: IAMClient,
+  userName: string,
+  accessKeyId: string,
+): Promise<AccessKeyMetadata | undefined> {
+  return (await iamUserListKeys(iam, userName)).find((k) =>
+    k.AccessKeyId === accessKeyId
+  );
+}
+
+/**
+ * Shared body of deactivateAccessKey, activateAccessKey and deleteAccessKey.
+ *
+ * A refusal changes nothing and writes nothing. Once the change has been sent
+ * to IAM, every outcome is recorded, failures included, so a stored record of
+ * a delete always means that a delete was sent.
+ */
+async function iamUserChangeKey(
+  action: "deactivate" | "activate" | "delete",
+  args: Record<string, unknown>,
+  credentials: AwsCredentials,
+  io: CustomMethodResourceIO,
+): Promise<void> {
+  const userName = args.UserName;
+  if (typeof userName !== "string" || userName === "") {
+    throw new Error(`UserName is required to ${action} an access key`);
+  }
+  const accessKeyId = args.targetAccessKeyId;
+  if (typeof accessKeyId !== "string" || accessKeyId === "") {
+    throw new Error("targetAccessKeyId is required");
+  }
+  if (
+    typeof args.expectedAccountId !== "string" || args.expectedAccountId === ""
+  ) {
+    throw new Error("expectedAccountId is required");
+  }
+  const minUnusedDays = action === "activate" ? undefined : args.minUnusedDays;
+  if (
+    minUnusedDays !== undefined &&
+    (typeof minUnusedDays !== "number" || !Number.isInteger(minUnusedDays) ||
+      minUnusedDays < 1)
+  ) {
+    throw new Error("minUnusedDays must be a whole number of at least 1");
+  }
+  const wanted = action === "delete"
+    ? IAM_USER_KEY_ABSENT
+    : action === "activate"
+    ? "Active"
+    : "Inactive";
+
+  const iam = createIamUserIamClient(credentials);
+  const sts = createIamUserStsClient(credentials);
+  try {
+    const accountId = await iamUserCallerAccount(sts, args.expectedAccountId);
+    const base = { userName, accountId, accessKeyId, action };
+    const key = await iamUserFindKey(iam, userName, accessKeyId);
+
+    if (!key) {
+      // A re-run after a delete finds no key. Only this model's own record of
+      // a delete tells that apart from a mistyped key id or user name.
+      const stored = action === "delete" ? await io.read() : null;
+      if (stored?.action !== "delete" || stored.userName !== userName) {
+        throw new Error(
+          `refusing: user ${userName} has no access key ${accessKeyId}. Nothing was changed.`,
+        );
+      }
+      if (stored.statusAfter !== IAM_USER_KEY_ABSENT) {
+        await io.write({
+          ...base,
+          statusBefore: IAM_USER_KEY_ABSENT,
+          statusAfter: IAM_USER_KEY_ABSENT,
+          changed: false,
+          outcome: "confirmed",
+          observedAt: new Date().toISOString(),
+        });
+      }
+      return;
+    }
+
+    const statusBefore = key.Status ?? "unknown";
+    if (statusBefore === wanted) {
+      // Repeated runs must not push the record of the real change out of the
+      // kept versions, so write only what the stored record does not show.
+      let stored: Record<string, unknown> | null = null;
+      try {
+        stored = await io.read();
+      } catch {
+        // Unreadable: record the current status below.
+      }
+      // An earlier attempt whose outcome was not settled does not count.
+      const settled = stored?.outcome === "confirmed" ||
+        stored?.outcome === "unchanged";
+      if (
+        !settled || stored?.userName !== userName ||
+        stored.statusAfter !== wanted
+      ) {
+        await io.write({
+          ...base,
+          statusBefore,
+          statusAfter: statusBefore,
+          changed: false,
+          outcome: "unchanged",
+          observedAt: new Date().toISOString(),
+        });
+      }
+      return;
+    }
+
+    if (statusBefore !== "Active" && statusBefore !== "Inactive") {
+      throw new Error(
+        `refusing: access key ${accessKeyId} has status ${statusBefore}; only Active and Inactive keys can be changed`,
+      );
+    }
+    if (action === "delete" && statusBefore !== "Inactive") {
+      throw new Error(
+        `refusing: access key ${accessKeyId} is ${statusBefore}. Deactivate it first with deactivateAccessKey, then delete it once nothing depends on it.`,
+      );
+    }
+    if (
+      action === "deactivate" &&
+      (await iam.config.credentials()).accessKeyId === accessKeyId
+    ) {
+      throw new Error(
+        `refusing: access key ${accessKeyId} signs this call, so deactivating it would lock the caller out`,
+      );
+    }
+    let lastUsed: IamUserKeyLastUsed = {};
+    if (minUnusedDays !== undefined) {
+      lastUsed = await iamUserKeyLastUsed(iam, accessKeyId);
+      iamUserRequireUnused(key, lastUsed, minUnusedDays);
+    }
+
+    let sendError: unknown;
+    try {
+      if (action === "delete") {
+        await iam.send(
+          new DeleteAccessKeyCommand({
+            UserName: userName,
+            AccessKeyId: accessKeyId,
+          }),
+        );
+      } else {
+        await iam.send(
+          new UpdateAccessKeyCommand({
+            UserName: userName,
+            AccessKeyId: accessKeyId,
+            Status: action === "activate" ? "Active" : "Inactive",
+          }),
+        );
+      }
+    } catch (error) {
+      sendError = error;
+    }
+
+    // IAM listings can lag a write, so look again briefly. A request that
+    // failed may still have been applied, so look once after an error too.
+    let statusAfter: string | undefined;
+    let readError: unknown;
+    const checks = sendError === undefined ? 3 : 1;
+    for (let check = 1; check <= checks; check++) {
+      try {
+        const after = await iamUserFindKey(iam, userName, accessKeyId);
+        statusAfter = after ? after.Status ?? "unknown" : IAM_USER_KEY_ABSENT;
+        readError = undefined;
+      } catch (error) {
+        // An earlier reading no longer says what the status is now.
+        statusAfter = undefined;
+        readError = error;
+      }
+      if (statusAfter === wanted) break;
+      if (check < checks) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      }
+    }
+
+    const confirmed = statusAfter === wanted;
+    const problem = confirmed
+      ? undefined
+      : sendError !== undefined
+      ? `IAM rejected or did not answer the request to ${action} access key ${accessKeyId}: ${
+        iamUserErrorText(sendError)
+      }`
+      : readError !== undefined
+      ? `the request to ${action} access key ${accessKeyId} was accepted, but its status could not be read back: ${
+        iamUserErrorText(readError)
+      }`
+      : `the request to ${action} access key ${accessKeyId} was accepted, but IAM still lists it as ${statusAfter}`;
+    try {
+      await io.write({
+        ...base,
+        statusBefore,
+        ...(statusAfter !== undefined ? { statusAfter } : {}),
+        changed: statusAfter !== undefined && statusAfter !== statusBefore,
+        outcome: confirmed
+          ? "confirmed"
+          : sendError !== undefined
+          ? "failed"
+          : "unconfirmed",
+        ...(lastUsed.lastUsedDate
+          ? { lastUsedDate: lastUsed.lastUsedDate }
+          : {}),
+        ...(problem ? { error: problem } : {}),
+        observedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      throw new Error(
+        `${
+          problem ??
+            `access key ${accessKeyId} on ${userName} went from ${statusBefore} to ${statusAfter}`
+        } (and the record of it could not be written: ${
+          iamUserErrorText(error)
+        })`,
+      );
+    }
+    if (problem) throw new Error(problem);
+  } finally {
+    iam.destroy();
+    sts.destroy();
+  }
+}
+
+/** Turns an existing access key off. It can be turned on again. */
+async function deactivateAccessKey(
+  args: Record<string, unknown>,
+  credentials: AwsCredentials,
+  io: CustomMethodResourceIO,
+): Promise<void> {
+  await iamUserChangeKey("deactivate", args, credentials, io);
+}
+
+/** Turns an inactive access key back on. */
+async function activateAccessKey(
+  args: Record<string, unknown>,
+  credentials: AwsCredentials,
+  io: CustomMethodResourceIO,
+): Promise<void> {
+  await iamUserChangeKey("activate", args, credentials, io);
+}
+
+/** Deletes an access key that is already inactive. This cannot be undone. */
+async function deleteAccessKey(
+  args: Record<string, unknown>,
+  credentials: AwsCredentials,
+  io: CustomMethodResourceIO,
+): Promise<void> {
+  await iamUserChangeKey("delete", args, credentials, io);
+}
+
 const StateSchema = z.object({
   Path: z.string().optional(),
   ManagedPolicyArns: z.array(z.string()).optional(),
@@ -1005,7 +1414,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IAM User. Registered at `@swamp/aws/iam/user`. */
 export const model = {
   type: "@swamp/aws/iam/user",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1112,6 +1521,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -1134,6 +1548,20 @@ export const model = {
         "Evidence from the most recent verifyAccessKey call: caller identity and per-action policy decisions; never contains the secret",
       schema: AccessVerificationOutputSchema,
       lifetime: "30d",
+      garbageCollection: 10,
+    },
+    accessKeyInventory: {
+      description:
+        "Access keys found on this user by the most recent listAccessKeys call; never contains a secret",
+      schema: AccessKeyInventoryOutputSchema,
+      lifetime: "30d",
+      garbageCollection: 10,
+    },
+    accessKeyChange: {
+      description:
+        "Status of one access key before and after the most recent change made through this model; never contains a secret",
+      schema: AccessKeyChangeOutputSchema,
+      lifetime: "infinite",
       garbageCollection: 10,
     },
   },
@@ -1464,6 +1892,193 @@ export const model = {
               | null,
         };
         await verifyAccessKey(mergedArgs, credentials, io);
+        return { dataHandles };
+      },
+    },
+    listAccessKeys: {
+      description:
+        "Record every access key on an existing user with its status, creation date and last-used date, service and region; never returns a secret",
+      arguments: z.object({
+        UserName: z.string().min(1).describe(
+          "IAM user the key belongs to; defaults to the definition's UserName. The user does not have to be created or managed by swamp",
+        ).optional(),
+        expectedAccountId: z.string().regex(/^[0-9]{12}$/).describe(
+          "AWS account ID the caller credentials must belong to",
+        ).optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const credentials = _buildCredentials(context.globalArgs);
+        const mergedArgs = { ...context.globalArgs, ...args };
+        const instanceKey = mergedArgs["UserName"];
+        const instanceName = ("accessKeyInventory-" +
+          (instanceKey === undefined || instanceKey === null ||
+              String(instanceKey) === ""
+            ? "listAccessKeys"
+            : String(instanceKey))).replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, "");
+        const dataHandles: unknown[] = [];
+        const io = {
+          write: async (data: Record<string, unknown>) => {
+            const handle = await context.writeResource(
+              "accessKeyInventory",
+              instanceName,
+              data,
+            );
+            dataHandles.push(handle);
+            return handle;
+          },
+          read: async (): Promise<Record<string, unknown> | null> =>
+            (await context.readResource(instanceName)) as
+              | Record<string, unknown>
+              | null,
+        };
+        await listAccessKeys(mergedArgs, credentials, io);
+        return { dataHandles };
+      },
+    },
+    deactivateAccessKey: {
+      description:
+        "Turn off an existing access key and record its status before and after; does nothing if it is already inactive, and activateAccessKey turns it back on",
+      arguments: z.object({
+        UserName: z.string().min(1).describe(
+          "IAM user the key belongs to; defaults to the definition's UserName. The user does not have to be created or managed by swamp",
+        ).optional(),
+        targetAccessKeyId: z.string().regex(/^\w{16,128}$/).describe(
+          "ID of the access key to change (not secret), as recorded by listAccessKeys",
+        ),
+        expectedAccountId: z.string().regex(/^[0-9]{12}$/).describe(
+          "AWS account ID the caller credentials must belong to",
+        ),
+        minUnusedDays: z.number().int().min(1).describe(
+          "Refuse if the key was used less than this many days ago; a key that was never used counts from its creation date. AWS last-used data can lag real use",
+        ).optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const credentials = _buildCredentials(context.globalArgs);
+        const mergedArgs = { ...context.globalArgs, ...args };
+        const instanceKey = mergedArgs["targetAccessKeyId"];
+        const instanceName = ("accessKeyChange-" +
+          (instanceKey === undefined || instanceKey === null ||
+              String(instanceKey) === ""
+            ? "deactivateAccessKey"
+            : String(instanceKey))).replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, "");
+        const dataHandles: unknown[] = [];
+        const io = {
+          write: async (data: Record<string, unknown>) => {
+            const handle = await context.writeResource(
+              "accessKeyChange",
+              instanceName,
+              data,
+            );
+            dataHandles.push(handle);
+            return handle;
+          },
+          read: async (): Promise<Record<string, unknown> | null> =>
+            (await context.readResource(instanceName)) as
+              | Record<string, unknown>
+              | null,
+        };
+        await deactivateAccessKey(mergedArgs, credentials, io);
+        return { dataHandles };
+      },
+    },
+    activateAccessKey: {
+      description:
+        "Turn an inactive access key back on and record its status before and after; does nothing if it is already active",
+      arguments: z.object({
+        UserName: z.string().min(1).describe(
+          "IAM user the key belongs to; defaults to the definition's UserName. The user does not have to be created or managed by swamp",
+        ).optional(),
+        targetAccessKeyId: z.string().regex(/^\w{16,128}$/).describe(
+          "ID of the access key to change (not secret), as recorded by listAccessKeys",
+        ),
+        expectedAccountId: z.string().regex(/^[0-9]{12}$/).describe(
+          "AWS account ID the caller credentials must belong to",
+        ),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const credentials = _buildCredentials(context.globalArgs);
+        const mergedArgs = { ...context.globalArgs, ...args };
+        const instanceKey = mergedArgs["targetAccessKeyId"];
+        const instanceName = ("accessKeyChange-" +
+          (instanceKey === undefined || instanceKey === null ||
+              String(instanceKey) === ""
+            ? "activateAccessKey"
+            : String(instanceKey))).replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, "");
+        const dataHandles: unknown[] = [];
+        const io = {
+          write: async (data: Record<string, unknown>) => {
+            const handle = await context.writeResource(
+              "accessKeyChange",
+              instanceName,
+              data,
+            );
+            dataHandles.push(handle);
+            return handle;
+          },
+          read: async (): Promise<Record<string, unknown> | null> =>
+            (await context.readResource(instanceName)) as
+              | Record<string, unknown>
+              | null,
+        };
+        await activateAccessKey(mergedArgs, credentials, io);
+        return { dataHandles };
+      },
+    },
+    deleteAccessKey: {
+      description:
+        "Permanently delete an access key that is already inactive; refuses an active key",
+      arguments: z.object({
+        UserName: z.string().min(1).describe(
+          "IAM user the key belongs to; defaults to the definition's UserName. The user does not have to be created or managed by swamp",
+        ).optional(),
+        targetAccessKeyId: z.string().regex(/^\w{16,128}$/).describe(
+          "ID of the access key to change (not secret), as recorded by listAccessKeys",
+        ),
+        expectedAccountId: z.string().regex(/^[0-9]{12}$/).describe(
+          "AWS account ID the caller credentials must belong to",
+        ),
+        minUnusedDays: z.number().int().min(1).describe(
+          "Refuse if the key was used less than this many days ago; a key that was never used counts from its creation date. AWS last-used data can lag real use",
+        ).optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const credentials = _buildCredentials(context.globalArgs);
+        const mergedArgs = { ...context.globalArgs, ...args };
+        const instanceKey = mergedArgs["targetAccessKeyId"];
+        const instanceName = ("accessKeyChange-" +
+          (instanceKey === undefined || instanceKey === null ||
+              String(instanceKey) === ""
+            ? "deleteAccessKey"
+            : String(instanceKey))).replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, "");
+        const dataHandles: unknown[] = [];
+        const io = {
+          write: async (data: Record<string, unknown>) => {
+            const handle = await context.writeResource(
+              "accessKeyChange",
+              instanceName,
+              data,
+            );
+            dataHandles.push(handle);
+            return handle;
+          },
+          read: async (): Promise<Record<string, unknown> | null> =>
+            (await context.readResource(instanceName)) as
+              | Record<string, unknown>
+              | null,
+        };
+        await deleteAccessKey(mergedArgs, credentials, io);
         return { dataHandles };
       },
     },
