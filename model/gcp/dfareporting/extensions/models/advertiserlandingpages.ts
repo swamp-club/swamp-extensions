@@ -329,7 +329,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 AdvertiserLandingPages. Registered at `@swamp/gcp/dfareporting/advertiserlandingpages`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/advertiserlandingpages",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -478,6 +478,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -716,8 +721,8 @@ export const model = {
         advertiserIds: z.string().describe(
           "Select only landing pages that belong to these advertisers.",
         ).optional(),
-        archived: z.boolean().describe(
-          "Select only archived landing pages. Don't set this field to select both archived and non-archived landing pages.",
+        withArchived: z.boolean().describe(
+          "Select only archived landing pages. Don't set this field to select both archived and non-archived landing pages. Sent to the API as `archived`.",
         ).optional(),
         campaignIds: z.string().describe(
           "Select only landing pages that are associated with these campaigns.",
@@ -738,9 +743,20 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        archived: z.any().describe(
+          "Renamed to `withArchived`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["archived"] !== undefined &&
+          String(args["archived"]) !== String(g["archived"])
+        ) {
+          throw new Error(
+            "list: the input `archived` is now called `withArchived`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -752,8 +768,8 @@ export const model = {
         if (args["advertiserIds"] !== undefined) {
           params["advertiserIds"] = String(args["advertiserIds"]);
         }
-        if (args["archived"] !== undefined) {
-          params["archived"] = String(args["archived"]);
+        if (args["withArchived"] !== undefined) {
+          params["archived"] = String(args["withArchived"]);
         }
         if (args["campaignIds"] !== undefined) {
           params["campaignIds"] = String(args["campaignIds"]);

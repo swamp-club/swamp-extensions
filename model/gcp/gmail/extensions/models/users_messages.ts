@@ -427,7 +427,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gmail Users.Messages. Registered at `@swamp/gcp/gmail/users-messages`. */
 export const model = {
   type: "@swamp/gcp/gmail/users-messages",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -626,6 +626,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -846,8 +851,8 @@ export const model = {
         includeSpamTrash: z.boolean().describe(
           "Include messages from `SPAM` and `TRASH` in the results.",
         ).optional(),
-        labelIds: z.string().describe(
-          "Only return messages with labels that match all of the specified label IDs. Messages in a thread might have labels that other messages in the same thread don't have. To learn more, see [Manage labels on messages and threads](https://developers.google.com/workspace/gmail/api/guides/labels#manage_labels_on_messages_threads).",
+        withLabelIds: z.string().describe(
+          "Only return messages with labels that match all of the specified label IDs. Messages in a thread might have labels that other messages in the same thread don't have. To learn more, see [Manage labels on messages and threads](https://developers.google.com/workspace/gmail/api/guides/labels#manage_labels_on_messages_threads). Sent to the API as `labelIds`.",
         ).optional(),
         maxResults: z.number().describe(
           "Maximum number of messages to return. This field defaults to 100. The maximum allowed value for this field is 500.",
@@ -858,9 +863,20 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        labelIds: z.any().describe(
+          "Renamed to `withLabelIds`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["labelIds"] !== undefined &&
+          String(args["labelIds"]) !== String(g["labelIds"])
+        ) {
+          throw new Error(
+            "list: the input `labelIds` is now called `withLabelIds`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -870,8 +886,8 @@ export const model = {
         if (args["includeSpamTrash"] !== undefined) {
           params["includeSpamTrash"] = String(args["includeSpamTrash"]);
         }
-        if (args["labelIds"] !== undefined) {
-          params["labelIds"] = String(args["labelIds"]);
+        if (args["withLabelIds"] !== undefined) {
+          params["labelIds"] = String(args["withLabelIds"]);
         }
         if (args["maxResults"] !== undefined) {
           params["maxResults"] = String(args["maxResults"]);

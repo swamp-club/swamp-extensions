@@ -4345,7 +4345,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 Creatives. Registered at `@swamp/gcp/dfareporting/creatives`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/creatives",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -4544,6 +4544,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -5092,14 +5097,14 @@ export const model = {
     list: {
       description: "List creatives resources",
       arguments: z.object({
-        active: z.boolean().describe(
-          "Select only active creatives. Leave blank to select active and inactive creatives.",
+        withActive: z.boolean().describe(
+          "Select only active creatives. Leave blank to select active and inactive creatives. Sent to the API as `active`.",
         ).optional(),
         advertiserId: z.string().describe(
           "Select only creatives with this advertiser ID.",
         ).optional(),
-        archived: z.boolean().describe(
-          "Select only archived creatives. Leave blank to select archived and unarchived creatives.",
+        withArchived: z.boolean().describe(
+          "Select only archived creatives. Leave blank to select archived and unarchived creatives. Sent to the API as `archived`.",
         ).optional(),
         campaignId: z.string().describe(
           "Select only creatives with this campaign ID.",
@@ -5126,8 +5131,8 @@ export const model = {
         sortField: z.string().describe("Field by which to sort the list.")
           .optional(),
         sortOrder: z.string().describe("Order of sorted results.").optional(),
-        studioCreativeId: z.string().describe(
-          "Select only creatives corresponding to this Studio creative ID.",
+        withStudioCreativeId: z.string().describe(
+          "Select only creatives corresponding to this Studio creative ID. Sent to the API as `studioCreativeId`.",
         ).optional(),
         types: z.string().describe(
           "Select only creatives with these creative types.",
@@ -5135,9 +5140,42 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        active: z.any().describe(
+          "Renamed to `withActive`. Passing it is an error.",
+        ).optional(),
+        archived: z.any().describe(
+          "Renamed to `withArchived`. Passing it is an error.",
+        ).optional(),
+        studioCreativeId: z.any().describe(
+          "Renamed to `withStudioCreativeId`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["active"] !== undefined &&
+          String(args["active"]) !== String(g["active"])
+        ) {
+          throw new Error(
+            "list: the input `active` is now called `withActive`",
+          );
+        }
+        if (
+          args["archived"] !== undefined &&
+          String(args["archived"]) !== String(g["archived"])
+        ) {
+          throw new Error(
+            "list: the input `archived` is now called `withArchived`",
+          );
+        }
+        if (
+          args["studioCreativeId"] !== undefined &&
+          String(args["studioCreativeId"]) !== String(g["studioCreativeId"])
+        ) {
+          throw new Error(
+            "list: the input `studioCreativeId` is now called `withStudioCreativeId`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -5146,14 +5184,14 @@ export const model = {
         if (g["profileId"] !== undefined) {
           params["profileId"] = String(g["profileId"]);
         }
-        if (args["active"] !== undefined) {
-          params["active"] = String(args["active"]);
+        if (args["withActive"] !== undefined) {
+          params["active"] = String(args["withActive"]);
         }
         if (args["advertiserId"] !== undefined) {
           params["advertiserId"] = String(args["advertiserId"]);
         }
-        if (args["archived"] !== undefined) {
-          params["archived"] = String(args["archived"]);
+        if (args["withArchived"] !== undefined) {
+          params["archived"] = String(args["withArchived"]);
         }
         if (args["campaignId"] !== undefined) {
           params["campaignId"] = String(args["campaignId"]);
@@ -5183,8 +5221,8 @@ export const model = {
         if (args["sortOrder"] !== undefined) {
           params["sortOrder"] = String(args["sortOrder"]);
         }
-        if (args["studioCreativeId"] !== undefined) {
-          params["studioCreativeId"] = String(args["studioCreativeId"]);
+        if (args["withStudioCreativeId"] !== undefined) {
+          params["studioCreativeId"] = String(args["withStudioCreativeId"]);
         }
         if (args["types"] !== undefined) {
           params["types"] = String(args["types"]);

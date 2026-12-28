@@ -1361,6 +1361,20 @@ list: {
 }
 ```
 
+Swamp fills a method argument that is left out from the global argument of the
+same name. For a query parameter that describes one resource (`filter`, `name`,
+`type`, `state`; the full set is `RESOURCE_FILTERS` in the generator) that would
+hide the other resources, or send a value with another meaning: the `filter` of
+a log sink selects log entries, not sinks. If the model has a global argument of
+that name and the parameter is not required, the argument is called
+`withFilter`, `withName` and so on. Parameters that say where to look or on
+whose behalf (`parent`, `advertiserId`, `onBehalfOfContentOwner`) keep their
+name, and so their default from the definition; they are in
+`DEFINITION_DEFAULTS`. The generator warns about a shared name that is in
+neither set. `list` refuses the old name of a renamed argument when its value
+differs from the global argument; an equal value cannot be told from the one
+swamp fills in, and is ignored.
+
 ### Runtime helper
 
 The `listResources()` function in `_lib/gcp.ts` paginates through the list

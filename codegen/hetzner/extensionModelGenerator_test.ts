@@ -1182,6 +1182,29 @@ Deno.test("list emits typed filter arguments and forwards them as query params",
   assertStringIncludes(list, "Record<string, string | string[]>");
 });
 
+Deno.test("list filters named like a global argument get another name", () => {
+  const list = methodBlock(
+    generateHetznerExtensionModel({
+      resource: {
+        ...serversResource(),
+        listFilters: [
+          { name: "name", kind: "string" },
+          { name: "status", kind: "string" },
+        ],
+      },
+      extensionName: "@swamp/hetzner-cloud",
+      version: "2026.01.01.1",
+    }),
+    "list",
+  );
+  // Swamp fills in an input left out from the global argument of its name.
+  assertFalse(/\bname: z\.string/.test(list));
+  assertStringIncludes(list, "name: z.any().describe(");
+  assertStringIncludes(list, "withName: z.string()");
+  assertStringIncludes(list, "queryParams.name = args.withName");
+  assertStringIncludes(list, "status: z.string().optional()");
+});
+
 Deno.test("non-unique names append the id in list, get and adopt", () => {
   const out = generateImages();
   for (
@@ -1247,7 +1270,6 @@ Deno.test("unique names and global-arg naming keep today's list/get/update shape
     methodBlock(out, "list"),
     'item.name?.toString() ?? item.id?.toString() ?? "unknown"',
   );
-  assertStringIncludes(methodBlock(out, "list"), "name: z.string().optional()");
   assertStringIncludes(
     methodBlock(out, "get"),
     "result.name?.toString() ?? args.id.toString()",

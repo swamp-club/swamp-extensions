@@ -160,7 +160,10 @@ interface GeneratedModel {
   methods: Record<
     string,
     {
-      arguments: { safeParse: (input: unknown) => { success: boolean } };
+      arguments: {
+        safeParse: (input: unknown) => { success: boolean };
+        parse: (input: unknown) => Record<string, unknown>;
+      };
       execute: (
         args: Record<string, unknown>,
         context: Record<string, unknown>,
@@ -207,6 +210,7 @@ const imagesResource: HetznerResource = {
   createProperties: {},
   updateProperties: {
     description: { type: "string", description: "New description" },
+    type: { type: "string", description: "Destination image type" },
   },
   resourceProperties: {
     id: { type: "integer" },
@@ -528,18 +532,64 @@ Deno.test({
       );
 
       await t.step(
-        "list takes a single type, as swamp fills in from the definition",
+        "list does not filter on the type of the definition",
+        async () => {
+          const before = mock.requests.length;
+          const globals = { type: "snapshot", token: "i2" };
+          const { context } = createMockContext(globals);
+          // Swamp merges the global arguments under the inputs, and the
+          // schema then drops the ones that are not inputs.
+          await model.methods.list.execute(
+            model.methods.list.arguments.parse({ ...globals }),
+            context,
+          );
+          const calls = mock.requests.slice(before).filter((r) =>
+            r.path === "/v1/images"
+          );
+          assertEquals(calls.length > 0, true);
+          for (const call of calls) assertEquals(call.query.has("type"), false);
+        },
+      );
+
+      await t.step(
+        "list refuses the old name of a filter, without its value",
+        async () => {
+          const before = mock.requests.length;
+          for (
+            const globals of [{ token: "i2" }, { type: "app", token: "i2" }]
+          ) {
+            const { context } = createMockContext(globals);
+            const error = await assertRejects(
+              () =>
+                model.methods.list.execute(
+                  model.methods.list.arguments.parse({
+                    ...globals,
+                    type: "snapshot",
+                  }),
+                  context,
+                ),
+              Error,
+              "the input `type` is now called `withType`",
+            );
+            assertEquals(error.message.includes("snapshot"), false);
+          }
+          assertEquals(mock.requests.length, before);
+        },
+      );
+
+      await t.step(
+        "list takes a single type",
         async () => {
           assertEquals(
             ["snapshot", ["snapshot", "backup"], undefined, "floppy"].map(
-              (type) =>
-                model.methods.list.arguments.safeParse({ type }).success,
+              (withType) =>
+                model.methods.list.arguments.safeParse({ withType }).success,
             ),
             [true, true, true, false],
           );
           const before = mock.requests.length;
           const { context } = createMockContext({ token: "i2" });
-          await model.methods.list.execute({ type: "snapshot" }, context);
+          await model.methods.list.execute({ withType: "snapshot" }, context);
           for (
             const call of mock.requests.slice(before).filter((r) =>
               r.path === "/v1/images"
@@ -554,7 +604,7 @@ Deno.test({
         const before = mock.requests.length;
         const { context } = createMockContext({ token: "i2" });
         await model.methods.list.execute(
-          { type: ["snapshot", "backup"] },
+          { withType: ["snapshot", "backup"] },
           context,
         );
         const listCalls = mock.requests.slice(before).filter((r) =>

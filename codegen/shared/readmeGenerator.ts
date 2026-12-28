@@ -142,8 +142,12 @@ Hetzner Cloud. Available methods:
 - **sync** — refresh all resource properties from the API
 - **list** — discover existing resources (resources with a collection endpoint),
   optionally filtered by a Hetzner label selector and by the endpoint's own
-  query filters (e.g. images \`type\`, \`architecture\`; array filters take
-  several values); writes one resource per match. Images are named
+  query filters (e.g. images \`architecture\`, \`status\`; array filters take
+  several values); writes one resource per match. A filter on something the
+  model also has as a global argument starts with \`with\`: \`withName\`,
+  \`withType\`, \`withMode\`. Before 2026.12.28.2 these were \`name\`, \`type\`
+  and \`mode\`, and a definition with a name listed only itself. Passing an old
+  name is an error now, except with the value the definition has. Images are named
   \`<name>-<id>\` (or \`<id>\` when unnamed), since public image names repeat
   across CPU architectures
 - **metrics** — servers and load balancers: read metrics for a period (\`type\`,

@@ -1661,7 +1661,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 Placements. Registered at `@swamp/gcp/dfareporting/placements`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/placements",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1895,6 +1895,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -2339,8 +2344,8 @@ export const model = {
     list: {
       description: "List placements resources",
       arguments: z.object({
-        activeStatus: z.string().describe(
-          "Select only placements with these active statuses.",
+        withActiveStatus: z.string().describe(
+          "Select only placements with these active statuses. Sent to the API as `activeStatus`.",
         ).optional(),
         advertiserIds: z.string().describe(
           "Select only placements that belong to these advertisers.",
@@ -2376,8 +2381,8 @@ export const model = {
         minStartDate: z.string().describe(
           'Select only placements or placement groups whose start date is on or after the specified minStartDate. The date should be formatted as "yyyy-MM-dd".',
         ).optional(),
-        paymentSource: z.string().describe(
-          "Select only placements with this payment source.",
+        withPaymentSource: z.string().describe(
+          "Select only placements with this payment source. Sent to the API as `paymentSource`.",
         ).optional(),
         placementStrategyIds: z.string().describe(
           "Select only placements that are associated with these placement strategies.",
@@ -2400,9 +2405,31 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        activeStatus: z.any().describe(
+          "Renamed to `withActiveStatus`. Passing it is an error.",
+        ).optional(),
+        paymentSource: z.any().describe(
+          "Renamed to `withPaymentSource`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["activeStatus"] !== undefined &&
+          String(args["activeStatus"]) !== String(g["activeStatus"])
+        ) {
+          throw new Error(
+            "list: the input `activeStatus` is now called `withActiveStatus`",
+          );
+        }
+        if (
+          args["paymentSource"] !== undefined &&
+          String(args["paymentSource"]) !== String(g["paymentSource"])
+        ) {
+          throw new Error(
+            "list: the input `paymentSource` is now called `withPaymentSource`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -2411,8 +2438,8 @@ export const model = {
         if (g["profileId"] !== undefined) {
           params["profileId"] = String(g["profileId"]);
         }
-        if (args["activeStatus"] !== undefined) {
-          params["activeStatus"] = String(args["activeStatus"]);
+        if (args["withActiveStatus"] !== undefined) {
+          params["activeStatus"] = String(args["withActiveStatus"]);
         }
         if (args["advertiserIds"] !== undefined) {
           params["advertiserIds"] = String(args["advertiserIds"]);
@@ -2448,8 +2475,8 @@ export const model = {
         if (args["minStartDate"] !== undefined) {
           params["minStartDate"] = String(args["minStartDate"]);
         }
-        if (args["paymentSource"] !== undefined) {
-          params["paymentSource"] = String(args["paymentSource"]);
+        if (args["withPaymentSource"] !== undefined) {
+          params["paymentSource"] = String(args["withPaymentSource"]);
         }
         if (args["placementStrategyIds"] !== undefined) {
           params["placementStrategyIds"] = String(args["placementStrategyIds"]);

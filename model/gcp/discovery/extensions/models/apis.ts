@@ -136,7 +136,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud API Discovery Service Apis. Registered at `@swamp/gcp/discovery/apis`. */
 export const model = {
   type: "@swamp/gcp/discovery/apis",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -283,6 +283,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -393,23 +398,32 @@ export const model = {
     list: {
       description: "List apis resources",
       arguments: z.object({
-        name: z.string().describe("Only include APIs with the given name.")
-          .optional(),
+        withName: z.string().describe(
+          "Only include APIs with the given name. Sent to the API as `name`.",
+        ).optional(),
         preferred: z.boolean().describe(
           "Return only the preferred version of an API.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        name: z.any().describe("Renamed to `withName`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["name"] !== undefined &&
+          String(args["name"]) !== String(g["name"])
+        ) throw new Error("list: the input `name` is now called `withName`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
-        if (args["name"] !== undefined) params["name"] = String(args["name"]);
+        if (args["withName"] !== undefined) {
+          params["name"] = String(args["withName"]);
+        }
         if (args["preferred"] !== undefined) {
           params["preferred"] = String(args["preferred"]);
         }

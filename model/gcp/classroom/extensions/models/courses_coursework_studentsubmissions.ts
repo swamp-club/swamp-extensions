@@ -642,7 +642,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Classroom Courses.CourseWork.StudentSubmissions. Registered at `@swamp/gcp/classroom/courses-coursework-studentsubmissions`. */
 export const model = {
   type: "@swamp/gcp/classroom/courses-coursework-studentsubmissions",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -786,6 +786,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1024,8 +1029,8 @@ export const model = {
     list: {
       description: "List studentSubmissions resources",
       arguments: z.object({
-        late: z.string().describe(
-          "Requested lateness value. If specified, returned student submissions are restricted by the requested value. If unspecified, submissions are returned regardless of `late` value.",
+        withLate: z.string().describe(
+          "Requested lateness value. If specified, returned student submissions are restricted by the requested value. If unspecified, submissions are returned regardless of `late` value. Sent to the API as `late`.",
         ).optional(),
         pageSize: z.number().describe(
           "Maximum number of items to return. Zero or unspecified indicates that the server may assign a maximum. The server may return fewer than the specified number of results.",
@@ -1039,9 +1044,15 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        late: z.any().describe("Renamed to `withLate`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["late"] !== undefined &&
+          String(args["late"]) !== String(g["late"])
+        ) throw new Error("list: the input `late` is now called `withLate`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -1053,7 +1064,9 @@ export const model = {
         if (g["courseWorkId"] !== undefined) {
           params["courseWorkId"] = String(g["courseWorkId"]);
         }
-        if (args["late"] !== undefined) params["late"] = String(args["late"]);
+        if (args["withLate"] !== undefined) {
+          params["late"] = String(args["withLate"]);
+        }
         if (args["pageSize"] !== undefined) {
           params["pageSize"] = String(args["pageSize"]);
         }

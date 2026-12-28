@@ -583,7 +583,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Contact Center AI Insights Dashboards. Registered at `@swamp/gcp/contactcenterinsights/dashboards`. */
 export const model = {
   type: "@swamp/gcp/contactcenterinsights/dashboards",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -782,6 +782,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1088,8 +1093,8 @@ export const model = {
     list: {
       description: "List dashboards resources",
       arguments: z.object({
-        filter: z.string().describe(
-          "Optional. The filter expression to filter dashboards listed in the response.",
+        withFilter: z.string().describe(
+          "Optional. The filter expression to filter dashboards listed in the response. Sent to the API as `filter`.",
         ).optional(),
         orderBy: z.string().describe(
           "Optional. The order by expression to order dashboards listed in the response.",
@@ -1100,9 +1105,20 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        filter: z.any().describe(
+          "Renamed to `withFilter`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["filter"] !== undefined &&
+          String(args["filter"]) !== String(g["filter"])
+        ) {
+          throw new Error(
+            "list: the input `filter` is now called `withFilter`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -1111,8 +1127,8 @@ export const model = {
         params["parent"] = `projects/${projectId}/locations/${
           String(g["location"] ?? "")
         }`;
-        if (args["filter"] !== undefined) {
-          params["filter"] = String(args["filter"]);
+        if (args["withFilter"] !== undefined) {
+          params["filter"] = String(args["withFilter"]);
         }
         if (args["orderBy"] !== undefined) {
           params["orderBy"] = String(args["orderBy"]);

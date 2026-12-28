@@ -205,7 +205,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 Sizes. Registered at `@swamp/gcp/dfareporting/sizes`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/sizes",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -334,6 +334,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -496,20 +501,40 @@ export const model = {
     list: {
       description: "List sizes resources",
       arguments: z.object({
-        height: z.number().describe("Select only sizes with this height.")
-          .optional(),
+        withHeight: z.number().describe(
+          "Select only sizes with this height. Sent to the API as `height`.",
+        ).optional(),
         iabStandard: z.boolean().describe("Select only IAB standard sizes.")
           .optional(),
         ids: z.string().describe("Select only sizes with these IDs.")
           .optional(),
-        width: z.number().describe("Select only sizes with this width.")
-          .optional(),
+        withWidth: z.number().describe(
+          "Select only sizes with this width. Sent to the API as `width`.",
+        ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
+        ).optional(),
+        height: z.any().describe(
+          "Renamed to `withHeight`. Passing it is an error.",
+        ).optional(),
+        width: z.any().describe(
+          "Renamed to `withWidth`. Passing it is an error.",
         ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["height"] !== undefined &&
+          String(args["height"]) !== String(g["height"])
+        ) {
+          throw new Error(
+            "list: the input `height` is now called `withHeight`",
+          );
+        }
+        if (
+          args["width"] !== undefined &&
+          String(args["width"]) !== String(g["width"])
+        ) throw new Error("list: the input `width` is now called `withWidth`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -518,15 +543,15 @@ export const model = {
         if (g["profileId"] !== undefined) {
           params["profileId"] = String(g["profileId"]);
         }
-        if (args["height"] !== undefined) {
-          params["height"] = String(args["height"]);
+        if (args["withHeight"] !== undefined) {
+          params["height"] = String(args["withHeight"]);
         }
         if (args["iabStandard"] !== undefined) {
           params["iabStandard"] = String(args["iabStandard"]);
         }
         if (args["ids"] !== undefined) params["ids"] = String(args["ids"]);
-        if (args["width"] !== undefined) {
-          params["width"] = String(args["width"]);
+        if (args["withWidth"] !== undefined) {
+          params["width"] = String(args["withWidth"]);
         }
         const { items, nextPageToken } = await listResources(
           baseUrl,

@@ -1921,7 +1921,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 Ads. Registered at `@swamp/gcp/dfareporting/ads`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/ads",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2075,6 +2075,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -2485,19 +2490,23 @@ export const model = {
     list: {
       description: "List ads resources",
       arguments: z.object({
-        active: z.boolean().describe("Select only active ads.").optional(),
+        withActive: z.boolean().describe(
+          "Select only active ads. Sent to the API as `active`.",
+        ).optional(),
         advertiserId: z.string().describe(
           "Select only ads with this advertiser ID.",
         ).optional(),
-        archived: z.boolean().describe("Select only archived ads.").optional(),
+        withArchived: z.boolean().describe(
+          "Select only archived ads. Sent to the API as `archived`.",
+        ).optional(),
         audienceSegmentIds: z.string().describe(
           "Select only ads with these audience segment IDs.",
         ).optional(),
         campaignIds: z.string().describe(
           "Select only ads with these campaign IDs.",
         ).optional(),
-        compatibility: z.string().describe(
-          "Select default ads with the specified compatibility. Applicable when type is AD_SERVING_DEFAULT_AD. DISPLAY and DISPLAY_INTERSTITIAL refer to rendering either on desktop or on mobile devices for regular or interstitial ads, respectively. APP and APP_INTERSTITIAL are for rendering in mobile apps. IN_STREAM_VIDEO refers to rendering an in-stream video ads developed with the VAST standard.",
+        withCompatibility: z.string().describe(
+          "Select default ads with the specified compatibility. Applicable when type is AD_SERVING_DEFAULT_AD. DISPLAY and DISPLAY_INTERSTITIAL refer to rendering either on desktop or on mobile devices for regular or interstitial ads, respectively. APP and APP_INTERSTITIAL are for rendering in mobile apps. IN_STREAM_VIDEO refers to rendering an in-stream video ads developed with the VAST standard. Sent to the API as `compatibility`.",
         ).optional(),
         creativeIds: z.string().describe(
           "Select only ads with these creative IDs assigned.",
@@ -2505,8 +2514,8 @@ export const model = {
         creativeOptimizationConfigurationIds: z.string().describe(
           "Select only ads with these creative optimization configuration IDs.",
         ).optional(),
-        dynamicClickTracker: z.boolean().describe(
-          "Select only dynamic click trackers. Applicable when type is AD_SERVING_CLICK_TRACKER. If true, select dynamic click trackers. If false, select static click trackers. Leave unset to select both.",
+        withDynamicClickTracker: z.boolean().describe(
+          "Select only dynamic click trackers. Applicable when type is AD_SERVING_CLICK_TRACKER. If true, select dynamic click trackers. If false, select static click trackers. Leave unset to select both. Sent to the API as `dynamicClickTracker`.",
         ).optional(),
         ids: z.string().describe("Select only ads with these IDs.").optional(),
         landingPageIds: z.string().describe(
@@ -2531,19 +2540,94 @@ export const model = {
         sortField: z.string().describe("Field by which to sort the list.")
           .optional(),
         sortOrder: z.string().describe("Order of sorted results.").optional(),
-        sslCompliant: z.boolean().describe(
-          "Select only ads that are SSL-compliant.",
+        withSslCompliant: z.boolean().describe(
+          "Select only ads that are SSL-compliant. Sent to the API as `sslCompliant`.",
         ).optional(),
-        sslRequired: z.boolean().describe("Select only ads that require SSL.")
-          .optional(),
-        type: z.string().describe("Select only ads with these types.")
-          .optional(),
+        withSslRequired: z.boolean().describe(
+          "Select only ads that require SSL. Sent to the API as `sslRequired`.",
+        ).optional(),
+        withType: z.string().describe(
+          "Select only ads with these types. Sent to the API as `type`.",
+        ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        active: z.any().describe(
+          "Renamed to `withActive`. Passing it is an error.",
+        ).optional(),
+        archived: z.any().describe(
+          "Renamed to `withArchived`. Passing it is an error.",
+        ).optional(),
+        compatibility: z.any().describe(
+          "Renamed to `withCompatibility`. Passing it is an error.",
+        ).optional(),
+        dynamicClickTracker: z.any().describe(
+          "Renamed to `withDynamicClickTracker`. Passing it is an error.",
+        ).optional(),
+        sslCompliant: z.any().describe(
+          "Renamed to `withSslCompliant`. Passing it is an error.",
+        ).optional(),
+        sslRequired: z.any().describe(
+          "Renamed to `withSslRequired`. Passing it is an error.",
+        ).optional(),
+        type: z.any().describe("Renamed to `withType`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["active"] !== undefined &&
+          String(args["active"]) !== String(g["active"])
+        ) {
+          throw new Error(
+            "list: the input `active` is now called `withActive`",
+          );
+        }
+        if (
+          args["archived"] !== undefined &&
+          String(args["archived"]) !== String(g["archived"])
+        ) {
+          throw new Error(
+            "list: the input `archived` is now called `withArchived`",
+          );
+        }
+        if (
+          args["compatibility"] !== undefined &&
+          String(args["compatibility"]) !== String(g["compatibility"])
+        ) {
+          throw new Error(
+            "list: the input `compatibility` is now called `withCompatibility`",
+          );
+        }
+        if (
+          args["dynamicClickTracker"] !== undefined &&
+          String(args["dynamicClickTracker"]) !==
+            String(g["dynamicClickTracker"])
+        ) {
+          throw new Error(
+            "list: the input `dynamicClickTracker` is now called `withDynamicClickTracker`",
+          );
+        }
+        if (
+          args["sslCompliant"] !== undefined &&
+          String(args["sslCompliant"]) !== String(g["sslCompliant"])
+        ) {
+          throw new Error(
+            "list: the input `sslCompliant` is now called `withSslCompliant`",
+          );
+        }
+        if (
+          args["sslRequired"] !== undefined &&
+          String(args["sslRequired"]) !== String(g["sslRequired"])
+        ) {
+          throw new Error(
+            "list: the input `sslRequired` is now called `withSslRequired`",
+          );
+        }
+        if (
+          args["type"] !== undefined &&
+          String(args["type"]) !== String(g["type"])
+        ) throw new Error("list: the input `type` is now called `withType`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -2552,14 +2636,14 @@ export const model = {
         if (g["profileId"] !== undefined) {
           params["profileId"] = String(g["profileId"]);
         }
-        if (args["active"] !== undefined) {
-          params["active"] = String(args["active"]);
+        if (args["withActive"] !== undefined) {
+          params["active"] = String(args["withActive"]);
         }
         if (args["advertiserId"] !== undefined) {
           params["advertiserId"] = String(args["advertiserId"]);
         }
-        if (args["archived"] !== undefined) {
-          params["archived"] = String(args["archived"]);
+        if (args["withArchived"] !== undefined) {
+          params["archived"] = String(args["withArchived"]);
         }
         if (args["audienceSegmentIds"] !== undefined) {
           params["audienceSegmentIds"] = String(args["audienceSegmentIds"]);
@@ -2567,8 +2651,8 @@ export const model = {
         if (args["campaignIds"] !== undefined) {
           params["campaignIds"] = String(args["campaignIds"]);
         }
-        if (args["compatibility"] !== undefined) {
-          params["compatibility"] = String(args["compatibility"]);
+        if (args["withCompatibility"] !== undefined) {
+          params["compatibility"] = String(args["withCompatibility"]);
         }
         if (args["creativeIds"] !== undefined) {
           params["creativeIds"] = String(args["creativeIds"]);
@@ -2578,8 +2662,10 @@ export const model = {
             args["creativeOptimizationConfigurationIds"],
           );
         }
-        if (args["dynamicClickTracker"] !== undefined) {
-          params["dynamicClickTracker"] = String(args["dynamicClickTracker"]);
+        if (args["withDynamicClickTracker"] !== undefined) {
+          params["dynamicClickTracker"] = String(
+            args["withDynamicClickTracker"],
+          );
         }
         if (args["ids"] !== undefined) params["ids"] = String(args["ids"]);
         if (args["landingPageIds"] !== undefined) {
@@ -2609,13 +2695,15 @@ export const model = {
         if (args["sortOrder"] !== undefined) {
           params["sortOrder"] = String(args["sortOrder"]);
         }
-        if (args["sslCompliant"] !== undefined) {
-          params["sslCompliant"] = String(args["sslCompliant"]);
+        if (args["withSslCompliant"] !== undefined) {
+          params["sslCompliant"] = String(args["withSslCompliant"]);
         }
-        if (args["sslRequired"] !== undefined) {
-          params["sslRequired"] = String(args["sslRequired"]);
+        if (args["withSslRequired"] !== undefined) {
+          params["sslRequired"] = String(args["withSslRequired"]);
         }
-        if (args["type"] !== undefined) params["type"] = String(args["type"]);
+        if (args["withType"] !== undefined) {
+          params["type"] = String(args["withType"]);
+        }
         const { items, nextPageToken } = await listResources(
           baseUrl,
           LIST_CONFIG,

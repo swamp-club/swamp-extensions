@@ -573,7 +573,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Blogger Posts. Registered at `@swamp/gcp/blogger/posts`. */
 export const model = {
   type: "@swamp/gcp/blogger/posts",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -742,6 +742,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1091,20 +1096,44 @@ export const model = {
         endDate: z.string().optional(),
         fetchBodies: z.boolean().optional(),
         fetchImages: z.boolean().optional(),
-        labels: z.string().optional(),
+        withLabels: z.string().describe("Sent to the API as `labels`.")
+          .optional(),
         maxResults: z.number().optional(),
         orderBy: z.string().optional(),
         sortOption: z.string().describe("Sort direction applied to post list.")
           .optional(),
         startDate: z.string().optional(),
-        status: z.string().optional(),
+        withStatus: z.string().describe("Sent to the API as `status`.")
+          .optional(),
         view: z.string().optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        labels: z.any().describe(
+          "Renamed to `withLabels`. Passing it is an error.",
+        ).optional(),
+        status: z.any().describe(
+          "Renamed to `withStatus`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["labels"] !== undefined &&
+          String(args["labels"]) !== String(g["labels"])
+        ) {
+          throw new Error(
+            "list: the input `labels` is now called `withLabels`",
+          );
+        }
+        if (
+          args["status"] !== undefined &&
+          String(args["status"]) !== String(g["status"])
+        ) {
+          throw new Error(
+            "list: the input `status` is now called `withStatus`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -1120,8 +1149,8 @@ export const model = {
         if (args["fetchImages"] !== undefined) {
           params["fetchImages"] = String(args["fetchImages"]);
         }
-        if (args["labels"] !== undefined) {
-          params["labels"] = String(args["labels"]);
+        if (args["withLabels"] !== undefined) {
+          params["labels"] = String(args["withLabels"]);
         }
         if (args["maxResults"] !== undefined) {
           params["maxResults"] = String(args["maxResults"]);
@@ -1135,8 +1164,8 @@ export const model = {
         if (args["startDate"] !== undefined) {
           params["startDate"] = String(args["startDate"]);
         }
-        if (args["status"] !== undefined) {
-          params["status"] = String(args["status"]);
+        if (args["withStatus"] !== undefined) {
+          params["status"] = String(args["withStatus"]);
         }
         if (args["view"] !== undefined) params["view"] = String(args["view"]);
         const { items, nextPageToken } = await listResources(

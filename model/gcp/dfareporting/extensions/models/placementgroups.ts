@@ -786,7 +786,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 PlacementGroups. Registered at `@swamp/gcp/dfareporting/placementgroups`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/placementgroups",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -935,6 +935,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1275,8 +1280,8 @@ export const model = {
     list: {
       description: "List placementGroups resources",
       arguments: z.object({
-        activeStatus: z.string().describe(
-          "Select only placements with these active statuses.",
+        withActiveStatus: z.string().describe(
+          "Select only placements with these active statuses. Sent to the API as `activeStatus`.",
         ).optional(),
         advertiserIds: z.string().describe(
           "Select only placement groups that belong to these advertisers.",
@@ -1306,8 +1311,8 @@ export const model = {
         minStartDate: z.string().describe(
           'Select only placements or placement groups whose start date is on or after the specified minStartDate. The date should be formatted as "yyyy-MM-dd".',
         ).optional(),
-        placementGroupType: z.string().describe(
-          "Select only placement groups belonging with this group type. A package is a simple group of placements that acts as a single pricing point for a group of tags. A roadblock is a group of placements that not only acts as a single pricing point but also assumes that all the tags in it will be served at the same time. A roadblock requires one of its assigned placements to be marked as primary for reporting.",
+        withPlacementGroupType: z.string().describe(
+          "Select only placement groups belonging with this group type. A package is a simple group of placements that acts as a single pricing point for a group of tags. A roadblock is a group of placements that not only acts as a single pricing point but also assumes that all the tags in it will be served at the same time. A roadblock requires one of its assigned placements to be marked as primary for reporting. Sent to the API as `placementGroupType`.",
         ).optional(),
         placementStrategyIds: z.string().describe(
           "Select only placement groups that are associated with these placement strategies.",
@@ -1327,9 +1332,31 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        activeStatus: z.any().describe(
+          "Renamed to `withActiveStatus`. Passing it is an error.",
+        ).optional(),
+        placementGroupType: z.any().describe(
+          "Renamed to `withPlacementGroupType`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["activeStatus"] !== undefined &&
+          String(args["activeStatus"]) !== String(g["activeStatus"])
+        ) {
+          throw new Error(
+            "list: the input `activeStatus` is now called `withActiveStatus`",
+          );
+        }
+        if (
+          args["placementGroupType"] !== undefined &&
+          String(args["placementGroupType"]) !== String(g["placementGroupType"])
+        ) {
+          throw new Error(
+            "list: the input `placementGroupType` is now called `withPlacementGroupType`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -1338,8 +1365,8 @@ export const model = {
         if (g["profileId"] !== undefined) {
           params["profileId"] = String(g["profileId"]);
         }
-        if (args["activeStatus"] !== undefined) {
-          params["activeStatus"] = String(args["activeStatus"]);
+        if (args["withActiveStatus"] !== undefined) {
+          params["activeStatus"] = String(args["withActiveStatus"]);
         }
         if (args["advertiserIds"] !== undefined) {
           params["advertiserIds"] = String(args["advertiserIds"]);
@@ -1369,8 +1396,8 @@ export const model = {
         if (args["minStartDate"] !== undefined) {
           params["minStartDate"] = String(args["minStartDate"]);
         }
-        if (args["placementGroupType"] !== undefined) {
-          params["placementGroupType"] = String(args["placementGroupType"]);
+        if (args["withPlacementGroupType"] !== undefined) {
+          params["placementGroupType"] = String(args["withPlacementGroupType"]);
         }
         if (args["placementStrategyIds"] !== undefined) {
           params["placementStrategyIds"] = String(args["placementStrategyIds"]);

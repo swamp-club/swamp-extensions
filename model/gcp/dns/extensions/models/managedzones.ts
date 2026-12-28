@@ -567,7 +567,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud DNS ManagedZones. Registered at `@swamp/gcp/dns/managedzones`. */
 export const model = {
   type: "@swamp/gcp/dns/managedzones",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -736,6 +736,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1079,8 +1084,8 @@ export const model = {
     list: {
       description: "List managedZones resources",
       arguments: z.object({
-        dnsName: z.string().describe(
-          "Restricts the list to return only zones with this domain name.",
+        withDnsName: z.string().describe(
+          "Restricts the list to return only zones with this domain name. Sent to the API as `dnsName`.",
         ).optional(),
         maxResults: z.number().describe(
           "Optional. Maximum number of results to be returned. If unspecified, the server decides how many results to return.",
@@ -1088,16 +1093,27 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        dnsName: z.any().describe(
+          "Renamed to `withDnsName`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["dnsName"] !== undefined &&
+          String(args["dnsName"]) !== String(g["dnsName"])
+        ) {
+          throw new Error(
+            "list: the input `dnsName` is now called `withDnsName`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
-        if (args["dnsName"] !== undefined) {
-          params["dnsName"] = String(args["dnsName"]);
+        if (args["withDnsName"] !== undefined) {
+          params["dnsName"] = String(args["withDnsName"]);
         }
         if (args["maxResults"] !== undefined) {
           params["maxResults"] = String(args["maxResults"]);

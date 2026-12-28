@@ -451,7 +451,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 Advertisers. Registered at `@swamp/gcp/dfareporting/advertisers`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/advertisers",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -600,6 +600,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -922,8 +927,8 @@ export const model = {
         sortField: z.string().describe("Field by which to sort the list.")
           .optional(),
         sortOrder: z.string().describe("Order of sorted results.").optional(),
-        status: z.string().describe(
-          "Select only advertisers with the specified status.",
+        withStatus: z.string().describe(
+          "Select only advertisers with the specified status. Sent to the API as `status`.",
         ).optional(),
         subaccountId: z.string().describe(
           "Select only advertisers with these subaccount IDs.",
@@ -931,9 +936,20 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        status: z.any().describe(
+          "Renamed to `withStatus`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["status"] !== undefined &&
+          String(args["status"]) !== String(g["status"])
+        ) {
+          throw new Error(
+            "list: the input `status` is now called `withStatus`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -971,8 +987,8 @@ export const model = {
         if (args["sortOrder"] !== undefined) {
           params["sortOrder"] = String(args["sortOrder"]);
         }
-        if (args["status"] !== undefined) {
-          params["status"] = String(args["status"]);
+        if (args["withStatus"] !== undefined) {
+          params["status"] = String(args["withStatus"]);
         }
         if (args["subaccountId"] !== undefined) {
           params["subaccountId"] = String(args["subaccountId"]);

@@ -443,7 +443,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Apigee Apiproducts.Rateplans. Registered at `@swamp/gcp/apigee/apiproducts-rateplans`. */
 export const model = {
   type: "@swamp/gcp/apigee/apiproducts-rateplans",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -615,6 +615,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -996,15 +1001,22 @@ export const model = {
         startKey: z.string().describe(
           "Name of the rate plan from which to start displaying the list of rate plans. If omitted, the list starts from the first item. For example, to view the rate plans from 51-150, set the value of `startKey` to the name of the 51st rate plan and set the value of `count` to 100.",
         ).optional(),
-        state: z.string().describe(
-          "State of the rate plans (`DRAFT`, `PUBLISHED`) that you want to display.",
+        withState: z.string().describe(
+          "State of the rate plans (`DRAFT`, `PUBLISHED`) that you want to display. Sent to the API as `state`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        state: z.any().describe(
+          "Renamed to `withState`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["state"] !== undefined &&
+          String(args["state"]) !== String(g["state"])
+        ) throw new Error("list: the input `state` is now called `withState`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -1023,8 +1035,8 @@ export const model = {
         if (args["startKey"] !== undefined) {
           params["startKey"] = String(args["startKey"]);
         }
-        if (args["state"] !== undefined) {
-          params["state"] = String(args["state"]);
+        if (args["withState"] !== undefined) {
+          params["state"] = String(args["withState"]);
         }
         const { items, nextPageToken } = await listResources(
           baseUrl,

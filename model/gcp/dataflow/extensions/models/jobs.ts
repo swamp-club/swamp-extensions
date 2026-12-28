@@ -2023,7 +2023,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataflow Jobs. Registered at `@swamp/gcp/dataflow/jobs`. */
 export const model = {
   type: "@swamp/gcp/dataflow/jobs",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2275,6 +2275,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -2621,7 +2626,9 @@ export const model = {
         location: z.string().describe(
           "The [regional endpoint] (https://cloud.google.com/dataflow/docs/concepts/regional-endpoints) that contains this job.",
         ).optional(),
-        name: z.string().describe("Optional. The job name.").optional(),
+        withName: z.string().describe(
+          "Optional. The job name. Sent to the API as `name`.",
+        ).optional(),
         pageSize: z.number().describe(
           "If there are many jobs, limit response to at most this many. The actual number of jobs returned will be the lesser of max_responses and an unspecified server-defined limit.",
         ).optional(),
@@ -2635,9 +2642,15 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        name: z.any().describe("Renamed to `withName`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["name"] !== undefined &&
+          String(args["name"]) !== String(g["name"])
+        ) throw new Error("list: the input `name` is now called `withName`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -2662,7 +2675,9 @@ export const model = {
         if (args["location"] !== undefined) {
           params["location"] = String(args["location"]);
         }
-        if (args["name"] !== undefined) params["name"] = String(args["name"]);
+        if (args["withName"] !== undefined) {
+          params["name"] = String(args["withName"]);
+        }
         if (args["pageSize"] !== undefined) {
           params["pageSize"] = String(args["pageSize"]);
         }

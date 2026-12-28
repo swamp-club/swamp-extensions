@@ -200,7 +200,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 TargetableRemarketingLists. Registered at `@swamp/gcp/dfareporting/targetableremarketinglists`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/targetableremarketinglists",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -337,6 +337,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -464,8 +469,8 @@ export const model = {
         ).optional(),
         maxResults: z.number().describe("Maximum number of results to return.")
           .optional(),
-        name: z.string().describe(
-          'Allows searching for objects by name or ID. Wildcards (*) are allowed. For example, "remarketing list*2015" will return objects with names like "remarketing list June 2015", "remarketing list April 2015", or simply "remarketing list 2015". Most of the searches also add wildcards implicitly at the start and the end of the search string. For example, a search string of "remarketing list" will match objects with name "my remarketing list", "remarketing list 2015", or simply "remarketing list".',
+        withName: z.string().describe(
+          'Allows searching for objects by name or ID. Wildcards (*) are allowed. For example, "remarketing list*2015" will return objects with names like "remarketing list June 2015", "remarketing list April 2015", or simply "remarketing list 2015". Most of the searches also add wildcards implicitly at the start and the end of the search string. For example, a search string of "remarketing list" will match objects with name "my remarketing list", "remarketing list 2015", or simply "remarketing list". Sent to the API as `name`.',
         ).optional(),
         sortField: z.string().describe("Field by which to sort the list.")
           .optional(),
@@ -473,9 +478,15 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        name: z.any().describe("Renamed to `withName`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["name"] !== undefined &&
+          String(args["name"]) !== String(g["name"])
+        ) throw new Error("list: the input `name` is now called `withName`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -496,7 +507,9 @@ export const model = {
         if (args["maxResults"] !== undefined) {
           params["maxResults"] = String(args["maxResults"]);
         }
-        if (args["name"] !== undefined) params["name"] = String(args["name"]);
+        if (args["withName"] !== undefined) {
+          params["name"] = String(args["withName"]);
+        }
         if (args["sortField"] !== undefined) {
           params["sortField"] = String(args["sortField"]);
         }

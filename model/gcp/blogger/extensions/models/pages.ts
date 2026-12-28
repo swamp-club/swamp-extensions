@@ -328,7 +328,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Blogger Pages. Registered at `@swamp/gcp/blogger/pages`. */
 export const model = {
   type: "@swamp/gcp/blogger/pages",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -492,6 +492,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -807,14 +812,26 @@ export const model = {
       arguments: z.object({
         fetchBodies: z.boolean().optional(),
         maxResults: z.number().optional(),
-        status: z.string().optional(),
+        withStatus: z.string().describe("Sent to the API as `status`.")
+          .optional(),
         view: z.string().optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        status: z.any().describe(
+          "Renamed to `withStatus`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["status"] !== undefined &&
+          String(args["status"]) !== String(g["status"])
+        ) {
+          throw new Error(
+            "list: the input `status` is now called `withStatus`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -827,8 +844,8 @@ export const model = {
         if (args["maxResults"] !== undefined) {
           params["maxResults"] = String(args["maxResults"]);
         }
-        if (args["status"] !== undefined) {
-          params["status"] = String(args["status"]);
+        if (args["withStatus"] !== undefined) {
+          params["status"] = String(args["withStatus"]);
         }
         if (args["view"] !== undefined) params["view"] = String(args["view"]);
         const { items, nextPageToken } = await listResources(

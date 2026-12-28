@@ -70,7 +70,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Hetzner Cloud ssh key. Registered at `@swamp/hetzner-cloud/ssh-keys`. */
 export const model = {
   type: "@swamp/hetzner-cloud/ssh-keys",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.03.1",
@@ -154,6 +154,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -332,7 +337,7 @@ export const model = {
     },
     list: {
       description:
-        "List ssh keys, optionally filtered by a Hetzner label selector or fingerprint, name",
+        "List ssh keys, optionally filtered by a Hetzner label selector or fingerprint, withName",
       arguments: z.object({
         label_selector: z.string().describe(
           "Hetzner label selector to filter results, e.g. env=production,role!=db",
@@ -340,13 +345,26 @@ export const model = {
         fingerprint: z.string().describe(
           "May be used to filter SSH keys by their fingerprint. The response will only contain the SSH key matching the specified fingerprint.",
         ).optional(),
-        name: z.string().describe("Filter resources by their name.").optional(),
+        withName: z.string().describe(
+          "Filter resources by their name. Sent to the API as `name`.",
+        ).optional(),
+        name: z.any().describe("Renamed to `withName`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (
-        args: { label_selector?: string; fingerprint?: string; name?: string },
+        args: {
+          label_selector?: string;
+          fingerprint?: string;
+          withName?: string;
+          name?: unknown;
+        },
         context: any,
       ) => {
         const g = context.globalArgs;
+        if (
+          args["name"] !== undefined &&
+          String(args["name"]) !== String(g["name"])
+        ) throw new Error("list: the input `name` is now called `withName`");
         const queryParams: Record<string, string> = {};
         if (args.label_selector !== undefined) {
           queryParams.label_selector = args.label_selector;
@@ -354,7 +372,7 @@ export const model = {
         if (args.fingerprint !== undefined) {
           queryParams.fingerprint = args.fingerprint;
         }
-        if (args.name !== undefined) queryParams.name = args.name;
+        if (args.withName !== undefined) queryParams.name = args.withName;
         const items = await listAll(
           "/ssh_keys",
           queryParams,

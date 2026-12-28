@@ -1352,7 +1352,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Calendar Events. Registered at `@swamp/gcp/calendar/events`. */
 export const model = {
   type: "@swamp/gcp/calendar/events",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1536,6 +1536,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -2025,8 +2030,8 @@ export const model = {
         eventTypes: z.string().describe(
           "Event types to return. Optional. This parameter can be repeated multiple times to return events of different types. If unset, returns all event types.",
         ).optional(),
-        iCalUID: z.string().describe(
-          "Specifies an event ID in the iCalendar format to be provided in the response. Optional. Use this if you want to search for an event by its iCalendar ID.",
+        withICalUID: z.string().describe(
+          "Specifies an event ID in the iCalendar format to be provided in the response. Optional. Use this if you want to search for an event by its iCalendar ID. Sent to the API as `iCalUID`.",
         ).optional(),
         maxAttendees: z.number().describe(
           "The maximum number of attendees to include in the response. If there are more than the specified number of attendees, only the participant is returned. Optional.",
@@ -2073,9 +2078,20 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        iCalUID: z.any().describe(
+          "Renamed to `withICalUID`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["iCalUID"] !== undefined &&
+          String(args["iCalUID"]) !== String(g["iCalUID"])
+        ) {
+          throw new Error(
+            "list: the input `iCalUID` is now called `withICalUID`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -2090,8 +2106,8 @@ export const model = {
         if (args["eventTypes"] !== undefined) {
           params["eventTypes"] = String(args["eventTypes"]);
         }
-        if (args["iCalUID"] !== undefined) {
-          params["iCalUID"] = String(args["iCalUID"]);
+        if (args["withICalUID"] !== undefined) {
+          params["iCalUID"] = String(args["withICalUID"]);
         }
         if (args["maxAttendees"] !== undefined) {
           params["maxAttendees"] = String(args["maxAttendees"]);

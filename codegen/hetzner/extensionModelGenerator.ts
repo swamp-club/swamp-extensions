@@ -6,6 +6,12 @@ import type {
   HetznerProperty,
   HetznerResource,
 } from "./pipeline.ts";
+import {
+  listInputDescription,
+  listInputName,
+  oldListInputCheck,
+  oldListInputSchema,
+} from "../shared/listInputs.ts";
 import { generateCopyrightHeader } from "../shared/licenseGenerator.ts";
 import { wrapWithSanitize } from "../shared/instanceName.ts";
 
@@ -610,12 +616,23 @@ export function generateHetznerExtensionModel(
         `item.id?.toString() ?? "unknown"`,
       );
     // Per-endpoint query filters from the spec, after label_selector
-    const filters = resource.listFilters ?? [];
+    const globalNames = new Set(globalArgsProps.map((p) => p.nameOnly));
+    if (isSyntheticName) globalNames.add("name");
+    const filters = (resource.listFilters ?? []).map((f) =>
+      globalNames.has(f.name)
+        ? {
+          ...f,
+          arg: listInputName(f.name),
+          description: listInputDescription(f.name, f.description),
+        }
+        : { ...f, arg: f.name }
+    );
+    const oldNames = filters.filter((f) => f.arg !== f.name).map((f) => f.name);
     const filterArgs = filters.map((f) => {
       const desc = f.description
         ? `.describe(${JSON.stringify(f.description)})`
         : "";
-      return `${f.name}: ${listFilterZod(f)}${desc}.optional()`;
+      return `${f.arg}: ${listFilterZod(f)}${desc}.optional()`;
     });
     const filterTypes = filters.map((f) => {
       const ts = f.kind === "boolean"
@@ -623,12 +640,12 @@ export function generateHetznerExtensionModel(
         : f.kind === "string-array" || f.kind === "enum-array"
         ? "string[] | string"
         : "string";
-      return `${f.name}?: ${ts}`;
+      return `${f.arg}?: ${ts}`;
     });
     lines.push(`    list: {`);
     lines.push(
       `      description: "List ${singularName}s, optionally filtered by a Hetzner label selector${
-        filters.length > 0 ? ` or ${filters.map((f) => f.name).join(", ")}` : ""
+        filters.length > 0 ? ` or ${filters.map((f) => f.arg).join(", ")}` : ""
       }",`,
     );
     lines.push(
@@ -636,15 +653,23 @@ export function generateHetznerExtensionModel(
         [
           `label_selector: z.string().describe("Hetzner label selector to filter results, e.g. env=production,role!=db").optional()`,
           ...filterArgs,
+          ...oldNames.map(oldListInputSchema),
         ].join(", ")
       } }),`,
     );
     lines.push(
       `      execute: async (args: { ${
-        ["label_selector?: string", ...filterTypes].join("; ")
+        [
+          "label_selector?: string",
+          ...filterTypes,
+          ...oldNames.map((name) => `${name}?: unknown`),
+        ].join("; ")
       } }, context: any) => {`,
     );
     lines.push(`        const g = context.globalArgs;`);
+    for (const name of oldNames) {
+      lines.push(`        ${oldListInputCheck(name)}`);
+    }
     lines.push(
       `        const queryParams: Record<string, string${
         filters.some((f) => f.kind.endsWith("array")) ? " | string[]" : ""
@@ -655,10 +680,10 @@ export function generateHetznerExtensionModel(
     );
     for (const f of filters) {
       const value = f.kind === "boolean"
-        ? `String(args.${f.name})`
-        : `args.${f.name}`;
+        ? `String(args.${f.arg})`
+        : `args.${f.arg}`;
       lines.push(
-        `        if (args.${f.name} !== undefined) queryParams.${f.name} = ${value};`,
+        `        if (args.${f.arg} !== undefined) queryParams.${f.name} = ${value};`,
       );
     }
     lines.push(
@@ -1238,8 +1263,7 @@ function listFilterZod(filter: HetznerListFilter): string {
       return "z.boolean()";
     case "enum":
       return `z.enum(${values})`;
-    // Swamp fills an argument the definition sets under the same name, such as
-    // the `type` of a placement group, so these take a single value too.
+    // The API takes several values; one can be given without a list.
     case "string-array":
       return "z.union([z.array(z.string()), z.string()])";
     case "enum-array":

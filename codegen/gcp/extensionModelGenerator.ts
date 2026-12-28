@@ -9,6 +9,12 @@ import { generateCopyrightHeader } from "../shared/licenseGenerator.ts";
 import { wrapWithSanitize } from "../shared/instanceName.ts";
 import { assertUniqueTopLevelDeclarations } from "../shared/util.ts";
 import { liveFillFields } from "../shared/liveFill.ts";
+import {
+  listInputDescription,
+  listInputName,
+  oldListInputCheck,
+  oldListInputSchema,
+} from "../shared/listInputs.ts";
 
 /**
  * Sanitize a name to be a valid JS identifier.
@@ -17,6 +23,142 @@ import { liveFillFields } from "../shared/liveFill.ts";
 function safeIdent(name: string): string {
   return name.replace(/[.\-/]/g, "_");
 }
+
+/**
+ * List query parameters that describe one resource. Where the model has a
+ * global argument of the same name, swamp would fill the filter in from it, and
+ * `list` would return only what is like the definition's own resource, or send
+ * a value that means something else (the `filter` of a log sink selects log
+ * entries, the `filter` of the list call selects sinks). These get another
+ * name; see `listInputName`.
+ *
+ * Parameters that say where to look or on whose behalf (`parent`,
+ * `advertiserId`, `onBehalfOfContentOwner`) are not here: taking those from the
+ * definition is what makes `list` work without inputs.
+ */
+const RESOURCE_FILTERS = new Set([
+  "active",
+  "activeStatus",
+  "approved",
+  "archived",
+  "compatibility",
+  "dnsName",
+  "dynamicClickTracker",
+  "filter",
+  "groupNumber",
+  "height",
+  "iCalUID",
+  "labelIds",
+  "labels",
+  "late",
+  "name",
+  "paymentSource",
+  "placementGroupType",
+  "sslCompliant",
+  "sslRequired",
+  "state",
+  "status",
+  "studioCreativeId",
+  "tagString",
+  "type",
+  "width",
+]);
+
+/**
+ * List query parameters that are meant to default to the global argument of
+ * the same name. A parameter that shares a name with a global argument and is
+ * in neither set gets a warning, so that someone decides.
+ */
+const DEFINITION_DEFAULTS = new Set([
+  "activityType",
+  "advertiserId",
+  "allowMissing",
+  "alwaysIncludeEmail",
+  "annotationDataId",
+  "campaignId",
+  "classId",
+  "clientOperationId",
+  "consumerNetwork",
+  "contentVersion",
+  "courseId",
+  "customer",
+  "customerAuthToken",
+  "customerId",
+  "debugOptions_enableDebugging",
+  "deletedPrincipalSyntax",
+  "domain",
+  "email",
+  "envgroupHostname",
+  "executionConfig_headers",
+  "externalChannelId",
+  "fetchImages",
+  "floodlightActivityGroupName",
+  "floodlightActivityGroupTagString",
+  "floodlightActivityGroupType",
+  "floodlightConfigurationId",
+  "generation",
+  "groupId",
+  "id",
+  "includeLabels",
+  "includePermissionsForView",
+  "intentView",
+  "invitedEmailAddress",
+  "itemId",
+  "languageCode",
+  "layerId",
+  "linkedEntity_adGroupId",
+  "linkedEntity_lineItemId",
+  "linkingToken",
+  "liveChatId",
+  "location",
+  "locationId",
+  "markupSyntax",
+  "mask_fieldPaths",
+  "maxAttendees",
+  "network",
+  "newOwnerUserId",
+  "objectId",
+  "objectType",
+  "oldOwnerUserId",
+  "onBehalfOf",
+  "onBehalfOfContentOwner",
+  "onBehalfOfContentOwnerChannel",
+  "orgUnitId",
+  "orgUnitPath",
+  "parent",
+  "parentDomainName",
+  "parentId",
+  "part",
+  "partnerClientId",
+  "partnerId",
+  "producerProjectId",
+  "project",
+  "projectId",
+  "projection",
+  "q",
+  "requestId",
+  "requestOptions_requestTags",
+  "responseView",
+  "riskAssessmentType",
+  "roleId",
+  "serviceAccountEmail",
+  "source",
+  "space",
+  "subaccountId",
+  "supportsAllDrives",
+  "target",
+  "targetAccount",
+  "targetType",
+  "timeSpan",
+  "useAdminAccess",
+  "useDomainAdminAccess",
+  "userId",
+  "userProject",
+  "userRoleId",
+  "videoId",
+  "volumeId",
+  "zone",
+]);
 
 /** Method names the generator emits for CRUD handlers. */
 export const GENERATED_CRUD_METHOD_NAMES = [
@@ -1651,9 +1793,31 @@ export function generateGcpExtensionModel(
     );
 
     // Build arguments schema from list query parameters
+    // A required parameter keeps its name: `list` cannot run without it, and
+    // the definition is where it comes from.
+    const isRenamed = (param: { name: string; required?: boolean }) =>
+      !param.required && RESOURCE_FILTERS.has(param.name) &&
+      (resource.domainProperties[param.name] !== undefined ||
+        (isSyntheticName && param.name === "name"));
+    const listArgName = (param: { name: string; required?: boolean }) =>
+      isRenamed(param) ? listInputName(param.name) : safeIdent(param.name);
+    const oldNames = (resource.listQueryParams ?? []).filter(isRenamed)
+      .map((param) => param.name);
+    for (const param of resource.listQueryParams ?? []) {
+      const name = safeIdent(param.name);
+      if (
+        !param.required && !isRenamed(param) &&
+        resource.domainProperties[name] !== undefined &&
+        !DEFINITION_DEFAULTS.has(name)
+      ) {
+        console.warn(
+          `${input.modelType}: the list filter "${name}" is filled in from the global argument of that name. Add it to RESOURCE_FILTERS or DEFINITION_DEFAULTS.`,
+        );
+      }
+    }
     lines.push(`      arguments: z.object({`);
     for (const param of resource.listQueryParams ?? []) {
-      const safeParamName = safeIdent(param.name);
+      const safeParamName = listArgName(param);
       let zodType: string;
       switch (param.type) {
         case "boolean":
@@ -1665,16 +1829,19 @@ export function generateGcpExtensionModel(
         default:
           zodType = "z.string()";
       }
-      const desc = param.description
-        ? `.describe(${
-          JSON.stringify(param.description.split("\n")[0].trim())
-        })`
-        : "";
+      const firstLine = param.description?.split("\n")[0].trim();
+      const text = isRenamed(param)
+        ? listInputDescription(param.name, firstLine)
+        : firstLine;
+      const desc = text ? `.describe(${JSON.stringify(text)})` : "";
       lines.push(`        ${safeParamName}: ${zodType}${desc}.optional(),`);
     }
     lines.push(
       `        maxPages: z.number().describe("Maximum number of pages to fetch (default: 10)").optional(),`,
     );
+    for (const name of oldNames) {
+      lines.push(`        ${oldListInputSchema(name)},`);
+    }
     lines.push(`      }),`);
 
     const listConfig = resource.methodConfigs.list!;
@@ -1683,6 +1850,9 @@ export function generateGcpExtensionModel(
       `      execute: async (args: Record<string, unknown>, context: any) => {`,
     );
     lines.push(`        const g = context.globalArgs;`);
+    for (const name of oldNames) {
+      lines.push(`        ${oldListInputCheck(name)}`);
+    }
     lines.push(
       `        const baseUrl = g["apiEndpoint"]?.toString() ?? Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;`,
     );
@@ -1721,7 +1891,7 @@ export function generateGcpExtensionModel(
 
     // Add query parameters from method arguments
     for (const param of resource.listQueryParams ?? []) {
-      const safeParamName = safeIdent(param.name);
+      const safeParamName = listArgName(param);
       lines.push(
         `        if (args[${
           JSON.stringify(safeParamName)

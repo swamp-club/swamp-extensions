@@ -287,7 +287,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 BillingProfiles. Registered at `@swamp/gcp/dfareporting/billingprofiles`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/billingprofiles",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -431,6 +431,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -658,8 +663,8 @@ export const model = {
           .optional(),
         maxResults: z.number().describe("Maximum number of results to return.")
           .optional(),
-        name: z.string().describe(
-          'Allows searching for billing profiles by name. Wildcards (*) are allowed. For example, "profile*2020" will return objects with names like "profile June 2020", "profile April 2020", or simply "profile 2020". Most of the searches also add wildcards implicitly at the start and the end of the search string. For example, a search string of "profile" will match objects with name "my profile", "profile 2021", or simply "profile".',
+        withName: z.string().describe(
+          'Allows searching for billing profiles by name. Wildcards (*) are allowed. For example, "profile*2020" will return objects with names like "profile June 2020", "profile April 2020", or simply "profile 2020". Most of the searches also add wildcards implicitly at the start and the end of the search string. For example, a search string of "profile" will match objects with name "my profile", "profile 2021", or simply "profile". Sent to the API as `name`.',
         ).optional(),
         onlySuggestion: z.boolean().describe(
           "Select only billing profile which is suggested for the currency_code & subaccount_id using the Billing Suggestion API.",
@@ -667,8 +672,8 @@ export const model = {
         sortField: z.string().describe("Field by which to sort the list.")
           .optional(),
         sortOrder: z.string().describe("Order of sorted results.").optional(),
-        status: z.string().describe(
-          "Select only billing profile with the specified status.",
+        withStatus: z.string().describe(
+          "Select only billing profile with the specified status. Sent to the API as `status`.",
         ).optional(),
         subaccountIds: z.string().describe(
           "Select only billing profile with the specified subaccount.When only_suggestion is true, only a single subaccount_id is supported.",
@@ -676,9 +681,26 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        name: z.any().describe("Renamed to `withName`. Passing it is an error.")
+          .optional(),
+        status: z.any().describe(
+          "Renamed to `withStatus`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["name"] !== undefined &&
+          String(args["name"]) !== String(g["name"])
+        ) throw new Error("list: the input `name` is now called `withName`");
+        if (
+          args["status"] !== undefined &&
+          String(args["status"]) !== String(g["status"])
+        ) {
+          throw new Error(
+            "list: the input `status` is now called `withStatus`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -694,7 +716,9 @@ export const model = {
         if (args["maxResults"] !== undefined) {
           params["maxResults"] = String(args["maxResults"]);
         }
-        if (args["name"] !== undefined) params["name"] = String(args["name"]);
+        if (args["withName"] !== undefined) {
+          params["name"] = String(args["withName"]);
+        }
         if (args["onlySuggestion"] !== undefined) {
           params["onlySuggestion"] = String(args["onlySuggestion"]);
         }
@@ -704,8 +728,8 @@ export const model = {
         if (args["sortOrder"] !== undefined) {
           params["sortOrder"] = String(args["sortOrder"]);
         }
-        if (args["status"] !== undefined) {
-          params["status"] = String(args["status"]);
+        if (args["withStatus"] !== undefined) {
+          params["status"] = String(args["withStatus"]);
         }
         if (args["subaccountIds"] !== undefined) {
           params["subaccountIds"] = String(args["subaccountIds"]);

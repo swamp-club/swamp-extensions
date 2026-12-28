@@ -85,7 +85,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Hetzner Cloud image. Registered at `@swamp/hetzner-cloud/images`. */
 export const model = {
   type: "@swamp/hetzner-cloud/images",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.06.10.2",
@@ -134,6 +134,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -234,7 +239,7 @@ export const model = {
     },
     list: {
       description:
-        "List images, optionally filtered by a Hetzner label selector or architecture, bound_to, include_deprecated, name, status, type",
+        "List images, optionally filtered by a Hetzner label selector or architecture, bound_to, include_deprecated, name, status, withType",
       arguments: z.object({
         label_selector: z.string().describe(
           "Hetzner label selector to filter results, e.g. env=production,role!=db",
@@ -253,10 +258,13 @@ export const model = {
           z.enum(["available", "creating", "unavailable"]),
         ]).describe("Filter resources by status. May be used multiple times.")
           .optional(),
-        type: z.union([
+        withType: z.union([
           z.array(z.enum(["system", "app", "snapshot", "backup"])),
           z.enum(["system", "app", "snapshot", "backup"]),
-        ]).describe("Filter resources by type. May be used multiple times.")
+        ]).describe(
+          "Filter resources by type. May be used multiple times. Sent to the API as `type`.",
+        ).optional(),
+        type: z.any().describe("Renamed to `withType`. Passing it is an error.")
           .optional(),
       }),
       execute: async (
@@ -267,11 +275,16 @@ export const model = {
           include_deprecated?: boolean;
           name?: string;
           status?: string[] | string;
-          type?: string[] | string;
+          withType?: string[] | string;
+          type?: unknown;
         },
         context: any,
       ) => {
         const g = context.globalArgs;
+        if (
+          args["type"] !== undefined &&
+          String(args["type"]) !== String(g["type"])
+        ) throw new Error("list: the input `type` is now called `withType`");
         const queryParams: Record<string, string | string[]> = {};
         if (args.label_selector !== undefined) {
           queryParams.label_selector = args.label_selector;
@@ -285,7 +298,7 @@ export const model = {
         }
         if (args.name !== undefined) queryParams.name = args.name;
         if (args.status !== undefined) queryParams.status = args.status;
-        if (args.type !== undefined) queryParams.type = args.type;
+        if (args.withType !== undefined) queryParams.type = args.withType;
         const items = await listAll(
           "/images",
           queryParams,

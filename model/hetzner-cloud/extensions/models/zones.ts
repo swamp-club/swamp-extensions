@@ -174,7 +174,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Hetzner Cloud zone. Registered at `@swamp/hetzner-cloud/zones`. */
 export const model = {
   type: "@swamp/hetzner-cloud/zones",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.03.1",
@@ -263,6 +263,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -446,27 +451,47 @@ export const model = {
     },
     list: {
       description:
-        "List zones, optionally filtered by a Hetzner label selector or mode, name",
+        "List zones, optionally filtered by a Hetzner label selector or withMode, withName",
       arguments: z.object({
         label_selector: z.string().describe(
           "Hetzner label selector to filter results, e.g. env=production,role!=db",
         ).optional(),
-        mode: z.enum(["primary", "secondary"]).describe(
-          "Filter resources by their mode.",
+        withMode: z.enum(["primary", "secondary"]).describe(
+          "Filter resources by their mode. Sent to the API as `mode`.",
         ).optional(),
-        name: z.string().describe("Filter resources by their name.").optional(),
+        withName: z.string().describe(
+          "Filter resources by their name. Sent to the API as `name`.",
+        ).optional(),
+        mode: z.any().describe("Renamed to `withMode`. Passing it is an error.")
+          .optional(),
+        name: z.any().describe("Renamed to `withName`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (
-        args: { label_selector?: string; mode?: string; name?: string },
+        args: {
+          label_selector?: string;
+          withMode?: string;
+          withName?: string;
+          mode?: unknown;
+          name?: unknown;
+        },
         context: any,
       ) => {
         const g = context.globalArgs;
+        if (
+          args["mode"] !== undefined &&
+          String(args["mode"]) !== String(g["mode"])
+        ) throw new Error("list: the input `mode` is now called `withMode`");
+        if (
+          args["name"] !== undefined &&
+          String(args["name"]) !== String(g["name"])
+        ) throw new Error("list: the input `name` is now called `withName`");
         const queryParams: Record<string, string> = {};
         if (args.label_selector !== undefined) {
           queryParams.label_selector = args.label_selector;
         }
-        if (args.mode !== undefined) queryParams.mode = args.mode;
-        if (args.name !== undefined) queryParams.name = args.name;
+        if (args.withMode !== undefined) queryParams.mode = args.withMode;
+        if (args.withName !== undefined) queryParams.name = args.withName;
         const items = await listAll(
           "/zones",
           queryParams,

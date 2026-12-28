@@ -626,7 +626,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud DNS ResourceRecordSets. Registered at `@swamp/gcp/dns/resourcerecordsets`. */
 export const model = {
   type: "@swamp/gcp/dns/resourcerecordsets",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -810,6 +810,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1116,18 +1121,30 @@ export const model = {
         maxResults: z.number().describe(
           "Optional. Maximum number of results to be returned. If unspecified, the server decides how many results to return.",
         ).optional(),
-        name: z.string().describe(
-          "Specify a fully qualified domain name to view only those records. The `name` parameter is not supported and must be omitted when you use `filter`.",
+        withName: z.string().describe(
+          "Specify a fully qualified domain name to view only those records. The `name` parameter is not supported and must be omitted when you use `filter`. Sent to the API as `name`.",
         ).optional(),
-        type: z.string().describe(
-          "Specify a record type to view only those records. You must also specify the `name` parameter. The `type` parameter is not supported and must be omitted when you use `filter`.",
+        withType: z.string().describe(
+          "Specify a record type to view only those records. You must also specify the `name` parameter. The `type` parameter is not supported and must be omitted when you use `filter`. Sent to the API as `type`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        name: z.any().describe("Renamed to `withName`. Passing it is an error.")
+          .optional(),
+        type: z.any().describe("Renamed to `withType`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["name"] !== undefined &&
+          String(args["name"]) !== String(g["name"])
+        ) throw new Error("list: the input `name` is now called `withName`");
+        if (
+          args["type"] !== undefined &&
+          String(args["type"]) !== String(g["type"])
+        ) throw new Error("list: the input `type` is now called `withType`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -1142,8 +1159,12 @@ export const model = {
         if (args["maxResults"] !== undefined) {
           params["maxResults"] = String(args["maxResults"]);
         }
-        if (args["name"] !== undefined) params["name"] = String(args["name"]);
-        if (args["type"] !== undefined) params["type"] = String(args["type"]);
+        if (args["withName"] !== undefined) {
+          params["name"] = String(args["withName"]);
+        }
+        if (args["withType"] !== undefined) {
+          params["type"] = String(args["withType"]);
+        }
         const { items, nextPageToken } = await listResources(
           baseUrl,
           LIST_CONFIG,

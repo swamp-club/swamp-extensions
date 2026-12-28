@@ -297,7 +297,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 CreativeGroups. Registered at `@swamp/gcp/dfareporting/creativegroups`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/creativegroups",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -446,6 +446,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -697,8 +702,8 @@ export const model = {
         advertiserIds: z.string().describe(
           "Select only creative groups that belong to these advertisers.",
         ).optional(),
-        groupNumber: z.number().describe(
-          "Select only creative groups that belong to this subgroup.",
+        withGroupNumber: z.number().describe(
+          "Select only creative groups that belong to this subgroup. Sent to the API as `groupNumber`.",
         ).optional(),
         ids: z.string().describe("Select only creative groups with these IDs.")
           .optional(),
@@ -713,9 +718,20 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        groupNumber: z.any().describe(
+          "Renamed to `withGroupNumber`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["groupNumber"] !== undefined &&
+          String(args["groupNumber"]) !== String(g["groupNumber"])
+        ) {
+          throw new Error(
+            "list: the input `groupNumber` is now called `withGroupNumber`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -727,8 +743,8 @@ export const model = {
         if (args["advertiserIds"] !== undefined) {
           params["advertiserIds"] = String(args["advertiserIds"]);
         }
-        if (args["groupNumber"] !== undefined) {
-          params["groupNumber"] = String(args["groupNumber"]);
+        if (args["withGroupNumber"] !== undefined) {
+          params["groupNumber"] = String(args["withGroupNumber"]);
         }
         if (args["ids"] !== undefined) params["ids"] = String(args["ids"]);
         if (args["maxResults"] !== undefined) {

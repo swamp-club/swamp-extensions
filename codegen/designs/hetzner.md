@@ -708,10 +708,13 @@ deterministic. Array filters are sent as repeated query parameters
 (`type=snapshot&type=backup`), Hetzner's form-explode style, and booleans as
 `"true"`/`"false"`.
 
-Swamp fills a method argument the definition sets as a global argument of the
-same name. So `list` on a definition with a `name` or `type` returns only what
-matches it, and array filters also take a single value, since the `type` of a
-certificate, image or placement group is one.
+Swamp fills a method argument that is left out from the global argument of the
+same name. A filter called `name` made `list` on a definition with a name return
+only that resource, so a filter the model also has as a global argument is
+called `withName`, `withType` or `withMode` (`shared/listInputs.ts`). `list`
+refuses the old name when its value differs from the global argument; an equal
+value cannot be told from the one swamp fills in, and is ignored. Array filters
+also take a single value.
 
 `list` writes to the same `state` resource kind that `create`/`get`/`update`/
 `sync` manage — matching the GCP provider's list factory rather than a separate

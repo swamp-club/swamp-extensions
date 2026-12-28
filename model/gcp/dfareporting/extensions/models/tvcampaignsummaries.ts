@@ -153,7 +153,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 TvCampaignSummaries. Registered at `@swamp/gcp/dfareporting/tvcampaignsummaries`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/tvcampaignsummaries",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -285,6 +285,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -410,8 +415,8 @@ export const model = {
         countryDartId: z.string().describe(
           "Optional. Country Dart ID. If not specified, defaults to 256 (US).",
         ).optional(),
-        name: z.string().describe(
-          "Required. Search string to filter the list of TV campaign summaries. Matches any substring. Required field.",
+        withName: z.string().describe(
+          "Required. Search string to filter the list of TV campaign summaries. Matches any substring. Required field. Sent to the API as `name`.",
         ).optional(),
         tvDataProvider: z.string().describe(
           "Optional. TV data provider. If not specified, defaults to `COMSCORE_NATIONAL_US`.",
@@ -419,9 +424,15 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        name: z.any().describe("Renamed to `withName`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["name"] !== undefined &&
+          String(args["name"]) !== String(g["name"])
+        ) throw new Error("list: the input `name` is now called `withName`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -436,7 +447,9 @@ export const model = {
         if (args["countryDartId"] !== undefined) {
           params["countryDartId"] = String(args["countryDartId"]);
         }
-        if (args["name"] !== undefined) params["name"] = String(args["name"]);
+        if (args["withName"] !== undefined) {
+          params["name"] = String(args["withName"]);
+        }
         if (args["tvDataProvider"] !== undefined) {
           params["tvDataProvider"] = String(args["tvDataProvider"]);
         }

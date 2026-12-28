@@ -1932,3 +1932,97 @@ Deno.test("generateGcpExtensionModel - StateData is a plain record (swamp-club#4
   assertStringIncludes(code, "type StateData = Record<string, unknown>;");
   assert(!code.includes("z.infer<typeof StateSchema>"));
 });
+
+// ---------------------------------------------------------------------------
+// list inputs that swamp would fill in from the definition
+// ---------------------------------------------------------------------------
+
+function listBlock(
+  overrides: Partial<GcpParsedResource>,
+): string {
+  const out = generateGcpExtensionModel(makeInput({
+    resource: makeResource({
+      resourcePath: ["sinks"],
+      listResponseArrayField: "sinks",
+      methodConfigs: {
+        list: makeMethodConfig({ id: "logging.sinks.list", path: "sinks" }),
+      },
+      ...overrides,
+    }),
+  }));
+  const start = out.indexOf("    list: {");
+  assert(start >= 0, "no list method");
+  return out.slice(start, out.indexOf("\n    },\n", start));
+}
+
+Deno.test("list - a filter named like a global argument gets another name", () => {
+  const list = listBlock({
+    domainProperties: {
+      name: { type: "string" },
+      filter: { type: "string" },
+      parent: { type: "string" },
+    },
+    listQueryParams: [
+      { name: "filter", type: "string", description: "Which sinks." },
+      { name: "parent", type: "string" },
+      { name: "state", type: "string" },
+    ],
+  });
+  assertStringIncludes(
+    list,
+    'withFilter: z.string().describe("Which sinks. Sent to the API as `filter`.")',
+  );
+  assertStringIncludes(list, 'params["filter"] = String(args["withFilter"])');
+  assertEquals(list.includes('String(args["filter"]);'), false);
+  assertStringIncludes(
+    list,
+    'if (args["filter"] !== undefined && String(args["filter"]) !== String(g["filter"])) throw',
+  );
+  // Where to look still comes from the definition, and `state` is no global.
+  assertStringIncludes(list, 'params["parent"] = String(args["parent"])');
+  assertStringIncludes(list, 'params["state"] = String(args["state"])');
+});
+
+Deno.test("list - a shared name that nobody has sorted gets a warning", () => {
+  const original = console.warn;
+  const warnings: string[] = [];
+  console.warn = (message: string) => warnings.push(message);
+  try {
+    listBlock({
+      domainProperties: {
+        name: { type: "string" },
+        color: { type: "string" },
+        parent: { type: "string" },
+        state: { type: "string" },
+      },
+      listQueryParams: ["color", "parent", "state", "pageSize"].map((name) => ({
+        name,
+        type: "string",
+      })),
+    });
+  } finally {
+    console.warn = original;
+  }
+  assertEquals(warnings.length, 1);
+  assertStringIncludes(warnings[0], 'the list filter "color"');
+});
+
+Deno.test("list - a required filter keeps its name", () => {
+  const list = listBlock({
+    domainProperties: {
+      name: { type: "string" },
+      filter: { type: "string" },
+    },
+    listQueryParams: [{ name: "filter", type: "string", required: true }],
+  });
+  assertStringIncludes(list, 'params["filter"] = String(args["filter"])');
+});
+
+Deno.test("list - the instance name of a synthetic-name model is no filter", () => {
+  const list = listBlock({
+    primaryIdentifier: ["id"],
+    domainProperties: { machineType: { type: "string" } },
+    listQueryParams: [{ name: "name", type: "string" }],
+  });
+  assertStringIncludes(list, 'params["name"] = String(args["withName"])');
+});

@@ -834,7 +834,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 Sites. Registered at `@swamp/gcp/dfareporting/sites`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/sites",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -988,6 +988,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1277,8 +1282,9 @@ export const model = {
         ).optional(),
         adWordsSite: z.boolean().describe("Select only AdWords sites.")
           .optional(),
-        approved: z.boolean().describe("Select only approved sites.")
-          .optional(),
+        withApproved: z.boolean().describe(
+          "Select only approved sites. Sent to the API as `approved`.",
+        ).optional(),
         campaignIds: z.string().describe(
           "Select only sites with these campaign IDs.",
         ).optional(),
@@ -1304,9 +1310,20 @@ export const model = {
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        approved: z.any().describe(
+          "Renamed to `withApproved`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["approved"] !== undefined &&
+          String(args["approved"]) !== String(g["approved"])
+        ) {
+          throw new Error(
+            "list: the input `approved` is now called `withApproved`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
@@ -1333,8 +1350,8 @@ export const model = {
         if (args["adWordsSite"] !== undefined) {
           params["adWordsSite"] = String(args["adWordsSite"]);
         }
-        if (args["approved"] !== undefined) {
-          params["approved"] = String(args["approved"]);
+        if (args["withApproved"] !== undefined) {
+          params["approved"] = String(args["withApproved"]);
         }
         if (args["campaignIds"] !== undefined) {
           params["campaignIds"] = String(args["campaignIds"]);

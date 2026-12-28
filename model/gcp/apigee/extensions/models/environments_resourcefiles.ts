@@ -256,7 +256,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Apigee Environments.Resourcefiles. Registered at `@swamp/gcp/apigee/environments-resourcefiles`. */
 export const model = {
   type: "@swamp/gcp/apigee/environments-resourcefiles",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -410,6 +410,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -707,22 +712,30 @@ export const model = {
     list: {
       description: "List resourcefiles resources",
       arguments: z.object({
-        type: z.string().describe(
-          "Optional. Type of resource files to list. {{ resource_file_type }}",
+        withType: z.string().describe(
+          "Optional. Type of resource files to list. {{ resource_file_type }}. Sent to the API as `type`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        type: z.any().describe("Renamed to `withType`. Passing it is an error.")
+          .optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["type"] !== undefined &&
+          String(args["type"]) !== String(g["type"])
+        ) throw new Error("list: the input `type` is now called `withType`");
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
         if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
-        if (args["type"] !== undefined) params["type"] = String(args["type"]);
+        if (args["withType"] !== undefined) {
+          params["type"] = String(args["withType"]);
+        }
         const { items, nextPageToken } = await listResources(
           baseUrl,
           LIST_CONFIG,

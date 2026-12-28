@@ -510,7 +510,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Connectors Connections.EventSubscriptions. Registered at `@swamp/gcp/connectors/connections-eventsubscriptions`. */
 export const model = {
   type: "@swamp/gcp/connectors/connections-eventsubscriptions",
-  version: "2026.12.28.1",
+  version: "2026.12.28.2",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -544,6 +544,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -852,23 +857,35 @@ export const model = {
     list: {
       description: "List eventSubscriptions resources",
       arguments: z.object({
-        filter: z.string().describe("Filter.").optional(),
+        withFilter: z.string().describe("Filter. Sent to the API as `filter`.")
+          .optional(),
         orderBy: z.string().describe("Order by parameters.").optional(),
         pageSize: z.number().describe("Page size.").optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
+        filter: z.any().describe(
+          "Renamed to `withFilter`. Passing it is an error.",
+        ).optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
+        if (
+          args["filter"] !== undefined &&
+          String(args["filter"]) !== String(g["filter"])
+        ) {
+          throw new Error(
+            "list: the input `filter` is now called `withFilter`",
+          );
+        }
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
         const credentials = _buildGcpCredentials(g);
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
         if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
-        if (args["filter"] !== undefined) {
-          params["filter"] = String(args["filter"]);
+        if (args["withFilter"] !== undefined) {
+          params["filter"] = String(args["withFilter"]);
         }
         if (args["orderBy"] !== undefined) {
           params["orderBy"] = String(args["orderBy"]);
