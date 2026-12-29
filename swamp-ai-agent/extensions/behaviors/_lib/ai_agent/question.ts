@@ -79,6 +79,7 @@ export interface Question {
   readonly signal: AbortSignal;
   /** told of each call as it ends, so a crash still leaves what was spent */
   readonly onModelCall?: (spend: Spend, estimated: boolean) => void;
+  readonly onToolCall?: (tool: string) => void;
   readonly now?: () => Date;
   readonly wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -430,6 +431,10 @@ class Loop {
       if (!admitted.ok) return atLimit(admitted.limit);
       const made = { tool, arguments: args, ok: false };
       this.#toolCalls.push(made);
+      // the model can also ask for one by a name it made up
+      if (this.#q.tools.definitions.some(({ name }) => name === tool)) {
+        this.#q.onToolCall?.(tool);
+      }
       const reply = await this.#unlessEnded(this.#q.tools.call(tool, args));
       made.ok = reply.ok;
       if (!reply.ok && await this.#unlessEnded(this.#q.tools.accessEnded())) {

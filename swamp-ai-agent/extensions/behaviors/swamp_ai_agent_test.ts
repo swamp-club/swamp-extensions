@@ -22,8 +22,12 @@ import {
 import { fakeCaller, LOOK_UP } from "../../testing/fake_caller.ts";
 import type { CeilingEntry } from "./_lib/ai_agent/caller.ts";
 import { SettingsSchema } from "./_lib/ai_agent/config.ts";
-import { AnswerSchema } from "./_lib/ai_agent/conversation.ts";
-import { type AskContext, behavior } from "./swamp_ai_agent.ts";
+import { AnswerSchema, newAnswerId } from "./_lib/ai_agent/conversation.ts";
+import {
+  type AskContext,
+  behavior,
+  type OwnContext,
+} from "./swamp_ai_agent.ts";
 
 const KEY = "made-up-key-Zq7";
 const LIST = {
@@ -211,6 +215,9 @@ test("ask: answers from its tools, as the asker, and saves who asked what", asyn
     assert(!JSON.stringify([...agent.saved]).includes("SEEN"));
     assertStringIncludes(agent.logged.join("\n"), "It is up.");
     assertStringIncludes(agent.logged.join("\n"), `after=${answer.id}`);
+    assertEquals(agent.logged.filter((line) => line.startsWith("Tool: ")), [
+      "Tool: look",
+    ]);
     assertEquals(caller.state.closed, 1);
   });
 });
@@ -599,6 +606,60 @@ test("ask: the key goes to the provider in its header, and nowhere else", async 
   });
 });
 
+Deno.test("conversations: only for the person swamp names, and never kept", async () => {
+  const id = newAnswerId();
+  const answer = (askedBy: string, question: string) => ({
+    question,
+    askedBy,
+    askedAt: "2026-12-29T00:00:00.000Z",
+    status: "answered",
+    answer: "A",
+    provider: "anthropic",
+    model: "m",
+    modelCalls: 1,
+    toolCalls: [],
+    inputTokens: 1,
+    outputTokens: 1,
+    costUsd: 0,
+    estimated: false,
+  });
+  const written: [string, Record<string, unknown>][] = [];
+  const as = (initiatedBy?: string): OwnContext => ({
+    definition: { name: "helper" },
+    initiatedBy,
+    // a query that kept nobody out
+    queryData: () =>
+      Promise.resolve([
+        { name: id, attributes: answer("user:ann", "ANN") },
+        { name: newAnswerId(), attributes: answer("user:bob", "BOB") },
+      ]),
+    writeResource: (spec, _name, data, ...overrides: unknown[]) => {
+      // a lifetime given here would win over the resource's own
+      assertEquals(overrides, []);
+      written.push([spec, data]);
+      return Promise.resolve({});
+    },
+  });
+  const { conversations, conversation } = behavior.methods;
+  await conversations.execute({ skip: 0 }, as("user:ann"));
+  await conversation.execute({ id }, as("user:ann"));
+  assertEquals(written.map(([spec]) => spec), [
+    "conversations",
+    "conversation",
+  ]);
+  for (const [spec, data] of written) {
+    assertStringIncludes(JSON.stringify(data), "ANN");
+    assert(!JSON.stringify(data).includes("BOB"));
+    const { schema, lifetime } =
+      behavior.resources[spec as "conversation" | "conversations"];
+    schema.parse(data);
+    assertEquals(lifetime, "ephemeral");
+  }
+  await assertRejects(() => conversation.execute({ id }, as("user:bob")));
+  await assertRejects(() => conversations.execute({ skip: 0 }, as(undefined)));
+  assertEquals(written.length, 2);
+});
+
 Deno.test("source: one way to read, one place that runs a method, and the key stays in the adapters", async () => {
   const dir = new URL("./", import.meta.url);
   const lib = new URL("./_lib/ai_agent/", dir);
@@ -616,9 +677,18 @@ Deno.test("source: one way to read, one place that runs a method, and the key st
       .sort();
   assertEquals(
     having(
-      /readModelData|queryData|findResource|dataRepository|definitionRepository|vaultService|dataQueryService|repoDir|Deno\.|node:/,
+      /readModelData|findResource|dataRepository|definitionRepository|vaultService|dataQueryService|repoDir|Deno\.|node:/,
     ),
     [],
+  );
+  // the one query is for the answers of whoever is asking
+  assertEquals(having(/queryData/), ["swamp_ai_agent.ts"]);
+  assertEquals(
+    sources.get("swamp_ai_agent.ts")!.match(/queryData\([^;]*/g),
+    [
+      "queryData(predicate: string): Promise<readonly unknown[]>",
+      "queryData(ownAnswersQuery(definition.name, initiatedBy))",
+    ],
   );
   assertEquals(having(/\.runModel\(/), ["tools.ts"]);
   assertEquals(having(/\.readResource\(/), ["swamp_ai_agent.ts"]);

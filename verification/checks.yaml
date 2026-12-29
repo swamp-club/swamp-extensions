@@ -279,7 +279,14 @@ groups:
         commands:
           # not integration/, which needs the swamp release in manifest.yaml
           test: deno task test
-          fmt: deno fmt --check extensions/behaviors/ testing/ integration/ .claude/skills/ README.md
+          lint: deno task lint
+          fmt: deno fmt --check extensions/behaviors/ testing/ integration/ extensions/apps/agent-chat/src/ isolated_test.ts .claude/skills/ README.md
+          # the chat app, a Bun and Vite project built like stagecraft's
+          # studio: app-check fails on any difference from the committed
+          # dist/, and app-test runs in a temporary copy
+          app-check: deno task app:check
+          app-test: deno task app:test
+          app-lockfile: deno task app:lockfile
       - dir: workflows/*
         marker: manifest.yaml
         vars:

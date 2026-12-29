@@ -243,6 +243,28 @@ export async function withRepo(
   }
 }
 
+/** the README's own grants */
+export async function readmeGrants(): Promise<string[][]> {
+  const readme = await Deno.readTextFile(
+    new URL("../README.md", import.meta.url),
+  );
+  const lines = readme.match(/^swamp access grant create .*$/gm) ?? [];
+  if (lines.length !== 6) throw new Error(`${lines.length} grants`);
+  return lines.map((line) => line.replaceAll("'", "").split(" ").slice(1));
+}
+
+/** puts the chat app, as it was last built, in a test's repo and turns it on */
+export async function withApp(repo: Access): Promise<void> {
+  const app = "extensions/apps/agent-chat";
+  await Deno.mkdir(join(repo.dir, app), { recursive: true });
+  await Deno.copyFile(
+    join(HERE, app, "app.yaml"),
+    join(repo.dir, app, "app.yaml"),
+  );
+  await copy(join(HERE, app, "dist"), join(repo.dir, app, "dist"));
+  await repo.must("app", "approve", "@swamp/agent-chat", "--yes");
+}
+
 /** without the tests, which hold a made-up key of their own */
 async function copy(from: string, to: string): Promise<void> {
   await Deno.mkdir(to, { recursive: true });
@@ -284,6 +306,55 @@ export interface Serve {
   as(who: string): Access;
 }
 
+/** the run an agent is doing now, as an admin sees it */
+export async function runOf(
+  { url }: Serve,
+  admin: string,
+  agent: string,
+): Promise<string> {
+  const response = await fetch(`${url}/api/v1/health/stream`, {
+    headers: { authorization: `Bearer ${admin}` },
+  });
+  let text = "";
+  for await (
+    const part of response.body!.pipeThrough(new TextDecoderStream())
+  ) {
+    text += part;
+    if (text.includes("\n\n")) break;
+  }
+  const { activeRuns } = JSON.parse(text.match(/^data: ?(.*)$/m)?.[1] ?? "{}");
+  const run = activeRuns?.find((run: { resourceName: string }) =>
+    run.resourceName === agent
+  );
+  if (run === undefined) throw new Error(`No run of ${agent}: ${text}`);
+  return run.runId;
+}
+
+/** all that somebody is sent who follows this run: what it did so far, or a refusal */
+export async function follow(
+  { url }: Serve,
+  token: string,
+  runId: string,
+): Promise<string> {
+  const socket = new WebSocket(url.replace("http", "ws"), [`bearer.${token}`]);
+  const sent: string[] = [];
+  socket.onopen = () =>
+    socket.send(JSON.stringify({
+      type: "run.attach",
+      id: "follow",
+      payload: { runId },
+    }));
+  socket.onmessage = ({ data }) => sent.push(data);
+  try {
+    await until("an answer to following", () => sent.length > 0);
+    // what the run did so far is sent at once
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return sent.join("\n");
+  } finally {
+    socket.close();
+  }
+}
+
 /** tokens for these people, made before any serve starts */
 export async function tokensFor(
   repo: Access,
@@ -313,7 +384,8 @@ export async function withServe(
   { dir }: Access,
   tokens: ReadonlyMap<string, string>,
   test: (serve: Serve) => Promise<void>,
-  claimed?: string,
+  { claimed, dashboard = false }: { claimed?: string; dashboard?: boolean } =
+    {},
 ): Promise<void> {
   const port = freePort();
   const origin = `http://127.0.0.1:${port}`;
@@ -323,6 +395,7 @@ export async function withServe(
       ...["swamp", "serve", "--host", "127.0.0.1", "--port", String(port)],
       ...["--auth-mode", "token", "--admins", "user:boss"],
       ...["--address", claimed ?? origin, "--advertise-address", origin],
+      ...(dashboard ? ["--dashboard"] : []),
     ],
     cwd: dir,
     env: environment(),

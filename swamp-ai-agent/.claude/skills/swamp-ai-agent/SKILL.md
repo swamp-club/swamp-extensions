@@ -5,15 +5,16 @@ description: >
   answer questions about a swamp repo with read-only tools. Use when the user
   names the extension, or asks to "create a swamp agent", "make an agent that
   answers questions about my repo", "give the agent a tool", "ask the helper
-  agent", "let the support team ask the agent", or "why did the agent refuse".
+  agent", "let the support team ask the agent", "turn on the agent chat app", or "why did the agent refuse".
   Not for running Claude Code or Codex on a task (@swamp/agent-runner), stagecraft
   or factory work, or agents outside swamp.
 ---
 
 # swamp-ai-agent
 
-An agent is a behavior of type `@swamp/swamp-ai-agent`. Its one method, `ask`,
-answers a question with read-only tools, as the person asking.
+An agent is a behavior of type `@swamp/swamp-ai-agent`. Its method `ask` answers
+a question with read-only tools, as the person asking. `conversations` and
+`conversation` give people their own earlier ones back.
 
 **Tell the user before you set one up:** questions and answers are not private.
 They are logged and saved like any other run. Grant read on an agent's runs and
@@ -57,6 +58,10 @@ swamp behavior run helper ask --input question="Which hosts are low on disk?"
 ```
 
 Pass `--input after=<answer id>` to follow up the user's own earlier answer.
+Find an earlier one with `swamp behavior run helper conversations --json`, then
+`conversation --input id=<answer id>`. Both return only the user's own. Never
+query the agent's data for them instead: that finds everyone's.
+
 Treat an answer as a model's reading of the data, and check it before acting on
 it.
 
@@ -65,7 +70,15 @@ it.
 Only an admin can create or change an agent. An asker needs `run` on the agent,
 `read` and `run` on the behavior of each tool, `read` on the data, and `read` on
 some vault, which limits them to the vaults they are granted. Never grant them
-the vault that holds the agent's key, or `read` on the agent.
+the vault that holds the agent's key, or `read` on the agent's data, such as
+`data:helper` or `data:*`: that shows them everyone's answers.
+
+## The chat app
+
+`@swamp/agent-chat` runs in the dashboard of `swamp serve --dashboard`, not in
+the local one. Never turn it on for the user. Show them
+`swamp app approve @swamp/agent-chat`, which an admin runs. Each person also
+needs `read` on `access:swamp/apps/@swamp/agent-chat` and `read` on the agent.
 
 ## When it refuses
 
@@ -78,5 +91,6 @@ the vault that holds the agent's key, or `read` on the agent.
 | `tools can't be found, or can't be used` | Check the behavior's name, then the asker's `read` and `run` on it           |
 | `reached its limit`                      | Ask something narrower, or have an admin raise that limit                    |
 | `There is no answer with that id`        | It expired, or isn't the asker's. Ask without `after`                        |
+| `You have no conversation with that id`  | It expired, or isn't the asker's. List them with `conversations`             |
 | `vault_access_not_set_up`                | An admin grants the asker `read` on a vault they need, never the agent's own |
 | `definition_not_approved`                | An admin saves the definition again through serve                            |

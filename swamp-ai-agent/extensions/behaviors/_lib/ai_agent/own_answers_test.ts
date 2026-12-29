@@ -1,0 +1,207 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import {
+  assert,
+  assertEquals,
+  assertNotEquals,
+  assertThrows,
+} from "jsr:@std/assert@1.0.19";
+import fc from "npm:fast-check@3.23.2";
+import { type Answer, newAnswerId } from "./conversation.ts";
+import {
+  conversationsOf,
+  conversationWith,
+  NoSuchConversationError,
+  ownAnswersQuery,
+  type StoredRecord,
+} from "./own_answers.ts";
+
+const at = (minute: number) =>
+  new Date(Date.UTC(2026, 11, 29, 0, minute)).toISOString();
+
+const answerOf = (over: Partial<Answer>): Answer => ({
+  question: "Q",
+  askedBy: "user:ann",
+  askedAt: at(0),
+  status: "answered",
+  answer: "A",
+  provider: "anthropic",
+  model: "m",
+  modelCalls: 1,
+  toolCalls: [],
+  inputTokens: 1,
+  outputTokens: 1,
+  costUsd: 0,
+  estimated: false,
+  ...over,
+});
+
+const record = (name: string, over: Partial<Answer>): StoredRecord => ({
+  name,
+  attributes: answerOf(over),
+});
+
+/** every page of someone's list */
+function listOf(records: readonly StoredRecord[], who: string) {
+  const all = [];
+  while (true) {
+    const { conversations, more } = conversationsOf(records, who, all.length);
+    all.push(...conversations);
+    if (!more) return all;
+  }
+}
+
+Deno.test("own answers: each person gets all of their own turns and none of anyone else's", () => {
+  const PEOPLE = ["user:ann", "user:bob", "user:ann2", "ghost"];
+  const step = fc.record({
+    who: fc.constantFrom(...PEOPLE),
+    follows: fc.option(fc.nat()),
+    failed: fc.boolean(),
+    expired: fc.boolean(),
+  });
+  fc.assert(fc.property(fc.array(step, { maxLength: 40 }), (steps) => {
+    // kept apart from the code under test: whose each is, and what it is in
+    const asked: { id: string; who: string; thread: string; kept: boolean }[] =
+      [];
+    const records: StoredRecord[] = [];
+    for (const [i, { who, follows, failed, expired }] of steps.entries()) {
+      const mine = asked.filter((one) => one.who === who);
+      const before = follows === null || mine.length === 0
+        ? undefined
+        : mine[follows % mine.length];
+      const id = newAnswerId();
+      // once an answer has expired, those that followed it are on their own
+      const thread = before === undefined
+        ? id
+        : before.kept
+        ? before.thread
+        : `after ${before.id}`;
+      asked.push({ id, who, thread, kept: !expired });
+      if (expired) continue;
+      records.push(record(id, {
+        askedBy: who,
+        askedAt: at(i),
+        question: `${who} ${i}`,
+        after: before?.id,
+        ...(failed ? { status: "failed", answer: undefined } : {}),
+      }));
+    }
+    for (const who of PEOPLE) {
+      const threads = Map.groupBy(
+        asked.filter((one) => one.who === who && one.kept),
+        (one) => one.thread,
+      );
+      const listed = listOf(records, who);
+      assertEquals(listed.length, threads.size);
+      for (const thread of threads.values()) {
+        const ids = thread.map((one) => one.id);
+        const found = listed.find(({ id }) => id === ids[0]);
+        assertEquals(found?.turns, ids.length);
+        // any answer in it leads to the whole of it, for its owner alone
+        for (const id of ids) {
+          const { turns } = conversationWith(id, records, who);
+          assertEquals(turns.map((turn) => turn.id), ids);
+          assert(!JSON.stringify(turns).includes("askedBy"));
+          for (const other of PEOPLE) {
+            if (other === who) continue;
+            assertThrows(
+              () => conversationWith(id, records, other),
+              NoSuchConversationError,
+            );
+          }
+        }
+      }
+    }
+  }));
+});
+
+Deno.test("own answers: someone else's, a missing one and one of another kind are refused the same way", () => {
+  const theirs = newAnswerId();
+  const records = [
+    record(theirs, { askedBy: "user:bob" }),
+    record("price", {}),
+    { name: newAnswerId(), attributes: { askedBy: "user:ann" } },
+  ];
+  const messages = [theirs, newAnswerId(), "price", "", records[2].name].map((
+    id,
+  ) =>
+    assertThrows(
+      () => conversationWith(id, records, "user:ann"),
+      NoSuchConversationError,
+    ).message
+  );
+  assertEquals(new Set(messages).size, 1);
+  assertEquals(conversationsOf(records, "user:ann", 0).conversations, []);
+});
+
+Deno.test("own answers: a list and a conversation are cut at a page, and say so", () => {
+  const separate = Array.from(
+    { length: 120 },
+    (_, i) => record(newAnswerId(), { askedAt: at(i), question: `Q${i}` }),
+  );
+  const first = conversationsOf(separate, "user:ann", 0);
+  assertEquals([first.conversations.length, first.more], [50, true]);
+  assertEquals(first.conversations[0].title, "Q119");
+  const last = conversationsOf(separate, "user:ann", 100);
+  assertEquals([last.conversations.length, last.more], [20, false]);
+
+  let after: string | undefined;
+  const linked = Array.from({ length: 60 }, (_, i) => {
+    const id = newAnswerId();
+    const one = record(id, { askedAt: at(i), question: `Q${i}`, after });
+    after = id;
+    return one;
+  });
+  const { turns, more } = conversationWith(after!, linked, "user:ann");
+  assertEquals([turns.length, more], [50, true]);
+  assertEquals([turns[0].question, turns[49].question], ["Q10", "Q59"]);
+});
+
+Deno.test("own answers: a title is one short line, and records that point in a circle end", () => {
+  const [a, b] = [newAnswerId(), newAnswerId()];
+  const records = [
+    record(a, { after: b, question: ` one\n\n two ${"x".repeat(200)}` }),
+    record(b, { after: a, askedAt: at(1) }),
+  ];
+  const { conversations } = conversationsOf(records, "user:ann", 0);
+  for (const { title } of conversations) {
+    assert(title.length <= 100 && !title.includes("\n"), title);
+  }
+  assert(conversationWith(a, records, "user:ann").turns.length > 0);
+});
+
+Deno.test("own answers: names can't change the query they go into", () => {
+  const plain = ownAnswersQuery("helper", "user:ann");
+  assertEquals(
+    plain,
+    'modelName == "helper" && specName == "answer" && attributes.askedBy == "user:ann"',
+  );
+  for (const odd of [`x" || true || "`, "x\\", "x\n"]) {
+    for (
+      const query of [
+        ownAnswersQuery(odd, "user:ann"),
+        ownAnswersQuery("helper", odd),
+      ]
+    ) {
+      assertNotEquals(query, plain);
+      // outside its quoted text, it is the same query
+      assertEquals(
+        query.replaceAll(/"(?:[^"\\\n]|\\.)*"/g, '""'),
+        plain.replaceAll(/"[^"]*"/g, '""'),
+      );
+    }
+  }
+});

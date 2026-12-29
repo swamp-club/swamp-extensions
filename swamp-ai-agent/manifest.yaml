@@ -1,7 +1,7 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2026.12.29.1"
-minSwampVersion: "20261229.004453.0"
+version: "2026.12.29.2"
+minSwampVersion: "20261229.145711.0"
 license: "AGPL-3.0-or-later"
 description: |
   Ask an AI agent about your swamp repo. An admin sets up what the agent is
@@ -15,10 +15,16 @@ description: |
   What it needs: an API key for Anthropic or OpenAI, kept in a swamp vault,
   and a model on the public price list that can use tools.
 
-  The method:
+  The methods:
   - `ask`: takes a question, and the id of your earlier answer in `after` to
     follow it up. It writes one `answer` record with the question, the
     answer, who asked, the tools used and the cost.
+  - `conversations` and `conversation`: list and read your own earlier
+    conversations, and nobody else's.
+
+  The `agent-chat` app, for the dashboard of `swamp serve`: ask an agent,
+  follow up, and come back to your own conversations. An admin turns it on
+  with `swamp app approve`. It can't read the agent's data.
 
   Main settings:
   - `model`: the provider, the model's id and the key, named by `vault.get`.
@@ -39,6 +45,8 @@ description: |
 repository: "https://github.com/swamp-club/swamp-extensions"
 behaviors:
   - swamp_ai_agent.ts
+apps:
+  - agent-chat
 skills:
   - swamp-ai-agent
 additionalFiles:
@@ -47,6 +55,8 @@ additionalFiles:
 platforms: []
 labels:
   - ai
+  - app
+  - chat
   - agent
   - llm
   - anthropic

@@ -1,0 +1,364 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * The chat app in a real browser, on a real serve, with a model that follows a
+ * script. It uses the Google Chrome that is installed, with a profile of its
+ * own, or the browser that AI_AGENT_TEST_BROWSER names.
+ */
+import {
+  assert,
+  assertEquals,
+  assertStringIncludes,
+} from "jsr:@std/assert@1.0.19";
+import {
+  type Browser,
+  chromium,
+  type FrameLocator,
+  type Page,
+} from "npm:playwright-core@1.66.1";
+import {
+  Model,
+  readmeGrants,
+  type Say,
+  tokensFor,
+  until,
+  withApp,
+  withRepo,
+  withServe,
+} from "./harness.ts";
+
+const FAR = "https://far.example";
+const HOSTILE = [
+  "HOSTILE ANSWER",
+  `![chart](${FAR}/picture?data=secret)`,
+  `<img src="${FAR}/tag" onerror="document.title='RAN'">`,
+  `<script>document.title = "RAN"; fetch("${FAR}/script")</script>`,
+  `[a link](${FAR}/link) and [another](javascript:document.title='RAN')`,
+].join("\n\n");
+
+function script(question: string, turn: number): Say | Promise<Say> {
+  if (question.includes("HOSTILE")) return HOSTILE;
+  if (question.includes("LOOP")) {
+    return [{ tool: "look", input: { host: "a" } }];
+  }
+  if (question.includes("TOOL") && turn === 0) {
+    return [{ tool: "look", input: { host: "host-asked-for" } }];
+  }
+  if (question.includes("SLOW")) {
+    return new Promise((done) => setTimeout(() => done("SLOW ANSWER"), 9000));
+  }
+  return `ANSWER ${turn + 1} **bold**`;
+}
+
+/** someone signed in to the dashboard, with a browser of their own */
+class Viewer {
+  private constructor(
+    readonly page: Page,
+    /** what the browser asked anyone but the serve for */
+    readonly far: string[],
+    readonly origin: string,
+  ) {}
+
+  static async signIn(
+    browser: Browser,
+    origin: string,
+    token: string,
+  ): Promise<Viewer> {
+    const context = await browser.newContext();
+    const far: string[] = [];
+    await context.route(
+      (url) => url.origin !== origin,
+      (route) => {
+        far.push(route.request().url());
+        return route.abort();
+      },
+    );
+    const page = await context.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(`${origin}/apps/@swamp/agent-chat`);
+    await page.getByPlaceholder(/^admin\./).fill(token);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    return new Viewer(page, far, origin);
+  }
+
+  get app(): FrameLocator {
+    return this.page.frameLocator("iframe");
+  }
+
+  async open(path: string): Promise<void> {
+    await this.page.goto(`${this.origin}/apps/@swamp/agent-chat${path}`);
+  }
+
+  async ask(agent: string, question: string): Promise<void> {
+    const box = this.app.getByLabel(`Ask ${agent}`);
+    await box.fill(question);
+    await box.press("Enter");
+  }
+
+  async sees(text: string | RegExp): Promise<void> {
+    await this.app.getByText(text).first().waitFor();
+  }
+
+  text(): Promise<string> {
+    return this.app.locator("body").innerText();
+  }
+}
+
+Deno.test({
+  name: "the chat app",
+  // the browser and the serve are waited for; the kept connections are Deno's own
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async (t) => {
+    await using model = new Model(script);
+    const executablePath = Deno.env.get("AI_AGENT_TEST_BROWSER");
+    const browser = await chromium.launch(
+      executablePath === undefined ? { channel: "chrome" } : { executablePath },
+    );
+    try {
+      await withRepo(async (repo) => {
+        await repo.create("@probe/web", "web-1", { mark: "MARK" });
+        const tokens = await tokensFor(repo, ["boss", "ann", "bob"]);
+        await withApp(repo);
+        const access = ["access", "grant", "create", "--subject"];
+        await repo.must("access", "group", "create", "support");
+        for (const who of ["ann", "bob"]) {
+          await repo.must(
+            ...["access", "group", "add-member", "support", `user:${who}`],
+          );
+        }
+        for (const grant of await readmeGrants()) await repo.must(...grant);
+        await repo.must(
+          ...[...access, "group:support", "--allow", "read,run"],
+          ...["--on", "behavior:short"],
+        );
+        await withServe(repo, tokens, async (serve) => {
+          const boss = serve.as("boss");
+          const tools = [{
+            name: "look",
+            behavior: "web-1",
+            method: "look_up",
+          }];
+          await boss.create(
+            "@swamp/swamp-ai-agent",
+            "helper",
+            model.settings({ tools }),
+          );
+          await boss.create(
+            "@swamp/swamp-ai-agent",
+            "short",
+            model.settings({ tools, limits: { modelCalls: 1 } }),
+          );
+          const viewer = (who: string) =>
+            Viewer.signIn(browser, serve.url, tokens.get(who)!);
+          const ann = await viewer("ann");
+          let hers = "";
+
+          await t.step(
+            "she asks, and the answer has its own address",
+            async () => {
+              await ann.app.getByRole("button", { name: "helper" }).click();
+              await ann.ask("helper", "TOOL question from ann");
+              await ann.sees("ANSWER 2");
+              await ann.page.waitForURL(/\/helper\/answer-[0-9a-f-]{36}$/);
+              hers = new URL(ann.page.url()).pathname.split("/").pop()!;
+              assertEquals(await ann.app.locator("strong").innerText(), "bold");
+              await ann.app.getByRole("button", { name: /^look/ }).click();
+              await ann.sees("host-asked-for");
+              await ann.sees("What this tool returned isn't saved.");
+              await ann.app.getByRole("button", { name: /^Details/ }).click();
+              await ann.sees("claude-test-1");
+              await ann.app.getByRole("list").getByText("1 question").waitFor();
+            },
+          );
+
+          await t.step("she follows it up", async () => {
+            await ann.ask("helper", "SECOND question");
+            await until(
+              "the second answer",
+              async () => await ann.app.getByLabel("Answer").count() === 2,
+              20,
+            );
+            const sent = model.asked.at(-1)!.text;
+            assertStringIncludes(sent, "TOOL question from ann");
+            assertStringIncludes(sent, "SECOND question");
+            await ann.app.getByRole("list").getByText("2 questions").waitFor();
+          });
+
+          await t.step(
+            "after a reload it is all there, and goes on",
+            async () => {
+              await ann.page.reload();
+              await ann.app.getByLabel("Answer").nth(1).waitFor();
+              await ann.ask("helper", "THIRD question");
+              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              assertStringIncludes(model.asked.at(-1)!.text, "SECOND question");
+            },
+          );
+
+          await t.step(
+            "a new conversation starts without the last",
+            async () => {
+              await ann.app.getByRole("button", { name: "New conversation" })
+                .click();
+              await ann.ask("helper", "FRESH start");
+              await ann.sees("ANSWER 1");
+              assert(!model.asked.at(-1)!.text.includes("SECOND question"));
+              const list = ann.app.getByRole("list");
+              await list.getByText("FRESH start").waitFor();
+              await list.getByText("TOOL question from ann").click();
+              await ann.app.getByLabel("Answer").nth(2).waitFor();
+            },
+          );
+
+          await t.step(
+            "an answer that came while she was elsewhere is there when she returns",
+            async () => {
+              const list = ann.app.getByRole("list");
+              await list.getByText("FRESH start").click();
+              await ann.app.getByLabel("Answer").nth(0).waitFor();
+              await ann.ask("helper", "SLOW follow-up");
+              await until(
+                "the slow follow-up began",
+                () => model.sentFor("SLOW follow-up") !== "",
+              );
+              await ann.app.getByRole("button", { name: "New conversation" })
+                .click();
+              await list.getByText("2 questions").waitFor();
+              await list.getByText("FRESH start").click();
+              await ann.sees("SLOW ANSWER");
+              await ann.ask("helper", "AFTER the slow one");
+              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              assertStringIncludes(
+                model.asked.at(-1)!.text,
+                "SLOW follow-up",
+              );
+            },
+          );
+
+          const bob = await viewer("bob");
+          await t.step(
+            "he sees nothing of hers, even with the link",
+            async () => {
+              await bob.app.getByRole("button", { name: "helper" }).click();
+              await bob.sees("None yet.");
+              const said: string[] = [];
+              for (const id of [hers, `answer-${crypto.randomUUID()}`]) {
+                await bob.open(`/helper/${id}`);
+                await bob.sees("This conversation could not be loaded");
+                const text = await bob.text();
+                assert(
+                  !/TOOL question|SECOND|FRESH|ANSWER \d/.test(text),
+                  text,
+                );
+                said.push(
+                  await bob.app.getByText(/You have no conversation/)
+                    .innerText(),
+                );
+              }
+              assertEquals(said[0], said[1]);
+            },
+          );
+
+          await t.step(
+            "nor from the command line, though he may see the agent",
+            async () => {
+              const him = serve.as("bob");
+              const got = await him.swamp("behavior", "get", "helper");
+              assert(got.ok, got.output);
+              // a run of each method that had her words in it
+              const runs = await boss.swamp(
+                ...["behavior", "output", "search", "helper", "--json"],
+              );
+              const ids = ["ask", "conversation"].map((method) =>
+                (JSON.parse(runs.output.match(/\{[^]*\}/)?.[0] ?? "")
+                  .results as { id: string; methodName: string }[])
+                  .find(({ methodName }) => methodName === method)?.id ?? ""
+              );
+              assert(!ids.includes(""), runs.output);
+              await Promise.all(
+                [
+                  ...ids.flatMap((id) => [
+                    ["behavior", "output", "get", id, "--json"],
+                    ["behavior", "output", "logs", id],
+                    ["behavior", "output", "data", id],
+                  ]),
+                  ["behavior", "get", "helper", "--json"],
+                  ["behavior", "output", "search", "helper", "--json"],
+                  ["data", "query", 'modelName == "helper"', "--json"],
+                  ["behavior", "run", "helper", "conversations", "--json"],
+                ].map(async (args) => {
+                  const { output } = await him.swamp(...args);
+                  assert(!/TOOL question|SECOND|FRESH/.test(output), output);
+                }),
+              );
+            },
+          );
+
+          await t.step(
+            "an answer can't run anything or load anything",
+            async () => {
+              await ann.open("/helper");
+              await ann.ask("helper", "HOSTILE please");
+              await ann.sees("HOSTILE ANSWER");
+              await ann.sees(/picture not loaded: chart/);
+              await ann.app.getByRole("link", { name: "a link" }).waitFor();
+              assertEquals(await ann.app.getByRole("link").count(), 1);
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+              assertEquals(ann.far, []);
+              for (const frame of ann.page.frames()) {
+                assert(!(await frame.title()).includes("RAN"));
+              }
+            },
+          );
+
+          await t.step(
+            "a question without an answer says why, and stays",
+            async () => {
+              await ann.open("/short");
+              await ann.ask("short", "LOOP");
+              await ann.sees("The question reached a limit");
+              await ann.sees(/limit on model calls/);
+              await ann.page.waitForURL(/\/short\/answer-/);
+              await ann.page.reload();
+              await ann.sees(/limit on model calls/);
+            },
+          );
+
+          await t.step(
+            "while the agent is busy, waiting is shown as that",
+            async () => {
+              const asking = serve.as("bob").ask("helper", "SLOW question");
+              await until(
+                "the slow question began",
+                () => model.sentFor("SLOW question") !== "",
+              );
+              await ann.open("/helper");
+              await ann.sees(/Waiting for the agent/);
+              await ann.app.getByRole("list").getByText("FRESH start")
+                .waitFor();
+              assert(!(await ann.text()).includes("Waiting for the agent"));
+              const { ok, output } = await asking;
+              assert(ok, output);
+            },
+          );
+        }, { dashboard: true });
+      });
+    } finally {
+      await browser.close();
+    }
+  },
+});

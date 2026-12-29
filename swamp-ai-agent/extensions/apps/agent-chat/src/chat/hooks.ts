@@ -1,0 +1,217 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { useMethodRun, useRequest } from "@swamp-club/app-sdk/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Agent,
+  agentsFrom,
+  type AgentSummary,
+  type Conversation,
+  conversationsIn,
+  summaryOf,
+  type Turn,
+  turnsIn,
+} from "./model.ts";
+
+export const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+export function useAgents(): {
+  agents: Agent[];
+  loading: boolean;
+  error?: string;
+} {
+  const { data, loading, error } = useRequest("model.search", {});
+  const agents = useMemo(() => agentsFrom(data?.data.results ?? []), [data]);
+  return { agents, loading, error: error ?? undefined };
+}
+
+export function useAgentSummary(
+  agent: string | undefined,
+): AgentSummary | undefined {
+  const { data } = useRequest(
+    "model.get",
+    { modelIdOrName: agent ?? "" },
+    { enabled: agent !== undefined },
+  );
+  // the last reply stays while the next one loads
+  return useMemo(
+    () =>
+      data && data.data.name === agent
+        ? summaryOf(data.data.globalArguments)
+        : undefined,
+    [data, agent],
+  );
+}
+
+interface Loaded<T> {
+  /** What was asked for; a reply for anything else is never shown. */
+  key: string;
+  value?: T;
+  error?: string;
+}
+
+/**
+ * Loads by running a method. swamp runs one method of an agent at a time, so
+ * this can wait for as long as the agent takes to answer somebody.
+ */
+function useLoaded<T>(key: string | undefined, load: () => Promise<T>) {
+  const [state, setState] = useState<Loaded<T>>();
+  const latest = useRef({ key, load, turn: 0 });
+  latest.current.key = key;
+  latest.current.load = load;
+  const held = useRef<string>(undefined);
+
+  const reload = useCallback(async () => {
+    const { key, load } = latest.current;
+    if (key === undefined) return;
+    const turn = ++latest.current.turn;
+    held.current = key;
+    const next = await load().then(
+      (value): Loaded<T> => ({ key, value }),
+      (error): Loaded<T> => ({ key, error: messageOf(error) }),
+    );
+    if (turn === latest.current.turn) setState(next);
+  }, []);
+  /** Shows a value that is already known, in place of loading it. */
+  const put = useCallback((key: string, value: T) => {
+    latest.current.turn++;
+    held.current = key;
+    setState({ key, value });
+  }, []);
+
+  useEffect(() => {
+    if (key === undefined) {
+      // it can change while nobody looks at it, so coming back loads it again
+      latest.current.turn++;
+      held.current = undefined;
+      setState(undefined);
+    } else if (held.current !== key) void reload();
+  }, [key, reload]);
+
+  const current = state?.key === key ? state : undefined;
+  return {
+    value: current?.value,
+    error: current?.error,
+    loading: key !== undefined && current === undefined,
+    reload,
+    put,
+  };
+}
+
+/** True once something has taken long enough to need explaining. */
+export function useSlow(loading: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), 2000);
+    return () => clearTimeout(timer);
+  }, [loading]);
+  return slow;
+}
+
+/** The viewer's own conversations with an agent, the last used first. */
+export function useConversations(agent: string | undefined, enabled: boolean) {
+  const { run } = useMethodRun();
+  const page = useCallback(
+    async (skip: number) =>
+      conversationsIn(
+        await run({
+          modelIdOrName: agent ?? "",
+          methodName: "conversations",
+          inputs: { skip },
+        }),
+      ),
+    [run, agent],
+  );
+  const { value, put, ...rest } = useLoaded(
+    enabled ? agent : undefined,
+    () => page(0),
+  );
+  const conversations: Conversation[] = value?.conversations ?? [];
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMore = async () => {
+    if (agent === undefined) return;
+    setLoadingMore(true);
+    try {
+      const next = await page(conversations.length);
+      const known = new Set(conversations.map(({ id }) => id));
+      put(agent, {
+        conversations: [
+          ...conversations,
+          ...next.conversations.filter(({ id }) => !known.has(id)),
+        ],
+        more: next.more,
+      });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+  return {
+    ...rest,
+    conversations,
+    more: value?.more ?? false,
+    loadMore,
+    loadingMore,
+  };
+}
+
+/** The turns of one of the viewer's own conversations. */
+export function useTurns(
+  agent: string | undefined,
+  conversation: string | undefined,
+  enabled: boolean,
+) {
+  const { run } = useMethodRun();
+  const read = useCallback(
+    async (agent: string, id: string) =>
+      turnsIn(
+        await run({
+          modelIdOrName: agent,
+          methodName: "conversation",
+          inputs: { id },
+        }),
+      ),
+    [run],
+  );
+  const keyOf = (agent: string, id: string) => `${agent}/${id}`;
+  const { value, put, ...rest } = useLoaded(
+    enabled && agent !== undefined && conversation !== undefined
+      ? keyOf(agent, conversation)
+      : undefined,
+    () => read(agent!, conversation!),
+  );
+  const turns: Turn[] = value?.turns ?? [];
+  const current = useRef(value);
+  current.current = value;
+  return {
+    ...rest,
+    turns,
+    more: value?.more ?? false,
+    /** Starts a conversation with its first turn. */
+    begin: (agent: string, turn: Turn) =>
+      put(keyOf(agent, turn.id), { turns: [turn], more: false }),
+    /** Adds a turn to the one that is open. */
+    add: (agent: string, id: string, turn: Turn) => {
+      const now = current.current;
+      // one that was loaded since holds it already
+      if (!now || now.turns.some((one) => one.id === turn.id)) return;
+      put(keyOf(agent, id), { ...now, turns: [...now.turns, turn] });
+    },
+    read,
+  };
+}

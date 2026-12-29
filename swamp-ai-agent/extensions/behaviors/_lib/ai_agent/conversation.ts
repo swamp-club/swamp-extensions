@@ -17,7 +17,7 @@ import { z } from "npm:zod@4.6.7";
 
 const MAX_TURNS = 20;
 const MAX_CHARS = 48_000;
-const ANSWER_ID =
+export const ANSWER_ID =
   /^answer-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const count = z.number().int().nonnegative();

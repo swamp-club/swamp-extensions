@@ -30,6 +30,14 @@ import {
 } from "./_lib/ai_agent/conversation.ts";
 import { answerCheck, problemsOf } from "./_lib/ai_agent/json_schema.ts";
 import { termsOf } from "./_lib/ai_agent/kept_price.ts";
+import {
+  ConversationSchema,
+  conversationsOf,
+  ConversationsSchema,
+  conversationWith,
+  ownAnswersQuery,
+  type StoredRecord,
+} from "./_lib/ai_agent/own_answers.ts";
 import { fetchPriceCatalog } from "./_lib/ai_agent/price_catalog.ts";
 import {
   type PricedModel,
@@ -60,6 +68,29 @@ const AskSchema = z.object({
     "Values for the question, when the agent has an input schema",
   ),
 });
+
+const ConversationsArgsSchema = z.object({
+  skip: z.number().int().nonnegative().default(0).describe(
+    "How many of the latest to pass over",
+  ),
+});
+
+const ConversationArgsSchema = z.object({
+  id: z.string().max(100).describe("The id of any of your answers in it"),
+});
+
+/** the parts of swamp's method context that reading one's own answers uses */
+export interface OwnContext {
+  readonly definition: { readonly name: string };
+  /** who started the run, as swamp knows them */
+  readonly initiatedBy?: string;
+  queryData(predicate: string): Promise<readonly unknown[]>;
+  writeResource(
+    spec: string,
+    name: string,
+    data: Record<string, unknown>,
+  ): Promise<unknown>;
+}
 
 /** the parts of swamp's method context that `ask` uses */
 export interface AskContext {
@@ -260,6 +291,7 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
             cost: usd(costMicros),
             estimated: estimated ? ", the most it could have been" : "",
           }),
+        onToolCall: (tool) => logger.info("Tool: {tool}", { tool }),
       });
     } finally {
       me.close();
@@ -306,12 +338,56 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
   return { dataHandles: [handle] };
 }
 
+/** what the person asking has asked this agent, whoever may read its data */
+async function own(
+  { definition, initiatedBy, queryData }: OwnContext,
+): Promise<{ records: readonly StoredRecord[]; askedBy: string }> {
+  if (initiatedBy === undefined) {
+    throw new Error("swamp did not say who is asking");
+  }
+  const found = await queryData(ownAnswersQuery(definition.name, initiatedBy));
+  return { records: found as readonly StoredRecord[], askedBy: initiatedBy };
+}
+
+async function conversations(
+  { skip }: z.infer<typeof ConversationsArgsSchema>,
+  context: OwnContext,
+) {
+  const { records, askedBy } = await own(context);
+  const found = conversationsOf(records, askedBy, skip);
+  const handle = await context.writeResource(
+    "conversations",
+    "conversations",
+    found,
+  );
+  return { dataHandles: [handle] };
+}
+
+async function conversation(
+  { id }: z.infer<typeof ConversationArgsSchema>,
+  context: OwnContext,
+) {
+  const { records, askedBy } = await own(context);
+  const found = conversationWith(id, records, askedBy);
+  const handle = await context.writeResource(
+    "conversation",
+    "conversation",
+    found,
+  );
+  return { dataHandles: [handle] };
+}
+
 const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
 
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.29.1",
+  version: "2026.12.29.2",
+  upgrades: [{
+    toVersion: "2026.12.29.2",
+    description: "New methods; the settings are the same",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   definedBy: "admin" as const,
   globalArguments: SettingsSchema,
   resources: {
@@ -328,6 +404,20 @@ export const behavior = {
       lifetime: "infinite" as const,
       garbageCollection: 2,
     },
+    // these two go to whoever ran the method and are never kept: a copy would
+    // be readable by others, and outlast the answers in it
+    conversations: {
+      description: "Your conversations with this agent. It is not kept.",
+      schema: ConversationsSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 1,
+    },
+    conversation: {
+      description: "One of your conversations. It is not kept.",
+      schema: ConversationSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 1,
+    },
   },
   methods: {
     ask: {
@@ -336,6 +426,19 @@ export const behavior = {
       kind: "read" as const,
       arguments: AskSchema,
       execute: ask,
+    },
+    conversations: {
+      description:
+        "List your own conversations with this agent, the last used first.",
+      kind: "list" as const,
+      arguments: ConversationsArgsSchema,
+      execute: conversations,
+    },
+    conversation: {
+      description: "Read one of your own conversations with this agent.",
+      kind: "read" as const,
+      arguments: ConversationArgsSchema,
+      execute: conversation,
     },
   },
 };

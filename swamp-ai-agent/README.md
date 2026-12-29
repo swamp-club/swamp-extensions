@@ -41,8 +41,17 @@ swamp behavior run helper ask \
   --input after=answer-<id>
 ```
 
-You can follow up only your own answers. An earlier turn that has expired, or
-that makes the conversation too long, is left out, and the answer says so.
+To find an earlier conversation, list yours, then read one by the id of any
+answer in it:
+
+```sh
+swamp behavior run helper conversations --json
+swamp behavior run helper conversation --input id=answer-<id> --json
+```
+
+Both show only your own, and keep no copy of what they show. You can follow up
+only your own answers. An earlier turn that has expired, or that makes the
+conversation too long, is left out, and the answer says so.
 
 ## Settings
 
@@ -154,9 +163,9 @@ swamp access grant create --subject group:support --allow read --on vault:suppor
 
 - A tool needs both `read` and `run` on its behavior. The agent leaves out a
   tool that you can't see, and the answer says how many it left out.
-- Nobody here gets `read` on `helper`, because its records hold everyone's
-  answers. A wide grant such as `read` on `data:*` includes them, so check the
-  grants you already have.
+- Nobody here gets `read` on `data:helper`, because those records hold
+  everyone's answers. A wide grant such as `read` on `data:*` includes them, so
+  check the grants you already have.
 - An empty result can mean that you may not see something. The agent is told to
   say so.
 
@@ -165,12 +174,49 @@ time. The next one waits up to 60 seconds, and then fails. That is why a
 question may take 45 seconds. If you raise `limits.seconds`, people wait longer.
 For more questions at once, create a second agent.
 
+## Chat app
+
+The extension comes with a chat app for the dashboard. In it you ask an agent,
+follow up, and come back to your own conversations. It runs under
+`swamp serve --dashboard`; the local dashboard can't run an agent.
+
+An admin turns it on, after reading what it asks for:
+
+```sh
+swamp app approve @swamp/agent-chat
+```
+
+The support group from above also needs the app, and to see the agent in it:
+
+```sh
+swamp access grant create --subject group:support --allow read --on access:swamp/apps/@swamp/agent-chat
+swamp access grant create --subject group:support --allow read --on behavior:helper
+```
+
+The second one shows them the agent's settings, including its instructions, and
+when it ran. It doesn't show them anyone's questions or answers.
+
+- **You see only your own conversations.** The app can't read the agent's data.
+  It gets conversations only from the two methods above, so a link to somebody
+  else's shows nothing. An admin can read everyone's, and can follow a question
+  while it runs.
+- **It waits while the agent is busy.** An agent does one thing at a time, so
+  your list also waits while it answers somebody else, and the app says so.
+- **There is no Stop button.** A question goes on until it ends or reaches a
+  limit. If you close the page, the answer is in your list when you come back.
+- **Pictures in answers aren't loaded**, because fetching one could send data
+  out. The app shows the address instead.
+- It shows each tool's name and arguments, but not what the tool returned, which
+  isn't saved.
+- It can't delete a conversation. Answers expire after `keepAnswersFor`.
+
 ## What is saved and sent
 
 **Saved** for each question: who asked, the question, the answer, the model,
 tokens, cost, and each tool's name, arguments and whether it worked. The run's
-log has the question, the answer and the cost of each model call. What a tool
-returned is not copied into the record, but the answer can repeat it.
+log has the question, the name of each tool as it is used, the answer and the
+cost of each model call. What a tool returned is not copied into the record, but
+the answer can repeat it.
 
 **Sent to the model's provider:** your question, the instructions, what the
 tools return, and earlier turns when you follow up. The key goes only there. It
@@ -182,7 +228,8 @@ about you in the request. A server that can't reach it can use a copy, set as
 
 Without serve, people are told apart by the name swamp gives them on that
 computer. People who aren't signed in share the name `ghost`, and anyone with
-the files can read them all.
+the files can read them all. The same goes for a serve with no sign-in: everyone
+there shares one set of conversations.
 
 ## Cost
 
@@ -214,6 +261,9 @@ for two more at half as much again, and then the agent stops.
   doesn't remove it. The agent can only read, and only what you may read.
 - An answer can be wrong. Check it before you act on it.
 - It doesn't run on a remote worker, or as a tool of another agent.
+- Under `swamp serve`, a workflow that pauses for an approval before it asks an
+  agent fails at the question once it resumes. Put the approval after the
+  question, or ask in a separate run ([#6574](https://swamp-club.com/lab/6574)).
 
 ## Development
 
@@ -221,9 +271,15 @@ for two more at half as much again, and then the agent stops.
 deno task check
 deno task lint
 deno task test
+deno task test:integration   # needs the swamp release named in manifest.yaml
+deno task app:build          # commit dist/, which is published as it is
+deno task app:check          # fails if the committed dist/ is out of date
+deno task app:test
+deno task test:browser       # the app in Google Chrome, on a real serve
 ```
 
-The tests use no paid model and no live service.
+The app needs bun, through mise. The tests use no paid model and no live
+service.
 
 ## License
 

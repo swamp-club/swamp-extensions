@@ -1,0 +1,51 @@
+@import "tailwindcss";
+@import "@swamp-club/app-sdk/theme.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* an answer's markdown, which has no classes of its own */
+.answer {
+  @apply min-w-0 text-sm leading-relaxed break-words;
+
+  > * + * {
+    @apply mt-3;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-semibold;
+  }
+  h1,
+  h2 {
+    @apply text-base;
+  }
+  ul {
+    @apply list-disc pl-5;
+  }
+  ol {
+    @apply list-decimal pl-5;
+  }
+  a {
+    @apply underline underline-offset-2;
+  }
+  code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-xs;
+  }
+  pre {
+    @apply overflow-x-auto rounded-md border bg-muted p-3;
+  }
+  pre code {
+    @apply bg-transparent p-0;
+  }
+  blockquote {
+    @apply border-l-2 pl-3 text-muted-foreground;
+  }
+  table {
+    @apply block max-w-full overflow-x-auto;
+  }
+  th,
+  td {
+    @apply border px-2 py-1 text-left;
+  }
+}

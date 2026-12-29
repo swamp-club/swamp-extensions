@@ -21,12 +21,16 @@ import {
   type Access,
   type Datastore,
   filesWith,
+  follow,
   HOST_ANSWER,
   idIn,
   KEY,
   Model,
+  readmeGrants,
   readmeWorkflow,
+  runOf,
   type Say,
+  type Serve,
   tokensFor,
   until,
   type Use,
@@ -97,16 +101,6 @@ function script(question: string, turn: number): Say | Promise<Say> {
   return "PLAIN ANSWER";
 }
 
-/** the README's own grants */
-async function readmeGrants(): Promise<string[][]> {
-  const readme = await Deno.readTextFile(
-    new URL("../README.md", import.meta.url),
-  );
-  const lines = readme.match(/^swamp access grant create .*$/gm) ?? [];
-  assertEquals(lines.length, 4);
-  return lines.map((line) => line.replaceAll("'", "").split(" ").slice(1));
-}
-
 Deno.test({
   name: `on a serve${datastore ? ` with ${datastore.type}` : ""}`,
   // each swamp call and serve is waited for; the kept connections are Deno's own
@@ -150,7 +144,11 @@ Deno.test({
           on,
         })),
         // bob may ask, and read nothing
-        { who: "bob", actions: ["run"], on: "behavior:helper" },
+        ...["behavior:helper", "behavior:queue"].map((on) => ({
+          who: "bob",
+          actions: ["run"],
+          on,
+        })),
         ...["left", "queue", "short", "short-lived"].flatMap((agent) =>
           ["ann", "cat"].map((who) => ({
             who,
@@ -312,6 +310,64 @@ Deno.test({
         });
 
         await t.step(
+          "each reads their own conversations back, and nobody else's",
+          async () => {
+            const kept = async () => {
+              const { ok, output } = await boss.swamp(
+                ...["data", "query", 'modelName == "helper"', "--json"],
+              );
+              assert(ok, output);
+              return Number(output.match(/"total": (\d+)/)?.[1]);
+            };
+            // what a run wrote is only in its JSON
+            const read = (who: Access, method: string, ...input: string[]) =>
+              who.swamp(
+                ...["behavior", "run", "helper", method, "--json"],
+                ...input.flatMap((one) => ["--input", one]),
+              );
+            const before = await kept();
+            assert(before > 0);
+
+            const hers = await read(ann, "conversations");
+            assert(hers.ok, hers.output);
+            assertStringIncludes(hers.output, "GREEDY for ann");
+            assert(!hers.output.includes("for bob"), hers.output);
+            // he may run the agent and read none of its data
+            const his = await read(bob, "conversations");
+            assert(his.ok, his.output);
+            assertStringIncludes(his.output, "GREEDY for bob");
+            assert(!his.output.includes("for ann"), his.output);
+
+            const whole = await read(ann, "conversation", `id=${anns}`);
+            assert(whole.ok, whole.output);
+            assertStringIncludes(whole.output, "GREEDY for ann");
+            assertStringIncludes(whole.output, "And ann?");
+            assertStringIncludes(whole.output, "ALL DONE");
+
+            const refusal = async (id: string) => {
+              const { ok, output } = await read(
+                bob,
+                "conversation",
+                `id=${id}`,
+              );
+              assert(!ok, `bob read a conversation: ${output}`);
+              assert(!output.includes("for ann"), output);
+              return output.match(/You have no conversation with that id[^\n]*/)
+                ?.[0];
+            };
+            const theirs = await refusal(anns);
+            assert(theirs !== undefined);
+            assertEquals(
+              theirs,
+              await refusal(`answer-${crypto.randomUUID()}`),
+            );
+
+            // reading leaves no copy behind for someone else to find
+            assertEquals(await kept(), before);
+          },
+        );
+
+        await t.step(
           "a question without an answer keeps its record",
           async () => {
             const reply = await ann.ask("short", "LOOP");
@@ -332,7 +388,7 @@ Deno.test({
           await Promise.all([
             left(t, ann, model),
             revoked(t, boss, cat, model),
-            waited(t, ann, model),
+            waited(t, ann, model, serve, tokens),
           ]);
         });
 
@@ -399,7 +455,16 @@ Deno.test({
                       after: anns,
                     });
                     assertEquals(his.ok, false);
-                  }, serve.url),
+                    const list = async (who: string) =>
+                      (await other.as(who).swamp(
+                        ...["behavior", "run", "helper", "conversations"],
+                        "--json",
+                      )).output;
+                    assertStringIncludes(await list("ann"), "GREEDY for ann");
+                    const seen = await list("bob");
+                    assertStringIncludes(seen, "GREEDY for bob");
+                    assert(!seen.includes("for ann"), seen);
+                  }, { claimed: serve.url }),
               );
             },
           );
@@ -471,10 +536,17 @@ const revoked = (
     },
   });
 
-const waited = (t: Deno.TestContext, ann: Access, model: Model) =>
+const waited = (
+  t: Deno.TestContext,
+  ann: Access,
+  model: Model,
+  serve: Serve,
+  tokens: ReadonlyMap<string, string>,
+) =>
   t.step({
     ...concurrent,
-    name: "the next in the queue is refused after a minute, at no cost",
+    name:
+      "a question in progress is followed only by its asker or an admin, and the next in the queue is refused after a minute, at no cost",
     fn: async () => {
       const first = await ann.start(
         ...["behavior", "run", "queue", "ask"],
@@ -486,7 +558,17 @@ const waited = (t: Deno.TestContext, ann: Access, model: Model) =>
         () => model.sentFor("HANG at the front") !== "",
       );
       const at = Date.now();
-      const next = await ann.ask("queue", "BEHIND the first");
+      const behind = ann.ask("queue", "BEHIND the first");
+      const token = (who: string) => tokens.get(who) ?? "";
+      const id = await runOf(serve, token("boss"), "queue");
+      const [boss, asker, other] = await Promise.all(
+        ["boss", "ann", "bob"].map((who) => follow(serve, token(who), id)),
+      );
+      assertStringIncludes(boss, "HANG at the front");
+      assertStringIncludes(asker, "HANG at the front");
+      assertStringIncludes(other, "unauthorized");
+      assert(!other.includes("HANG at the front"), other);
+      const next = await behind;
       const seconds = (Date.now() - at) / 1000;
       first.kill("SIGINT");
       await output;
