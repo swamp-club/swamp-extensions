@@ -15,6 +15,7 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  blockerIn,
   formState,
   inputFields,
   inputRequired,
@@ -97,6 +98,14 @@ describe("input form", () => {
     );
     expect(readForm(fields, { seasons: "1927\nlate" }).errors.seasons).toBe(
       "late: not a number",
+    );
+  });
+
+  test("says which fields are missing, once nothing else is wrong", () => {
+    const two = { ...schema, required: ["teamId", "team"] };
+    expect(blockerIn(validateInput(two, {}))).toBe("Needs teamId, team");
+    expect(blockerIn(validateInput(two, { teamId: 0 }))).toBe(
+      "The input has problems to fix",
     );
   });
 

@@ -199,13 +199,26 @@ export async function readmeWorkflow(
   const readme = await Deno.readTextFile(join(HERE, "README.md"));
   const jobs = readme.match(/^```yaml\n(jobs:\n[\s\S]*?)^```$/m)?.[1];
   if (jobs === undefined) throw new Error("The README has no workflow");
+  await workflow(
+    repo,
+    name,
+    jobs.replace("behavior: helper", `behavior: ${agent}`),
+  );
+}
+
+/** a workflow with these jobs */
+export async function workflow(
+  repo: Access,
+  name: string,
+  jobs: string,
+): Promise<void> {
   const { path } = JSON.parse(
     await repo.must("workflow", "create", name, "--json"),
   );
   const made = await Deno.readTextFile(path);
   const edited = made.replace(
     /^jobs:\n[\s\S]*?(?=^version:)/m,
-    () => jobs.replace("behavior: helper", `behavior: ${agent}`),
+    () => jobs,
   );
   // written by swamp, which is what brings it to a shared datastore
   await feed(repo.dir, edited, "workflow", "edit", name);

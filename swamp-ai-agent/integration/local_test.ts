@@ -26,7 +26,20 @@ import {
   readmeWorkflow,
   until,
   withRepo,
+  workflow,
 } from "./harness.ts";
+
+const ALONE = `jobs:
+  - name: main
+    steps:
+      - name: ask
+        task:
+          type: behavior
+          behavior: sited
+          methodName: ask
+          inputs:
+            input: { site: north, by: workflow }
+`;
 
 /** the shell examples of the README, by where they come */
 async function examples(): Promise<string[]> {
@@ -147,7 +160,39 @@ Deno.test("data goes in and out by the agent's schemas, and a workflow goes on w
     assert(right.ok, right.output);
     assertStringIncludes(model.sentFor("Q"), "north");
 
+    // input alone: from the command line, and from a workflow
+    const alone = await repo.run("sited", "ask", { input: { site: "south" } });
+    assert(alone.ok, alone.output);
+    const next = await repo.ask("sited", "And then?", {
+      input: { site: "north" },
+      after: idIn(alone),
+    });
+    assert(next.ok, next.output);
+    assertStringIncludes(model.sentFor("And then?"), "south");
+    await workflow(repo, "alone", ALONE);
+    await repo.must("workflow", "validate", "alone");
+    await repo.must("workflow", "run", "alone");
+    const { conversations } = JSON.parse(
+      (await repo.must("behavior", "run", "sited", "conversations", "--json"))
+        .match(/\{[^]*\}/)![0],
+    ).dataArtifacts.find(({ name }: { name: string }) =>
+      name === "conversations"
+    ).attributes;
+    assertEquals(
+      conversations.map((
+        { title, turns }: { title: string; turns: number },
+      ) => [title, turns]),
+      [["site: north, by: workflow", 1], ["site: south", 2], ["Q", 1]],
+    );
+    await repo.must(
+      ...["behavior", "run", "sited", "delete_conversation"],
+      ...["--input", `id=${idIn(alone)}`],
+    );
+
     const before = model.asked.length;
+    const nothing = await repo.run("sited", "ask", { question: " " });
+    assertEquals(nothing.ok, false);
+    assertStringIncludes(nothing.output, "Give a question, or input");
     for (const input of [{ site: "east" }, {}]) {
       const refused = await repo.ask("sited", "Q", { input });
       assertEquals(refused.ok, false);

@@ -294,6 +294,104 @@ test("ask: a question without an answer keeps its record and fails its run", asy
   );
 });
 
+test("ask: input can be the whole question, for an agent that takes some", async () => {
+  const schema = { type: "object", properties: { n: {} } };
+  await withAgent({ inputSchema: schema }, web(), async (agent) => {
+    agent.script(says("A"));
+    for (
+      const nothing of [{}, { question: "" }, { question: " \n" }, {
+        question: " ",
+        input: {},
+      }]
+    ) {
+      await assertRejects(() => agent.ask(nothing), Error, "or input");
+    }
+    assertEquals([agent.asked, answers(agent.saved)], [[], []]);
+    // the schema, not the agent, says whether a blank value will do
+    for (const input of [{ n: 1 }, { n: "" }, { n: null }]) {
+      agent.saved.clear();
+      await agent.ask({ question: "  ", input });
+      const [{ id, question }] = answers(agent.saved);
+      assertEquals(question, `Input:\n${JSON.stringify(input)}`);
+      assertStringIncludes(
+        agent.asked.at(-1)!.text,
+        JSON.stringify(question).slice(1, -1),
+      );
+      await agent.ask({ question: "And then?", after: id });
+    }
+    // the log stays when a conversation is deleted, so it leaves input out
+    const log = agent.logged.join("\n");
+    assertStringIncludes(log, "Question: (only input)");
+    assert(!log.includes('"n"'));
+  });
+  await withAgent({}, web(), async (agent) => {
+    for (const question of [undefined, "", "   "]) {
+      await assertRejects(
+        () => agent.ask({ question }),
+        Error,
+        "Give a question",
+      );
+    }
+    assertEquals([agent.asked, answers(agent.saved)], [[], []]);
+  });
+});
+
+test("ask: each record says how long it took, whatever came of it", async () => {
+  const { now } = performance;
+  let clock = 0;
+  performance.now = () => clock;
+  const after = (ms: number, reply: () => Response) => () => {
+    clock += ms;
+    return reply();
+  };
+  const reply = (content: Content) => () =>
+    Response.json({
+      type: "message",
+      id: "msg",
+      role: "assistant",
+      model: "claude-test-1",
+      content,
+      stop_reason: content[0].type === "tool_use" ? "tool_use" : "end_turn",
+      usage: { input_tokens: 100, output_tokens: 10, inference_geo: "global" },
+    });
+  const only = (saved: Map<string, Record<string, unknown>>) => {
+    const [{ status, seconds }] = answers(saved);
+    return [status, seconds];
+  };
+  try {
+    await withAgent({}, web(), async (agent) => {
+      agent.script(after(2340, reply(says("A"))));
+      await agent.ask({ question: "Q" });
+      assertEquals(only(agent.saved), ["answered", 2.3]);
+      agent.saved.clear();
+      agent.script(after(500, () => new Response("no", { status: 400 })));
+      await assertRejects(() => agent.ask({ question: "Q" }));
+      assertEquals(only(agent.saved), ["failed", 0.5]);
+      agent.saved.clear();
+      await assertRejects(() =>
+        agent.ask({ question: "Q" }, {
+          asCaller: () => {
+            clock += 700;
+            return Promise.reject(new Error("no"));
+          },
+        })
+      );
+      assertEquals(only(agent.saved), ["failed", 0.7]);
+    });
+    await withAgent(
+      { ...LOOK, limits: { modelCalls: 1 } },
+      web(),
+      async (agent) => {
+        agent.script(after(400, reply(uses({ host: "a" }))));
+        await assertRejects(() => agent.ask({ question: "Q" }));
+        assertEquals(only(agent.saved), ["limit", 0.4]);
+      },
+    );
+  } finally {
+    performance.now = now;
+  }
+});
+
 test("ask: nothing starts without someone to ask as, a price, or valid input", async () => {
   const caller = web();
   const schema = { type: "object", properties: { n: { type: "number" } } };

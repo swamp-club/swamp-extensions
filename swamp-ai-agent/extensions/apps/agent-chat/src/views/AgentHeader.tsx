@@ -94,6 +94,14 @@ export function AgentHeader(props: {
               <p className="whitespace-pre-wrap">{summary.instructions}</p>
             </More>
           )}
+          {summary.structured && (
+            <Badge
+              variant="outline"
+              title="It answers with data, in a form its settings name"
+            >
+              structured
+            </Badge>
+          )}
           <Badge
             variant="outline"
             title="How long each question and its answer are kept"

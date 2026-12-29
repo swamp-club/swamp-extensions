@@ -15,8 +15,9 @@
 
 import { Button, cn, Spinner, Textarea } from "@swamp-club/ui";
 import { SendHorizontalIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import {
+  blockerIn,
   type FormState,
   formState,
   inputFields,
@@ -52,8 +53,13 @@ export function Composer(props: {
   /** Why nothing can be sent now. */
   blocked?: string;
   busy: boolean;
+  /**
+   * Set while the box should get the focus back. The first answer of a
+   * conversation opens it, which makes a new one of these, so it is kept above.
+   */
+  refocus: RefObject<boolean>;
   /** Resolves false when the question was not taken, so its text comes back. */
-  onSend(question: string, input?: Input): Promise<boolean>;
+  onSend(question: string | undefined, input?: Input): Promise<boolean>;
 }) {
   const schema = props.inputSchema;
   const fields = useMemo(() => inputFields(schema), [schema]);
@@ -77,7 +83,23 @@ export function Composer(props: {
     Object.entries(problems).filter(([, problem]) => problem !== "required"),
   );
   const disabled = props.busy || props.blocked !== undefined;
-  const canSend = !disabled && text.trim() !== "";
+  const typed = text.trim() !== "";
+  const hasInput = schema !== undefined && !isEmptyInput(read.value);
+  // with something missing, sending opens the form at it
+  const canSend = !disabled && (typed || hasInput || !valid);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const { refocus } = props;
+  useEffect(() => {
+    // it can't have the focus while it is off
+    if (disabled || !refocus.current) return;
+    refocus.current = false;
+    // unless somebody has gone to something else meanwhile
+    const { activeElement, body } = document;
+    if (
+      activeElement === null || activeElement === body ||
+      activeElement === box.current
+    ) box.current?.focus();
+  }, [disabled, refocus]);
 
   const send = async () => {
     if (!canSend) return;
@@ -89,11 +111,12 @@ export function Composer(props: {
     setText("");
     setAttempted(false);
     setOpened(false);
+    // away from the button, where another Enter would send the input again
+    box.current?.focus();
+    refocus.current = true;
     const taken = await props.onSend(
-      text,
-      schema !== undefined && !isEmptyInput(read.value)
-        ? read.value
-        : undefined,
+      typed ? text : undefined,
+      hasInput ? read.value : undefined,
     );
     if (!taken) setText((now) => now === "" ? text : now);
   };
@@ -101,10 +124,9 @@ export function Composer(props: {
   return (
     <form
       className="mx-auto w-full max-w-3xl px-4 pb-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void send();
-      }}
+      // Enter in a field submits. The form keeps its last input, so that would
+      // ask and pay for the same thing again: only the button sends it
+      onSubmit={(event) => event.preventDefault()}
     >
       <div className="overflow-hidden rounded-md border bg-background shadow-xs focus-within:ring-2 focus-within:ring-ring/50">
         {fields.length > 0 && (
@@ -137,21 +159,27 @@ export function Composer(props: {
           />
         )}
         <Textarea
+          ref={box}
           value={text}
           onChange={(event) => setText(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (
               event.key !== "Enter" || event.shiftKey ||
-              event.nativeEvent.isComposing
+              event.nativeEvent.isComposing ||
+              // Safari ends composing before the Enter that confirms it
+              event.nativeEvent.keyCode === 229
             ) return;
             event.preventDefault();
-            void send();
+            if (typed) void send();
           }}
           disabled={disabled}
           maxLength={20_000}
           rows={2}
           aria-label={`Ask ${props.agent}`}
-          placeholder={props.blocked ?? `Ask ${props.agent}…`}
+          placeholder={props.blocked ??
+            (fields.length > 0
+              ? "Add a question (optional)…"
+              : `Ask ${props.agent}…`)}
           className="max-h-60 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
         />
         <div className="flex items-center justify-end gap-2 px-2 pb-2">
@@ -161,14 +189,17 @@ export function Composer(props: {
               attempted && !valid && "text-[var(--swamp-danger)]",
             )}
           >
-            {valid
-              ? "Enter sends, Shift+Enter starts a new line"
-              : "The input needs filling in"}
+            {!valid
+              ? blockerIn(problems)
+              : hasInput && !typed
+              ? "Press Send to send only the input"
+              : "Enter sends, Shift+Enter starts a new line"}
           </span>
           <Button
-            type="submit"
+            type="button"
             size="icon-sm"
             disabled={!canSend}
+            onClick={() => void send()}
             aria-label="Send"
           >
             {props.busy

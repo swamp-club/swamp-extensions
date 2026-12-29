@@ -56,6 +56,7 @@ import {
   failed,
   unasked,
 } from "./_lib/ai_agent/question.ts";
+import { type Sent, textOf } from "./_lib/ai_agent/sent.ts";
 import { type CelEnvironment, openTools } from "./_lib/ai_agent/tools.ts";
 
 const PRICE = "price";
@@ -63,7 +64,9 @@ const PRICE = "price";
 // not strict: swamp passes a behavior's settings in with a method's arguments,
 // and refuses an input that is not one of these itself
 const AskSchema = z.object({
-  question: z.string().min(1).max(20_000),
+  question: z.string().max(20_000).optional().describe(
+    "Needed unless the agent has an input schema and gets some input",
+  ),
   after: z.string().max(100).optional().describe(
     "The id of your earlier answer that this question follows",
   ),
@@ -164,13 +167,20 @@ async function priceOf(
   );
 }
 
-function questionText(
-  { question, input }: z.infer<typeof AskSchema>,
+/** what was sent, once it is known to be something this agent takes */
+function sentTo(
   { inputSchema }: Settings,
-): string {
+  args: z.infer<typeof AskSchema>,
+): Sent {
+  const { input } = args;
+  const question = args.question?.trim() === "" ? undefined : args.question;
   if (inputSchema === undefined) {
     if (input !== undefined) throw new Error("This agent takes no input");
-    return question;
+    if (question === undefined) throw new Error("Give a question");
+    return { question };
+  }
+  if (question === undefined && Object.keys(input ?? {}).length === 0) {
+    throw new Error("Give a question, or input");
   }
   const problems = problemsOf(inputSchema, input ?? {});
   if (problems.length > 0) {
@@ -178,7 +188,7 @@ function questionText(
       `The input is not what this agent takes: ${problems.join("; ")}`,
     );
   }
-  return `${question}\n\nInput:\n${JSON.stringify(input ?? {})}`;
+  return { question, input: input ?? {} };
 }
 
 /**
@@ -225,7 +235,9 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
     );
   }
   const startedAt = new Date();
-  const text = questionText(args, settings);
+  const started = performance.now();
+  const sent = sentTo(settings, args);
+  const text = textOf(sent);
   const outOfTime = AbortSignal.timeout(settings.limits.seconds * 1000);
   // part of checking the input: a refusal here is not a question that ran
   const earlier: Conversation = args.after === undefined
@@ -235,7 +247,10 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
       askedBy,
       (name) => context.readResource(name),
     );
-  logger.info("Question: {question}", { question: args.question });
+  // not the input: the log outlives a conversation that is deleted
+  logger.info("Question: {question}", {
+    question: sent.question ?? "(only input)",
+  });
 
   const { model } = settings;
   let missing = 0;
@@ -308,6 +323,7 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
     }
   }
 
+  const seconds = Math.round((performance.now() - started) / 100) / 10;
   const { outcome, spend, effortDropped, ...used } = ended;
   if (outcome.status === "cancelled") throw new Error(outcome.reason);
   if (
@@ -340,6 +356,7 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
       spend.cacheWriteTokens,
     outputTokens: spend.outputTokens,
     costUsd: spend.costMicros / 1_000_000,
+    seconds,
   };
   const handle = await context.writeResource("answer", id, record, {
     lifetime: settings.keepAnswersFor,
@@ -424,7 +441,7 @@ const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.29.3",
+  version: "2026.12.29.4",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -432,6 +449,10 @@ export const behavior = {
   }, {
     toVersion: "2026.12.29.3",
     description: "A method to delete a conversation; the settings are the same",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.29.4",
+    description: "A question can be input alone; the settings are the same",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,

@@ -5,8 +5,9 @@ bridge: 1
 # 1.10: a methods: entry with no behavior covers every behavior of its type
 platform: "1.10"
 # catalog:read lists the agents. The app can't read data: what people asked
-# comes only through the methods that return or delete the viewer's own
-capabilities: [catalog:read]
+# comes only through the methods that return or delete the viewer's own.
+# clipboard:write copies an answer, when somebody presses the button
+capabilities: [catalog:read, clipboard:write]
 run: []
 methods:
   - type: "@swamp/swamp-ai-agent"

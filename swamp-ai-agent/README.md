@@ -53,6 +53,15 @@ Both show only your own, and keep no copy of what they show. You can follow up
 only your own answers. An earlier turn that has expired, or that makes the
 conversation too long, is left out, and the answer says so.
 
+If the agent has an `inputSchema`, give it values too, with a question or
+without one. Here `sites` takes a `site`:
+
+```sh
+swamp behavior run sites ask --input 'input:json={"site":"north"}'
+```
+
+A question of only spaces counts as none.
+
 ## Settings
 
 Edit them with `swamp behavior edit helper`.
@@ -208,16 +217,41 @@ when it ran. It doesn't show them anyone's questions or answers.
   your list also waits while it answers somebody else, and the app says so.
 - **There is no Stop button.** A question goes on until it ends or reaches a
   limit. If you close the page, the answer is in your list when you come back.
-- **Pictures in answers aren't loaded**, because fetching one could send data
-  out. The app shows the address instead.
-- It shows each tool's name and arguments, but not what the tool returned, which
-  isn't saved.
+- **An agent that takes input gets a form.** You can send it without typing a
+  question, with the Send button. Enter sends only a question you typed, so that
+  it can't ask and charge for the same input twice.
+- **Copy an answer, its code or its data** with the button on each. Control
+  characters are left out of a copied answer or code, because a terminal can
+  take them for key presses, and the app says how many. In copied data they are
+  written as escapes.
+- **Hidden characters in code and data are named**, such as `[U+202E]`, which
+  turns text around. An answer can repeat text that somebody else wrote, so read
+  a command before you run it.
+- **"1 unanswered"** beside a conversation means that a question in it failed or
+  reached a limit. It stays until that question expires or you delete the
+  conversation.
+- **Details**, under each answer, has the time it took, the model calls and the
+  cost. The time doesn't include waiting for a busy agent. Answers from before
+  version 2026.12.29.4 have no time.
 - **You can delete your own conversations** with the bin beside each one. Not
   while the agent is answering in it. See
   [Delete a conversation](#delete-a-conversation) for what stays.
 
-After an update that changes what the app may run, as version 2026.12.29.3 does,
-an admin has to approve it again.
+**What it leaves out, on purpose:**
+
+- You start again with "New conversation". Nothing resets one you have.
+- The list and the open conversation don't update by themselves when something
+  changes elsewhere, such as in another tab. Reload the page.
+- The agent's tools only read.
+- What a tool returned isn't shown, because it isn't saved. Its name and
+  arguments are.
+- Pictures aren't loaded, because fetching one could send data out. The app
+  shows the address instead.
+- Diagrams, such as Mermaid's, show as code, for the same reason.
+
+After an update that changes what the app may do, an admin has to approve it
+again. Version 2026.12.29.3 added deleting, and 2026.12.29.4 adds copying to the
+clipboard.
 
 ## Delete a conversation
 
@@ -270,11 +304,11 @@ answer, though the model call was paid for.
 
 ## What is saved and sent
 
-**Saved** for each question: who asked, the question, the answer, the model,
-tokens, cost, and each tool's name, arguments and whether it worked. The run's
-log has the question, the name of each tool as it is used, the answer and the
-cost of each model call. What a tool returned is not copied into the record, but
-the answer can repeat it.
+**Saved** for each question: who asked, the question and any input, the answer,
+the model, tokens, cost, the time it took, and each tool's name, arguments and
+whether it worked. The run's log has the question but not its input, the name of
+each tool as it is used, the answer and the cost of each model call. What a tool
+returned is not copied into the record, but the answer can repeat it.
 
 **Sent to the model's provider:** your question, the instructions, what the
 tools return, and earlier turns when you follow up. The key goes only there. It

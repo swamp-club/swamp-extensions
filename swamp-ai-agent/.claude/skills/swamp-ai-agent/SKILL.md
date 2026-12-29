@@ -59,6 +59,9 @@ for what it may choose only within bounds.
 swamp behavior run helper ask --input question="Which hosts are low on disk?"
 ```
 
+An agent with an `inputSchema` also takes values, with a question or without
+one: `--input 'input:json={"site":"north"}'`.
+
 Pass `--input after=<answer id>` to follow up the user's own earlier answer.
 Find an earlier one with `swamp behavior run helper conversations --json`, then
 `conversation --input id=<answer id>`. Both return only the user's own. Never
@@ -87,19 +90,21 @@ the vault that holds the agent's key, or `read` on the agent's data, such as
 the local one. Never turn it on for the user. Show them
 `swamp app approve @swamp/agent-chat`, which an admin runs. Each person also
 needs `read` on `access:swamp/apps/@swamp/agent-chat` and `read` on the agent.
-After an update that changes what the app may run, an admin approves it again.
+After an update that changes what the app may do, an admin approves it again;
+2026.12.29.4 does, as it adds copying to the clipboard.
 
 ## When it refuses
 
-| What it says                             | What to do                                                                    |
-| ---------------------------------------- | ----------------------------------------------------------------------------- |
-| `It needs a newer swamp`                 | Update swamp. Don't run it on a remote worker                                 |
-| `The run's log says why`                 | Read that run's log. It has one of the messages below                         |
-| `is not declared read or list`           | Use another method, or have its author declare it                             |
-| `can't be used:` and a model's name      | Use a model on the public price list that can use tools, under its own name   |
-| `tools can't be found, or can't be used` | Check the behavior's name, then the asker's `read` and `run` on it            |
-| `reached its limit`                      | Ask something narrower, or have an admin raise that limit                     |
-| `There is no answer with that id`        | It expired, was deleted, or isn't the asker's. Ask without `after`            |
-| `You have no conversation with that id`  | It expired, was deleted, or isn't the asker's. List them with `conversations` |
-| `vault_access_not_set_up`                | An admin grants the asker `read` on a vault they need, never the agent's own  |
-| `definition_not_approved`                | An admin saves the definition again through serve                             |
+| What it says                             | What to do                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `It needs a newer swamp`                 | Update swamp. Don't run it on a remote worker                                             |
+| `The run's log says why`                 | Read that run's log. It has one of the messages below                                     |
+| `is not declared read or list`           | Use another method, or have its author declare it                                         |
+| `Give a question`                        | Send a question that isn't blank. `input` can replace it if the agent has a schema for it |
+| `can't be used:` and a model's name      | Use a model on the public price list that can use tools, under its own name               |
+| `tools can't be found, or can't be used` | Check the behavior's name, then the asker's `read` and `run` on it                        |
+| `reached its limit`                      | Ask something narrower, or have an admin raise that limit                                 |
+| `There is no answer with that id`        | It expired, was deleted, or isn't the asker's. Ask without `after`                        |
+| `You have no conversation with that id`  | It expired, was deleted, or isn't the asker's. List them with `conversations`             |
+| `vault_access_not_set_up`                | An admin grants the asker `read` on a vault they need, never the agent's own              |
+| `definition_not_approved`                | An admin saves the definition again through serve                                         |

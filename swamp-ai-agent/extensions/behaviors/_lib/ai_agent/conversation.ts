@@ -51,6 +51,11 @@ export const AnswerSchema = z.object({
   estimated: z.boolean().describe(
     "A call's use is not known, so the most it could have cost was counted",
   ),
+  // records saved before 2026.12.29.4 have none, and one that doesn't match
+  // this schema is left out of every list
+  seconds: z.number().nonnegative().optional().describe(
+    "How long it took, without the wait for an agent that was busy",
+  ),
 });
 
 export type Answer = z.infer<typeof AnswerSchema>;

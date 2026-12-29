@@ -37,6 +37,8 @@ export interface AgentSummary {
   instructions?: string;
   tools: { name: string; target?: string; description?: string }[];
   inputSchema?: Obj;
+  /** Whether it answers with data, in a form its settings name. */
+  structured: boolean;
   keepAnswersFor: string;
 }
 
@@ -65,6 +67,8 @@ export interface Turn {
   outputTokens: number;
   costUsd: number;
   estimated: boolean;
+  /** Unset on answers from before it was saved. */
+  seconds?: number;
 }
 
 export interface Conversation {
@@ -72,6 +76,8 @@ export interface Conversation {
   title: string;
   updatedAt: string;
   turns: number;
+  /** How many of its questions got no answer. */
+  unanswered: number;
 }
 
 /** Where the app is: an agent, and one of the viewer's conversations. */
@@ -131,6 +137,7 @@ export function summaryOf(globalArguments: unknown): AgentSummary {
       }]
     ),
     ...(isObj(g.inputSchema) ? { inputSchema: g.inputSchema } : {}),
+    structured: isObj(g.outputSchema),
     keepAnswersFor: str(g.keepAnswersFor) ?? "30d",
   };
 }
@@ -179,6 +186,7 @@ export function turnFrom(id: unknown, v: unknown): Turn | undefined {
     outputTokens: num(v.outputTokens) ?? 0,
     costUsd: num(v.costUsd) ?? 0,
     estimated: v.estimated === true,
+    seconds: num(v.seconds),
   };
 }
 
@@ -215,6 +223,7 @@ export function conversationsIn(
         title: str(c.title) ?? "",
         updatedAt: str(c.updatedAt) ?? "",
         turns: num(c.turns) ?? 0,
+        unanswered: num(c.unanswered) ?? 0,
       }]
     ),
     more: page?.more === true,
@@ -249,20 +258,69 @@ export function toolsSoFar(output: readonly string[]): string[] {
   return output.flatMap((line) => /\bTool: ([\w-]+)\s*$/.exec(line)?.[1] ?? []);
 }
 
-/** What was typed and what was filled in, for an agent that takes input. */
-export function sentIn(
-  question: string,
-): { text: string; input?: Obj } {
-  const mark = "\n\nInput:\n";
-  const at = question.lastIndexOf(mark);
-  if (at < 0) return { text: question };
+/** What somebody sent: what they typed, and the input that went with it. */
+export interface Sent {
+  question?: string;
+  input?: Obj;
+}
+
+const MARK = "Input:\n";
+const GAP = "\n\n";
+
+/** As one text, the way the agent saves it. */
+export function textOf({ question, input }: Sent): string {
+  return [
+    ...(question === undefined ? [] : [question]),
+    ...(input === undefined ? [] : [MARK + JSON.stringify(input)]),
+  ].join(GAP);
+}
+
+/**
+ * The two apart again. `sent.ts` in the extension does the same, and both are
+ * tested with `sent_examples.json`.
+ */
+export function sentIn(text: string): Sent {
+  const last = text.lastIndexOf(GAP + MARK);
+  const at = last >= 0 ? last + GAP.length : 0;
+  if (!text.startsWith(MARK, at)) return { question: text };
   try {
-    const input: unknown = JSON.parse(question.slice(at + mark.length));
-    if (isObj(input)) return { text: question.slice(0, at), input };
+    const input: unknown = JSON.parse(text.slice(at + MARK.length));
+    if (isObj(input)) {
+      return {
+        ...(last >= 0 ? { question: text.slice(0, last) } : {}),
+        input,
+      };
+    }
   } catch {
     // someone typed that themselves
   }
-  return { text: question };
+  return { question: text };
+}
+
+/** One line for a list: what was typed, else the input's values. */
+export function titleOf(text: string): string {
+  const { question = "", input = {} } = sentIn(text);
+  const title = question.trim() !== "" ? question : Object.entries(input)
+    .map(([name, value]) =>
+      `${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`
+    ).join(", ");
+  return title.replaceAll(/\s+/g, " ").trim();
+}
+
+/** "2.3 s", or "1 min 5 s". */
+export function tookFor(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)} min ${whole % 60} s`;
+}
+
+/** An answer's time, model calls and cost, in one line. */
+export function factsOf(turn: Turn): string {
+  return [
+    ...(turn.seconds === undefined ? [] : [tookFor(turn.seconds)]),
+    `${turn.modelCalls} model call${turn.modelCalls === 1 ? "" : "s"}`,
+    costOf(turn),
+  ].join(" · ");
 }
 
 /** "$0.0031", or a bound when a call's use is not known. */

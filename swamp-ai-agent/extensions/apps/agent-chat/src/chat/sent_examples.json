@@ -1,0 +1,48 @@
+[
+  { "question": "Is it up?", "saved": "Is it up?", "title": "Is it up?" },
+  {
+    "question": "Is it up?",
+    "input": { "host": "web-1" },
+    "saved": "Is it up?\n\nInput:\n{\"host\":\"web-1\"}",
+    "title": "Is it up?"
+  },
+  {
+    "question": "  Is it\n\n up? ",
+    "input": {},
+    "saved": "  Is it\n\n up? \n\nInput:\n{}",
+    "title": "Is it up?"
+  },
+  {
+    "input": { "host": "web-1", "days": 3 },
+    "saved": "Input:\n{\"host\":\"web-1\",\"days\":3}",
+    "title": "host: web-1, days: 3"
+  },
+  {
+    "input": {
+      "z": true,
+      "a": null,
+      "text": "two\n\nInput:\n{}",
+      "tags": ["x", "y"],
+      "at": { "b": 1 },
+      "blank": ""
+    },
+    "saved": "Input:\n{\"z\":true,\"a\":null,\"text\":\"two\\n\\nInput:\\n{}\",\"tags\":[\"x\",\"y\"],\"at\":{\"b\":1},\"blank\":\"\"}",
+    "title": "z: true, a: null, text: two Input: {}, tags: [\"x\",\"y\"], at: {\"b\":1}, blank:"
+  },
+  {
+    "question": "Input:\n{\"typed\":1}",
+    "input": { "host": "web-1" },
+    "saved": "Input:\n{\"typed\":1}\n\nInput:\n{\"host\":\"web-1\"}",
+    "title": "Input: {\"typed\":1}"
+  },
+  {
+    "question": "Why?\n\nInput:\nnone",
+    "saved": "Why?\n\nInput:\nnone",
+    "title": "Why? Input: none"
+  },
+  {
+    "question": "Input:\n[1]",
+    "saved": "Input:\n[1]",
+    "title": "Input: [1]"
+  }
+]

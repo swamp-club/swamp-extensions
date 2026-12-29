@@ -35,7 +35,7 @@ import {
   pathFor,
   type Route,
   savedAs,
-  sentIn,
+  titleOf,
   toolsSoFar,
   type Turn,
 } from "./chat/model.ts";
@@ -56,6 +56,7 @@ export function App() {
   // where the viewer is by the time a run ends
   const here = useRef({ ...route, root: chat.root });
   here.current = { ...route, root: chat.root };
+  const refocus = useRef(false);
   const asking = useMethodRun();
   const deletion = useMethodRun();
   const [pending, setPending] = useState<Pending>();
@@ -65,7 +66,7 @@ export function App() {
   const [sidebar, setSidebar] = useState(() => globalThis.innerWidth >= 900);
 
   const ask = async (
-    question: string,
+    question: string | undefined,
     input?: Record<string, unknown>,
   ): Promise<boolean> => {
     if (agent === undefined || pending !== undefined) return false;
@@ -78,7 +79,7 @@ export function App() {
           modelIdOrName: agent,
           methodName: "ask",
           inputs: {
-            question,
+            ...(question === undefined ? {} : { question }),
             ...(after === undefined ? {} : { after }),
             ...(input === undefined ? {} : { input }),
           },
@@ -135,7 +136,7 @@ export function App() {
     : undefined;
   const first = chat.turns[0];
   const title = list.conversations.find(({ id }) => id === conversation)
-    ?.title ?? (first ? sentIn(first.question).text : "New conversation");
+    ?.title ?? (first ? titleOf(first.question) : "New conversation");
 
   return (
     <div className="flex h-screen min-h-0 bg-background text-foreground">
@@ -198,6 +199,7 @@ export function App() {
                 tools={shown ? toolsSoFar(asking.state.output) : []}
                 elsewhere={pending !== undefined && shown === undefined}
                 local={app.local}
+                refocus={refocus}
                 onReload={() => void chat.reload()}
                 onSend={ask}
               />

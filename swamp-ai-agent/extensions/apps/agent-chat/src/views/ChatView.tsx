@@ -25,9 +25,10 @@ import {
   Spinner,
 } from "@swamp-club/ui";
 import { ArrowDownIcon } from "lucide-react";
+import type { RefObject } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { useSlow } from "../chat/hooks.ts";
-import { type AgentSummary, sentIn, type Turn } from "../chat/model.ts";
+import { type AgentSummary, sentIn, textOf, type Turn } from "../chat/model.ts";
 import { Composer } from "./Composer.tsx";
 import { Question, TurnView } from "./TurnView.tsx";
 
@@ -38,7 +39,8 @@ export interface Pending {
   conversation?: string;
   /** That conversation's id in the list. */
   root?: string;
-  question: string;
+  /** Unset when only input was sent. */
+  question?: string;
   input?: Record<string, unknown>;
 }
 
@@ -77,8 +79,13 @@ export function ChatView(props: {
   /** The agent is answering in another conversation. */
   elsewhere: boolean;
   local: boolean;
+  /** For the composer, which this view can't outlive. */
+  refocus: RefObject<boolean>;
   onReload(): void;
-  onSend(question: string, input?: Record<string, unknown>): Promise<boolean>;
+  onSend(
+    question: string | undefined,
+    input?: Record<string, unknown>,
+  ): Promise<boolean>;
 }) {
   const { turns, pending, loading, error } = props;
   const slow = useSlow(loading);
@@ -123,13 +130,7 @@ export function ChatView(props: {
             )}
             {pending && (
               <>
-                <Question
-                  text={pending.input === undefined
-                    ? pending.question
-                    : `${pending.question}\n\nInput:\n${
-                      JSON.stringify(pending.input)
-                    }`}
-                />
+                <Question text={textOf(pending)} />
                 <Working tools={props.tools} />
               </>
             )}
@@ -172,6 +173,7 @@ export function ChatView(props: {
           : loading || error !== undefined
           ? "This conversation has to load first"
           : undefined}
+        refocus={props.refocus}
         onSend={props.onSend}
       />
     </div>

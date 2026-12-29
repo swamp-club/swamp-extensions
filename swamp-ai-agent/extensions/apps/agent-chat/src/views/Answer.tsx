@@ -13,8 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { type ReactNode, useMemo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { codeCopyOf, type Copy, showHidden } from "../chat/text.ts";
+import { highlighted } from "./highlight.ts";
+
+/** Draws a copy button. The views that draw text are tested without one. */
+export type CopyButtonFor = (label: string, copy: () => Copy) => ReactNode;
 
 /**
  * An answer can hold text that somebody else wrote. A picture would be fetched
@@ -43,23 +49,56 @@ const COMPONENTS: Components = {
         </>
       )
       : <span>{children}</span>,
+  code: ({ children }) => (
+    <code>
+      {typeof children === "string" ? showHidden(children) : children}
+    </code>
+  ),
 };
 
-/** Markdown, with any HTML in it shown as text. */
-export function Answer({ text }: { text: string }) {
+interface Node {
+  type: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: Node[];
+}
+
+const textIn = ({ value = "", children = [] }: Node): string =>
+  value + children.map(textIn).join("");
+
+function CodeBlock({ node, copy }: { node: Node; copy?: CopyButtonFor }) {
+  const text = textIn(node);
+  const names = node.children?.[0]?.properties?.className;
+  const language = Array.isArray(names)
+    ? names.map(String).find((name) => name.startsWith("language-"))
+      ?.slice("language-".length)
+    : undefined;
   return (
-    <div className="answer">
-      <Markdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
-        {text}
-      </Markdown>
+    <div className="code-block">
+      <pre><code>{highlighted(showHidden(text), language)}</code></pre>
+      {copy && (
+        <div className="mt-1 flex justify-end">
+          {copy("Copy code", () => codeCopyOf(text))}
+        </div>
+      )}
     </div>
   );
 }
 
-export function Json({ value }: { value: unknown }) {
+/** Markdown, with any HTML in it shown as text. */
+export function Answer(
+  { text, copy }: { text: string; copy?: CopyButtonFor },
+) {
+  // the same components each time, or every code block would start afresh
+  const components = useMemo((): Components => ({
+    ...COMPONENTS,
+    pre: ({ node }) => node && <CodeBlock node={node as Node} copy={copy} />,
+  }), [copy]);
   return (
-    <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-md border bg-muted p-3 font-mono text-xs">
-      {JSON.stringify(value, null, 2)}
-    </pre>
+    <div className="answer">
+      <Markdown remarkPlugins={[remarkGfm]} components={components}>
+        {text}
+      </Markdown>
+    </div>
   );
 }

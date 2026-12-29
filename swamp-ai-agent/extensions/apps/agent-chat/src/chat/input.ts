@@ -264,6 +264,16 @@ export function validateInput(
   return problems;
 }
 
+/** Why an input can't be sent yet, naming the fields that are only missing. */
+export function blockerIn(problems: Record<string, string>): string {
+  const missing = Object.keys(problems).filter((name) =>
+    problems[name] === "required"
+  );
+  return missing.length === Object.keys(problems).length
+    ? `Needs ${missing.join(", ")}`
+    : "The input has problems to fix";
+}
+
 /** Whether an input holds anything. */
 export const isEmptyInput = (value: Obj | undefined) =>
   !value || Object.keys(value).length === 0;

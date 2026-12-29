@@ -76,8 +76,13 @@ Deno.test("own answers: each person gets all of their own turns and none of anyo
   });
   fc.assert(fc.property(fc.array(step, { maxLength: 40 }), (steps) => {
     // kept apart from the code under test: whose each is, and what it is in
-    const asked: { id: string; who: string; thread: string; kept: boolean }[] =
-      [];
+    const asked: {
+      id: string;
+      who: string;
+      thread: string;
+      kept: boolean;
+      failed: boolean;
+    }[] = [];
     const records: StoredRecord[] = [];
     for (const [i, { who, follows, failed, expired }] of steps.entries()) {
       const mine = asked.filter((one) => one.who === who);
@@ -91,7 +96,7 @@ Deno.test("own answers: each person gets all of their own turns and none of anyo
         : before.kept
         ? before.thread
         : `after ${before.id}`;
-      asked.push({ id, who, thread, kept: !expired });
+      asked.push({ id, who, thread, kept: !expired, failed });
       if (expired) continue;
       records.push(record(id, {
         askedBy: who,
@@ -112,6 +117,10 @@ Deno.test("own answers: each person gets all of their own turns and none of anyo
         const ids = thread.map((one) => one.id);
         const found = listed.find(({ id }) => id === ids[0]);
         assertEquals(found?.turns, ids.length);
+        assertEquals(
+          found?.unanswered,
+          thread.filter((one) => one.failed).length,
+        );
         // any answer in it leads to the whole of it, for its owner alone
         for (const id of ids) {
           const { turns } = conversationWith(id, records, who);

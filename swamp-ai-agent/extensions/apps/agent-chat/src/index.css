@@ -49,3 +49,40 @@
     @apply border px-2 py-1 text-left;
   }
 }
+
+.json-text {
+  color: var(--swamp-success);
+}
+.json-value {
+  color: var(--swamp-info);
+}
+
+/* code, by the class names that lowlight gives */
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  @apply text-muted-foreground italic;
+}
+.hljs-keyword,
+.hljs-literal,
+.hljs-number,
+.hljs-type,
+.hljs-built_in {
+  color: var(--swamp-info);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--swamp-success);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-name,
+.hljs-section,
+.hljs-title,
+.hljs-variable {
+  color: var(--swamp-accent);
+}
+.hljs-deletion {
+  color: var(--swamp-danger);
+}

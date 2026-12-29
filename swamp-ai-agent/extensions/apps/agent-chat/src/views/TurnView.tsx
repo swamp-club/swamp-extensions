@@ -23,9 +23,19 @@ import {
 } from "@swamp-club/ui";
 import { CheckIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { costOf, sentIn, type ToolCall, type Turn } from "../chat/model.ts";
-import { Answer, Json } from "./Answer.tsx";
+import {
+  costOf,
+  factsOf,
+  sentIn,
+  tookFor,
+  type ToolCall,
+  type Turn,
+} from "../chat/model.ts";
+import { copyOf } from "../chat/text.ts";
+import { Answer } from "./Answer.tsx";
+import { copyButton } from "./CopyButton.tsx";
 import { fullTime } from "./format.ts";
+import { JsonTree } from "./JsonTree.tsx";
 
 const TITLES = {
   limit: "The question reached a limit",
@@ -51,10 +61,12 @@ function Folded(
 
 /** What somebody sent, as they typed it. */
 export function Question({ text }: { text: string }) {
-  const { text: typed, input } = sentIn(text);
+  const { question, input } = sentIn(text);
   return (
     <div className="ml-auto flex max-w-[85%] flex-col gap-2 rounded-lg bg-secondary px-4 py-3 text-secondary-foreground text-sm">
-      <p className="whitespace-pre-wrap break-words">{typed}</p>
+      {question !== undefined && (
+        <p className="whitespace-pre-wrap break-words">{question}</p>
+      )}
       {input && Object.keys(input).length > 0 && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono text-xs">
           {Object.entries(input).map(([name, value]) => (
@@ -88,7 +100,7 @@ function ToolCallView({ call }: { call: ToolCall }) {
         </>
       }
     >
-      <Json value={call.arguments ?? {}} />
+      <JsonTree value={call.arguments ?? {}} copy={copyButton} />
       <p className="text-muted-foreground">
         What this tool returned isn't saved.
       </p>
@@ -101,6 +113,7 @@ function Details({ turn }: { turn: Turn }) {
     ["Asked", fullTime(turn.askedAt)],
     ["Model", turn.model],
     ["Model calls", String(turn.modelCalls)],
+    ...(turn.seconds === undefined ? [] : [["Took", tookFor(turn.seconds)]]),
     [
       "Tokens",
       `${turn.inputTokens.toLocaleString("en")} in, ${
@@ -111,7 +124,7 @@ function Details({ turn }: { turn: Turn }) {
     ["Id", turn.id],
   ];
   return (
-    <Folded label={`Details · ${costOf(turn)}`}>
+    <Folded label={`Details · ${factsOf(turn)}`}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
         {rows.map(([name, value]) => (
           <Fragment key={name}>
@@ -140,8 +153,15 @@ export function TurnView({ turn }: { turn: Turn }) {
             </Alert>
           )
           : turn.output !== undefined
-          ? <Json value={turn.output} />
-          : <Answer text={turn.answer ?? ""} />}
+          ? <JsonTree value={turn.output} copy={copyButton} />
+          : (
+            <>
+              <Answer text={turn.answer ?? ""} copy={copyButton} />
+              <div className="flex justify-end">
+                {copyButton("Copy answer", () => copyOf(turn.answer ?? ""))}
+              </div>
+            </>
+          )}
         {turn.note && (
           <p className="text-muted-foreground text-xs">{turn.note}</p>
         )}

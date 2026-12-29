@@ -22,6 +22,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Badge,
   Button,
   cn,
   ScrollArea,
@@ -141,7 +142,7 @@ export function Sidebar(props: {
             </div>
             <ul className="flex flex-col gap-0.5 px-2 pb-4">
               {list.conversations.map((one) => {
-                const { id, title, updatedAt, turns } = one;
+                const { id, title, updatedAt, turns, unanswered } = one;
                 const going = id === props.deleting;
                 return (
                   <li key={id} className="flex items-start gap-1">
@@ -166,6 +167,15 @@ export function Sidebar(props: {
                             turns === 1 ? "" : "s"
                           }`}
                       </span>
+                      {unanswered > 0 && (
+                        <Badge
+                          variant="outline"
+                          className="border-[var(--swamp-danger)] text-[var(--swamp-danger)]"
+                          title="Questions that failed or reached a limit"
+                        >
+                          {unanswered} unanswered
+                        </Badge>
+                      )}
                     </button>
                     <Button
                       size="icon-sm"

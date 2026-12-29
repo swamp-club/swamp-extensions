@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2026.12.29.3"
+version: "2026.12.29.4"
 minSwampVersion: "20261229.145711.0"
 license: "AGPL-3.0-or-later"
 description: |
@@ -17,17 +17,18 @@ description: |
 
   The methods:
   - `ask`: takes a question, and the id of your earlier answer in `after` to
-    follow it up. It writes one `answer` record with the question, the
-    answer, who asked, the tools used and the cost.
+    follow it up. An agent with an `inputSchema` also takes `input`, with a
+    question or without one. It writes one `answer` record with the question, the
+    answer, who asked, the tools used, the time it took and the cost.
   - `conversations` and `conversation`: list and read your own earlier
     conversations, and nobody else's.
   - `delete_conversation`: deletes the saved answers of one of your own
     conversations. The logs of its runs stay.
 
   The `agent-chat` app, for the dashboard of `swamp serve`: ask an agent,
-  follow up, come back to your own conversations and delete them. An admin
-  turns it on with `swamp app approve`, and again after this update. It can't
-  read the agent's data.
+  follow up, copy answers and code, come back to your own conversations and
+  delete them. An admin turns it on with `swamp app approve`, and again after
+  this update. It can't read the agent's data.
 
   Main settings:
   - `model`: the provider, the model's id and the key, named by `vault.get`.
@@ -37,6 +38,7 @@ description: |
   - `reads`: what it may look at with swamp's own read tools.
   - `limits`: the most one question may use. $0.50, 10 model calls, 20 tool
     calls and 45 seconds unless you set them.
+  - `inputSchema`: a JSON Schema, for an agent that takes values.
   - `outputSchema`: a JSON Schema, for an answer that a workflow can use.
 
   The key, the question and what the tools return go to the model's provider.

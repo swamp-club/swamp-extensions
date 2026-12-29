@@ -15,6 +15,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import { type Answer, ANSWER_ID, AnswerSchema } from "./conversation.ts";
+import { cutTo, titleOf } from "./sent.ts";
 
 const PAGE = 50;
 const MAX_TITLE = 100;
@@ -34,6 +35,9 @@ export const ConversationsSchema = page.extend({
     startedAt: z.string(),
     updatedAt: z.string(),
     turns: z.number().int().positive(),
+    unanswered: z.number().int().nonnegative().describe(
+      "How many of its questions failed or reached a limit",
+    ),
   })),
 });
 
@@ -113,18 +117,14 @@ export function conversationsOf(
   askedBy: string,
   skip: number,
 ): z.infer<typeof ConversationsSchema> {
-  const all = grouped(ownOf(records, askedBy)).map((turns) => {
-    const question = turns[0].question.trim().replaceAll(/\s+/g, " ");
-    return {
-      id: turns[0].id,
-      title: question.length > MAX_TITLE
-        ? `${question.slice(0, MAX_TITLE - 1)}…`
-        : question,
-      startedAt: turns[0].askedAt,
-      updatedAt: turns[turns.length - 1].askedAt,
-      turns: turns.length,
-    };
-  }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const all = grouped(ownOf(records, askedBy)).map((turns) => ({
+    id: turns[0].id,
+    title: cutTo(titleOf(turns[0].question), MAX_TITLE),
+    startedAt: turns[0].askedAt,
+    updatedAt: turns[turns.length - 1].askedAt,
+    turns: turns.length,
+    unanswered: turns.filter(({ status }) => status !== "answered").length,
+  })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return {
     conversations: all.slice(skip, skip + PAGE),
     more: all.length > skip + PAGE,

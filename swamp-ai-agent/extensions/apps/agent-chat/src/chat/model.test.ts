@@ -19,16 +19,22 @@ import {
   askedIn,
   conversationsIn,
   costOf,
+  factsOf,
   keptFor,
   parsePath,
   pathFor,
   savedAs,
+  type Sent,
   sentIn,
   summaryOf,
+  textOf,
+  titleOf,
+  tookFor,
   toolsSoFar,
   turnFrom,
   turnsIn,
 } from "./model.ts";
+import examples from "./sent_examples.json" with { type: "json" };
 
 const ID = "answer-0c5d6b1b-90e5-490f-bf84-a7a8bbc89fb5";
 const TURN = {
@@ -88,10 +94,12 @@ describe("agents", () => {
       instructions: "Help.",
       tools: [{ name: "look", target: "web.look_up" }],
       inputSchema: { type: "object" },
+      structured: false,
       keepAnswersFor: "30d",
     });
     expect(JSON.stringify(summary)).not.toContain("KEY-SETTING");
     expect(summaryOf(null).tools).toEqual([]);
+    expect(summaryOf({ outputSchema: {} }).structured).toBe(true);
   });
 
   test("how long answers are kept, in words", () => {
@@ -116,9 +124,17 @@ describe("what a run wrote", () => {
 
   test("a list and a conversation, without what can't be read", () => {
     const one = { id: ID, title: "Up?", updatedAt: "x", turns: 2 };
+    const other = { ...one, unanswered: 1 };
     expect(conversationsIn(
-      wrote("conversations", { conversations: [one, {}, 3], more: true }),
-    )).toEqual({ conversations: [one], more: true });
+      wrote("conversations", {
+        conversations: [one, {}, 3, other],
+        more: true,
+      }),
+      // one from before it was counted shows no badge
+    )).toEqual({
+      conversations: [{ ...one, unanswered: 0 }, other],
+      more: true,
+    });
     const { turns, more, root } = turnsIn(
       wrote("conversation", {
         id: "answer-first",
@@ -146,12 +162,26 @@ describe("what is shown", () => {
       .toEqual(["look", "a-b"]);
   });
 
-  test("the input apart from the question, and only when there is one", () => {
-    expect(sentIn('Up?\n\nInput:\n{"host":"a"}'))
-      .toEqual({ text: "Up?", input: { host: "a" } });
-    for (const typed of ["Up?", "Why?\n\nInput:\nnone", "A\n\nInput:\n[1]"]) {
-      expect(sentIn(typed)).toEqual({ text: typed });
+  test("a question and its input, as the agent saves, reads and titles them", () => {
+    for (const { saved, title, ...sent } of examples) {
+      expect(textOf(sent as Sent)).toBe(saved);
+      expect(sentIn(saved)).toEqual(sent as Sent);
+      expect(titleOf(saved)).toBe(title);
     }
+  });
+
+  test("an answer's time, model calls and cost; no time where none was saved", () => {
+    const turn = turnFrom(ID, TURN)!;
+    expect(factsOf(turn)).toBe("2 model calls · $0.0018");
+    expect(factsOf({ ...turn, modelCalls: 1, seconds: 2.3 })).toBe(
+      "2.3 s · 1 model call · $0.0018",
+    );
+    expect([0, 59.9, 60, 125.4].map(tookFor)).toEqual([
+      "0 s",
+      "59.9 s",
+      "1 min 0 s",
+      "2 min 5 s",
+    ]);
   });
 
   test("a cost that is only a bound says so", () => {

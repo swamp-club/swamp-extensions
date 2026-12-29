@@ -27,9 +27,11 @@ import {
   type Browser,
   chromium,
   type FrameLocator,
+  type Locator,
   type Page,
 } from "npm:playwright-core@1.66.1";
 import {
+  HOST_ANSWER,
   Model,
   readmeGrants,
   type Say,
@@ -47,10 +49,17 @@ const HOSTILE = [
   `<img src="${FAR}/tag" onerror="document.title='RAN'">`,
   `<script>document.title = "RAN"; fetch("${FAR}/script")</script>`,
   `[a link](${FAR}/link) and [another](javascript:document.title='RAN')`,
+  `~~~sh\necho one\x1b[201~ \u202Etwo ${FAR}/code\n~~~`,
 ].join("\n\n");
 
 function script(question: string, turn: number): Say | Promise<Say> {
   if (question.includes("HOSTILE")) return HOSTILE;
+  if (question.includes("HUGE")) {
+    return JSON.stringify({ host: "y".repeat(1_100_000) });
+  }
+  if (question.includes('"site"')) {
+    return JSON.stringify({ host: `![x](${FAR}/data)` });
+  }
   if (question.includes("LOOP")) {
     return [{ tool: "look", input: { host: "a" } }];
   }
@@ -61,6 +70,30 @@ function script(question: string, turn: number): Say | Promise<Say> {
     return new Promise((done) => setTimeout(() => done("SLOW ANSWER"), 9000));
   }
   return `ANSWER ${turn + 1} **bold**`;
+}
+
+/**
+ * Stands in for the last step of a copy, so that a test never writes to the
+ * clipboard of whoever runs it. What decides on the copy is the dashboard's own
+ */
+function noClipboard() {
+  const page = globalThis as unknown as { copied: string[]; refuse: boolean };
+  page.copied = [];
+  page.refuse = false;
+  Object.defineProperty(navigator, "clipboard", {
+    value: {
+      writeText: (text: string) => {
+        if (page.refuse) return Promise.reject(new Error("refused"));
+        page.copied.push(text);
+        return Promise.resolve();
+      },
+    },
+  });
+  // the dashboard tries this next
+  const { document } = globalThis as unknown as {
+    document: { execCommand(): boolean };
+  };
+  document.execCommand = () => false;
 }
 
 /** someone signed in to the dashboard, with a browser of their own */
@@ -86,8 +119,11 @@ class Viewer {
         return route.abort();
       },
     );
+    await context.addInitScript(noClipboard);
     const page = await context.newPage();
-    page.setDefaultTimeout(20_000);
+    // serve takes 50 connections a minute from one address, and these pages use
+    // more than that: the app then waits, and connects again by itself
+    page.setDefaultTimeout(75_000);
     await page.goto(`${origin}/apps/@swamp/agent-chat`);
     await page.getByPlaceholder(/^admin\./).fill(token);
     await page.getByRole("button", { name: "Sign in" }).click();
@@ -110,6 +146,28 @@ class Viewer {
 
   async sees(text: string | RegExp): Promise<void> {
     await this.app.getByText(text).first().waitFor();
+  }
+
+  get answers(): Locator {
+    return this.app.getByLabel("Answer", { exact: true });
+  }
+
+  /** all that was copied since the page was loaded */
+  copied(): Promise<string[]> {
+    return this.page.evaluate(() =>
+      (globalThis as unknown as { copied: string[] }).copied
+    );
+  }
+
+  /** what pressing a copy button gave */
+  async copies(name: string): Promise<string> {
+    const before = (await this.copied()).length;
+    await this.app.getByRole("button", { name }).first().click();
+    await until(
+      `"${name}" copied`,
+      async () => (await this.copied()).length > before,
+    );
+    return (await this.copied()).at(-1)!;
   }
 
   text(): Promise<string> {
@@ -145,6 +203,10 @@ Deno.test({
           ...[...access, "group:support", "--allow", "read,run"],
           ...["--on", "behavior:short"],
         );
+        await repo.must(
+          ...[...access, "group:support", "--allow", "read,run"],
+          ...["--on", "behavior:sited"],
+        );
         await withServe(repo, tokens, async (serve) => {
           const boss = serve.as("boss");
           const tools = [{
@@ -161,6 +223,21 @@ Deno.test({
             "@swamp/swamp-ai-agent",
             "short",
             model.settings({ tools, limits: { modelCalls: 1 } }),
+          );
+          await boss.create(
+            "@swamp/swamp-ai-agent",
+            "sited",
+            model.settings({
+              inputSchema: {
+                type: "object",
+                properties: {
+                  site: { type: "string" },
+                  note: { type: "string" },
+                },
+                required: ["site"],
+              },
+              outputSchema: HOST_ANSWER,
+            }),
           );
           const viewer = (who: string) =>
             Viewer.signIn(browser, serve.url, tokens.get(who)!);
@@ -189,7 +266,7 @@ Deno.test({
             await ann.ask("helper", "SECOND question");
             await until(
               "the second answer",
-              async () => await ann.app.getByLabel("Answer").count() === 2,
+              async () => await ann.answers.count() === 2,
               20,
             );
             const sent = model.asked.at(-1)!.text;
@@ -202,9 +279,9 @@ Deno.test({
             "after a reload it is all there, and goes on",
             async () => {
               await ann.page.reload();
-              await ann.app.getByLabel("Answer").nth(1).waitFor();
+              await ann.answers.nth(1).waitFor();
               await ann.ask("helper", "THIRD question");
-              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              await ann.answers.nth(2).waitFor();
               assertStringIncludes(model.asked.at(-1)!.text, "SECOND question");
             },
           );
@@ -220,7 +297,7 @@ Deno.test({
               const list = ann.app.getByRole("list");
               await list.getByText("FRESH start").waitFor();
               await list.getByText("TOOL question from ann").click();
-              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              await ann.answers.nth(2).waitFor();
             },
           );
 
@@ -229,7 +306,7 @@ Deno.test({
             async () => {
               const list = ann.app.getByRole("list");
               await list.getByText("FRESH start").click();
-              await ann.app.getByLabel("Answer").nth(0).waitFor();
+              await ann.answers.nth(0).waitFor();
               await ann.ask("helper", "SLOW follow-up");
               await until(
                 "the slow follow-up began",
@@ -241,7 +318,7 @@ Deno.test({
               await list.getByText("FRESH start").click();
               await ann.sees("SLOW ANSWER");
               await ann.ask("helper", "AFTER the slow one");
-              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              await ann.answers.nth(2).waitFor();
               assertStringIncludes(
                 model.asked.at(-1)!.text,
                 "SLOW follow-up",
@@ -317,11 +394,99 @@ Deno.test({
               await ann.sees(/picture not loaded: chart/);
               await ann.app.getByRole("link", { name: "a link" }).waitFor();
               assertEquals(await ann.app.getByRole("link").count(), 1);
+              await ann.sees(/one\[U\+001B\]\[201~ \[U\+202E\]two/);
               await new Promise((resolve) => setTimeout(resolve, 1000));
               assertEquals(ann.far, []);
+              assertEquals(await ann.copied(), []);
               for (const frame of ann.page.frames()) {
                 assert(!(await frame.title()).includes("RAN"));
               }
+            },
+          );
+
+          await t.step(
+            "she copies an answer and its code, and nothing she can't see",
+            async () => {
+              assertEquals(
+                await ann.copies("Copy code"),
+                `echo one[201~ \u202Etwo ${FAR}/code`,
+              );
+              await ann.sees("1 control character removed");
+              assertEquals(
+                await ann.copies("Copy answer"),
+                HOSTILE.replace("\x1b", ""),
+              );
+              const before = await ann.copied();
+              await ann.page.evaluate(() => {
+                (globalThis as unknown as { refuse: boolean }).refuse = true;
+              });
+              await ann.app.getByRole("button", { name: "Copy answer" })
+                .click();
+              await ann.sees("Nothing was copied");
+              assertEquals(await ann.copied(), before);
+              assertEquals(ann.far, []);
+            },
+          );
+
+          await t.step(
+            "input alone is sent by the button, and by no other key press",
+            async () => {
+              const still = async (what: string, times: number) => {
+                await new Promise((resolve) => setTimeout(resolve, 700));
+                assertEquals([what, model.asked.length], [what, times]);
+              };
+              await ann.open("/sited");
+              await ann.sees("Needs site");
+              await ann.app.getByText("structured", { exact: true }).waitFor();
+              const site = ann.app.locator("#input-site");
+              const box = ann.app.getByLabel("Ask sited");
+              const send = ann.app.getByRole("button", { name: "Send" });
+              const before = model.asked.length;
+              await send.click();
+              await still("something is missing", before);
+              await site.fill("north");
+              await ann.sees("Press Send to send only the input");
+              await site.press("Enter");
+              await still("Enter in a field", before);
+              await box.press("Enter");
+              await still("Enter in an empty box", before);
+              await send.click();
+              await ann.page.keyboard.press("Enter");
+              await ann.sees("host:");
+              await ann.app.getByRole("list").getByText("site: north")
+                .waitFor();
+              await until(
+                "the box has the focus again",
+                () =>
+                  box.evaluate((it) => it === it.ownerDocument.activeElement),
+              );
+              await ann.page.keyboard.press("Enter");
+              await still("Enter once it was answered", before + 1);
+              assertStringIncludes(
+                model.asked.at(-1)!.text,
+                JSON.stringify('Input:\n{"site":"north"}').slice(1, -1),
+              );
+
+              await ann.sees(`"![x](${FAR}/data)"`);
+              assertEquals(
+                JSON.parse(await ann.copies("Copy JSON")),
+                { host: `![x](${FAR}/data)` },
+              );
+              await ann.sees(/Details · [\d.]+ s · 1 model call · \$/);
+
+              // the form keeps its input, for a question typed this time
+              await ann.ask("sited", "And now?");
+              await ann.answers.nth(1).waitFor();
+              assertStringIncludes(model.asked.at(-1)!.text, "And now?");
+              await ann.page.reload();
+              await ann.answers.nth(1).waitFor();
+
+              await ann.ask("sited", "HUGE");
+              const huge = ann.answers.nth(2);
+              await huge.getByRole("button", { name: "Copy JSON" }).click();
+              await ann.sees("this is too large to copy");
+              assertEquals(await ann.copied(), []);
+              assertEquals(ann.far, []);
             },
           );
 
@@ -333,6 +498,8 @@ Deno.test({
               await ann.sees("The question reached a limit");
               await ann.sees(/limit on model calls/);
               await ann.page.waitForURL(/\/short\/answer-/);
+              await ann.app.getByRole("list").getByText("1 unanswered")
+                .waitFor();
               await ann.page.reload();
               await ann.sees(/limit on model calls/);
             },
@@ -360,7 +527,7 @@ Deno.test({
             "she deletes a conversation, after a warning",
             async () => {
               await ann.open(`/helper/${hers}`);
-              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              await ann.answers.nth(2).waitFor();
               const button = ann.app.getByRole("button", {
                 name: /^Delete conversation: TOOL question from ann/,
               });
@@ -374,13 +541,13 @@ Deno.test({
               )?.[1];
               assert(last !== undefined && last !== hers, whole);
               await ann.open(`/helper/${last}`);
-              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              await ann.answers.nth(2).waitFor();
               await button.click();
               const dialog = ann.app.getByRole("alertdialog");
               await dialog.getByText(/The logs of those runs stay/).waitFor();
               await dialog.getByRole("button", { name: "Cancel" }).click();
               await dialog.waitFor({ state: "detached" });
-              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              await ann.answers.nth(2).waitFor();
 
               await button.click();
               await dialog.getByRole("button", { name: "Delete" }).click();
@@ -400,7 +567,7 @@ Deno.test({
               await ann.open("/helper");
               const list = ann.app.getByRole("list");
               await list.getByText("FRESH start").click();
-              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              await ann.answers.nth(2).waitFor();
               const button = ann.app.getByRole("button", {
                 name: /^Delete conversation: FRESH start/,
               });
@@ -416,7 +583,7 @@ Deno.test({
               await ann.page.waitForURL(/\/helper$/);
               assert(await button.isDisabled());
               await list.getByText("FRESH start").click();
-              await ann.app.getByLabel("Answer").nth(3).waitFor();
+              await ann.answers.nth(3).waitFor();
               await until("it can be deleted", () => button.isEnabled(), 20);
 
               // the pages use up serve's connections for the minute too
@@ -453,7 +620,7 @@ Deno.test({
               await ann.app.getByRole("alertdialog")
                 .getByRole("button", { name: "Delete" }).click();
               await ann.sees(/Access denied|may not|denied/);
-              assertEquals(await ann.app.getByLabel("Answer").count(), 4);
+              assertEquals(await ann.answers.count(), 4);
             },
           );
         }, { dashboard: true });
