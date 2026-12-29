@@ -50,6 +50,9 @@ const TopicSchema = z.object({
     "The description of the topic.",
   ).optional(),
   DefaultSubscriptionStatus: z.string(),
+  SubscriptionManagement: z.enum(["DISABLED"]).describe(
+    "Specifies whether Amazon SES manages subscriptions for the topic. If the value is DISABLED, Amazon SES doesn't add an unsubscribe link or unsubscribe headers for the topic to your emails, and doesn't check subscriptions to the topic before it sends. If you don't specify a value, Amazon SES manages subscriptions. You can't change this value for an existing topic. If a topic is DISABLED and your template doesn't specify DISABLED, updates to the contact list and their rollbacks fail.",
+  ).optional(),
 });
 
 const TagSchema = z.object({
@@ -62,6 +65,7 @@ const TopicStateSchema = z.object({
   DisplayName: z.string(),
   Description: z.string(),
   DefaultSubscriptionStatus: z.string(),
+  SubscriptionManagement: z.string(),
 }).partial();
 
 const TagStateSchema = z.object({
@@ -88,7 +92,13 @@ const GlobalArgsSchema = z.object({
     "The description of the contact list.",
   ).optional(),
   Topics: z.array(TopicSchema).describe(
-    "The topics associated with the contact list.",
+    "The topics associated with the contact list. You can't remove a topic that a configuration set uses in its ContactListOptions.",
+  ).optional(),
+  AttributesSchema: z.record(
+    z.string(),
+    z.enum(["STRING", "NUMBER", "BOOLEAN", "DATE"]),
+  ).describe(
+    "The contact attributes schema of the contact list. The schema maps each attribute name to its type: STRING, NUMBER, BOOLEAN, or DATE. An attribute name can't start with ses: or be *. To remove the schema, remove this property. An attribute that you add, or whose type you change, is PENDING until Amazon SES indexes the existing contacts. While any attribute is PENDING, an update that changes the schema retries for up to 90 minutes and then fails.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags (keys and values) associated with the contact list.",
@@ -99,6 +109,7 @@ const StateSchema = z.object({
   ContactListName: z.string(),
   Description: z.string().optional(),
   Topics: z.array(TopicStateSchema).optional(),
+  AttributesSchema: z.record(z.string(), z.unknown()).optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
@@ -115,7 +126,13 @@ const InputsSchema = z.object({
     "The description of the contact list.",
   ).optional(),
   Topics: z.array(TopicSchema).describe(
-    "The topics associated with the contact list.",
+    "The topics associated with the contact list. You can't remove a topic that a configuration set uses in its ContactListOptions.",
+  ).optional(),
+  AttributesSchema: z.record(
+    z.string(),
+    z.enum(["STRING", "NUMBER", "BOOLEAN", "DATE"]),
+  ).describe(
+    "The contact attributes schema of the contact list. The schema maps each attribute name to its type: STRING, NUMBER, BOOLEAN, or DATE. An attribute name can't start with ses: or be *. To remove the schema, remove this property. An attribute that you add, or whose type you change, is PENDING until Amazon SES indexes the existing contacts. While any attribute is PENDING, an update that changes the schema retries for up to 90 minutes and then fails.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags (keys and values) associated with the contact list.",
@@ -141,7 +158,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SES ContactList. Registered at `@swamp/aws/ses/contact-list`. */
 export const model = {
   type: "@swamp/aws/ses/contact-list",
-  version: "2026.12.28.1",
+  version: "2026.12.29.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -211,6 +228,11 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.29.1",
+      description: "Added: AttributesSchema",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -95,7 +95,7 @@ const GlobalArgsSchema = z.object({
     "The description of the test template.",
   ).optional(),
   VersionDescription: z.string().max(500).describe(
-    "A note on the template's latest version. It can't be set when the template is created, because version 1 has no note. Setting or changing it in a stack update creates a new version.",
+    "A note on the template's latest version. When the template is created it can only be Initial version, the note of version 1. Setting or changing it in a stack update creates a new version.",
   ).optional(),
   TestBoundary: z.enum(["AVAILABILITY_ZONE", "REGION", "MULTI_REGION"])
     .describe("The boundary of the tests created from the template.")
@@ -143,7 +143,7 @@ const InputsSchema = z.object({
     "The description of the test template.",
   ).optional(),
   VersionDescription: z.string().max(500).describe(
-    "A note on the template's latest version. It can't be set when the template is created, because version 1 has no note. Setting or changing it in a stack update creates a new version.",
+    "A note on the template's latest version. When the template is created it can only be Initial version, the note of version 1. Setting or changing it in a stack update creates a new version.",
   ).optional(),
   TestBoundary: z.enum(["AVAILABILITY_ZONE", "REGION", "MULTI_REGION"])
     .describe("The boundary of the tests created from the template.")
@@ -180,10 +180,15 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ResilienceHubV2 TestTemplate. Registered at `@swamp/aws/resiliencehubv2/test-template`. */
 export const model = {
   type: "@swamp/aws/resiliencehubv2/test-template",
-  version: "2026.12.28.1",
+  version: "2026.12.29.1",
   upgrades: [
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.29.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

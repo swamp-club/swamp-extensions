@@ -135,8 +135,7 @@ const ReplicaSpecificationSchema = z.object({
   KinesisStreamSpecification: KinesisStreamSpecificationSchema.optional(),
   ContributorInsightsSpecification: ContributorInsightsSpecificationSchema
     .optional(),
-  GlobalTableSettingsReplicationMode: z.enum(["ENABLED", "DISABLED"])
-    .optional(),
+  GlobalTableSettingsReplicationMode: z.string().optional(),
   PointInTimeRecoverySpecification: PointInTimeRecoverySpecificationSchema
     .optional(),
   DisassociationProtectionEnabled: z.boolean().optional(),
@@ -535,7 +534,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for DynamoDB GlobalTable. Registered at `@swamp/aws/dynamodb/global-table`. */
 export const model = {
   type: "@swamp/aws/dynamodb/global-table",
-  version: "2026.12.28.1",
+  version: "2026.12.29.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -644,6 +643,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.29.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

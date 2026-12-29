@@ -43,6 +43,13 @@ const MessageThreadingSchema = z.object({
   Status: z.enum(["ENABLED", "DISABLED"]).describe(
     "Specifies whether message threading is enabled for the configuration set.",
   ),
+  ReplyToDisplayName: z.string().max(64).regex(new RegExp('^[^\\r\\n"\\\\]*$'))
+    .describe("The display name of the Reply-To address.").optional(),
+  ReplyToLocalPartPrefix: z.string().max(16).regex(
+    new RegExp("^([A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?)?$"),
+  ).describe(
+    "The prefix of the local part of the Reply-To address. It must start and end with a letter or digit.",
+  ).optional(),
   ReplyRuleSetArn: z.string().min(20).max(1011).regex(
     new RegExp(
       "^arn:(aws|aws-[a-z-]+):ses:[a-z]{2,4}-[a-z-]+-[0-9]:[0-9]{1,20}:mailmanager-rule-set/rs-[a-z0-9]{24,62}$",
@@ -50,13 +57,6 @@ const MessageThreadingSchema = z.object({
   ).describe(
     "The ARN of the Mail Manager rule set that processes the replies. This value is required when Status is ENABLED.",
   ).optional(),
-  ReplyToLocalPartPrefix: z.string().max(16).regex(
-    new RegExp("^([A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?)?$"),
-  ).describe(
-    "The prefix of the local part of the Reply-To address. It must start and end with a letter or digit.",
-  ).optional(),
-  ReplyToDisplayName: z.string().max(64).regex(new RegExp('^[^\\r\\n"\\\\]*$'))
-    .describe("The display name of the Reply-To address.").optional(),
 });
 
 const DashboardOptionsSchema = z.object({
@@ -72,16 +72,24 @@ const GuardianOptionsSchema = z.object({
     ),
 });
 
+const ListManagementOptionsSchema = z.object({
+  ContactListName: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,64}$"))
+    .describe("The name of the contact list."),
+  TopicName: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,64}$")).describe(
+    "The name of the topic.",
+  ).optional(),
+});
+
 const TagSchema = z.object({
-  Key: z.string().min(1).max(128),
   Value: z.string().min(0).max(256),
+  Key: z.string().min(1).max(128),
 });
 
 const MessageThreadingStateSchema = z.object({
   Status: z.string(),
-  ReplyRuleSetArn: z.string(),
-  ReplyToLocalPartPrefix: z.string(),
   ReplyToDisplayName: z.string(),
+  ReplyToLocalPartPrefix: z.string(),
+  ReplyRuleSetArn: z.string(),
 }).partial();
 
 const DashboardOptionsStateSchema = z.object({
@@ -92,9 +100,14 @@ const GuardianOptionsStateSchema = z.object({
   OptimizedSharedDelivery: z.string(),
 }).partial();
 
+const ListManagementOptionsStateSchema = z.object({
+  ContactListName: z.string(),
+  TopicName: z.string(),
+}).partial();
+
 const TagStateSchema = z.object({
-  Key: z.string(),
   Value: z.string(),
+  Key: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -110,43 +123,6 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  Name: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,64}$")).describe(
-    "The name of the configuration set.",
-  ).optional(),
-  TrackingOptions: z.object({
-    CustomRedirectDomain: z.string().describe(
-      "The domain to use for tracking open and click events.",
-    ).optional(),
-    HttpsPolicy: z.string().regex(
-      new RegExp("REQUIRE|REQUIRE_OPEN_ONLY|OPTIONAL"),
-    ).describe("The https policy to use for tracking open and click events.")
-      .optional(),
-    MessageThreading: MessageThreadingSchema.describe(
-      "An object that defines the message threading options for emails that you send using the configuration set. When message threading is enabled, replies from your recipients go to the Mail Manager rule set that you specify.",
-    ).optional(),
-  }).describe(
-    "An object that defines the open and click tracking options for emails that you send using the configuration set.",
-  ).optional(),
-  DeliveryOptions: z.object({
-    TlsPolicy: z.string().regex(new RegExp("REQUIRE|OPTIONAL")).describe(
-      "Specifies whether messages that use the configuration set are required to use Transport Layer Security (TLS). If the value is Require, messages are only delivered if a TLS connection can be established. If the value is Optional, messages can be delivered in plain text if a TLS connection can't be established.",
-    ).optional(),
-    SendingPoolName: z.string().describe(
-      "The name of the dedicated IP pool to associate with the configuration set.",
-    ).optional(),
-    MaxDeliverySeconds: z.number().min(300).max(50400).describe(
-      "Specifies the maximum time until which SES will retry sending emails",
-    ).optional(),
-  }).describe(
-    "An object that defines the dedicated IP pool that is used to send emails that you send using the configuration set.",
-  ).optional(),
-  ReputationOptions: z.object({
-    ReputationMetricsEnabled: z.boolean().describe(
-      "If true, tracking of reputation metrics is enabled for the configuration set. If false, tracking of reputation metrics is disabled for the configuration set.",
-    ).optional(),
-  }).describe(
-    "An object that defines whether or not Amazon SES collects reputation metrics for the emails that you send that use the configuration set.",
-  ).optional(),
   SendingOptions: z.object({
     SendingEnabled: z.boolean().optional(),
   }).describe(
@@ -159,14 +135,14 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     ValidationOptions: z.object({
       ConditionThreshold: z.object({
-        ConditionThresholdEnabled: z.string().regex(
-          new RegExp("ENABLED|DISABLED"),
-        ).describe("Whether the condition threshold is enabled or disabled."),
         OverallConfidenceThreshold: z.object({
           ConfidenceVerdictThreshold: z.string().regex(
             new RegExp("MEDIUM|HIGH|MANAGED"),
           ).describe("The confidence verdict threshold level."),
         }).describe("The overall confidence threshold settings.").optional(),
+        ConditionThresholdEnabled: z.string().regex(
+          new RegExp("ENABLED|DISABLED"),
+        ).describe("Whether the condition threshold is enabled or disabled."),
       }).describe(
         "The condition threshold settings for suppression validation.",
       ),
@@ -176,6 +152,27 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "An object that contains information about the suppression list preferences for your account.",
   ).optional(),
+  TrackingOptions: z.object({
+    HttpsPolicy: z.string().regex(
+      new RegExp("REQUIRE|REQUIRE_OPEN_ONLY|OPTIONAL"),
+    ).describe("The https policy to use for tracking open and click events.")
+      .optional(),
+    CustomRedirectDomain: z.string().describe(
+      "The domain to use for tracking open and click events.",
+    ).optional(),
+    MessageThreading: MessageThreadingSchema.describe(
+      "An object that defines the message threading options for emails that you send using the configuration set. When message threading is enabled, replies from your recipients go to the Mail Manager rule set that you specify.",
+    ).optional(),
+  }).describe(
+    "An object that defines the open and click tracking options for emails that you send using the configuration set.",
+  ).optional(),
+  ReputationOptions: z.object({
+    ReputationMetricsEnabled: z.boolean().describe(
+      "If true, tracking of reputation metrics is enabled for the configuration set. If false, tracking of reputation metrics is disabled for the configuration set.",
+    ).optional(),
+  }).describe(
+    "An object that defines whether or not Amazon SES collects reputation metrics for the emails that you send that use the configuration set.",
+  ).optional(),
   VdmOptions: z.object({
     DashboardOptions: DashboardOptionsSchema.describe(
       "Preferences regarding the Dashboard feature.",
@@ -193,26 +190,35 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "An object that defines a MailManager archive that is used to preserve emails that you send using the configuration set.",
   ).optional(),
+  ContactListOptions: z.object({
+    ListManagementOptions: ListManagementOptionsSchema.describe(
+      "The contact list, and optionally the topic, to apply to emails that you send using the configuration set.",
+    ),
+  }).describe(
+    "The contact list, and optionally the topic, that Amazon SES applies to emails that you send using the configuration set. To stop applying a contact list, remove this property. While a configuration set uses a contact list or topic, you can't delete that list or remove that topic from it.",
+  ).optional(),
+  DeliveryOptions: z.object({
+    MaxDeliverySeconds: z.number().min(300).max(50400).describe(
+      "Specifies the maximum time until which SES will retry sending emails",
+    ).optional(),
+    SendingPoolName: z.string().describe(
+      "The name of the dedicated IP pool to associate with the configuration set.",
+    ).optional(),
+    TlsPolicy: z.string().regex(new RegExp("REQUIRE|OPTIONAL")).describe(
+      "Specifies whether messages that use the configuration set are required to use Transport Layer Security (TLS). If the value is Require, messages are only delivered if a TLS connection can be established. If the value is Optional, messages can be delivered in plain text if a TLS connection can't be established.",
+    ).optional(),
+  }).describe(
+    "An object that defines the dedicated IP pool that is used to send emails that you send using the configuration set.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags (keys and values) associated with the contact list.",
+  ).optional(),
+  Name: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,64}$")).describe(
+    "The name of the configuration set.",
   ).optional(),
 });
 
 const StateSchema = z.object({
-  Name: z.string(),
-  TrackingOptions: z.object({
-    CustomRedirectDomain: z.string(),
-    HttpsPolicy: z.string(),
-    MessageThreading: MessageThreadingStateSchema,
-  }).partial().optional(),
-  DeliveryOptions: z.object({
-    TlsPolicy: z.string(),
-    SendingPoolName: z.string(),
-    MaxDeliverySeconds: z.number(),
-  }).partial().optional(),
-  ReputationOptions: z.object({
-    ReputationMetricsEnabled: z.boolean(),
-  }).partial().optional(),
   SendingOptions: z.object({
     SendingEnabled: z.boolean(),
   }).partial().optional(),
@@ -220,12 +226,20 @@ const StateSchema = z.object({
     SuppressedReasons: z.array(z.string()),
     ValidationOptions: z.object({
       ConditionThreshold: z.object({
-        ConditionThresholdEnabled: z.string(),
         OverallConfidenceThreshold: z.object({
           ConfidenceVerdictThreshold: z.string(),
         }).partial(),
+        ConditionThresholdEnabled: z.string(),
       }).partial(),
     }).partial(),
+  }).partial().optional(),
+  TrackingOptions: z.object({
+    HttpsPolicy: z.string(),
+    CustomRedirectDomain: z.string(),
+    MessageThreading: MessageThreadingStateSchema,
+  }).partial().optional(),
+  ReputationOptions: z.object({
+    ReputationMetricsEnabled: z.boolean(),
   }).partial().optional(),
   VdmOptions: z.object({
     DashboardOptions: DashboardOptionsStateSchema,
@@ -234,7 +248,16 @@ const StateSchema = z.object({
   ArchivingOptions: z.object({
     ArchiveArn: z.string(),
   }).partial().optional(),
+  ContactListOptions: z.object({
+    ListManagementOptions: ListManagementOptionsStateSchema,
+  }).partial().optional(),
+  DeliveryOptions: z.object({
+    MaxDeliverySeconds: z.number(),
+    SendingPoolName: z.string(),
+    TlsPolicy: z.string(),
+  }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
+  Name: z.string(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -244,43 +267,6 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  Name: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,64}$")).describe(
-    "The name of the configuration set.",
-  ).optional(),
-  TrackingOptions: z.object({
-    CustomRedirectDomain: z.string().describe(
-      "The domain to use for tracking open and click events.",
-    ).optional(),
-    HttpsPolicy: z.string().regex(
-      new RegExp("REQUIRE|REQUIRE_OPEN_ONLY|OPTIONAL"),
-    ).describe("The https policy to use for tracking open and click events.")
-      .optional(),
-    MessageThreading: MessageThreadingSchema.describe(
-      "An object that defines the message threading options for emails that you send using the configuration set. When message threading is enabled, replies from your recipients go to the Mail Manager rule set that you specify.",
-    ).optional(),
-  }).describe(
-    "An object that defines the open and click tracking options for emails that you send using the configuration set.",
-  ).optional(),
-  DeliveryOptions: z.object({
-    TlsPolicy: z.string().regex(new RegExp("REQUIRE|OPTIONAL")).describe(
-      "Specifies whether messages that use the configuration set are required to use Transport Layer Security (TLS). If the value is Require, messages are only delivered if a TLS connection can be established. If the value is Optional, messages can be delivered in plain text if a TLS connection can't be established.",
-    ).optional(),
-    SendingPoolName: z.string().describe(
-      "The name of the dedicated IP pool to associate with the configuration set.",
-    ).optional(),
-    MaxDeliverySeconds: z.number().min(300).max(50400).describe(
-      "Specifies the maximum time until which SES will retry sending emails",
-    ).optional(),
-  }).describe(
-    "An object that defines the dedicated IP pool that is used to send emails that you send using the configuration set.",
-  ).optional(),
-  ReputationOptions: z.object({
-    ReputationMetricsEnabled: z.boolean().describe(
-      "If true, tracking of reputation metrics is enabled for the configuration set. If false, tracking of reputation metrics is disabled for the configuration set.",
-    ).optional(),
-  }).describe(
-    "An object that defines whether or not Amazon SES collects reputation metrics for the emails that you send that use the configuration set.",
-  ).optional(),
   SendingOptions: z.object({
     SendingEnabled: z.boolean().optional(),
   }).describe(
@@ -293,15 +279,15 @@ const InputsSchema = z.object({
       ).optional(),
     ValidationOptions: z.object({
       ConditionThreshold: z.object({
-        ConditionThresholdEnabled: z.string().regex(
-          new RegExp("ENABLED|DISABLED"),
-        ).describe("Whether the condition threshold is enabled or disabled.")
-          .optional(),
         OverallConfidenceThreshold: z.object({
           ConfidenceVerdictThreshold: z.string().regex(
             new RegExp("MEDIUM|HIGH|MANAGED"),
           ).describe("The confidence verdict threshold level.").optional(),
         }).describe("The overall confidence threshold settings.").optional(),
+        ConditionThresholdEnabled: z.string().regex(
+          new RegExp("ENABLED|DISABLED"),
+        ).describe("Whether the condition threshold is enabled or disabled.")
+          .optional(),
       }).describe(
         "The condition threshold settings for suppression validation.",
       ).optional(),
@@ -310,6 +296,27 @@ const InputsSchema = z.object({
     ).optional(),
   }).describe(
     "An object that contains information about the suppression list preferences for your account.",
+  ).optional(),
+  TrackingOptions: z.object({
+    HttpsPolicy: z.string().regex(
+      new RegExp("REQUIRE|REQUIRE_OPEN_ONLY|OPTIONAL"),
+    ).describe("The https policy to use for tracking open and click events.")
+      .optional(),
+    CustomRedirectDomain: z.string().describe(
+      "The domain to use for tracking open and click events.",
+    ).optional(),
+    MessageThreading: MessageThreadingSchema.describe(
+      "An object that defines the message threading options for emails that you send using the configuration set. When message threading is enabled, replies from your recipients go to the Mail Manager rule set that you specify.",
+    ).optional(),
+  }).describe(
+    "An object that defines the open and click tracking options for emails that you send using the configuration set.",
+  ).optional(),
+  ReputationOptions: z.object({
+    ReputationMetricsEnabled: z.boolean().describe(
+      "If true, tracking of reputation metrics is enabled for the configuration set. If false, tracking of reputation metrics is disabled for the configuration set.",
+    ).optional(),
+  }).describe(
+    "An object that defines whether or not Amazon SES collects reputation metrics for the emails that you send that use the configuration set.",
   ).optional(),
   VdmOptions: z.object({
     DashboardOptions: DashboardOptionsSchema.describe(
@@ -328,8 +335,31 @@ const InputsSchema = z.object({
   }).describe(
     "An object that defines a MailManager archive that is used to preserve emails that you send using the configuration set.",
   ).optional(),
+  ContactListOptions: z.object({
+    ListManagementOptions: ListManagementOptionsSchema.describe(
+      "The contact list, and optionally the topic, to apply to emails that you send using the configuration set.",
+    ).optional(),
+  }).describe(
+    "The contact list, and optionally the topic, that Amazon SES applies to emails that you send using the configuration set. To stop applying a contact list, remove this property. While a configuration set uses a contact list or topic, you can't delete that list or remove that topic from it.",
+  ).optional(),
+  DeliveryOptions: z.object({
+    MaxDeliverySeconds: z.number().min(300).max(50400).describe(
+      "Specifies the maximum time until which SES will retry sending emails",
+    ).optional(),
+    SendingPoolName: z.string().describe(
+      "The name of the dedicated IP pool to associate with the configuration set.",
+    ).optional(),
+    TlsPolicy: z.string().regex(new RegExp("REQUIRE|OPTIONAL")).describe(
+      "Specifies whether messages that use the configuration set are required to use Transport Layer Security (TLS). If the value is Require, messages are only delivered if a TLS connection can be established. If the value is Optional, messages can be delivered in plain text if a TLS connection can't be established.",
+    ).optional(),
+  }).describe(
+    "An object that defines the dedicated IP pool that is used to send emails that you send using the configuration set.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags (keys and values) associated with the contact list.",
+  ).optional(),
+  Name: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,64}$")).describe(
+    "The name of the configuration set.",
   ).optional(),
 });
 
@@ -352,7 +382,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SES ConfigurationSet. Registered at `@swamp/aws/ses/configuration-set`. */
 export const model = {
   type: "@swamp/aws/ses/configuration-set",
-  version: "2026.12.28.1",
+  version: "2026.12.29.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -427,6 +457,11 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.29.1",
+      description: "Added: ContactListOptions",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
