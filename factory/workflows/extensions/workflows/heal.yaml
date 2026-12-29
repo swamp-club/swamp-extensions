@@ -1,0 +1,102 @@
+id: cb870777-c109-47e8-b8ad-59c02bb90601
+name: "@swamp/factory/heal"
+description: >-
+  Drive the items of a factory without swamp serve that nothing moves on, and
+  say which of them a person should look at
+tags: {}
+inputs:
+  properties:
+    prefix:
+      type: string
+      pattern: ^[a-z][a-z0-9-]*-$
+      description: What the names of your items begin with, such as acme-
+    next:
+      type: string
+      pattern: ^[a-z][a-z0-9_]*_next$
+      description: >-
+        The method of your process that says what comes next, such as acme_next
+    quiet:
+      type: integer
+      minimum: 0
+      default: 20
+      description: For how many minutes an item has been in its state
+    most:
+      type: integer
+      minimum: 1
+      maximum: 100
+      default: 10
+      description: How many items to drive at most
+    minutes:
+      type: integer
+      minimum: 1
+      maximum: 43200
+      default: 120
+      description: Longer than any one stage takes
+  required: [prefix, next]
+# For cron, in a factory without `swamp serve`. The stage's `claim` decides
+# whether anything is started, so an item that somebody works on is left alone.
+#
+# One item at a time and one stage each. On a datastore that is shared, others
+# can write only between them, and a clone that is killed has little to do again.
+#
+# `autoContinue: false`: the next pass does what a killed one did not get to.
+jobs:
+  - name: look
+    steps:
+      - name: look
+        labels: {}
+        task:
+          type: behavior
+          behaviorType: "@swamp/factory/healer"
+          behaviorName: healer-${{ inputs.prefix.substring(0, size(inputs.prefix) - 1) }}
+          methodName: look
+          inputs:
+            prefix: ${{ inputs.prefix }}
+            next: ${{ inputs.next }}
+            quiet: ${{ inputs.quiet }}
+            most: ${{ inputs.most }}
+            minutes: ${{ inputs.minutes }}
+  - name: items
+    dependsOn:
+      - { job: look, condition: { type: succeeded } }
+    steps:
+      - name: heal-${{ self.due.item }}
+        forEach:
+          item: due
+          in: ${{ steps.look.outputs.items }}
+        concurrency: 1
+        # What went wrong is in the report.
+        allowFailure: true
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/factory/heal-item"
+          inputs:
+            healer: healer-${{ inputs.prefix.substring(0, size(inputs.prefix) - 1) }}
+            turn: ${{ steps.look.outputs.turn }}
+            item: ${{ self.due.item }}
+            next: ${{ inputs.next }}
+  - name: report
+    dependsOn:
+      - { job: look, condition: { type: succeeded } }
+      - { job: items, condition: { type: always } }
+    steps:
+      - name: report
+        labels: {}
+        task:
+          type: behavior
+          behavior: healer-${{ inputs.prefix.substring(0, size(inputs.prefix) - 1) }}
+          methodName: report
+          inputs: { turn: "${{ steps.look.outputs.turn }}" }
+      # So that cron, or whoever started this, hears of it.
+      - name: alarm
+        labels: {}
+        dependsOn:
+          - { step: report, condition: { type: succeeded } }
+        guard: ${{ steps.report.outputs.ok }}
+        task:
+          type: behavior
+          behavior: healer-${{ inputs.prefix.substring(0, size(inputs.prefix) - 1) }}
+          methodName: alarm
+          inputs: { why: "${{ steps.report.outputs.why }}" }
+autoContinue: false
+version: 1

@@ -1,0 +1,415 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import { model } from "./healer.ts";
+
+const WORKING = [
+  { state: "planning", stage: true, timers: [{ after: "2h" }] },
+  {
+    state: "approving",
+    stage: false,
+    timers: [{ after: "1d", maxLate: "2d" }],
+  },
+];
+type Fields = Record<string, unknown>;
+type Row = {
+  name: string;
+  modelId: string;
+  modelName: string;
+  version: number;
+  createdAt: string;
+  attributes: Fields;
+};
+type Look = {
+  turn: number;
+  items: { id: string; item: string; entry: number }[];
+  why: string;
+};
+const ago = (minutes: number) =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
+
+/** A healer beside items that are only records and names. */
+function factory(working: unknown = WORKING) {
+  const rows = new Map<string, Row[]>();
+  const names = new Map<string, string>();
+  const data = new Map<string, Fields>();
+  let asked = 0;
+  let looked = 0;
+  const context = {
+    readResource: (name: string) => Promise.resolve(data.get(name) ?? null),
+    writeResource: (_spec: string, name: string, value: Fields) => {
+      data.set(name, structuredClone(value));
+      return Promise.resolve({ name });
+    },
+    // As swamp answers these two queries.
+    queryData: (query: string) => {
+      const [, name] = query.match(/ name == "(\w+)"/)!;
+      const [, prefix] = query.match(/startsWith\("(.+?)"\)/)!;
+      const until = query.match(/<= timestamp\("(.+?)"\)/)?.[1];
+      return Promise.resolve(
+        [...rows.values()].flat().filter((row) =>
+          row.name === name && row.modelName.startsWith(prefix) &&
+          (!until || row.createdAt <= until) &&
+          (!query.includes("settled == false") || !row.attributes.settled)
+        ),
+      );
+    },
+    readModelData: (item: string) =>
+      Promise.resolve(
+        [...rows].filter(([id]) => names.get(id) === item)
+          .flatMap(([, all]) => all),
+      ),
+    definitionRepository: {
+      findById: (_type: string, id: string) => {
+        looked++;
+        const name = names.get(id);
+        return Promise.resolve(name ? { name } : null);
+      },
+    },
+    runModel: ({ definition }: { definition: string }) => {
+      asked++;
+      if (definition === "acme-hangs") {
+        return Promise.resolve({ ok: false, error: { message: "timed out" } });
+      }
+      return Promise.resolve({
+        ok: true,
+        resources: [{ name: "view-next", attributes: { working } }],
+      });
+    },
+  };
+  // deno-lint-ignore no-explicit-any -- each method has arguments of its own
+  const call = async (method: string, args: Fields): Promise<any> => {
+    // deno-lint-ignore no-explicit-any
+    const { arguments: schema, execute } = (model.methods as any)[method];
+    await execute(schema.parse(args), context);
+    return data.get(`${method}-main`);
+  };
+  /** An item that entered its state so many minutes ago. */
+  const add = (id: string, minutes: number, more: {
+    state?: string;
+    name?: string;
+    stored?: string;
+    lost?: number;
+    version?: number;
+  } = {}) => {
+    const { state = "planning", version = 1, lost } = more;
+    const row = {
+      name: "_lifecycle",
+      modelId: id,
+      modelName: more.stored ?? `acme-${id}`,
+      version,
+      createdAt: ago(minutes),
+      attributes: { state, runId: "a" },
+    };
+    rows.set(id, [
+      row,
+      ...(lost === undefined ? [] : [{
+        ...row,
+        name: "_lifecycle_intent",
+        createdAt: ago(lost),
+        attributes: {
+          runId: "b",
+          method: "acme_planned",
+          from: state,
+          to: "approving",
+          startedAt: ago(lost),
+          settled: false,
+        },
+      }]),
+    ]);
+    names.set(id, more.name ?? `acme-${id}`);
+  };
+  return {
+    context,
+    data,
+    names,
+    rows,
+    add,
+    call,
+    look: (more: Fields = {}): Promise<Look> =>
+      call("look", { prefix: "acme-", next: "acme_next", ...more }),
+    /** Tries each and ends the pass, without moving any. */
+    drive: async ({ turn, items }: Look) => {
+      for (const { item } of items) await call("try", { turn, item });
+      return await call("report", { turn });
+    },
+    counts: () => ({ asked, looked }),
+  };
+}
+const itemsOf = ({ items }: Look) => items.map(({ item }) => item);
+
+Deno.test("healer: finds what a stage or an overdue timer should have moved", async () => {
+  const { add, look, counts } = factory();
+  add("old", 90);
+  add("new", 19);
+  add("waits", 60 * 23, { state: "approving" });
+  add("overdue", 60 * 25, { state: "approving" });
+  add("too-late", 60 * 24 * 4, { state: "approving" });
+  add("person", 9_000, { state: "needs_attention" });
+  add("done", 9_000, { state: "done" });
+  assertEquals(itemsOf(await look()), ["acme-overdue", "acme-old"]);
+  assertEquals(counts().asked, 1);
+});
+
+Deno.test("healer: a live item is there once, by its present name", async () => {
+  const { add, names, look } = factory();
+  add("dead", 80);
+  names.delete("dead");
+  // Its name was used again.
+  add("again", 70, { stored: "acme-dead", name: "acme-dead" });
+  add("renamed", 60, { stored: "acme-before", name: "acme-now" });
+  add("left", 50, { name: "other-1" });
+  assertEquals(itemsOf(await look()), ["acme-dead", "acme-now"]);
+});
+
+Deno.test("healer: dead ones take no place, and what is left is said", async () => {
+  const { add, names, look, data } = factory();
+  for (let n = 0; n < 5; n++) {
+    add(`dead-${n}`, 90);
+    names.delete(`dead-${n}`);
+  }
+  for (let n = 0; n < 5; n++) add(`live-${n}`, 60 - n);
+  assertEquals(itemsOf(await look({ most: 2 })), [
+    "acme-live-0",
+    "acme-live-1",
+  ]);
+  assertEquals(data.get("pass-main")!.left, 3);
+  assertEquals((data.get("pass-main")!.unknown as string[]).length, 5);
+});
+
+Deno.test("healer: a checkout that knows none of the items says so", async () => {
+  const { add, names, look, drive } = factory();
+  add("a", 90);
+  names.clear();
+  await assertRejects(() => look(), Error, "knows none of the 1 items");
+
+  // Also when it knows an old one, that needs nothing.
+  add("old", 9_000, { state: "done" });
+  const report = await drive(await look());
+  assertEquals([report.ok, report.unknown], [false, ["acme-a"]]);
+  assertStringIncludes(report.why, "swamp datastore config migrate");
+  add("known", 80);
+  assertEquals((await drive(await look())).ok, true);
+});
+
+Deno.test("healer: another repository's items in the datastore are not its own", async () => {
+  const { add, look, drive, names, rows, context } = factory();
+  add("theirs", 90);
+  names.clear();
+  Object.assign(rows.get("theirs")![0], { namespace: "other" });
+  assertEquals((await drive(await look())).unknown, []);
+  add("ours", 90);
+  Object.assign(rows.get("ours")![0], { namespace: "mine" });
+  Object.assign(context, { dataRepository: { namespace: "mine" } });
+  assertEquals(itemsOf(await look()), ["acme-ours"]);
+});
+
+Deno.test("healer: one item that does not answer keeps no other from it", async () => {
+  const { add, look } = factory();
+  add("hangs", 90);
+  await assertRejects(() => look(), Error, "timed out");
+  add("fine", 80);
+  assertEquals(itemsOf(await look()), ["acme-hangs", "acme-fine"]);
+});
+
+Deno.test("healer: another item that had its name before counts for nothing", async () => {
+  const { add, look, call, context, rows } = factory();
+  add("a", 90);
+  const read = context.readModelData;
+  context.readModelData = async (item) => [
+    { ...rows.get("a")![0], modelId: "earlier", version: 7 },
+    ...await read(item),
+  ];
+  const { turn } = await look();
+  await call("try", { turn, item: "acme-a" });
+  assertEquals((await call("report", { turn })).still, ["acme-a"]);
+});
+
+Deno.test("healer: a lost move is not driven, and is said each time", async () => {
+  const { add, look, drive, call, rows } = factory();
+  add("lost", 90, { lost: 60 });
+  add("moving", 90, { lost: 1 });
+  add("fine", 90);
+  // Swamp leaves a recorded one unsettled as well.
+  add("recorded", 80, { lost: 80 });
+  rows.get("recorded")![1].attributes.runId = "a";
+  for (let n = 0; n < 2; n++) {
+    const found = await look();
+    assertEquals(itemsOf(found).sort(), ["acme-fine", "acme-recorded"]);
+    const { ok, why, lost, moving } = await drive(found);
+    assertEquals([ok, lost.length, moving], [false, 1, ["acme-moving"]]);
+    assertStringIncludes(why, "swamp behavior lifecycle set acme-lost");
+    await assertRejects(() => call("alarm", { why }), Error, "acme-lost");
+  }
+});
+
+Deno.test("healer: a move that is recorded while it looks is not lost", async () => {
+  const { add, look, data, context, rows } = factory();
+  add("a", 90, { lost: 60 });
+  const read = context.readModelData;
+  context.readModelData = (item) => {
+    rows.get("a")![0].attributes.runId = "b";
+    // Only the query was too early.
+    return read(item);
+  };
+  assertEquals(itemsOf(await look()), []);
+  assertEquals(data.get("pass-main")!.lost, []);
+});
+
+Deno.test("healer: neither waiting, lost, failing nor new items starve one", async () => {
+  const { add, look, drive } = factory();
+  for (let n = 0; n < 12; n++) {
+    add(`waits-${n}`, 600, { state: "approving" });
+    add(`lost-${n}`, 600, { lost: 600 });
+    add(`fails-${n}`, 500);
+  }
+  add("stuck", 60);
+  // Those 12 began before it, and nothing else may come first.
+  for (let pass = 1; pass <= 2; pass++) {
+    for (let n = 0; n < 12; n++) add(`new-${pass}-${n}`, 21);
+    const found = await look();
+    assertEquals(found.items.length, 10);
+    await drive(found);
+    assertEquals(itemsOf(found).includes("acme-stuck"), pass === 2);
+  }
+});
+
+Deno.test("healer: once tried, an item waits behind no endless stream of new ones", async () => {
+  const { add, look, drive } = factory();
+  add("stuck", 60);
+  await drive(await look());
+  // Twelve new ones at every pass, each due 21 minutes after it began.
+  const real = Date.now;
+  const start = real();
+  try {
+    for (let pass = 1; pass <= 40; pass++) {
+      Date.now = () => start + pass * 5 * 60_000;
+      for (let n = 0; n < 12; n++) add(`new-${pass}-${n}`, 0);
+      const found = await look();
+      await drive(found);
+      if (itemsOf(found).includes("acme-stuck")) {
+        // Nothing that began before its try is left, so it is at once.
+        assertEquals(pass <= 5, true, `pass ${pass}`);
+        return;
+      }
+    }
+    throw new Error("It starved");
+  } finally {
+    Date.now = real;
+  }
+});
+
+Deno.test("healer: one pass at a time, and a dead one is taken over", async () => {
+  const { add, look, call, data } = factory();
+  add("a", 90);
+  const first = await look();
+  const second = await look();
+  assertEquals([second.turn, second.items], [0, []]);
+  assertStringIncludes(second.why, "is running since");
+  await call("report", { turn: second.turn });
+  assertEquals(data.get("report-none")!.ok, true);
+  // Its report ended nothing of the first.
+  assertEquals((await call("try", { ...first, item: "acme-a" })).go, true);
+
+  const pass = data.get("pass-main")!;
+  data.set("pass-main", {
+    ...pass,
+    process: { ...pass.process as Fields, started: "long ago" },
+  });
+  const third = await look();
+  assertEquals([third.turn, itemsOf(third)], [2, ["acme-a"]]);
+  // The first one, if it still goes on, does nothing more.
+  assertEquals((await call("try", { ...first, item: "acme-a" })).go, false);
+  await call("failed", { turn: first.turn, item: "acme-a", run: "r" });
+  await call("report", { turn: first.turn });
+  assertEquals(data.get("report-none")!.ok, false);
+  assertEquals(data.has("report-main"), false);
+  assertEquals(data.get("pass-main")!.failed, []);
+  assertEquals(data.get("pass-main")!.ended, undefined);
+});
+
+Deno.test("healer: where nobody can tell, a pass is over after minutes without a sign", async () => {
+  const { add, look, data } = factory();
+  add("a", 90);
+  await look({ minutes: 30 });
+  const pass = data.get("pass-main")!;
+  const seen = (minutes: number) =>
+    data.set("pass-main", {
+      ...pass,
+      process: { ...pass.process as Fields, computer: "another" },
+      until: ago(minutes),
+    });
+  seen(-1);
+  assertEquals((await look()).turn, 0);
+  seen(1);
+  assertEquals((await look()).turn, 2);
+});
+
+Deno.test("healer: says what moved, what did not and what failed", async () => {
+  const { add, look, call } = factory();
+  for (const id of ["moved", "still", "failed", "overtaken", "missed"]) {
+    add(id, 90);
+  }
+  const { turn, items } = await look();
+  assertEquals(items.length, 5);
+  for (const id of ["moved", "still", "failed", "overtaken"]) {
+    await call("try", { turn, item: `acme-${id}` });
+  }
+  for (const id of ["failed", "overtaken"]) {
+    await call("failed", { turn, item: `acme-${id}`, run: `run-${id}` });
+  }
+  add("moved", 0, { version: 2 });
+  add("overtaken", 0, { version: 2 });
+  const { ok, why, ...answer } = await call("report", { turn });
+  assertEquals(ok, false);
+  assertStringIncludes(why, "workflow history get run-failed");
+  assertEquals(answer, {
+    tried: ["acme-moved", "acme-still", "acme-failed", "acme-overtaken"],
+    moved: ["acme-moved", "acme-overtaken"],
+    still: ["acme-still"],
+    failed: [{ item: "acme-failed", run: "run-failed" }],
+    missed: ["acme-missed"],
+    lost: [],
+    moving: [],
+    unknown: [],
+    left: 0,
+  });
+  // One that a killed pass did not get to was not tried, so it comes first.
+  assertEquals(itemsOf(await look())[0], "acme-missed");
+});
+
+Deno.test("healer: refuses before it drives anything when it cannot tell", async () => {
+  const old = factory(null);
+  old.add("a", 90);
+  await assertRejects(() => old.look(), Error, "Copy it again");
+  const confined = factory();
+  confined.add("a", 90);
+  confined.context.definitionRepository.findById = () =>
+    Promise.reject(new Error("findById is not allowed here"));
+  await assertRejects(() => confined.look(), Error, "rights of a caller");
+  for (const { data } of [old, confined]) {
+    assertEquals(data.has("pass-main"), false);
+  }
+  await assertRejects(() => old.look({ prefix: 'acme"-' }));
+  await assertRejects(() => old.look({ next: "acme_ship" }));
+});
+
+Deno.test("healer: with nothing old enough it asks nobody", async () => {
+  const { add, look, drive, counts } = factory();
+  add("new", 1);
+  assertEquals((await drive(await look())).ok, true);
+  assertEquals(counts(), { asked: 0, looked: 0 });
+});

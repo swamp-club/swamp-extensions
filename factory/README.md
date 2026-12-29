@@ -470,6 +470,10 @@ also with the output killed after each of its steps. In this folder,
 `@swamp/factory/workflows` ships the workflows you use as they are or copy. The
 last two are planned:
 
+- **drive** ([ready](workflows/README.md#drive)): take an item through its
+  stages without a server.
+- **heal** ([ready](workflows/README.md#heal)): without a server, start again
+  what got stuck, and say what a person should look at.
 - **verify** ([ready](workflows/README.md)): run several checkers on one
   subject, side by side, optionally fix and check again inside the stage, for at
   most three rounds, and say whether they passed, failed or need a person to
@@ -738,8 +742,26 @@ export const extension = {
           : method
           ? "method"
           : "workflow";
+        // The states that something moves an item on from, for
+        // `@swamp/factory/heal`.
+        const working = process.lifecycle.states.flatMap((state) => {
+          const stage = triggers?.some(({ on }) =>
+            on.transition?.to === state && !on.transition.type
+          ) ?? false;
+          const own = (timers ?? []).filter((timer) =>
+            timer.in === state
+          );
+          const times = own.map(({ after, maxLate }) => ({
+            after,
+            ...(maxLate ? { maxLate } : {}),
+          }));
+          return !final?.includes(state) && (stage || own.length > 0)
+            ? [{ state, stage, timers: times }]
+            : [];
+        });
         const answer = {
           ...{ state, entry, since: since ?? "", action, method, workflow },
+          working,
         };
         return {
           dataHandles: [
@@ -840,6 +862,12 @@ later without changing the factory:
   moment:** they share its lease, so one does the work at a time. This needs
   swamp 20261229.183410.0 or later in every checkout. With an older one, both
   could do the work ([swamp-club#6563](https://swamp-club.com/lab/6563)).
+- **Without a server, let cron run
+  [`@swamp/factory/heal`](workflows/README.md#heal).** It starts the items again
+  that nothing moves on, and fails when a person should look at one.
+- **With one, `heal` is not needed.** Swamp sends a start that was lost again
+  for 15 minutes, and goes on with most runs that were cut off. After that the
+  state's timer moves the item, so give every state that works one.
 - **A server takes a moment to notice.** It starts a stage about 30 seconds
   after a move that was made through it, and up to 5 minutes after one made
   beside it.

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/lease"
-version: "2026.12.29.1"
+version: "2026.12.29.2"
 minSwampVersion: "20261229.183410.0"
 license: "AGPL-3.0-or-later"
 description: |
@@ -26,6 +26,9 @@ description: |
   What it writes: a note on the item, named after the lease and the kind of
   subject, such as `note-lease-acme-42-plan`.
 
+  It also brings `@swamp/factory/healer`, which finds stuck items for the
+  workflow `@swamp/factory/heal` of `@swamp/factory/workflows`.
+
   Limits: it cannot stop a program that ignores it, nor see that two folders
   overlap.
 
@@ -35,6 +38,7 @@ description: |
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - lease.ts
+  - healer.ts
 additionalFiles:
   - README.md
   - LICENSE.txt
@@ -43,5 +47,6 @@ labels:
   - ledger
   - lease
   - lock
+  - healer
 platforms: []
 dependencies: []

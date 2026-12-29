@@ -29,7 +29,12 @@ export interface Process {
     states: readonly string[];
     final?: readonly string[];
     transitions: Readonly<Record<string, ProcessTransition>>;
-    timers?: readonly { in: string; after: string; run: string }[];
+    timers?: readonly {
+      in: string;
+      after: string;
+      run: string;
+      maxLate?: string;
+    }[];
     triggers?: readonly {
       on: { schedule: string } | { transition: { to: string; type?: string } };
       signal?: unknown;
@@ -335,6 +340,20 @@ export async function assertNextConformance(
   method: NextMethod,
 ): Promise<void> {
   const { states, final = [], timers = [], triggers = [] } = lifecycle;
+  // Only `@swamp/factory/heal` needs it, so one without it is fine.
+  const working = states.flatMap((state) => {
+    const stage = triggers.some(({ on }) =>
+      "transition" in on && on.transition.to === state && !on.transition.type
+    );
+    const own = timers.filter((timer) => timer.in === state)
+      .map(({ after, maxLate }) => ({
+        after,
+        ...(maxLate ? { maxLate } : {}),
+      }));
+    return !final.includes(state) && (stage || own.length > 0)
+      ? [{ state, stage, timers: own }]
+      : [];
+  });
   assertEquals(
     method.kind,
     "read",
@@ -399,6 +418,13 @@ export async function assertNextConformance(
       transitionedAt,
       `next: in "${state}" it does not say since when the item is in it`,
     );
+    if ("working" in answer) {
+      assertEquals(
+        answer.working,
+        working,
+        `next: "working" is not the states that a stage or a timer moves on from`,
+      );
+    }
     return answer;
   };
   for (const state of states) {

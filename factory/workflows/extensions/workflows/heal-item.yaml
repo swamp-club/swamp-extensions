@@ -1,0 +1,51 @@
+id: 03d9afe8-d515-4d43-992f-ef483b7a4735
+name: "@swamp/factory/heal-item"
+description: A step of @swamp/factory/heal, which drives one item
+tags: {}
+inputs:
+  properties:
+    healer: { type: string, description: The healer's behavior name }
+    turn: { type: integer, description: The turn of the pass }
+    item: { type: string, description: The item's behavior name }
+    next:
+      type: string
+      pattern: ^[a-z][a-z0-9_]*_next$
+      description: The method of your process that says what comes next
+  required: [healer, turn, item, next]
+# A workflow of its own, since the steps of a loop cannot wait for each other.
+jobs:
+  - name: item
+    steps:
+      - name: try
+        labels: {}
+        task:
+          type: behavior
+          behavior: ${{ inputs.healer }}
+          methodName: try
+          inputs: { turn: "${{ inputs.turn }}", item: "${{ inputs.item }}" }
+      - name: drive
+        dependsOn:
+          - { step: try, condition: { type: succeeded } }
+        guard: ${{ !steps.try.outputs.go }}
+        allowFailure: true
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/factory/drive"
+          inputs:
+            item: ${{ inputs.item }}
+            next: ${{ inputs.next }}
+            stages: 1
+      - name: failed
+        labels: {}
+        dependsOn:
+          - { step: drive, condition: { type: failed } }
+        task:
+          type: behavior
+          behavior: ${{ inputs.healer }}
+          methodName: failed
+          inputs:
+            turn: ${{ inputs.turn }}
+            item: ${{ inputs.item }}
+            run: ${{ run.id }}
+autoContinue: false
+version: 1

@@ -5,6 +5,7 @@ Workflows for
 on swamp. Use them as they are, or copy one and change it.
 
 - [`drive`](#drive) takes an item through its stages, without `swamp serve`.
+- [`heal`](#heal) starts the items again that got stuck, without `swamp serve`.
 - [`verify`](#verify) runs your checks on one version of something.
 
 ## drive
@@ -102,6 +103,76 @@ The run fails when a stage did.
   swamp workflow run @swamp/factory/drive \
     --input item=acme-42 --input next=acme_next --input stages=1
   ```
+
+## heal
+
+Finds the items that nothing moves on, and drives each of them by one stage. It
+is for a factory without `swamp serve`: a stage that never started, one whose
+run was killed, and a timer that is overdue. Let cron run it:
+
+```sh
+*/30 * * * * cd /path/to/repo && swamp workflow run @swamp/factory/heal --input prefix=acme- --input next=acme_next
+```
+
+| Input     | Means                                                                          | Without it |
+| --------- | ------------------------------------------------------------------------------ | ---------- |
+| `prefix`  | What the names of your items begin with. All of them have the same process.    | Refused    |
+| `next`    | The method of your process that says what comes next, as for [`drive`](#drive) | Refused    |
+| `quiet`   | For how many minutes an item has been in its state before it counts as stuck   | 20         |
+| `most`    | How many items to drive in one pass                                            | 10         |
+| `minutes` | Longer than any one stage takes. See below, at "one pass at a time"            | 120        |
+
+It needs what [`drive`](#drive) needs, `@swamp/factory/lease` 2026.12.29.2 or
+later, and a `next` method that answers `working`. If yours is older, copy it
+from the
+[factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#build-your-own-factory)
+again. `heal` says so before it drives anything.
+
+**The run fails when a person should look,** so cron can tell you. The end of
+its output says what to do. `swamp data get healer-acme report-main` has it all:
+
+| Output    | Means                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| `moved`   | They left their state                                                                             |
+| `still`   | They are where they were: another run has the stage, or it waits for something                    |
+| `failed`  | Their drive failed, with the `run` to look at. The next pass tries again, up to `maxClaims` times |
+| `missed`  | They could not be tried at all, as when the pass itself had trouble. The next pass does it        |
+| `lost`    | Their last move was cut off, and only a person can say where they are. They are not driven        |
+| `moving`  | Their move began less than two minutes ago and is not recorded yet                                |
+| `unknown` | This checkout does not know them. See the datastore below                                         |
+| `left`    | How many more were due than `most`                                                                |
+
+- **It never works beside another run.** The stage's
+  [`claim`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/lease/README.md#one-run-per-stage)
+  decides whether anything starts. So an item that somebody works on is left
+  alone, however long it has been in its state.
+- **A stage is not started for ever.** After `maxClaims` the stage sends its
+  item to a person, and `heal` leaves it there.
+- **An item that lost its move** comes up in every pass until a person
+  [repairs it](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/lease/README.md#an-item-that-lost-a-move).
+- **None is forgotten.** The one that was tried longest ago goes first, so those
+  that fail each time do not keep the others waiting.
+- **One pass at a time.** One that starts beside another does nothing. When a
+  pass was killed on this computer, the next one takes over at once. On another
+  computer nobody can tell, so there it waits until `minutes` have passed
+  without a sign.
+- **A stage that ends well and moves nothing is started again in every pass.**
+  If it gives its claim back with `counts: false`, as when it looks whether
+  something has arrived, that goes on for ever. So let such a stage cost little.
+- **It does not see** an item that waits for a person, nor a trigger with a
+  `schedule`.
+- **With a datastore that you share, run it in one checkout only.** What a
+  killed run did there has not reached the others, so they do that stage again.
+  It must be a checkout that knows the items: the one that opened them, or any
+  one after `swamp datastore config migrate`.
+- **A pass costs little when nothing is stuck.** On a laptop, with a local
+  datastore, one took about 1 second, and about 2 with 1000 items in the
+  repository. Each item that it drives adds about 1 second to what its stage
+  takes. On an S3 or GCS datastore every pass also uploads its records.
+- **Not needed under `swamp serve`,** which
+  [recovers by itself](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#choose-how-it-runs).
+  With `--server <url>` a pass works there too, and the server's own start of a
+  stage and that of `heal` still do its work once.
 
 ## verify
 

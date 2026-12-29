@@ -40,16 +40,16 @@ note, so nothing can be acquired.
 
 Arguments in brackets are optional.
 
-| Method    | Arguments                            | What it does                                                                                                                                      |
-| --------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `open`    | `settings`, [`by`]                   | Gives the lease its settings. Safe to run again with the ones it has.                                                                             |
-| `acquire` | `subject`, [`by`], [`stage`]         | Takes the lease for a subject that is current on its item, and returns its `turn` and `workspace`. Refused while anybody holds it.                |
-| `renew`   | `subject`, `turn`                    | Keeps it for another term.                                                                                                                        |
-| `release` | `subject`, `turn`                    | Gives it back. Doing it twice is fine.                                                                                                            |
-| `claim`   | `item`, `state`, [`minutes`], [`by`] | Claims an item's stage, so that its work runs once. Answers `won`, and never fails because somebody else has it. See [below](#one-run-per-stage). |
-| `break`   | `reason`, [`by`]                     | Takes it from its holder, when `breakWhen` allows it. The reason is kept.                                                                         |
-| `repin`   | `settings`, [`by`]                   | Changes the settings. Whoever holds the lease keeps the time they have.                                                                           |
-| `show`    | none                                 | Reads who holds it, its settings and its last turns, with how each ended. Saved as `view-main`.                                                   |
+| Method    | Arguments                            | What it does                                                                                                                                                                                                       |
+| --------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `open`    | `settings`, [`by`]                   | Gives the lease its settings. Safe to run again with the ones it has.                                                                                                                                              |
+| `acquire` | `subject`, [`by`], [`stage`]         | Takes the lease for a subject that is current on its item, and returns its `turn` and `workspace`. Refused while anybody holds it.                                                                                 |
+| `renew`   | `subject`, `turn`                    | Keeps it for another term.                                                                                                                                                                                         |
+| `release` | `subject`, `turn`                    | Gives it back. Doing it twice is fine.                                                                                                                                                                             |
+| `claim`   | `item`, `state`, [`minutes`], [`by`] | Claims an item's stage, so that its work runs once. Answers `won`, and never fails because somebody else has it. Fails for an item that [lost a move](#an-item-that-lost-a-move). See [below](#one-run-per-stage). |
+| `break`   | `reason`, [`by`]                     | Takes it from its holder, when `breakWhen` allows it. The reason is kept.                                                                                                                                          |
+| `repin`   | `settings`, [`by`]                   | Changes the settings. Whoever holds the lease keeps the time they have.                                                                                                                                            |
+| `show`    | none                                 | Reads who holds it, its settings and its last turns, with how each ended. Saved as `view-main`.                                                                                                                    |
 
 `by` is who the entry comes from, as the caller says: `kind` (`person`, `agent`
 or `rule`), `id`, and optionally `model` and `version`. Without it, swamp says
@@ -294,6 +294,24 @@ first one may still be in it:
   # ...
 ```
 
+### An item that lost a move
+
+A run can be killed in the very moment in which it moves its item. Swamp then
+does not know where the item is, and refuses every other move until a person
+says so. Meanwhile the item still reads as being in its old state, so a stage
+would do all its work and then fail to move it.
+
+So `claim` fails for such an item, before any work and without using up a turn.
+For the first two minutes it only answers `won: false`, because the move may
+still be going on. The message says what to do:
+
+1. Make sure that no run is still at it, in any checkout. A move that another
+   one is making looks the same.
+2. Look at `pendingTransition`, which says where the item was going:
+   `swamp behavior get acme-42 --json`.
+3. Set the state that it is really in:
+   `swamp behavior lifecycle set acme-42 <state>`.
+
 ### What you can rely on
 
 - **A claim's turn has one holder.** It passes to another process only when the
@@ -405,6 +423,13 @@ The holder's item gets `note-lease-<resource>-<kind>`, with
 so, and for a while when a run was killed just as it took the lease. So do not
 let a gate open on `held` alone. Compare `until` with the time, and rely on what
 the work itself recorded.
+
+## The healer
+
+This extension also has `@swamp/factory/healer`. It finds the items that nothing
+moves on, and keeps a pass from running twice. You do not use it yourself:
+[`@swamp/factory/heal`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/workflows/README.md#heal)
+creates one for each prefix, such as `healer-acme`.
 
 ## Limits
 

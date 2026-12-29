@@ -444,6 +444,7 @@ Deno.test("next: answers for every state what the process declares", async () =>
     method: string;
     workflow: string;
     since?: string;
+    working?: unknown;
   };
   interface Context {
     lifecycle: { state: string };
@@ -488,6 +489,11 @@ Deno.test("next: answers for every state what the process declares", async () =>
     },
   });
   await assertNextConformance({ lifecycle }, next(() => ({})));
+  const working = [
+    { state: "planning", stage: true, timers: [{ after: "2h" }] },
+    { state: "building", stage: false, timers: [{ after: "1d" }] },
+  ];
+  await assertNextConformance({ lifecycle }, next(() => ({ working })));
   const [timer] = lifecycle.timers!;
   const scheduled = { on: { schedule: "0 6 * * *" }, run: "demo_next" };
   const refused: [string, Partial<Process["lifecycle"]>][] = [
@@ -525,6 +531,7 @@ Deno.test("next: answers for every state what the process declares", async () =>
         next((_, state) => state === "building" ? { action: "workflow" } : {}),
       ],
       ["since when", next(() => ({ since: "" }))],
+      ['"working" is not', next(() => ({ working: working.slice(1) }))],
       [
         "start again",
         next(({ action }) =>

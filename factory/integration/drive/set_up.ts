@@ -103,10 +103,31 @@ export async function files(after = "2h"): Promise<Record<string, string>> {
   };
 }
 
+/** Moves that wait while there is a file `hold-move`, to be cut off in one. */
+export function heldMoves(own: Record<string, string>): Record<string, string> {
+  const end = "return Promise.resolve({ dataHandles: [] });";
+  const stages = own["acme_stages.ts"];
+  if (stages.split(end).length !== 2) {
+    throw new Error("The README's stage methods end in another way");
+  }
+  const held = `const { repoDir } = context as unknown as { repoDir: string };
+    const there = () =>
+      Deno.stat(repoDir + "/hold-move").then(() => true, () => false);
+    return (async () => {
+      while (await there()) {
+        await Deno.writeTextFile(repoDir + "/moving", "");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return { dataHandles: [] };
+    })();`;
+  return { ...own, "acme_stages.ts": stages.replace(end, held) };
+}
+
 export async function withStages(
   test: (repo: Repo) => Promise<void>,
   after = "2h",
   datastore?: Shared,
+  change = (own: Record<string, string>) => own,
 ): Promise<void> {
   await Repo.with(
     async (repo) => {
@@ -121,7 +142,7 @@ export async function withStages(
       await repo.runType("@swamp/factory/item", "open", ITEM, { title: "Fix" });
       await test(repo);
     },
-    await files(after),
+    change(await files(after)),
     datastore,
   );
 }

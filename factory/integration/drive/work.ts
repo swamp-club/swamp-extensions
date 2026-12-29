@@ -55,7 +55,9 @@ export const model = {
           await new Promise((r) => setTimeout(r, 100));
         }
         await beat();
-        if (await there("fail")) throw new Error("The work failed");
+        if (await there("fail") || await there(`fail-${item}`)) {
+          throw new Error("The work failed");
+        }
         await say("end");
         await mark("end");
         return { dataHandles: [] };

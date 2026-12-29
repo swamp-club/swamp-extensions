@@ -16,6 +16,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import fc from "fast-check";
+import { HEAL } from "./drive/heal.ts";
 import {
   datastores,
   DRIVE,
@@ -38,7 +39,11 @@ import { Incidents } from "./process/output_set_up.ts";
 const RUNS = Number(Deno.env.get("FACTORY_PROPERTY_RUNS") ?? 1);
 /** How often each thing must have happened on each datastore, if at all. */
 const LEAST = Number(Deno.env.get("FACTORY_PROPERTY_LEAST") ?? 0);
-const BY_HAND = ["workflow", "run", "acme-planning", "--input", `item=${ITEM}`];
+const COMMANDS = {
+  drive: DRIVE,
+  heal: HEAL,
+  hand: ["workflow", "run", "acme-planning", "--input", `item=${ITEM}`],
+};
 
 /**
  * When to kill a process: once it has the stage and before it works, in the
@@ -59,7 +64,11 @@ const cases = fc.record({
     fc.record({
       runs: fc.array(
         fc.record({
-          byHand: fc.boolean(),
+          by: fc.constantFrom(
+            "drive" as const,
+            "heal" as const,
+            "hand" as const,
+          ),
           after: fc.nat(1_500),
           killed: fc.option(killAt, { freq: 4 }),
         }),
@@ -254,9 +263,9 @@ async function trying(
           }
           : () => {};
         await Promise.all([
-          ...runs.map(async ({ byHand, after: wait, killed }) => {
+          ...runs.map(async ({ by, after: wait, killed }) => {
             await after(wait);
-            const run = start(...(byHand ? BY_HAND : DRIVE));
+            const run = start(...COMMANDS[by]);
             let isOver = false;
             const status = run.status.then(() => isOver = true);
             if (killed !== null) {
@@ -292,7 +301,7 @@ async function trying(
     let entries = 1;
     let state = "planning";
     for (let n = 0; n < 12 && state !== "approving"; n++) {
-      const { ok, output } = await repo.swamp(...DRIVE);
+      const { ok, output } = await repo.swamp(...(n % 2 ? HEAL : DRIVE));
       // Swamp's warning comes after the run, which did what it did.
       const isUnconfirmed = !ok && covered.isUnconfirmed(output);
       if (isUnconfirmed) {
@@ -318,6 +327,13 @@ async function trying(
           ...["behavior", "lifecycle", "set", ITEM, "planning"],
         );
         entries++;
+      } else if (ok && state === "planning") {
+        const { why } = await repo.data(
+          `lease-${ITEM}-stage-planning`,
+          "claim-main",
+        );
+        // A move that was cut off a moment ago looks like one that goes on.
+        if (String(why).includes("is being moved")) await after(121_000);
       }
     }
     assertEquals(state, "approving", "the item is stuck without a reason");

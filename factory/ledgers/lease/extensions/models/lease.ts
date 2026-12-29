@@ -46,6 +46,7 @@ import {
   sameSubject,
 } from "./_lib/factory/subject.ts";
 import { HolderSchema, isSame, standing, thisProcess } from "./_lib/holder.ts";
+import { LIFECYCLE, lostMove, repairOf } from "./_lib/moves.ts";
 
 type LedgerContext = SharedContext & RecordsContext;
 
@@ -53,8 +54,6 @@ const PREFIX = "lease-";
 const RESOURCE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MINUTE = 60_000;
 const LEASE = "lease-main";
-/** What swamp keeps about an item's state. */
-const LIFECYCLE = "_lifecycle";
 const MAX_CLAIMS = 3;
 /** How many earlier turns `show` lists. */
 const SHOWN = 10;
@@ -426,7 +425,7 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.29.1",
+  version: "2026.12.29.2",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
@@ -455,6 +454,11 @@ export const model = {
     toVersion: "2026.12.29.1",
     description:
       "Only the README changes, and swamp 20261229.183410.0 or later is needed; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.29.2",
+    description:
+      "claim refuses an item that lost a move, before any work; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -557,6 +561,17 @@ export const model = {
               ? `its process ${last.process!.pid} is gone`
               : "its time ran out"
           }`;
+        }
+        // Its stage would do all its work and then not be able to move it.
+        const lost = lostMove(await context.readModelData!(args.item));
+        if (lost?.underWay) {
+          return await say(
+            false,
+            `"${args.item}" is being moved by "${lost.method}" since ${lost.startedAt}`,
+          );
+        }
+        if (lost) {
+          throw new FactoryError("not_allowed", repairOf(args.item, lost));
         }
         if (same?.claim) {
           count = same.claim.count +

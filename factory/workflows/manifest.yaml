@@ -1,15 +1,19 @@
 manifestVersion: 1
 name: "@swamp/factory/workflows"
-version: "2026.12.29.1"
+version: "2026.12.29.2"
 minSwampVersion: "20261229.183410.0"
 license: "AGPL-3.0-or-later"
 description: |
-  Ready-made workflows for a swamp factory: `drive` takes an item through its stages, and `verify` runs all your checks on a plan or a commit, side by side.
+  Ready-made workflows for a swamp factory: `drive` takes an item through its stages, `heal` starts the stuck ones again, and `verify` runs all your checks on a plan or a commit, side by side.
 
   `drive` starts the workflow of each stage in turn until a person is needed,
   without `swamp serve`: by hand, from cron or in CI. It needs a method in your
   process that says what comes next, and stages that begin with a `claim` on
   `@swamp/factory/lease`. The README has both.
+
+  `heal` is for cron, in a factory without `swamp serve`. It finds the items that
+  nothing moves on, drives each by one stage, and fails when a person should
+  look at one.
 
   The result of `verify` is left on the item for your process to gate on. The last step
   also says `pass`, `fail` or `attention`, when a person should look, so that
@@ -46,6 +50,8 @@ description: |
 repository: "https://github.com/swamp-club/swamp-extensions"
 workflows:
   - drive.yaml
+  - heal.yaml
+  - heal-item.yaml
   - verify.yaml
 additionalFiles:
   - README.md

@@ -377,6 +377,67 @@ Deno.test("claim: after maxClaims it says so, and a release does not count", asy
   assertEquals((await claim()).won, true);
 });
 
+Deno.test("claim: an item that lost a move is refused before any work", async () => {
+  const { claim, host, last, release, heldBy } = await stages();
+  const [record] = host.records.get("wi-1")!;
+  const recorded = {
+    ...record,
+    attributes: { ...record.attributes, runId: "run-1" },
+  };
+  const began = (ago: number, more: Record<string, unknown> = {}) =>
+    host.records.set("wi-1", [recorded, {
+      ...record,
+      name: "_lifecycle_intent",
+      attributes: {
+        runId: "run-2",
+        method: "acme_ship",
+        from: "building",
+        to: "done",
+        startedAt: new Date(Date.now() - ago * 60_000).toISOString(),
+        settled: false,
+        ...more,
+      },
+    }]);
+
+  // Recorded, which leaves it unsettled, or given up by the run itself.
+  began(60, { runId: "run-1" });
+  assertEquals((await claim()).won, true);
+  await release();
+  began(60, { settled: true });
+  assertEquals((await claim()).won, true);
+  // Whoever has the stage may be the one that moves the item.
+  began(60);
+  const held = await claim();
+  assertEquals(held.won, false);
+  assertStringIncludes(held.why, "has it since");
+  await host.run({ method: "keep", arguments: { turn: last().turn } });
+  assertEquals(host.data.get("keep-main")!.mayWork, true);
+  await release();
+
+  const { turn } = last();
+  began(1);
+  const { won, exhausted, why } = await claim();
+  assertEquals([won, exhausted], [false, false]);
+  assertStringIncludes(why, 'is being moved by "acme_ship"');
+  began(3);
+  const refused = await claim().then(() => "", ({ message }) => message);
+  assertStringIncludes(refused, 'from "building" to "done" by "acme_ship"');
+  assertStringIncludes(refused, "Make sure that no run is still at it");
+  assertStringIncludes(refused, "swamp behavior lifecycle set wi-1 <state>");
+  assertEquals(last().turn, turn, "it took a turn");
+
+  // Its own run died in the move: the turn is still there for `keep` to tell.
+  began(60, { settled: true });
+  await claim();
+  heldBy(GONE);
+  began(60);
+  assertStringIncludes(
+    await claim().then(() => "", ({ message }) => message),
+    "may have lost its move",
+  );
+  await release();
+});
+
 Deno.test("claim: each item has a lease of its own", async () => {
   const { claim, host } = await stages();
   await claim();
