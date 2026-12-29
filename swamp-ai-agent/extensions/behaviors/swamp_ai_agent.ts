@@ -1,0 +1,341 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { z } from "npm:zod@4.6.7";
+import type { OpenAsCaller } from "./_lib/ai_agent/caller.ts";
+import {
+  ceilingOf,
+  type Settings,
+  SettingsSchema,
+} from "./_lib/ai_agent/config.ts";
+import {
+  type Answer,
+  AnswerSchema,
+  type Conversation,
+  conversationTo,
+  newAnswerId,
+  OMITTED,
+} from "./_lib/ai_agent/conversation.ts";
+import { answerCheck, problemsOf } from "./_lib/ai_agent/json_schema.ts";
+import { termsOf } from "./_lib/ai_agent/kept_price.ts";
+import { fetchPriceCatalog } from "./_lib/ai_agent/price_catalog.ts";
+import {
+  type PricedModel,
+  PriceListRecordSchema,
+} from "./_lib/ai_agent/price_list.ts";
+import type { ModelProvider } from "./_lib/ai_agent/provider.ts";
+import { createAnthropicProvider } from "./_lib/ai_agent/providers/anthropic.ts";
+import { createOpenAIProvider } from "./_lib/ai_agent/providers/openai.ts";
+import {
+  answerQuestion,
+  atLimit,
+  type Ended,
+  failed,
+  unasked,
+} from "./_lib/ai_agent/question.ts";
+import { type CelEnvironment, openTools } from "./_lib/ai_agent/tools.ts";
+
+const PRICE = "price";
+
+// not strict: swamp passes a behavior's settings in with a method's arguments,
+// and refuses an input that is not one of these itself
+const AskSchema = z.object({
+  question: z.string().min(1).max(20_000),
+  after: z.string().max(100).optional().describe(
+    "The id of your earlier answer that this question follows",
+  ),
+  input: z.record(z.string(), z.unknown()).optional().describe(
+    "Values for the question, when the agent has an input schema",
+  ),
+});
+
+/** the parts of swamp's method context that `ask` uses */
+export interface AskContext {
+  readonly globalArgs: Settings;
+  readonly signal: AbortSignal;
+  /** who started the run, as swamp knows them */
+  readonly initiatedBy?: string;
+  readonly logger: Record<
+    "info" | "warn",
+    (message: string, values: Record<string, unknown>) => void
+  >;
+  readonly asCaller?: OpenAsCaller;
+  createCelEnvironment(): CelEnvironment;
+  readResource(name: string): Promise<Record<string, unknown> | null>;
+  writeResource(
+    spec: string,
+    name: string,
+    data: Record<string, unknown>,
+    overrides?: { readonly lifetime: string },
+  ): Promise<unknown>;
+}
+
+const PROVIDERS = {
+  anthropic: createAnthropicProvider,
+  openai: createOpenAIProvider,
+};
+
+const UNPRICED: Record<
+  Exclude<PricedModel, { ok: true }>["problem"],
+  string
+> = {
+  expired:
+    "the public price list could not be read, and no price from the last three days is kept",
+  not_listed:
+    "it is not on the public price list. Use the provider's own name for it, without a date",
+  no_price: "the public price list gives it no price",
+  unknown_format: "its price is not in a form the agent can read",
+  varies: "its price varies, so no limit could be kept",
+  no_tools: "the public price list does not say that it can use tools",
+  variant: "that name is a way of calling another model, not a model",
+  ambiguous: "the public price list has it more than once",
+};
+
+async function priceOf(
+  { model }: Settings,
+  provider: ModelProvider,
+  context: AskContext,
+  signal: AbortSignal,
+) {
+  const priced = await termsOf(provider, model.id, {
+    load: () => context.readResource(PRICE),
+    save: (record) => context.writeResource(PRICE, PRICE, record),
+    warn: (message) => context.logger.warn("{message}", { message }),
+    signal,
+    fetchCatalog: (signal) =>
+      fetchPriceCatalog(signal, { url: model.priceList }),
+  });
+  if (priced.ok) return priced.terms;
+  throw new Error(
+    `The model ${model.id} can't be used: ${UNPRICED[priced.problem]}`,
+  );
+}
+
+function questionText(
+  { question, input }: z.infer<typeof AskSchema>,
+  { inputSchema }: Settings,
+): string {
+  if (inputSchema === undefined) {
+    if (input !== undefined) throw new Error("This agent takes no input");
+    return question;
+  }
+  const problems = problemsOf(inputSchema, input ?? {});
+  if (problems.length > 0) {
+    throw new Error(
+      `The input is not what this agent takes: ${problems.join("; ")}`,
+    );
+  }
+  return `${question}\n\nInput:\n${JSON.stringify(input ?? {})}`;
+}
+
+/**
+ * What a question that never started says in its record. The error itself goes
+ * only to the log: it can name what a reader of the records may not see
+ */
+const NOT_STARTED = {
+  provider: "The agent's model provider could not be set up",
+  access: "swamp did not let the agent act as the person asking",
+  tools: "The agent's tools could not be set up",
+  price: "The agent's model has no price that can be used",
+};
+
+function noteOf(
+  missing: number,
+  { omitted }: Conversation,
+  effortDropped: boolean,
+) {
+  const notes = [
+    ...(omitted === undefined ? [] : [OMITTED[omitted]]),
+    ...(missing === 0 ? [] : [
+      `${missing} of this agent's tools can't be found, or can't be used with your access, so it worked without ${
+        missing === 1 ? "it" : "them"
+      }.`,
+    ]),
+    ...(effortDropped
+      ? ["Effort dropped: the limit leaves too little for thinking."]
+      : []),
+  ];
+  return notes.length === 0 ? undefined : notes.join(" ");
+}
+
+async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
+  const settings = context.globalArgs;
+  const { asCaller, initiatedBy: askedBy, logger } = context;
+  if (asCaller === undefined) {
+    throw new Error(
+      "This agent reads only as the person asking, and this run has no way to do that. It needs a newer swamp, and a run that is not on a remote worker or started by another agent",
+    );
+  }
+  if (askedBy === undefined) {
+    throw new Error(
+      "swamp did not say who is asking, so the agent can't start",
+    );
+  }
+  const startedAt = new Date();
+  const text = questionText(args, settings);
+  const outOfTime = AbortSignal.timeout(settings.limits.seconds * 1000);
+  // part of checking the input: a refusal here is not a question that ran
+  const earlier: Conversation = args.after === undefined
+    ? { turns: [] }
+    : await conversationTo(
+      args.after,
+      askedBy,
+      (name) => context.readResource(name),
+    );
+  logger.info("Question: {question}", { question: args.question });
+
+  const { model } = settings;
+  let missing = 0;
+  let step: keyof typeof NOT_STARTED = "provider";
+  let ended: Ended;
+  try {
+    ended = await toEnd();
+  } catch (error) {
+    // nothing past the first model call throws
+    if (context.signal.aborted) throw new Error("The question was cancelled");
+    if (outOfTime.aborted) {
+      ended = unasked(atLimit("seconds"));
+    } else {
+      logger.warn("The question could not start: {error}", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      ended = unasked(
+        failed("not_started", `${NOT_STARTED[step]}. The run's log says why`),
+      );
+    }
+  }
+
+  async function toEnd(): Promise<Ended> {
+    const signal = AbortSignal.any([context.signal, outOfTime]);
+    const { limits, outputSchema } = settings;
+    const provider = PROVIDERS[model.provider]({
+      apiKey: model.apiKey,
+      baseUrl: model.baseURL,
+    });
+    step = "access";
+    const me = await asCaller!({ ceiling: ceilingOf(settings), signal });
+    try {
+      step = "tools";
+      const opened = await openTools(
+        me,
+        settings,
+        () => context.createCelEnvironment(),
+      );
+      // a tool refused only because time ran out is not a missing one
+      signal.throwIfAborted();
+      missing = opened.missing;
+      step = "price";
+      const terms = await priceOf(settings, provider, context, signal);
+      return await answerQuestion({
+        text,
+        earlier,
+        instructions: outputSchema === undefined
+          ? settings.instructions
+          : `${settings.instructions}\n\nGive your final answer as JSON and nothing else, matching this JSON Schema:\n${
+            JSON.stringify(outputSchema)
+          }`,
+        provider,
+        model: model.id,
+        effort: model.effort,
+        terms,
+        limits,
+        tools: opened.tools,
+        check: outputSchema && answerCheck(outputSchema),
+        startedAt,
+        signal: context.signal,
+        onModelCall: ({ costMicros }, estimated) =>
+          logger.info("Model call: {cost}{estimated}", {
+            cost: usd(costMicros),
+            estimated: estimated ? ", the most it could have been" : "",
+          }),
+      });
+    } finally {
+      me.close();
+    }
+  }
+
+  const { outcome, spend, effortDropped, ...used } = ended;
+  if (outcome.status === "cancelled") throw new Error(outcome.reason);
+  const note = noteOf(missing, earlier, effortDropped);
+  const id = newAnswerId();
+  const answered = outcome.status === "answered";
+  const record: Answer = {
+    question: text,
+    askedBy,
+    askedAt: startedAt.toISOString(),
+    ...(args.after === undefined ? {} : { after: args.after }),
+    status: outcome.status,
+    ...(answered ? { answer: outcome.answer } : { reason: outcome.reason }),
+    ...(answered && outcome.output !== undefined
+      ? { output: outcome.output }
+      : {}),
+    ...(note === undefined ? {} : { note }),
+    provider: model.provider,
+    model: model.id,
+    ...used,
+    toolCalls: [...used.toolCalls],
+    inputTokens: spend.inputTokens + spend.cacheReadTokens +
+      spend.cacheWriteTokens,
+    outputTokens: spend.outputTokens,
+    costUsd: spend.costMicros / 1_000_000,
+  };
+  const handle = await context.writeResource("answer", id, record, {
+    lifetime: settings.keepAnswersFor,
+  });
+  if (note !== undefined) logger.warn("{note}", { note });
+  if (!answered) {
+    throw new Error(`${outcome.reason}. It is saved as ${id}`);
+  }
+  logger.info("Answer: {answer}", { answer: outcome.answer });
+  logger.info("It cost {cost}. To follow it up, ask with after={id}", {
+    cost: usd(spend.costMicros),
+    id,
+  });
+  return { dataHandles: [handle] };
+}
+
+const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
+
+/** an agent that an admin sets up, and that answers as whoever asks */
+export const behavior = {
+  type: "@swamp/swamp-ai-agent",
+  version: "2026.12.29.1",
+  definedBy: "admin" as const,
+  globalArguments: SettingsSchema,
+  resources: {
+    answer: {
+      description:
+        "One question and its answer. Anyone who may read this behavior's data can read it, whoever asked.",
+      schema: AnswerSchema,
+      lifetime: "30d" as const,
+      garbageCollection: 5,
+    },
+    price: {
+      description: "What the agent's model costs, from the public price list",
+      schema: PriceListRecordSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 2,
+    },
+  },
+  methods: {
+    ask: {
+      description:
+        "Ask the agent a question. It reads only what you may read, and changes nothing.",
+      kind: "read" as const,
+      arguments: AskSchema,
+      execute: ask,
+    },
+  },
+};

@@ -272,6 +272,14 @@ groups:
           check: extensions/models/*.ts
           paths: extensions/models/
           testFlags: --allow-env --allow-net --allow-read --allow-write --allow-run=openssl --allow-sys
+      - dir: swamp-ai-agent
+        vars:
+          check: extensions/behaviors/ testing/ integration/
+          paths: extensions/behaviors/ testing/ integration/
+        commands:
+          # not integration/, which needs the swamp release in manifest.yaml
+          test: deno task test
+          fmt: deno fmt --check extensions/behaviors/ testing/ integration/ .claude/skills/ README.md
       - dir: workflows/*
         marker: manifest.yaml
         vars:

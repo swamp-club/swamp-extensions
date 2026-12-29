@@ -1,0 +1,14 @@
+{
+  "tasks": {
+    "check": "deno check extensions/behaviors/ testing/ integration/",
+    "lint": "deno lint extensions/behaviors/ testing/ integration/",
+    "fmt": "deno fmt extensions/behaviors/ testing/ integration/ .claude/skills/ README.md",
+    "test": "deno test --parallel --allow-read=. --allow-env --allow-net=127.0.0.1 extensions/behaviors/",
+    "test:integration": "deno test --allow-read --allow-write --allow-env --allow-run=swamp,sh,grep --allow-net=127.0.0.1 integration/"
+  },
+  "lint": {
+    "rules": {
+      "exclude": ["no-import-prefix"]
+    }
+  }
+}

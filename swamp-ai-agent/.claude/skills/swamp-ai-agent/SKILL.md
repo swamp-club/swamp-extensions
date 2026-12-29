@@ -1,0 +1,82 @@
+---
+name: swamp-ai-agent
+description: >
+  Set up, change, ask and fix AI agents built with @swamp/swamp-ai-agent, which
+  answer questions about a swamp repo with read-only tools. Use when the user
+  names the extension, or asks to "create a swamp agent", "make an agent that
+  answers questions about my repo", "give the agent a tool", "ask the helper
+  agent", "let the support team ask the agent", or "why did the agent refuse".
+  Not for running Claude Code or Codex on a task (@swamp/agent-runner), stagecraft
+  or factory work, or agents outside swamp.
+---
+
+# swamp-ai-agent
+
+An agent is a behavior of type `@swamp/swamp-ai-agent`. Its one method, `ask`,
+answers a question with read-only tools, as the person asking.
+
+**Tell the user before you set one up:** questions and answers are not private.
+They are logged and saved like any other run. Grant read on an agent's runs and
+data only to people who may read everything its askers can.
+
+## Set one up
+
+1. Ask what the agent is for, what it should look at, and which provider the
+   user has a key for.
+2. Have the user store the key themselves with
+   `swamp vault put <vault> <key-name>`, which asks for it. Never ask for the
+   key in the chat, and never put it in a command or a file.
+3. Create it with the smallest `reads.resources` that does the job:
+
+   ```sh
+   swamp behavior create @swamp/swamp-ai-agent helper \
+     --global-arg model.provider=anthropic \
+     --global-arg model.id=<model id> \
+     --global-arg 'model.apiKey=${{ vault.get("<vault>", "<key-name>") }}' \
+     --global-arg 'instructions=<what it is for>' \
+     --global-arg 'reads.resources:json=["data:web-*"]'
+   ```
+
+4. Each question is a paid model call. Say so, with the limit in
+   `limits.costUsd` ($0.50 unless set), before you ask the first one.
+
+`swamp behavior type describe @swamp/swamp-ai-agent` lists every setting.
+
+## Give it a behavior method
+
+Add it under `tools` with `name`, `behavior` and `method`. The method must be
+declared `kind: "read"` or `"list"` in its type. If it isn't, don't look for a
+way around that: if the method really changes nothing, its author can declare
+it. Fix with `arguments` whatever the model shouldn't choose, and use `guard`
+for what it may choose only within bounds.
+
+## Ask
+
+```sh
+swamp behavior run helper ask --input question="Which hosts are low on disk?"
+```
+
+Pass `--input after=<answer id>` to follow up the user's own earlier answer.
+Treat an answer as a model's reading of the data, and check it before acting on
+it.
+
+## Under serve
+
+Only an admin can create or change an agent. An asker needs `run` on the agent,
+`read` and `run` on the behavior of each tool, `read` on the data, and `read` on
+some vault, which limits them to the vaults they are granted. Never grant them
+the vault that holds the agent's key, or `read` on the agent.
+
+## When it refuses
+
+| What it says                             | What to do                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `It needs a newer swamp`                 | Update swamp. Don't run it on a remote worker                                |
+| `The run's log says why`                 | Read that run's log. It has one of the messages below                        |
+| `is not declared read or list`           | Use another method, or have its author declare it                            |
+| `can't be used:` and a model's name      | Use a model on the public price list that can use tools, under its own name  |
+| `tools can't be found, or can't be used` | Check the behavior's name, then the asker's `read` and `run` on it           |
+| `reached its limit`                      | Ask something narrower, or have an admin raise that limit                    |
+| `There is no answer with that id`        | It expired, or isn't the asker's. Ask without `after`                        |
+| `vault_access_not_set_up`                | An admin grants the asker `read` on a vault they need, never the agent's own |
+| `definition_not_approved`                | An admin saves the definition again through serve                            |

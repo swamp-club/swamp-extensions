@@ -1,0 +1,637 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "jsr:@std/assert@1.0.19";
+import { fakeCaller, LOOK_UP } from "../../testing/fake_caller.ts";
+import type { CeilingEntry } from "./_lib/ai_agent/caller.ts";
+import { SettingsSchema } from "./_lib/ai_agent/config.ts";
+import { AnswerSchema } from "./_lib/ai_agent/conversation.ts";
+import { type AskContext, behavior } from "./swamp_ai_agent.ts";
+
+const KEY = "made-up-key-Zq7";
+const LIST = {
+  data: [{
+    id: "anthropic/claude-test-1",
+    type: "language",
+    tags: ["tool-use"],
+    max_tokens: 8000,
+    pricing: { input: "0.000003", output: "0.000015" },
+  }, {
+    // one that thinks to a budget, with too little output for it here
+    id: "anthropic/claude-haiku-4.5",
+    type: "language",
+    tags: ["tool-use"],
+    max_tokens: 1500,
+    pricing: { input: "0.000001", output: "0.000005" },
+  }],
+};
+
+type Content = Record<string, unknown>[];
+const says = (text: string): Content => [{ type: "text", text }];
+const uses = (input: unknown, name = "look"): Content => [
+  { type: "tool_use", id: "t1", name, input },
+];
+
+interface Seen {
+  readonly headers: Headers;
+  readonly text: string;
+}
+
+/** one agent, a local price list and a provider that follows a script */
+async function withAgent(
+  over: Record<string, unknown>,
+  caller: ReturnType<typeof fakeCaller>,
+  use: (agent: {
+    ask(
+      args: Record<string, unknown>,
+      as?: Partial<AskContext>,
+    ): Promise<unknown>;
+    script(...replies: (Content | (() => Response))[]): void;
+    /** only what the model was asked, not the free counts */
+    asked: Seen[];
+    saved: Map<string, Record<string, unknown>>;
+    logged: string[];
+    ceilings: (readonly CeilingEntry[])[];
+  }) => Promise<void>,
+): Promise<void> {
+  const asked: Seen[] = [];
+  const logged: string[] = [];
+  const saved = new Map<string, Record<string, unknown>>();
+  const ceilings: (readonly CeilingEntry[])[] = [];
+  let replies: (Content | (() => Response))[] = [];
+  const server = Deno.serve(
+    { port: 0, hostname: "127.0.0.1", onListen: () => {} },
+    async (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/list") return Response.json(LIST);
+      if (pathname.endsWith("/count_tokens")) {
+        return Response.json({ input_tokens: 100 });
+      }
+      asked.push({ headers: request.headers, text: await request.text() });
+      const reply = replies.length > 1 ? replies.shift()! : replies[0];
+      if (typeof reply === "function") return reply();
+      return Response.json({
+        type: "message",
+        id: "msg",
+        role: "assistant",
+        model: "claude-test-1",
+        content: reply,
+        stop_reason: reply[0].type === "tool_use" ? "tool_use" : "end_turn",
+        usage: {
+          input_tokens: 100,
+          output_tokens: 10,
+          inference_geo: "global",
+        },
+      });
+    },
+  );
+  const at = `http://127.0.0.1:${server.addr.port}`;
+  const log = (message: string, values: Record<string, unknown>) => {
+    logged.push(
+      message.replaceAll(/\{(\w+)\}/g, (_, name) => String(values[name])),
+    );
+  };
+  const context: AskContext = {
+    globalArgs: SettingsSchema.parse({
+      instructions: "INSTRUCTIONS",
+      ...over,
+      model: {
+        provider: "anthropic",
+        id: "claude-test-1",
+        apiKey: KEY,
+        baseURL: `${at}/v1`,
+        priceList: `${at}/list`,
+        ...over.model as Record<string, unknown> | undefined,
+      },
+    }),
+    signal: new AbortController().signal,
+    initiatedBy: "user:ann",
+    logger: { info: log, warn: log },
+    createCelEnvironment: () => ({ parse: () => {}, evaluate: () => true }),
+    asCaller: ({ ceiling }) => {
+      ceilings.push(ceiling);
+      return Promise.resolve(caller.me);
+    },
+    readResource: (name) => Promise.resolve(saved.get(name) ?? null),
+    writeResource: (spec, name, data) => {
+      const { schema } = behavior.resources[spec as "answer" | "price"];
+      saved.set(name, schema.parse(data) as Record<string, unknown>);
+      return Promise.resolve({ name });
+    },
+  };
+  try {
+    await use({
+      ask: (args, as = {}) =>
+        Promise.resolve().then(() =>
+          behavior.methods.ask.execute(
+            // swamp passes the settings in with the arguments
+            behavior.methods.ask.arguments.parse({
+              ...context.globalArgs,
+              ...args,
+            }),
+            { ...context, ...as },
+          )
+        ),
+      script: (...next) => {
+        replies = next;
+      },
+      asked,
+      saved,
+      logged,
+      ceilings,
+    });
+  } finally {
+    await server.shutdown();
+  }
+}
+
+const LOOK = {
+  tools: [{ name: "look", behavior: "web", method: "look_up" }],
+};
+const web = (over: Parameters<typeof fakeCaller>[1] = {}) =>
+  fakeCaller({ "web.look_up": LOOK_UP }, over);
+const answers = (saved: Map<string, Record<string, unknown>>) =>
+  [...saved].filter(([name]) => name.startsWith("answer-")).map((
+    [id, data],
+  ) => ({ id, ...AnswerSchema.parse(data) }));
+
+// the SDK's fetch keeps connections open between calls
+const test = (name: string, fn: () => Promise<void>) =>
+  Deno.test({ name, fn, sanitizeResources: false, sanitizeOps: false });
+
+test("ask: answers from its tools, as the asker, and saves who asked what", async () => {
+  const caller = web();
+  await withAgent(LOOK, caller, async (agent) => {
+    agent.script(uses({ host: "a" }), says("It is up."));
+    await agent.ask({ question: "Is a up?" });
+    assertEquals(agent.ceilings, [[
+      { actions: ["read", "run"], resource: "model:web" },
+    ]]);
+    assertStringIncludes(agent.asked[0].text, "INSTRUCTIONS");
+    assertStringIncludes(agent.asked[1].text, "SEEN");
+    const [answer] = answers(agent.saved);
+    assertEquals(
+      [
+        answer.question,
+        answer.askedBy,
+        answer.status,
+        answer.answer,
+        answer.modelCalls,
+        answer.toolCalls,
+        answer.costUsd,
+      ],
+      [
+        "Is a up?",
+        "user:ann",
+        "answered",
+        "It is up.",
+        2,
+        [{ tool: "look", arguments: { host: "a" }, ok: true }],
+        0.0009,
+      ],
+    );
+    // what a tool returned is not copied out from under its own grants
+    assert(!JSON.stringify([...agent.saved]).includes("SEEN"));
+    assertStringIncludes(agent.logged.join("\n"), "It is up.");
+    assertStringIncludes(agent.logged.join("\n"), `after=${answer.id}`);
+    assertEquals(caller.state.closed, 1);
+  });
+});
+
+test("ask: a follow-up brings your own earlier turn, and nobody else's", async () => {
+  await withAgent(LOOK, web(), async (agent) => {
+    agent.script(says("FIRST ANSWER"));
+    await agent.ask({ question: "FIRST QUESTION" });
+    const [{ id }] = answers(agent.saved);
+    agent.script(says("SECOND"));
+    await agent.ask({ question: "And then?", after: id });
+    assertStringIncludes(agent.asked[1].text, "FIRST ANSWER");
+    assertEquals(answers(agent.saved)[1].after, id);
+    const refusal = async (after: string) =>
+      (await assertRejects(
+        () =>
+          agent.ask({ question: "Tell me", after }, {
+            initiatedBy: "user:bob",
+          }),
+        Error,
+      )).message;
+    const theirs = await refusal(id);
+    assertEquals(theirs, await refusal(`answer-${crypto.randomUUID()}`));
+    assertEquals(theirs, await refusal("price"));
+    assertEquals(
+      [agent.asked.length, agent.logged.join().includes("Tell me")],
+      [
+        2,
+        false,
+      ],
+    );
+  });
+});
+
+test("ask: says in its record and its log what it had to do without", async () => {
+  const caller = web({ hidden: ["web.look_up"] });
+  await withAgent(LOOK, caller, async (agent) => {
+    agent.script(says("A"));
+    await agent.ask({ question: "One" });
+    const [first] = answers(agent.saved);
+    await agent.ask({ question: "Two", after: first.id });
+    const second = answers(agent.saved)[1];
+    agent.saved.delete(first.id);
+    await agent.ask({ question: "Three", after: second.id });
+    const third = answers(agent.saved).at(-1)!;
+    assertEquals(
+      second.note,
+      "1 of this agent's tools can't be found, or can't be used with your access, so it worked without it.",
+    );
+    assertStringIncludes(third.note!, "had expired and were not used");
+    assert(agent.logged.includes(third.note!));
+    // the model must not lean on what it was not given either
+    assertStringIncludes(agent.asked[2].text, "had expired and were not used");
+    assert(!JSON.stringify(third).includes("web"), "it names no hidden tool");
+  });
+});
+
+test("ask: a question without an answer keeps its record and fails its run", async () => {
+  await withAgent(
+    { ...LOOK, limits: { modelCalls: 1 } },
+    web(),
+    async (agent) => {
+      agent.script(uses({ host: "a" }));
+      const error = await assertRejects(
+        () => agent.ask({ question: "Q" }),
+        Error,
+      );
+      const [record] = answers(agent.saved);
+      assertEquals([record.status, record.answer], ["limit", undefined]);
+      assertStringIncludes(record.reason!, "limit on model calls");
+      assertStringIncludes(error.message, record.id);
+    },
+  );
+});
+
+test("ask: nothing starts without someone to ask as, a price, or valid input", async () => {
+  const caller = web();
+  const schema = { type: "object", properties: { n: { type: "number" } } };
+  await withAgent({ ...LOOK, inputSchema: schema }, caller, async (agent) => {
+    agent.script(says("A"));
+    const q = { question: "Q" };
+    await assertRejects(
+      () => agent.ask(q, { asCaller: undefined }),
+      Error,
+      "newer swamp",
+    );
+    await assertRejects(
+      () => agent.ask(q, { initiatedBy: undefined }),
+      Error,
+      "who is asking",
+    );
+    await assertRejects(
+      () => agent.ask({ ...q, input: { n: "x" } }),
+      Error,
+      "not what this agent takes",
+    );
+    assertEquals([agent.asked, caller.ran, answers(agent.saved)], [[], [], []]);
+    await agent.ask({ ...q, input: { n: 1 } });
+    assertStringIncludes(agent.asked[0].text, '{\\"n\\":1}');
+  });
+  await withAgent({}, web(), async (agent) => {
+    const settings = SettingsSchema.parse({
+      instructions: "I",
+      model: {
+        provider: "anthropic",
+        id: "claude-unknown",
+        apiKey: KEY,
+        baseURL: "http://127.0.0.1:1/v1",
+        priceList: "http://127.0.0.1:1/list",
+      },
+    });
+    await assertRejects(
+      () => agent.ask({ question: "Q" }, { globalArgs: settings }),
+      Error,
+      "no price that can be used",
+    );
+    assertStringIncludes(
+      agent.logged.join("\n"),
+      "no price from the last three days",
+    );
+    assertEquals(agent.asked, []);
+  });
+});
+
+test("ask: a refusal or a time-out before the first model call is saved as what it was", async () => {
+  const outcome = async (
+    over: Record<string, unknown>,
+    caller: ReturnType<typeof web>,
+    as: (settings: AskContext["globalArgs"]) => Partial<AskContext> =
+      () => ({}),
+  ) => {
+    let ended: unknown[] = [];
+    await withAgent({ ...LOOK, ...over }, caller, async (agent) => {
+      const settings = SettingsSchema.parse({
+        ...LOOK,
+        ...over,
+        instructions: "I",
+        model: {
+          provider: "anthropic",
+          id: "claude-test-1",
+          apiKey: KEY,
+          baseURL: "http://127.0.0.1:1/v1",
+          priceList: "http://127.0.0.1:1/list",
+        },
+      });
+      const error = await assertRejects(
+        () => agent.ask({ question: "Q" }, as(settings)),
+        Error,
+      );
+      const [record, ...more] = answers(agent.saved);
+      assertEquals([more, agent.asked], [[], []]);
+      assertStringIncludes(error.message, record.reason!);
+      assertStringIncludes(error.message, record.id);
+      assertEquals([record.modelCalls, record.costUsd], [0, 0]);
+      ended = [record.status, record.reason, record.note];
+    });
+    return ended;
+  };
+  const TIME = [
+    "limit",
+    "The question reached its time limit before there was an answer",
+    undefined,
+  ];
+  const second = { limits: { seconds: 1 } };
+  // swamp refuses each request once its signal has ended
+  const slow = web({
+    request: () =>
+      new Promise((resolve) =>
+        setTimeout(
+          () => resolve({ ok: false, code: "cancelled", message: "ended" }),
+          1100,
+        )
+      ),
+  });
+  assertEquals(await outcome(second, slow), TIME);
+  // a price list that never comes
+  const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+  const hanging = outcome(second, web(), (settings) => ({
+    globalArgs: {
+      ...settings,
+      model: {
+        ...settings.model,
+        priceList: `http://127.0.0.1:${listener.addr.port}/list`,
+      },
+    },
+  }));
+  const connection = await listener.accept();
+  assertEquals(await hanging, TIME);
+  connection.close();
+  listener.close();
+
+  const [status, reason] = await outcome({}, web(), (globalArgs) => ({
+    globalArgs,
+  }));
+  assertEquals(status, "failed");
+  assertEquals(
+    reason,
+    "The agent's model has no price that can be used. The run's log says why",
+  );
+  const wrong = await outcome(
+    {},
+    fakeCaller({ "web.look_up": { ...LOOK_UP, kind: "update" } }),
+  );
+  assertEquals(
+    wrong[1],
+    "The agent's tools could not be set up. The run's log says why",
+  );
+  assertEquals(
+    (await outcome({}, web(), () => ({
+      asCaller: () => Promise.reject(new Error("swamp says no")),
+    }))).slice(0, 2),
+    [
+      "failed",
+      "swamp did not let the agent act as the person asking. The run's log says why",
+    ],
+  );
+});
+
+test("ask: why a question could not start is in the log, and not in what is saved", async () => {
+  const wrong = fakeCaller({ "web.look_up": { ...LOOK_UP, kind: "update" } });
+  await withAgent(LOOK, wrong, async (agent) => {
+    const error = await assertRejects(
+      () => agent.ask({ question: "Q" }),
+      Error,
+    );
+    const [record] = answers(agent.saved);
+    for (const said of [error.message, JSON.stringify(record)]) {
+      assertEquals(/look|web/.test(said), false, said);
+    }
+    assertStringIncludes(
+      agent.logged.join("\n"),
+      "web's method look_up is not declared read",
+    );
+  });
+});
+
+test("ask: says when the limit left no room for the thinking it was set to", async () => {
+  const dropped = "Effort dropped: the limit leaves too little for thinking.";
+  const id = "claude-haiku-4-5";
+  await withAgent({ model: { id, effort: "high" } }, web(), async (agent) => {
+    agent.script(says("A"));
+    await agent.ask({ question: "Q" });
+    assertEquals(answers(agent.saved)[0].note, dropped);
+    assert(agent.logged.includes(dropped));
+    assertEquals(JSON.parse(agent.asked[0].text).thinking, undefined);
+    // also when that call brings no answer
+    agent.script(() => Response.json({}, { status: 400 }));
+    await assertRejects(() => agent.ask({ question: "Q" }));
+    const failed = answers(agent.saved)[1];
+    assertEquals([failed.status, failed.note], ["failed", dropped]);
+  });
+  for (const model of [{ id }, { effort: "high" }]) {
+    await withAgent({ model }, web(), async (agent) => {
+      agent.script(says("A"));
+      await agent.ask({ question: "Q" });
+      assertEquals(answers(agent.saved)[0].note, undefined);
+    });
+  }
+});
+
+test("ask: cancelled before the first model call, it leaves no record", async () => {
+  await withAgent(
+    LOOK,
+    web({ request: () => new Promise(() => {}) }),
+    async (agent) => {
+      // swamp ends a request with its signal; this one is told by hand
+      const stop = new AbortController();
+      const asking = agent.ask({ question: "Q" }, {
+        signal: stop.signal,
+        asCaller: ({ signal }) =>
+          Promise.resolve(
+            web({
+              request: () =>
+                new Promise((_, reject) =>
+                  signal!.addEventListener(
+                    "abort",
+                    () => reject(signal!.reason),
+                  )
+                ),
+            }).me,
+          ),
+      });
+      setTimeout(() => stop.abort(), 50);
+      await assertRejects(() => asking, Error, "The question was cancelled");
+      assertEquals(answers(agent.saved), []);
+    },
+  );
+});
+
+test("ask: nothing given to it can change the agent", async () => {
+  await withAgent(LOOK, web(), async (agent) => {
+    agent.script(says("A"));
+    await agent.ask({ question: "Q" });
+    await agent.ask({
+      question: "Q",
+      model: { provider: "openai", id: "MINE", baseURL: "http://127.0.0.1:1" },
+      instructions: "MINE",
+      tools: [],
+      reads: { resources: ["data:*"], tools: "all" },
+      limits: { costUsd: 100 },
+      outputSchema: {},
+      apiKey: "MINE",
+    });
+    const [plain, meddled] = agent.asked;
+    // the mark around data is new for each question
+    const unmarked = ({ text }: Seen) => text.replaceAll(/[0-9a-f]{32}/g, "");
+    assertEquals(unmarked(meddled), unmarked(plain));
+    assertEquals(meddled.headers.get("x-api-key"), KEY);
+    assertEquals(agent.ceilings[1], agent.ceilings[0]);
+  });
+});
+
+test("ask: gives the answer as data when the agent has an output schema", async () => {
+  const outputSchema = {
+    type: "object",
+    properties: { up: { type: "boolean" } },
+    required: ["up"],
+  };
+  await withAgent({ outputSchema }, web(), async (agent) => {
+    agent.script(says('{"up":"yes"}'), says('```json\n{"up":true}\n```'));
+    await agent.ask({ question: "Q" });
+    const [{ output, modelCalls }] = answers(agent.saved);
+    assertEquals([output, modelCalls], [{ up: true }, 2]);
+    assertStringIncludes(agent.asked[1].text, "not in the form asked for");
+  });
+});
+
+test("ask: a cancelled question is stopped, and leaves no record", async () => {
+  const caller = web({ runModel: () => new Promise(() => {}) });
+  await withAgent(LOOK, caller, async (agent) => {
+    agent.script(uses({ host: "a" }));
+    await assertRejects(
+      () => agent.ask({ question: "Q" }, { signal: AbortSignal.timeout(200) }),
+      Error,
+      "cancelled",
+    );
+    assertEquals([answers(agent.saved), caller.state.closed], [[], 1]);
+  });
+});
+
+test("ask: the key goes to the provider in its header, and nowhere else", async () => {
+  const quoted = (status: number) => () =>
+    Response.json({
+      type: "error",
+      error: { type: "invalid_request_error", message: `bad key ${KEY}` },
+    }, { status });
+  const caller = web({
+    runModel: () =>
+      Promise.resolve({ ok: false, error: { message: "refused" } }),
+  });
+  await withAgent(LOOK, caller, async (agent) => {
+    const errors: string[] = [];
+    for (
+      const script of [
+        [uses({ host: "a" }), says("A")],
+        [quoted(400)],
+        [quoted(401)],
+        [quoted(402)],
+        [quoted(500)],
+        [() => new Response(`<html>${KEY}`)],
+        [() => Response.json({ [KEY]: KEY })],
+        [uses(KEY.length, "gone"), quoted(403)],
+      ]
+    ) {
+      agent.script(...script);
+      await agent.ask({ question: "Q" }).catch((error: Error) => {
+        errors.push(`${error.message}\n${error.stack}\n${Deno.inspect(error)}`);
+      });
+    }
+    assert(errors.length >= 6);
+    const places = JSON.stringify([
+      agent.asked.map(({ text }) => text),
+      [...agent.saved],
+      agent.logged,
+      errors,
+      caller.ran,
+      agent.ceilings,
+    ]);
+    for (const form of [KEY, btoa(KEY), btoa(`:${KEY}`), encodeURI(KEY)]) {
+      assertEquals(places.includes(form), false);
+    }
+    for (const { headers } of agent.asked) {
+      const holding = [...headers].filter(([, value]) => value.includes(KEY));
+      assertEquals(holding.map(([name]) => name), ["x-api-key"]);
+    }
+  });
+});
+
+Deno.test("source: one way to read, one place that runs a method, and the key stays in the adapters", async () => {
+  const dir = new URL("./", import.meta.url);
+  const lib = new URL("./_lib/ai_agent/", dir);
+  const sources = new Map<string, string>();
+  for (const at of [dir, lib, new URL("./providers/", lib)]) {
+    for await (const { name, isFile } of Deno.readDir(at)) {
+      if (isFile && name.endsWith(".ts") && !name.endsWith("_test.ts")) {
+        sources.set(name, await Deno.readTextFile(new URL(name, at)));
+      }
+    }
+  }
+  assert(sources.size > 15);
+  const having = (pattern: RegExp) =>
+    [...sources].filter(([, text]) => pattern.test(text)).map(([name]) => name)
+      .sort();
+  assertEquals(
+    having(
+      /readModelData|queryData|findResource|dataRepository|definitionRepository|vaultService|dataQueryService|repoDir|Deno\.|node:/,
+    ),
+    [],
+  );
+  assertEquals(having(/\.runModel\(/), ["tools.ts"]);
+  assertEquals(having(/\.readResource\(/), ["swamp_ai_agent.ts"]);
+  assertEquals(having(/\bfetch\(/), [
+    "ai_sdk.ts",
+    "anthropic.ts",
+    "price_catalog.ts",
+  ]);
+  assertEquals(having(/apiKey/), [
+    "ai_sdk.ts",
+    "anthropic.ts",
+    "config.ts",
+    "openai.ts",
+    "swamp_ai_agent.ts",
+  ]);
+});

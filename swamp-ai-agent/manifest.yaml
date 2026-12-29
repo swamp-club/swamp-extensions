@@ -1,0 +1,53 @@
+manifestVersion: 1
+name: "@swamp/swamp-ai-agent"
+version: "2026.12.29.1"
+minSwampVersion: "20261229.004453.0"
+license: "AGPL-3.0-or-later"
+description: |
+  Ask an AI agent about your swamp repo. An admin sets up what the agent is
+  for, which model it uses and what it may look at. Whoever asks gets answers
+  only from what they may read themselves. The agent changes nothing.
+
+  **Questions and answers are not private.** They are logged and saved like
+  any other run, so anyone who may read the agent's runs and data can read
+  them. Give that only to people who may read everything its askers can.
+
+  What it needs: an API key for Anthropic or OpenAI, kept in a swamp vault,
+  and a model on the public price list that can use tools.
+
+  The method:
+  - `ask`: takes a question, and the id of your earlier answer in `after` to
+    follow it up. It writes one `answer` record with the question, the
+    answer, who asked, the tools used and the cost.
+
+  Main settings:
+  - `model`: the provider, the model's id and the key, named by `vault.get`.
+  - `instructions`: what the agent is for.
+  - `tools`: behavior methods it may run. Each must be declared `read` or
+    `list`. You can fix arguments and add a guard.
+  - `reads`: what it may look at with swamp's own read tools.
+  - `limits`: the most one question may use. $0.50, 10 model calls, 20 tool
+    calls and 45 seconds unless you set them.
+  - `outputSchema`: a JSON Schema, for an answer that a workflow can use.
+
+  The key, the question and what the tools return go to the model's provider.
+  The public price list is read from ai-gateway.vercel.sh, which is sent
+  nothing about you.
+
+  It does not run on a remote worker, and it has no limit on total spending,
+  only on each question.
+repository: "https://github.com/swamp-club/swamp-extensions"
+behaviors:
+  - swamp_ai_agent.ts
+skills:
+  - swamp-ai-agent
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []
+labels:
+  - ai
+  - agent
+  - llm
+  - anthropic
+  - openai

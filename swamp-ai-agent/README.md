@@ -1,0 +1,230 @@
+# @swamp/swamp-ai-agent
+
+Ask an AI agent about your swamp repo. An admin sets up what the agent is for,
+which model it uses and what it may look at. Whoever asks gets answers only from
+what they may read themselves. The agent changes nothing.
+
+> **Questions and answers are not private.** They are logged and saved like any
+> other run, so anyone who may read the agent's runs and data can read them,
+> whoever asked. Grant read on an agent's runs and data only to people who may
+> read everything its askers can.
+
+## Your first agent
+
+You need an API key from Anthropic or OpenAI. In a new folder:
+
+```sh
+swamp repo init
+swamp extension pull @swamp/swamp-ai-agent
+swamp vault put default anthropic-key
+```
+
+The last command asks for the key, so it stays out of your shell's history. Then
+create an agent and ask it something:
+
+```sh
+swamp behavior create @swamp/swamp-ai-agent helper \
+  --global-arg model.provider=anthropic \
+  --global-arg model.id=claude-opus-5-6 \
+  --global-arg 'model.apiKey=${{ vault.get("default", "anthropic-key") }}' \
+  --global-arg 'instructions=Answer questions about this swamp repo.' \
+  --global-arg 'reads.resources:json=["data:*","behavior:*","workflow:*"]'
+
+swamp behavior run helper ask --input question="What behaviors are in this repo?"
+```
+
+The run prints the answer, its cost and its id. To follow it up, pass the id:
+
+```sh
+swamp behavior run helper ask \
+  --input question="Which of them ran last?" \
+  --input after=answer-<id>
+```
+
+You can follow up only your own answers. An earlier turn that has expired, or
+that makes the conversation too long, is left out, and the answer says so.
+
+## Settings
+
+Edit them with `swamp behavior edit helper`.
+
+| Setting          | What it does                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| `model.provider` | `anthropic` or `openai`                                                                             |
+| `model.id`       | The provider's own name for the model                                                               |
+| `model.apiKey`   | The key, named by `vault.get`. swamp refuses the key itself here                                    |
+| `model.effort`   | `low`, `medium` or `high`: how much the model thinks, which is most of the cost                     |
+| `model.baseURL`  | A regional address or company proxy. It must be https, or on this machine                           |
+| `instructions`   | What the agent is for and how it should answer                                                      |
+| `tools`          | Behavior methods it may run, described below                                                        |
+| `reads`          | What it may look at with swamp's own read tools, described below                                    |
+| `limits`         | The most one question may use: `costUsd` 0.5, `modelCalls` 10, `toolCalls` 20, `seconds` 45         |
+| `inputSchema`    | A JSON Schema for the `input` that a question brings                                                |
+| `outputSchema`   | A JSON Schema the answer must match. A workflow can then read it from the record's `output`         |
+| `keepAnswersFor` | How long questions and answers are kept: 30 days unless you set another time, such as `12h` or `1y` |
+
+Whoever asks can change none of these.
+
+### Tools
+
+A tool runs one method of a behavior that already exists:
+
+```yaml
+tools:
+  - name: disk_usage
+    behavior: web-1
+    method: disk
+    arguments: { unit: GB }
+    guard: input.path.startsWith("/var")
+    guardMessage: Only paths under /var can be checked.
+```
+
+- **The method must be declared `read` or `list`.** That is its author's promise
+  that it changes nothing. swamp doesn't prove it, so use methods you trust.
+- `arguments` are always sent. The model isn't shown them and can't change them.
+- `expose` lists the only other arguments the model sees. It sees all of them if
+  you leave it out.
+- `guard` is a CEL expression over the arguments. The call runs only when it is
+  true.
+- `returns` lists the only resource specs whose data the model gets.
+- `description` replaces the method's own, to say when to use the tool.
+
+A method runs as it always does, so what it writes is saved under its behavior.
+
+### swamp's own read tools
+
+`reads.resources` names what the agent may look at: `data:`, `behavior:` or
+`workflow:` and a name, which may end with `*`. It gets no such tool if you
+leave it out. It can then search and read data, behaviors, workflows and runs.
+That includes the definition, runs and logs of the behaviors its tools use, as
+far as its settings and the person asking may read them. Set `reads.tools` to
+`all` for every read tool swamp has.
+
+### In a workflow
+
+With an `outputSchema`, a later step can use the answer's data. Here the schema
+of `helper` asks for an object with a `host`:
+
+```yaml
+jobs:
+  - name: main
+    steps:
+      - name: ask
+        task:
+          type: behavior
+          behavior: helper
+          methodName: ask
+          inputs:
+            question: Which host is lowest on disk?
+      - name: look
+        dependsOn:
+          - step: ask
+            condition: { type: succeeded }
+        task:
+          type: behavior
+          behavior: web-1
+          methodName: look_up
+          inputs:
+            host: ${{ steps.ask.outputs.output.host }}
+```
+
+An answer in any other form fails the step, after the model has had one more
+try.
+
+## Under `swamp serve`
+
+Only an admin can create or change an agent. If its definition is changed any
+other way, serve refuses to run it until an admin saves it again.
+
+The agent reads as the person asking, within what its settings name. So they
+need their own grants. Here the support group may ask `helper`, which uses the
+behavior `web-1`, and has a vault of its own, `support`:
+
+```sh
+swamp access grant create --subject group:support --allow run --on behavior:helper
+swamp access grant create --subject group:support --allow read,run --on behavior:web-1
+swamp access grant create --subject group:support --allow read --on 'data:web-*'
+swamp access grant create --subject group:support --allow read --on vault:support
+```
+
+- The last grant keeps the agent's key from them. Someone with no vault grant
+  may read every vault, so serve refuses their questions. A grant on any vault
+  limits them to the vaults they are granted, in everything they run, so grant
+  each one they need. Never grant them the vault that holds the agent's key.
+
+- A tool needs both `read` and `run` on its behavior. The agent leaves out a
+  tool that you can't see, and the answer says how many it left out.
+- Nobody here gets `read` on `helper`, because its records hold everyone's
+  answers. A wide grant such as `read` on `data:*` includes them, so check the
+  grants you already have.
+- An empty result can mean that you may not see something. The agent is told to
+  say so.
+
+On a serve whose datastore is format 3, one agent answers one question at a
+time. The next one waits up to 60 seconds, and then fails. That is why a
+question may take 45 seconds. If you raise `limits.seconds`, people wait longer.
+For more questions at once, create a second agent.
+
+## What is saved and sent
+
+**Saved** for each question: who asked, the question, the answer, the model,
+tokens, cost, and each tool's name, arguments and whether it worked. The run's
+log has the question, the answer and the cost of each model call. What a tool
+returned is not copied into the record, but the answer can repeat it.
+
+**Sent to the model's provider:** your question, the instructions, what the
+tools return, and earlier turns when you follow up. The key goes only there. It
+is never put in a prompt, a record or the log.
+
+**Fetched:** the public price list, from `ai-gateway.vercel.sh`, with nothing
+about you in the request. A server that can't reach it can use a copy, set as
+`model.priceList`.
+
+Without serve, people are told apart by the name swamp gives them on that
+computer. People who aren't signed in share the name `ghost`, and anyone with
+the files can read them all.
+
+## Cost
+
+Before each call the agent works out the most it could cost at the public price,
+and doesn't make one that could pass the limit. A model without a public price
+is refused. If the list can't be reached, the last price is used for a day, then
+for two more at half as much again, and then the agent stops.
+
+## Limits to know about
+
+- There is a limit for each question, but none for total spending. Set one with
+  your provider.
+- The limit relies on counting tokens before a call. The agent adds 10% to its
+  own count, and on Anthropic also asks the provider for one. If a call still
+  costs more than was held for it, the question stops and fails, even if that
+  reply was the answer. OpenAI has no count from the provider.
+- If a reply never arrives, its real cost isn't known, so the most that was held
+  for it is counted. The record has `estimated: true`.
+- Older Claude models think within their output limit. If too little of it is
+  left, a call goes without thinking, and the record's `note` says so.
+- If a question can't start, its record says which part failed. The reason is
+  only in the run's log, as it can name things that a reader of the record can't
+  see.
+- A question that you cancel saves no record. Its cost so far is in the log.
+  Through serve, Ctrl-C only stops you waiting: the question goes on, within its
+  limits, and saves its record as usual.
+- Data that the agent reads can hold text written to mislead it. That text is
+  marked as data and the model is told not to obey it, which lowers the risk but
+  doesn't remove it. The agent can only read, and only what you may read.
+- An answer can be wrong. Check it before you act on it.
+- It doesn't run on a remote worker, or as a tool of another agent.
+
+## Development
+
+```sh
+deno task check
+deno task lint
+deno task test
+```
+
+The tests use no paid model and no live service.
+
+## License
+
+AGPL-3.0-or-later. See `LICENSE.txt`.
