@@ -127,7 +127,7 @@ groups:
         vars:
           check: .
           paths: .
-          testFlags: --allow-read --allow-env
+          testFlags: --allow-read --allow-env --allow-run --allow-sys
       - dir: factory/ledgers/signals
         triggers: [
           factory/ledgers/signals/,

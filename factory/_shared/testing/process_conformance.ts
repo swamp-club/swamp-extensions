@@ -304,3 +304,152 @@ export function assertProcessConformance(
     }
   }
 }
+
+/** The method of a process that `@swamp/factory/drive` asks. */
+export interface NextMethod {
+  kind?: string;
+  arguments: { parse(value: unknown): unknown };
+  // deno-lint-ignore no-explicit-any -- each process types its own context
+  execute(args: any, context: any): Promise<unknown>;
+}
+
+const UNITS: Readonly<Record<string, number>> = {
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+const milliseconds = (time: string) => {
+  const [, count, unit] = time.match(/^(\d+)([mhd])$/) ?? [];
+  assert(unit, `next: a timer's "${time}" is not like 30m, 2h or 1d`);
+  return Number(count) * UNITS[unit];
+};
+
+/**
+ * `process@1` for the method that says what comes next: in every state it
+ * answers what the declared triggers and timers say, so `drive` does what serve
+ * would. An item it has just dealt with is `stopped`, or `drive` would start a
+ * stage again and again.
+ */
+export async function assertNextConformance(
+  { lifecycle }: Pick<Process, "lifecycle">,
+  method: NextMethod,
+): Promise<void> {
+  const { states, final = [], timers = [], triggers = [] } = lifecycle;
+  assertEquals(
+    method.kind,
+    "read",
+    "next: it is not of the kind read, so the lifecycle would have to name it",
+  );
+  const runs = (all: typeof triggers) =>
+    all.flatMap((trigger) => "run" in trigger ? [String(trigger.run)] : []);
+  // `drive` takes any method with such a name, and trusts it to only answer.
+  for (
+    const method of [
+      ...Object.keys(lifecycle.transitions),
+      ...timers.map(({ run }) => run),
+      ...runs(triggers),
+    ]
+  ) {
+    assert(
+      !method.endsWith("_next"),
+      `next: "${method}" can move the item, so its name must not end in _next: whoever may run drive could name it`,
+    );
+  }
+  // `drive` asks and then runs, and the item can move in between.
+  for (
+    const method of new Set([
+      ...timers.map(({ run }) => run),
+      ...runs(triggers.filter(({ on }) => "transition" in on)),
+    ])
+  ) {
+    const when = lifecycle.transitions[method]?.requires?.when ?? "";
+    assert(
+      /args\.since\s*==\s*lifecycle\.since/.test(when),
+      `next: "${method}" does not require that args.since is lifecycle.since, so drive could run it on an item that has moved`,
+    );
+  }
+  const ENTRY = 7;
+  const ask = async (state: string, waited: number, after = "") => {
+    const transitionedAt = new Date(Date.now() - waited).toISOString();
+    let answer: Record<string, unknown> | undefined;
+    await method.execute(method.arguments.parse({ after }), {
+      definition: { name: "item-1" },
+      lifecycle: { state },
+      readModelData: () =>
+        Promise.resolve([{
+          name: "_lifecycle",
+          version: ENTRY,
+          attributes: {
+            state,
+            transitionedAt,
+          },
+        }]),
+      writeResource: (
+        _spec: string,
+        name: string,
+        data: Record<string, unknown>,
+      ) => {
+        answer = data;
+        return Promise.resolve({ name });
+      },
+    });
+    assert(answer, `next: it saves no answer in "${state}"`);
+    assertEquals(
+      answer.since,
+      transitionedAt,
+      `next: in "${state}" it does not say since when the item is in it`,
+    );
+    return answer;
+  };
+  for (const state of states) {
+    const trigger = triggers.find(({ on }) =>
+      "transition" in on && on.transition.to === state && !on.transition.type
+    ) as { run?: string; signal?: { workflow?: string } } | undefined;
+    const own = timers.filter((timer) => timer.in === state);
+    const soonest = Math.min(
+      ...own.map(({ after }) => milliseconds(after)),
+    );
+    const expected = {
+      action: final.includes(state)
+        ? "ended"
+        : trigger?.run
+        ? "method"
+        : trigger?.signal
+        ? "workflow"
+        : "wait",
+      method: trigger?.run ?? "",
+      workflow: trigger?.run ? "" : trigger?.signal?.workflow ?? "",
+    };
+    const pick = ({ action, method, workflow }: Record<string, unknown>) => ({
+      action,
+      method,
+      workflow,
+    });
+    const fresh = await ask(state, 0);
+    assertEquals(
+      pick(fresh),
+      expected,
+      `next: in "${state}" it does not answer what the triggers say`,
+    );
+    assertEquals(
+      [fresh.state, fresh.entry],
+      [state, String(ENTRY)],
+      `next: in "${state}" it does not say which entry it answers for`,
+    );
+    if (expected.action === "workflow" || expected.action === "method") {
+      assertEquals(
+        (await ask(state, 0, String(ENTRY))).action,
+        "stopped",
+        `next: in "${state}" it would start again what it has just started`,
+      );
+    }
+    if (own.length === 0) continue;
+    const due = own.find(({ after }) => milliseconds(after) === soonest)!;
+    const late = await ask(state, soonest + 1_000);
+    assertEquals(
+      [late.action, late.method, late.workflow],
+      ["method", due.run, ""],
+      `next: in "${state}" it does not run the timer that is overdue`,
+    );
+  }
+}

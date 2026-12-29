@@ -870,6 +870,102 @@ Deno.test("findings: blockers lists what to repair, once all that were asked hav
   assertEquals(await blockers(), ["pass", []]);
 });
 
+Deno.test("findings: answered names the checkers that need not run again", async () => {
+  const { item, host } = setUp({
+    requiredVerifiers: { plan: [{ name: "tests", type: CHECKER }] },
+  });
+  const subject = await item.advance("plan", "v1");
+  const [entered, at, later] = [6, 7, 8].map((h) =>
+    `2026-12-28T0${h}:00:00.000Z`
+  );
+  const about = (name: string, attributes: Record<string, unknown>) => ({
+    name,
+    version: 1,
+    modelType: "@swamp/factory/evidence",
+    createdAt: at,
+    attributes,
+  });
+  const receipt = {
+    behavior: "wi-1-tests",
+    name: "run-1",
+    version: 1,
+    type: CHECKER,
+    createdAt: at,
+  };
+  const answered = async (
+    {
+      verdict = "pass",
+      since = entered,
+      ranWith = 1 as number | null,
+      hasNow = 1 as number | null,
+      evidence = [
+        about("judged-1", { subject, entries: [{ receipt }] }),
+        about("subjects-main", { keys: ["judged-1"] }),
+      ],
+      type = CHECKER,
+    } = {},
+  ) => {
+    await ranBy(host, subject, "wi-1-tests", {
+      verdict,
+      ...(verdict === "error" ? { reason: "down" } : {}),
+      ...(verdict === "fail" ? { findings: [bug] } : {}),
+      details: ranWith === null ? {} : { settingsVersion: ranWith },
+    }, { at, type });
+    if (hasNow !== null) {
+      host.records.get("wi-1-tests")!.push(
+        about("settings-main", { settingsVersion: hasNow }),
+      );
+    }
+    host.records.set("wi-1-evidence", evidence);
+    await host.run({
+      method: "answered",
+      arguments: {
+        subject,
+        checkers: ["wi-1-tests", "wi-1-other"],
+        since,
+      },
+    });
+    return host.data.get("answered-main")!.answered;
+  };
+  const YES = ["wi-1-tests"];
+  assertEquals(await answered(), YES);
+  assertEquals(await answered({ verdict: "fail" }), YES);
+  assertEquals(await answered({ since: at }), YES);
+  // An errored check says nothing about the version.
+  assertEquals(await answered({ verdict: "error" }), []);
+  // From before the item came back: a person may want it checked again.
+  assertEquals(await answered({ since: later }), []);
+  // Repinned, or a checker that does not say what it ran with.
+  assertEquals(await answered({ hasNow: 2 }), []);
+  assertEquals(await answered({ ranWith: null }), []);
+  assertEquals(
+    await answered({ ranWith: null, hasNow: null }),
+    [],
+  );
+  // Killed before the evidence was told, or in the middle of telling it.
+  assertEquals(await answered({ evidence: [] }), []);
+  assertEquals(
+    await answered({
+      evidence: [about("judged-1", { subject, entries: [{ receipt }] })],
+    }),
+    [],
+  );
+  // One that cannot count for the gate.
+  assertEquals(await answered({ type: "@any/echo" }), []);
+  await assertRejects(() => answered({ since: "" }));
+  // What was said about one version says nothing about the next.
+  assertEquals(await answered(), YES);
+  await host.run({
+    method: "answered",
+    arguments: {
+      subject: await item.advance("plan", "v2"),
+      checkers: YES,
+      since: entered,
+    },
+  });
+  assertEquals(host.data.get("answered-main")!.answered, []);
+});
+
 Deno.test("findings: because adds to a fail, and changes no result", async () => {
   const { item, host } = setUp({
     requiredVerifiers: { plan: [{ name: "tests", type: CHECKER }] },

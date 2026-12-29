@@ -616,15 +616,21 @@ Deno.test("output-http: an answer to find that cannot be read makes nothing", as
     return request.method === "GET" ? Response.json(found) : brokenOff();
   }, async (server) => {
     for (const bad of [{}, { found: "" }, { found: ["1"] }, "text"]) {
-      found = bad;
+      const from = async () =>
+        await ready(to(server, { whenUnsure: undefined, find: FIND }));
+      found = { found: null };
       asked.length = 0;
-      const host = await ready(
-        to(server, { whenUnsure: undefined, find: FIND }),
-      );
+      const host = await from();
       await host.deliver();
+      found = bad;
       host.wait();
       assertEquals((await host.deliver()).result, "refused");
-      assertEquals([asked, host.note().unsure], [["POST", "GET"], true]);
+      assertEquals([asked, host.note().unsure], [["GET", "POST", "GET"], true]);
+      // Nor does it the first time, when there is nothing to be unsure about.
+      asked.length = 0;
+      const first = await from();
+      assertEquals((await first.deliver()).result, "refused");
+      assertEquals([asked, first.note().unsure], [["GET"], false]);
     }
   });
 });

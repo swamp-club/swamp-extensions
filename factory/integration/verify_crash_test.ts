@@ -137,3 +137,36 @@ Deno.test("verify: serve continues a run it was killed in, inside a stage", asyn
     });
   });
 });
+
+for (const isAlone of [false, true]) {
+  Deno.test(
+    `verify: serve stopped as for a deploy goes on with ${
+      isAlone ? "it" : "it and the stage that waits for it"
+    }`,
+    async () => {
+      await Repo.with(async (repo) => {
+        const checking = await hanging(repo);
+        await repo.workflow("stage", STAGE);
+        await repo.crashing(async ({ client, redeploy }) => {
+          client(
+            ...["workflow", "run", isAlone ? VERIFY : "stage"],
+            ...["--input", `item=${ITEM}`],
+            ...(isAlone
+              ? [
+                ...["--input", "kind=plan"],
+                ...["--input", `checkers:json=["${ITEM}-tests"]`],
+              ]
+              : []),
+          );
+          await checking();
+          await redeploy(() => Deno.writeTextFile(join(repo.dir, "go"), ""));
+          await until("both are done", async () => {
+            const { stage, [VERIFY]: verify } = await runs(repo);
+            return [...stage, ...verify].every((it) => it === "succeeded");
+          }, 180);
+          assertEquals(await verdicts(repo), { tests: "pass" });
+        });
+      });
+    },
+  );
+}

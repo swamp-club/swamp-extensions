@@ -50,9 +50,10 @@ purposes:
     when: item.state != "new"
 ```
 
-| Setting    | Means                  | Without it       |
-| ---------- | ---------------------- | ---------------- |
-| `purposes` | What to show, by name. | Nothing is shown |
+| Setting       | Means                                                                                            | Without it                                   |
+| ------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| `purposes`    | What to show, by name.                                                                           | Nothing is shown                             |
+| `markerScope` | A word that goes into [the marker](#the-marker) of new objects. Set it in a copy of a datastore. | The ids tell factories apart, but not a copy |
 
 Each purpose has:
 
@@ -214,6 +215,33 @@ this ledger by itself. An older item takes them only if it is created with
 
 If content depends on a ledger's note, such as how many alerts are firing, run
 the workflow after that ledger has recorded, too.
+
+## The marker
+
+Each object has a marker, a short text that says whose it is. It is made from
+the id that swamp gave the item, the ledger's name, the purpose and how many
+objects there were before. Every clone of a factory makes the same one, and
+another factory a different one, also when its items have the same names.
+
+- **A copy of a datastore,** such as a test factory made from production, has
+  the same ids. So have two factories from one git repository, for items whose
+  behavior is a file in it. Before the copy delivers anything, set
+  `markerScope: test` in the settings of its outputs ledgers, with `repin` in
+  those that are open. The objects its items already had are still the
+  original's: the copy knows their ids and would edit them. So give a copy with
+  such items another target.
+- **Changing `markerScope`** changes nothing about the objects there are. Do it
+  while no delivery is under way: an attempt that was cut off before is not
+  found by its old marker.
+- **Delete an item's ledgers with it.** A recreated item with its old outputs
+  ledger edits the old item's messages.
+- **Objects from before 2026.12.28.1** keep the marker they have, and are
+  updated as before. An attempt that was cut off just before you upgraded is not
+  found by its old marker, which could be another factory's, so there can then
+  be a second object.
+- **Upgrade every clone** that shares a datastore. Until then two of them can
+  make different markers, and after a crash one doesn't find what the other
+  made.
 
 ## More
 

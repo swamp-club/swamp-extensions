@@ -88,6 +88,8 @@ export class LedgerHost {
   keepsKilled = true;
   /** Runs it as on a remote worker, where answers come without their values. */
   remote = false;
+  /** The id that swamp gave the item, unless it can't be read. */
+  itemId: string | undefined = crypto.randomUUID();
   readonly #answers = new RemoteAnswers();
 
   constructor(
@@ -158,7 +160,18 @@ export class LedgerHost {
           repoDir: this.repoDir,
           runModel,
           readModelData: (behavior: string) =>
-            Promise.resolve(latest(this.records.get(behavior) ?? [])),
+            Promise.resolve([
+              ...(behavior === this.item.name && this.itemId
+                ? [{
+                  // Swamp gives each version of a record another id.
+                  ...{ name: "item-main", id: crypto.randomUUID(), version: 1 },
+                  modelId: this.itemId,
+                  ...{ modelType: "@swamp/factory/item", attributes: {} },
+                  createdAt: new Date(0),
+                }]
+                : []),
+              ...latest(this.records.get(behavior) ?? []),
+            ]),
           queryData: (query: string) => {
             const answered = this.#answers.read(query);
             return Promise.resolve(

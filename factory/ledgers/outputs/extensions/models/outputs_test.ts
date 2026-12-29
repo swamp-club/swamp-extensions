@@ -321,6 +321,76 @@ Deno.test("outputs: the marker is one object's, and changes with it", async () =
   assert(update.marker !== looked.marker);
 });
 
+Deno.test("outputs: a marker is one factory's, and every clone of it makes the same", async () => {
+  const first = async (itemId: string | undefined) => {
+    const set = setUp();
+    set.host.itemId = itemId;
+    await set.run("render");
+    return await set.begin();
+  };
+  const one = await first("one");
+  assertEquals((await first("one")).marker, one.marker);
+  assert((await first("two")).marker !== one.marker);
+  const { marker, unique } = await first(undefined);
+  // As the released version made it, from the names alone.
+  assertEquals([marker, unique], ["ac991b6640f6620ec5e7", false]);
+  assertEquals(one.unique, true);
+});
+
+Deno.test("outputs: a copy of a datastore is told apart by markerScope, and its objects keep their markers", async () => {
+  const { host, run, begin, record } = setUp();
+  await run("open", { settings: SETTINGS });
+  await run("render");
+  const { marker } = await begin();
+  await record({ number: 1, outcome: "delivered", id: "7" });
+
+  await run("repin", {
+    settings: { ...SETTINGS, markerScope: "test" },
+    reason: "a copy",
+  });
+  await run("inspect", { purpose: "message" }, CALLER);
+  assertEquals(host.data.get("inspection-message")?.marker, marker);
+  await run("retry", { purpose: "message" });
+  const edit = await begin();
+  assertEquals([edit.id, edit.ownMarker], ["7", marker]);
+  // What takes its place has the scope in its marker, and says so later on.
+  const original = setUp();
+  original.host.itemId = host.itemId;
+  await original.run("render");
+  await original.begin();
+  await original.record({ number: 1, outcome: "delivered", id: "7" });
+  await original.run("retry", { purpose: "message" });
+  assert((await original.begin()).marker !== edit.marker);
+  await record({ number: 2, outcome: "delivered", id: "8" });
+  await run("inspect", { purpose: "message" }, CALLER);
+  assertEquals(host.data.get("inspection-message")?.marker, edit.marker);
+});
+
+Deno.test("outputs: an object from before keeps its marker, and the next one is this factory's", async () => {
+  const { host, run, begin, record, stored } = setUp();
+  const itemId = host.itemId;
+  host.itemId = undefined;
+  await run("render");
+  const { marker } = await begin();
+  await record({ number: 1, outcome: "delivered", id: "7" });
+  assertEquals(stored().unique, undefined);
+
+  host.itemId = itemId;
+  await run("inspect", { purpose: "message" }, CALLER);
+  assertEquals(host.data.get("inspection-message")?.marker, marker);
+  await run("retry", { purpose: "message" });
+  const update = await begin();
+  assertEquals([update.id, update.ownMarker], ["7", marker]);
+  assertEquals(update.unique, true);
+  await record({ number: 2, outcome: "delivered", id: "8" });
+  await run("inspect", { purpose: "message" }, CALLER);
+  assertEquals(host.data.get("inspection-message")?.marker, update.marker);
+  // An item that was made again does not change what this one already has.
+  host.itemId = "again";
+  await run("retry", { purpose: "message" });
+  assertEquals((await begin()).ownMarker, update.marker);
+});
+
 Deno.test("outputs: retry sends a delivered one again, but never beside another", async () => {
   const { run, begin, record, note } = setUp();
   await refused(run("retry", { purpose: "message" }), "data_invalid");

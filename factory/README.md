@@ -519,7 +519,7 @@ repository, only an empty folder for each step:
 4. **Publish it** as your own extension. Someone else can start from your
    factory and change any part of it.
 
-Here is a whole one, in two files. Put them in your repository's
+Here is a whole one, in three files. Put them in your repository's
 `extensions/models/`, and every item named `acme-...` follows it.
 
 ```ts
@@ -584,12 +584,16 @@ export const extension = {
       },
       acme_ship: { from: ["building"], to: "done" },
       // A failed stage passes its own state, so it cannot stall an item that
-      // has moved on. The timers pass nothing.
+      // has moved on. `drive` passes since when the item was in the state whose
+      // timer it saw. The timers of swamp serve pass nothing: it checks itself.
       acme_stalled: {
         from: workingStates,
         to: "needs_attention",
         requires: {
-          when: '${{ !("state" in args) || args.state == lifecycle.state }}',
+          when: "${{ " + [
+            '(!("state" in args) || args.state == lifecycle.state)',
+            '(!("since" in args) || args.since == lifecycle.since)',
+          ].join(" && ") + " }}",
         },
       },
       acme_resume: { from: ["needs_attention"], to: "planning" },
@@ -598,6 +602,17 @@ export const extension = {
       in: state,
       after: "2h",
       run: "acme_stalled",
+    })),
+    // The workflow of each stage, which swamp serve starts by itself and
+    // `@swamp/factory/drive` starts without a server.
+    triggers: workingStates.map((state) => ({
+      on: { transition: { to: state } },
+      signal: {
+        workflow: `acme-${state}`,
+        key: "stage",
+        scope: "${{ self.name }}",
+        payload: { item: "${{ self.name }}" },
+      },
     })),
   },
 };
@@ -619,7 +634,10 @@ interface StageContext {
 
 const stage = (description: string) => ({
   description,
-  arguments: z.object({ state: z.string().optional() }),
+  arguments: z.object({
+    state: z.string().optional(),
+    since: z.string().optional(),
+  }),
   execute: (_args: unknown, context: StageContext) => {
     if (!context.lifecycle) {
       throw new Error(`No process applies to "${context.definition.name}"`);
@@ -636,6 +654,100 @@ export const extension = {
     acme_ship: stage("It is out"),
     acme_stalled: stage("A stage failed or went quiet"),
     acme_resume: stage("A person looked at it"),
+  }],
+};
+```
+
+The third tells `@swamp/factory/drive` what comes next. It reads the triggers
+and timers above, so there is no second list to keep. Copy it as it is, and
+change only the import and the name of the method, which must end in `_next`:
+
+```ts
+// extensions/models/acme_next.ts
+import { z } from "npm:zod@4.6.7";
+import { extension as process } from "./acme_process.ts";
+
+interface Declared {
+  final?: string[];
+  timers?: { in: string; after: string; run: string; maxLate?: string }[];
+  triggers?: {
+    on: { transition?: { to: string; type?: string } };
+    run?: string;
+    signal?: { workflow: string };
+  }[];
+}
+interface NextContext {
+  definition: { name: string };
+  lifecycle?: { state: string };
+  readModelData(behavior: string): Promise<
+    {
+      name: string;
+      version: number;
+      attributes: { transitionedAt?: string };
+    }[]
+  >;
+  writeResource(spec: string, name: string, data: unknown): Promise<unknown>;
+}
+
+const UNITS: Record<string, number> = {
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+const ms = (time: string) => {
+  const [, count, unit] = time.match(/^(\d+)([mhd])$/) ?? [];
+  if (!unit) throw new Error(`A timer's "${time}" is not like 30m, 2h or 1d`);
+  return Number(count) * UNITS[unit];
+};
+
+export const extension = {
+  type: "@swamp/factory/item",
+  methods: [{
+    acme_next: {
+      description: "What comes next: a stage's workflow, a method, or nothing",
+      kind: "read" as const,
+      arguments: z.object({ after: z.string().default("") }),
+      execute: async ({ after }: { after: string }, context: NextContext) => {
+        const { name } = context.definition;
+        if (!context.lifecycle) {
+          throw new Error(`No process applies to "${name}"`);
+        }
+        const { state } = context.lifecycle;
+        const { final, timers, triggers }: Declared = process.lifecycle;
+        const entered = (await context.readModelData(name))
+          .find((record) => record.name === "_lifecycle");
+        const entry = String(entered?.version ?? 0);
+        const since = entered?.attributes.transitionedAt;
+        const waited = since ? Date.now() - Date.parse(since) : 0;
+        // A timer that is overdue goes before the stage it watches.
+        const due = timers?.find((timer) =>
+          timer.in === state && waited >= ms(timer.after) &&
+          (!timer.maxLate || waited <= ms(timer.after) + ms(timer.maxLate))
+        );
+        const trigger = triggers?.find(({ on }) =>
+          on.transition?.to === state && !on.transition.type
+        );
+        const method = due?.run ?? trigger?.run ?? "";
+        const workflow = method ? "" : trigger?.signal?.workflow ?? "";
+        const action = final?.includes(state)
+          ? "ended"
+          : !method && !workflow
+          ? "wait"
+          : entry === after
+          ? "stopped"
+          : method
+          ? "method"
+          : "workflow";
+        const answer = {
+          ...{ state, entry, since: since ?? "", action, method, workflow },
+        };
+        return {
+          dataHandles: [
+            await context.writeResource("view", "view-next", answer),
+          ],
+        };
+      },
+    },
   }],
 };
 ```
@@ -695,6 +807,43 @@ says why, unless somebody asked about something else since. Change the plan,
 then run the last three commands again. In a factory that runs by itself, a
 stage's workflow runs these steps, and
 [verify's result](workflows/README.md#how-it-ended) tells it what to do next.
+
+### Choose how it runs
+
+The same factory runs in three ways. You choose by what you need, and can change
+later without changing the factory:
+
+| How            | What starts a stage                                                                       | A server   |
+| -------------- | ----------------------------------------------------------------------------------------- | ---------- |
+| By you         | You or your agent, with `swamp workflow run acme-planning --input item=acme-42`           | Not needed |
+| On a timetable | [`@swamp/factory/drive`](workflows/README.md#drive), from cron, CI, your agent or by hand | Not needed |
+| By itself      | `swamp serve`, as soon as the item enters the state                                       | Needed     |
+
+- **Begin every stage with a
+  [`claim`](ledgers/lease/README.md#one-run-per-stage).** It is what makes it
+  safe to mix the three: whoever starts a stage, one run has it at a time. A run
+  that was killed is started again, so know
+  [its limits](ledgers/lease/README.md#one-run-per-stage), and let every stage
+  end with `release`.
+- **Some things need the server:** a webhook that arrives, a rule that names who
+  may approve, and a timer that fires with nobody running anything. Without a
+  server, a source takes its payload
+  [from the command line](slots/source-payload/README.md#start), everybody is
+  the user of this computer, and a timer fires on the next `drive`. So a
+  decision's `overrideWhen` names that user, as in
+  `actor.initiatedBy in ["user:sam"]` for a login `sam`.
+- **A datastore that you share does not need one.** It takes one writer at a
+  time, and the others wait. But a clone that was killed has not pushed what it
+  did, and another one can do it again. So run paid stages under a server, or
+  with one `drive` at a time and `stages: 1`, and give your outputs `find`.
+- **A server takes a moment to notice.** It starts a stage about 30 seconds
+  after a move that was made through it, and up to 5 minutes after one made
+  beside it. A server that has just started can miss an item that already waited
+  ([swamp-club#6481](https://swamp-club.com/lab/6481)): start it again, or run
+  `drive` through it.
+- **While a server runs, go through it:** add `--server <url>` to what you run
+  by hand. Without it swamp waits about a minute and refuses, and changes
+  nothing.
 
 ### Know the rules
 
@@ -827,9 +976,10 @@ these conditions for you are planned.
   decide where one holds, and can cap the AI elsewhere: see
   [rules first, then an AI](ledgers/decision/README.md#rules-first-then-an-ai).
 - **Give every step that is safe to repeat a `guard`.** After a crash swamp
-  continues a run only from a guarded step. In a workflow that takes a person's
-  answer the guard must never skip, or a crash drops an approval that was
-  accepted.
+  continues a run only from a guarded step. In a stage that begins with
+  [`claim`](ledgers/lease/README.md#one-run-per-stage) the guard asks `keep`. In
+  a workflow that takes a person's answer the guard must never skip, or a crash
+  drops an approval that was accepted.
 - **In a new clone, run `swamp extension install` first.** What you pulled is in
   `.swamp/`, which git leaves out, so until then `@swamp/factory/verify` and the
   types of your items are missing there.
@@ -839,7 +989,7 @@ these conditions for you are planned.
 - **On an S3 or GCS datastore, let one `swamp serve` take in events and deliver
   outputs.** With more than one clone doing so, two can open the same item apart
   from each other ([swamp-club#6381](https://swamp-club.com/lab/6381)), and
-  after a crash an output can be delivered twice
+  after a crash an output without `find` can be delivered twice
   ([swamp-club#6382](https://swamp-club.com/lab/6382)).
 - **Read a verdict, not a step's success.** A checker's step succeeds when it
   could record its answer, also when that is `fail` or `error`. Go by `verify`'s
@@ -879,8 +1029,10 @@ these conditions for you are planned.
 - **Start stage methods with your factory's name.** Two factories in one
   repository cannot both add a method called `approve`.
 
-`assertProcessConformance` (`process@1`) checks these. It matches conditions as
-text, so write them as above: it can refuse or miss one written another way.
+`assertNextConformance` checks that your `next` method answers what the triggers
+and timers say, and that no method that moves the item is named like one.
+`assertProcessConformance` (`process@1`) checks the rest. It matches conditions
+as text, so write them as above: it can refuse or miss one written another way.
 
 No extension brings it along. Copy these four files into your repository, in the
 same folders beside each other, so that they find each other:
@@ -899,7 +1051,14 @@ the one from [the plan ledger](ledgers/plan/README.md#a-process-to-copy):
 ```ts
 // factory_tests/process_test.ts
 import { extension, workingStates } from "../extensions/models/acme_process.ts";
-import { assertProcessConformance } from "./testing/process_conformance.ts";
+import { extension as stages } from "../extensions/models/acme_next.ts";
+import {
+  assertNextConformance,
+  assertProcessConformance,
+} from "./testing/process_conformance.ts";
+
+Deno.test("next answers what the process declares", () =>
+  assertNextConformance(extension, stages.methods[0].acme_next));
 
 Deno.test("the process follows the rules", () => {
   assertProcessConformance(

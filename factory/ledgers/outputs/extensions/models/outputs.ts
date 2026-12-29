@@ -19,6 +19,7 @@ import { valuesNamed } from "./_lib/factory/answer.ts";
 import type {
   CallerContext,
   CelContext,
+  DataRecord,
   LedgerContext,
   RecordsContext,
   ResourceHandle,
@@ -93,6 +94,14 @@ const SettingsSchema = z.object({
       when: Cel.optional(),
     }).strict(),
   ).default({}),
+  /**
+   * Goes into the markers of new objects, to tell a copy of a datastore from
+   * the original. No default: a clone with an older version refuses it.
+   */
+  markerScope: z.string().regex(
+    /^[A-Za-z0-9_-]{1,64}$/,
+    "1 to 64 letters, digits, - or _",
+  ).optional(),
 }).strict();
 type Settings = z.infer<typeof SettingsSchema>;
 
@@ -114,6 +123,11 @@ const PurposeState = z.object({
   made: z.number().int(),
   /** The count that this object's own marker is made from. */
   idMade: z.number().int().optional(),
+  /** The marker this object was made with; versions before 2026.12.28.1 kept none. */
+  idMarker: z.string().optional(),
+  /** What makes the markers of new objects this item's alone. */
+  unique: z.object({ item: z.string(), scope: z.string().optional() })
+    .optional(),
   /**
    * An attempt reported after it was given up, so a person must look: nobody
    * can tell what else was done since. Only `retry` ends this.
@@ -173,6 +187,8 @@ const AttemptSchema = z.object({
   id: z.string().nullable().optional(),
   marker: z.string().optional(),
   ownMarker: z.string().nullable().optional(),
+  /** No other factory makes this marker, so what has it is this purpose's. */
+  unique: z.boolean().optional(),
   unsure: z.boolean().optional(),
   /** How the attempt went that makes it unsure. */
   because: z.string().optional(),
@@ -221,10 +237,21 @@ const ItemViewSchema = z.object({
   ).default({}),
 });
 
-type OutputsContext = LedgerContext & CallerContext & RecordsContext;
+type OutputsContext =
+  & LedgerContext
+  & CallerContext
+  & Omit<RecordsContext, "readModelData">
+  & {
+    /** With the id of the behavior itself. A record's own is new each time. */
+    readModelData?(
+      behavior: string,
+    ): Promise<(DataRecord & { modelId?: string })[]>;
+  };
 
 const STATE = "state-main";
 const REPORTED = "reported-main";
+/** The record that an item has from its `open` on. */
+const ITEM_RECORD = "item-main";
 const VARIABLES = ["item", "notes"];
 
 /** Every expression of the settings, by `<purpose>.<name>`. */
@@ -499,14 +526,37 @@ async function revisionsReported(context: OutputsContext) {
   return stored ? ReportedSchema.parse(stored).revisions : {};
 }
 
+/**
+ * What tells this item from one with the same name in another factory. It is
+ * the item's, which every clone has before it sends anything, and not this
+ * ledger's: what a killed clone wrote there may never reach the others.
+ */
+async function uniqueOf(
+  context: OutputsContext,
+  { markerScope: scope }: Settings,
+  it: PurposeState,
+): Promise<PurposeState["unique"]> {
+  const kept = it.unique?.item;
+  const records = kept
+    ? []
+    : await context.readModelData?.(itemOf(context)) ?? [];
+  // After an item was deleted and made again, the last one is this one.
+  const [last] = records.filter(({ name }) => name === ITEM_RECORD)
+    .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  const item = kept ?? last?.modelId;
+  return item ? { item, ...(scope ? { scope } : {}) } : undefined;
+}
+
 /** The text a purpose's object at the target is known by. */
 const markerOf = async (
   context: OutputsContext,
   purpose: string,
+  { unique }: Pick<PurposeState, "unique">,
   made: number,
 ) =>
   (await sha256(
     JSON.stringify([
+      ...(unique ? [unique.item, unique.scope ?? ""] : []),
       context.dataRepository?.namespace ?? "",
       context.definition.name,
       purpose,
@@ -517,7 +567,10 @@ const ownMarkerOf = (
   context: OutputsContext,
   purpose: string,
   it: PurposeState,
-) => markerOf(context, purpose, it.idMade ?? it.made - 1);
+) =>
+  it.idMarker ??
+    // As the version that made it did, from the names alone.
+    markerOf(context, purpose, {}, it.idMade ?? it.made - 1);
 
 /** Saves what reconcile found, as the report on this purpose. */
 const saveReconciled = (
@@ -640,7 +693,7 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.24.7",
+  version: "2026.12.28.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -669,6 +722,11 @@ export const model = {
   }, {
     toVersion: "2026.12.24.7",
     description: "Only the description and the README change",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.28.1",
+    description:
+      "A new object's marker is this factory's alone, and one that was made before keeps its own. After an attempt that was cut off just before this version there can be a second object. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -877,8 +935,10 @@ export const model = {
           return not("it is stuck");
         }
         const number = it.attempts + 1;
+        const unique = await uniqueOf(context, settings, it);
         await save(context, state, purpose, {
           ...giveUp(it),
+          unique,
           // From here on, nobody can say what the object shows.
           shown: null,
           unsure,
@@ -899,10 +959,11 @@ export const model = {
           number,
           content: it.content,
           id: it.id,
-          marker: await markerOf(context, purpose, it.made),
+          marker: await markerOf(context, purpose, { unique }, it.made),
           ownMarker: it.id === null
             ? null
             : await ownMarkerOf(context, purpose, it),
+          unique: unique !== undefined,
           unsure,
           ...(unsure && because ? { because } : {}),
         });
@@ -948,7 +1009,12 @@ export const model = {
           unsure,
           id: id ?? before.id,
           made: before.made + (isNew ? 1 : 0),
-          ...(isNew ? { idMade: before.made } : {}),
+          ...(isNew
+            ? {
+              idMade: before.made,
+              idMarker: await markerOf(context, purpose, before, before.made),
+            }
+            : {}),
           others: before.others.filter((other) =>
             other.id !== (id ?? before.id)
           ),
@@ -1171,6 +1237,8 @@ export const model = {
           ...(before.id === null ? [] : [before.id]),
           ...before.others.map((other) => other.id),
         ];
+        const idMade = before.others.find((other) => other.id === id)?.made ??
+          before.made;
         const it: PurposeState = {
           ...giveUp(before),
           revision: before.revision + 1,
@@ -1180,11 +1248,13 @@ export const model = {
           // A new marker, so a target does not answer with one that is gone.
           made: before.made + (isNew || (isUnsure && isSettled) ? 1 : 0),
           idMade: isNew
-            ? before.others.find((other) => other.id === id)?.made ??
-              before.made
+            ? idMade
             : before.id === null
             ? undefined
             : before.idMade ?? before.made - 1,
+          idMarker: isNew
+            ? await markerOf(context, purpose, before, idMade)
+            : before.idMarker,
           others: [],
           isLate: false,
           replaced: id === undefined ? before.replaced : [

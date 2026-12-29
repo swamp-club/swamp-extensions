@@ -40,15 +40,16 @@ note, so nothing can be acquired.
 
 Arguments in brackets are optional.
 
-| Method    | Arguments          | What it does                                                                                                                       |
-| --------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `open`    | `settings`, [`by`] | Gives the lease its settings. Safe to run again with the ones it has.                                                              |
-| `acquire` | `subject`, [`by`]  | Takes the lease for a subject that is current on its item, and returns its `turn` and `workspace`. Refused while anybody holds it. |
-| `renew`   | `subject`, `turn`  | Keeps it for another term.                                                                                                         |
-| `release` | `subject`, `turn`  | Gives it back. Doing it twice is fine.                                                                                             |
-| `break`   | `reason`, [`by`]   | Takes it from its holder, when `breakWhen` allows it. The reason is kept.                                                          |
-| `repin`   | `settings`, [`by`] | Changes the settings. Whoever holds the lease keeps the time they have.                                                            |
-| `show`    | none               | Reads who holds it, its settings and its last turns, with how each ended. Saved as `view-main`.                                    |
+| Method    | Arguments                            | What it does                                                                                                                                      |
+| --------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`    | `settings`, [`by`]                   | Gives the lease its settings. Safe to run again with the ones it has.                                                                             |
+| `acquire` | `subject`, [`by`], [`stage`]         | Takes the lease for a subject that is current on its item, and returns its `turn` and `workspace`. Refused while anybody holds it.                |
+| `renew`   | `subject`, `turn`                    | Keeps it for another term.                                                                                                                        |
+| `release` | `subject`, `turn`                    | Gives it back. Doing it twice is fine.                                                                                                            |
+| `claim`   | `item`, `state`, [`minutes`], [`by`] | Claims an item's stage, so that its work runs once. Answers `won`, and never fails because somebody else has it. See [below](#one-run-per-stage). |
+| `break`   | `reason`, [`by`]                     | Takes it from its holder, when `breakWhen` allows it. The reason is kept.                                                                         |
+| `repin`   | `settings`, [`by`]                   | Changes the settings. Whoever holds the lease keeps the time they have.                                                                           |
+| `show`    | none                                 | Reads who holds it, its settings and its last turns, with how each ended. Saved as `view-main`.                                                   |
 
 `by` is who the entry comes from, as the caller says: `kind` (`person`, `agent`
 or `rule`), `id`, and optionally `model` and `version`. Without it, swamp says
@@ -73,6 +74,7 @@ does, and `show` has the reason.
 | `workspace` | `{ path, worker }`: the folder it is for and, if it is on one, the remote worker. | It is for no folder |
 | `term`      | Minutes a lease lasts from the last `acquire` or `renew`.                         | `10`                |
 | `maxHold`   | Minutes one holder may keep it in all.                                            | `240`               |
+| `maxClaims` | How often a stage may be claimed for one entry into its state.                    | `3`                 |
 | `breakWhen` | A rule for who may break it. Reads `actor` and `holder`.                          | **Nobody can**      |
 
 **Set `term` longer than your longest attempt,** unless your worker renews while
@@ -104,10 +106,210 @@ each item a folder of its own, beside each other.
 Leave `workspace` out for anything else that only one may use, such as
 `lease-staging`.
 
+## One run per stage
+
+A stage can be started by `swamp serve`, by `@swamp/factory/drive`, by cron and
+by a person, and two of them may do it at the same moment. A guard on the item's
+state does not stop the second one: it has looked before the first one is done.
+So let every stage begin with `claim`, on a lease of its own that is named after
+the item and the state. It needs no `open` and nothing in the item's `leases`.
+
+Begin with these steps:
+
+```yaml
+- name: claim
+  labels: {}
+  guard: ${{ false }}
+  task:
+    type: behavior
+    behaviorType: "@swamp/factory/lease"
+    behaviorName: lease-${{ inputs.item }}-stage-building
+    methodName: claim
+    # Longer than this stage can take.
+    inputs: { item: "${{ inputs.item }}", state: building, minutes: 60 }
+- name: stuck
+  dependsOn:
+    - { step: claim, condition: { type: succeeded } }
+  guard: ${{ !steps.claim.outputs.exhausted }}
+  task:
+    type: behavior
+    behavior: ${{ inputs.item }}
+    methodName: acme_stalled
+    inputs: { state: building }
+- name: work
+  dependsOn:
+    - { step: claim, condition: { type: succeeded } }
+  guard: >-
+    ${{ !model.method('lease-' + inputs.item + '-stage-building', 'keep', {'turn': steps.claim.outputs.turn}).mayWork }}
+  # ...
+```
+
+Give this guard to every step that works or moves the item. After a crash
+`swamp serve` continues a run by itself, from the step that was cut off, and
+does not run `claim` again. By then another run may have the stage. `keep`
+tells: when the process that had this run's claim is surely gone, it takes the
+claim over for the new one. Otherwise nothing more is worked on.
+
+Guard plain steps only. In a `forEach` step a guard that calls a method hides
+the item from the step's own task, which then fails. Before such a loop, put a
+plain step that runs `keep`, and let the loop go by its answer. That answer is
+not asked for again when swamp continues the run in the middle of the loop, so
+use a loop only for what may be done twice, such as checks.
+
+**Put the steps that work in the stage itself,** and let it call no workflow but
+[`@swamp/factory/verify`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/workflows/README.md#after-a-crash),
+with its `lease` and `turn`. When serve is stopped or crashes, swamp can go on
+with a workflow that a stage called while another run has the stage, and the
+work of your own workflow is then done twice, even at the same time.
+
+Let every stage end with these two, whatever became of the steps before, so name
+each of its last steps in the first `dependsOn`. The first sends an item that
+has not moved to a person, and the second gives the claim back:
+
+```yaml
+- name: failed
+  dependsOn:
+    - { step: move, condition: { type: always } }
+  guard: >-
+    ${{ model.method('lease-' + inputs.item + '-stage-building', 'keep', {'turn': steps[?'claim'].outputs.turn.orValue(0)}).lost || data.lifecycleState(inputs.item) != 'building' }}
+  task:
+    type: behavior
+    behavior: ${{ inputs.item }}
+    methodName: acme_stalled
+    inputs: { state: building }
+- name: end
+  labels: {}
+  dependsOn:
+    - { step: failed, condition: { type: always } }
+  guard: >-
+    ${{ !model.method('lease-' + inputs.item + '-stage-building', 'keep', {'turn': steps[?'claim'].outputs.turn.orValue(0)}).mine }}
+  task:
+    type: behavior
+    behavior: lease-${{ inputs.item }}-stage-building
+    methodName: release
+    inputs:
+      subject: ${{ steps.claim.outputs.subject }}
+      turn: ${{ steps.claim.outputs.turn }}
+```
+
+Keep them all in one job, since they read each other's answers. A stage that is
+cancelled goes to a person too.
+
+**Leave `failed` out for a stage that may be tried again,** and let `end` wait
+for the stage's last steps itself. The item then stays where it is, and each
+`drive` starts the stage again, up to `maxClaims` times before a person has to
+look. Under `swamp serve` nothing starts it again by itself.
+
+`claim` answers with:
+
+| Output      | Means                                                                            |
+| ----------- | -------------------------------------------------------------------------------- |
+| `won`       | This run has the stage. False when the item left the state, or another run does. |
+| `why`       | In words: who has it, or what was taken over.                                    |
+| `tookOver`  | The turn that was still held, and why it no longer counts. Only then.            |
+| `exhausted` | `maxClaims` is used up. A person should look, so move the item, as above.        |
+| `turn`      | The claim's own turn, for `acquire` and `release`.                               |
+| `subject`   | What the claim is for, for `release`.                                            |
+| `entered`   | When the item entered the state, for `verify`'s `since`.                         |
+
+`keep` answers with:
+
+| Output    | Means                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------- |
+| `mayWork` | This run has the claim and may go on.                                                     |
+| `mine`    | It has the claim, also when `maxClaims` leaves no other start. It may only end the stage. |
+| `lost`    | Somebody else has the stage, or the item left the state. Do nothing.                      |
+| `why`     | In words.                                                                                 |
+
+None of them is true when nobody can tell whether the process that had the claim
+still runs, as when another computer or a new container goes on with the run,
+however long ago it was. So nothing is worked on, and `failed` sends the item to
+a person, rather than have two runs at the same work.
+
+A claim is for one entry into the state. When the item comes back later, that is
+a new one, with `maxClaims` anew. While a run of the earlier one still goes on,
+the new one waits for it.
+
+- **After a crash the next run has it at once,** when it is on the same computer
+  and sees that the process is gone. On another computer, in another container
+  or after a restart nobody can tell, so there it waits for `minutes` to pass.
+- **Give `minutes`,** and more than the stage can take. Without it the lease's
+  `term` counts, 10 minutes. A run on another computer starts a stage that takes
+  longer a second time, and clocks that differ shift that moment.
+- **A process that still runs keeps its claim until `maxHold`,** or `minutes`
+  when that is later. Under `swamp serve` that is the server, so without the
+  `end` step a stage that failed or was cancelled there keeps it that long.
+- **Every claim counts towards `maxClaims`,** and so does each time that `keep`
+  takes one over after a crash, so that cron does not start a stage that fails
+  for ever. Only one that ended well and leaves its item where it is, as when it
+  looks whether something has arrived, may give it back with `counts: false`.
+- **Do the work so that it can be repeated.** A run can be killed after its work
+  and before the item moves. `worker-agent` finds the commit and does not start
+  its agent again, and `output-http` with `find` does not send again. Give
+  [`verify`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/workflows/README.md#after-a-crash)
+  `since: ${{ steps.claim.outputs.entered }}`, and a finished review is not paid
+  for twice. Your own steps need the same.
+- **A command that outlives its killed run is not seen.** The kit's own agents
+  end with the run that started them.
+- **Clones that share a datastore** see what a finished run has pushed. A clone
+  that was killed before that has told nobody, and another one does the work
+  again. So on a shared datastore run paid stages under `swamp serve`, or with
+  one `drive` at a time, with `stages: 1`.
+- **Claim in a workflow.** Run by hand, `claim` ends at once, and to the next
+  one its process is gone.
+
+Give `acquire` the claim as well. The workspace that a killed run left held is
+then taken over with its stage, and otherwise only after `term`:
+
+```yaml
+methodName: acquire
+inputs:
+  subject: ${{ steps.look.outputs.subjects.plan }}
+  stage:
+    lease: lease-${{ inputs.item }}-stage-building
+    turn: ${{ steps.claim.outputs.turn }}
+```
+
+This is not done for a `workspace` on a remote worker, where an agent may
+outlive the run that started it, nor when the earlier claim only ran out. Nor
+does it reach another stage: when a run is killed after its item has moved and
+before it gave the workspace back, the next stage waits for the workspace's
+`term`.
+
+Give the workspace back only while the claim is this run's, with the guard of
+`end`. A run that went on elsewhere would otherwise free the folder while the
+first one may still be in it:
+
+```yaml
+- name: release
+  dependsOn:
+    - { step: acquire, condition: { type: succeeded } }
+    - { step: work, condition: { type: completed } }
+  guard: >-
+    ${{ !model.method('lease-' + inputs.item + '-stage-building', 'keep', {'turn': steps[?'claim'].outputs.turn.orValue(0)}).mine }}
+  # ...
+```
+
+### What you can rely on
+
+- **A claim's turn has one holder.** It passes to another process only when the
+  one that had it is surely gone.
+- **One run does a stage's work at a time,** and each repair, for the `minutes`
+  of its claim.
+- **One run is in the workspace at a time,** for the lease's `term`. Until then
+  it goes to another only when the one that had it gave it back or is surely
+  gone.
+
+**Set `minutes` and `term` longer than your longest stage.** Nobody can tell
+from outside whether a process on another computer still works, so once the time
+is up the next run gets its turn. Work that is cut off is done again. What an
+output sends is another matter: see
+[its README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md).
+
 ## In your process
 
-This stage takes the workspace, works in it and gives it back. `acme-42-coder`
-stands for your own worker:
+This stage has no `claim`. It takes the workspace, works in it and gives it
+back. `acme-42-coder` stands for your own worker:
 
 ```yaml
 inputs:

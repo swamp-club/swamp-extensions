@@ -58,7 +58,10 @@ export class Outside {
     },
   ): Promise<OutsideReply> {
     this.asked.push(asked);
-    const fault = this.faults.shift() ?? null;
+    // Only what is made can be lost: a search leaves that for the next request.
+    const fault = asked === "find" && this.faults[0] === "lost"
+      ? null
+      : this.faults.shift() ?? null;
     const reply = this.#reply(asked, { id, text, marker }, fault);
     await this.onRequest(asked);
     return { ...reply, isLost: fault === "lost" };
@@ -384,7 +387,11 @@ export async function assertOutputConformance(test: OutputCase): Promise<void> {
     assertEquals(host.note().id, id, "note: the object's id");
     await host.want("one");
     assertEquals((await host.deliver()).result, "nothing", "once: no change");
-    assertEquals(outside.asked, ["create"], "once: it sent the same again");
+    assertEquals(
+      outside.asked,
+      ["find", "create"],
+      "once: it did not look first, or sent the same again",
+    );
     await host.want("two");
     assertEquals(host.note().state, "behind", "note: after a change");
     assertEquals((await host.deliver()).result, "updated", "update:");
@@ -459,8 +466,8 @@ export async function assertOutputConformance(test: OutputCase): Promise<void> {
         outside.faults.push("lost");
         assertEquals((await host.deliver()).result, "failed", `${rule}:`);
       } else {
-        outside.onRequest = () => {
-          host.isDead = true;
+        outside.onRequest = (asked) => {
+          host.isDead = asked === "create";
         };
         assert(await refusal(host.deliver()), `${rule}: it went on`);
         outside.onRequest = () => {};
@@ -489,6 +496,56 @@ export async function assertOutputConformance(test: OutputCase): Promise<void> {
       );
       assertEquals(host.note().state, "delivered", `${rule}: the note`);
     }
+  }
+
+  // unheard: on a shared datastore a killed clone's records never get here. So
+  // it looks before the first one too, and makes none while it cannot tell.
+  for (const change of [false, true]) {
+    const { outside, host } = await fresh();
+    await host.deliver();
+    const other = new OutputHost(model, test.settings(outside, "find"));
+    other.outputs.itemId = host.outputs.itemId;
+    await other.openItem("one");
+    await other.want("one");
+    await other.run("open");
+    if (change) await other.want("two");
+    outside.faults.push("down");
+    assertEquals((await other.deliver()).result, "failed", "unheard: no find");
+    assertEquals(other.note().unsure, false, "unheard: nothing was made");
+    other.wait();
+    assertEquals((await other.deliver()).result, "found", "unheard:");
+    assertEquals(
+      outside.texts(),
+      [change ? "two" : "one"],
+      "unheard: it sent the same again",
+    );
+  }
+
+  // neighbour: another factory with an item of that name has its own object.
+  // Also where a marker may be another's: then it does not look at all.
+  for (const isKnown of [true, false]) {
+    const { outside, host } = await fresh();
+    const other = new OutputHost(model, test.settings(outside, "find"));
+    await other.openItem("other");
+    await other.want("other");
+    await other.run("open");
+    if (!isKnown) {
+      host.outputs.itemId = undefined;
+      other.outputs.itemId = undefined;
+    }
+    for (const one of [host, other]) {
+      assertEquals((await one.deliver()).result, "created", "neighbour:");
+    }
+    assertEquals(
+      outside.texts(),
+      ["one", "other"],
+      "neighbour: it wrote over another factory's object",
+    );
+    assertEquals(
+      outside.asked,
+      isKnown ? ["find", "create", "find", "create"] : ["create", "create"],
+      "neighbour: what it asked",
+    );
   }
 
   // unsure: without find, it does what the settings say and nothing else.

@@ -21,6 +21,7 @@ import {
 } from "../../../../_shared/testing/resource_conformance.ts";
 import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
+import { type Holder, standing, startOf, thisProcess } from "./_lib/holder.ts";
 import { model } from "./lease.ts";
 
 const NAME = "lease-acme-42";
@@ -233,4 +234,363 @@ Deno.test("lease: acquire writes its own turn last, also when it takes over", as
     "lease-main 2",
     "lease-main 2",
   ]);
+});
+
+type Answer = {
+  won: boolean;
+  exhausted: boolean;
+  why: string;
+  turn?: number;
+  subject?: string;
+  tookOver?: string;
+  entered?: string;
+};
+
+const ENTERED = "2026-12-28T06:00:00.000Z";
+
+/** An item in a state, and the lease of its stages. */
+async function stages(settings: Record<string, unknown> = {}) {
+  const { item, subject } = await setUp();
+  const host = new LedgerHost(model, "lease-acme-42-stage", settings, item);
+  const enter = (state: string, version: number) =>
+    host.records.set("wi-1", [{
+      name: "_lifecycle",
+      version,
+      modelType: "@swamp/factory/item",
+      createdAt: new Date().toISOString(),
+      attributes: { state, transitionedAt: ENTERED },
+    }]);
+  enter("building", 2);
+  const last = () => host.data.get("lease-main") as Record<string, unknown>;
+  return {
+    item,
+    subject,
+    host,
+    enter,
+    last,
+    claim: async (state = "building", more: Record<string, unknown> = {}) => {
+      await host.run({
+        method: "claim",
+        arguments: { item: "wi-1", state, ...more },
+      });
+      return host.data.get("claim-main") as Answer;
+    },
+    release: (more: Record<string, unknown> = {}) =>
+      host.run({
+        method: "release",
+        arguments: { subject: last().subject, turn: last().turn, ...more },
+      }),
+    /** As if another process had claimed it. */
+    heldBy: (process: Partial<Holder> | undefined) => {
+      const { process: mine, ...rest } = last();
+      host.data.set("lease-main", {
+        ...rest,
+        ...(process ? { process: { ...mine as Holder, ...process } } : {}),
+      });
+    },
+  };
+}
+
+const GONE = { started: "long ago" };
+const ELSEWHERE = { computer: "another" };
+
+Deno.test("claim: one run has the stage, and the next one is told so", async () => {
+  const { claim, host, last } = await stages();
+  const first = await claim();
+  assertEquals([first.won, first.turn, first.subject, first.entered], [
+    true,
+    1,
+    "stage:wi-1@building#2",
+    ENTERED,
+  ]);
+  const second = await claim();
+  assertEquals([second.won, second.exhausted, last().turn], [false, false, 1]);
+  assertStringIncludes(second.why, "Turn 1 has it since");
+  assertEquals(host.called, [], "the item gets no note");
+});
+
+Deno.test("claim: is for the state the item is in", async () => {
+  const { claim, host, enter, release } = await stages();
+  const { won, why } = await claim("planning");
+  assertEquals([won, why], [
+    false,
+    '"wi-1" is in "building", not in "planning"',
+  ]);
+  assertEquals(host.data.has("lease-main"), false);
+  host.records.clear();
+  assertEquals(
+    await codeOf(claim().then(() => undefined)),
+    "process_missing",
+  );
+  // Back in a state it was in: that is another entry, with a count of its own.
+  enter("building", 2);
+  await claim();
+  await release();
+  enter("building", 4);
+  const again = await claim();
+  assertEquals([again.won, again.turn], [true, 2]);
+});
+
+Deno.test("claim: a process that is gone from this computer is replaced at once", async () => {
+  const { claim, heldBy } = await stages();
+  await claim();
+  heldBy(GONE);
+  const { won, tookOver } = await claim();
+  assertEquals(won, true);
+  assertStringIncludes(tookOver!, `its process ${Deno.pid} is gone`);
+});
+
+Deno.test("claim: where nobody can tell, only time ends it", async () => {
+  for (const process of [undefined, ELSEWHERE, { ...ELSEWHERE, ...GONE }]) {
+    const { claim, heldBy } = await stages({ term: 20 });
+    await claim();
+    heldBy(process);
+    assertEquals((await claim()).won, false);
+    await later(19, async () => assertEquals((await claim()).won, false));
+    await later(21, async () => {
+      const { won, tookOver } = await claim();
+      assertEquals(won, true);
+      assertStringIncludes(tookOver!, "its time ran out");
+    });
+  }
+});
+
+Deno.test("claim: a process that still runs keeps it until maxHold", async () => {
+  const { claim } = await stages({ term: 20, maxHold: 60 });
+  await claim();
+  await later(50, async () => assertEquals((await claim()).won, false));
+  await later(61, async () => assertEquals((await claim()).won, true));
+});
+
+Deno.test("claim: after maxClaims it says so, and a release does not count", async () => {
+  const { claim, heldBy, release, enter } = await stages({ maxClaims: 2 });
+  for (let n = 0; n < 4; n++) {
+    assertEquals((await claim()).won, true, `released ${n}`);
+    await release({ counts: false });
+  }
+  for (const won of [true, true, false]) {
+    const answer = await claim();
+    assertEquals([answer.won, answer.exhausted], [won, !won]);
+    heldBy(GONE);
+  }
+  enter("building", 5);
+  assertEquals((await claim()).won, true);
+});
+
+Deno.test("claim: each item has a lease of its own", async () => {
+  const { claim, host } = await stages();
+  await claim();
+  host.records.set("wi-2", host.records.get("wi-1")!);
+  assertEquals(
+    await codeOf(
+      host.run({
+        method: "claim",
+        arguments: { item: "wi-2", state: "building" },
+      }),
+    ),
+    "not_allowed",
+  );
+});
+
+Deno.test("acquire: a stage that was taken over gives up its workspace", async () => {
+  const STAGE = "lease-acme-42-stage";
+  // How the first claim ended, and whether the second one gets the workspace.
+  for (
+    const [name, ends, workspace, code] of [
+      ["gone", GONE, { path: "acme-42" }, undefined],
+      ["ran out", ELSEWHERE, { path: "acme-42" }, "lease_held"],
+      [
+        "on a worker",
+        GONE,
+        { path: "/srv/acme-42", worker: "builder-1" },
+        "lease_held",
+      ],
+    ] as const
+  ) {
+    const stage = await stages({ term: 5 });
+    const { host, acquire, last } = await setUp({ workspace, term: 60 });
+    const asStage = (turn: number) => {
+      host.records.set(STAGE, [{
+        name: "lease-main",
+        version: turn,
+        modelType: model.type,
+        createdAt: new Date().toISOString(),
+        attributes: stage.last(),
+      }]);
+      return acquire({ stage: { lease: STAGE, turn } });
+    };
+    await stage.claim();
+    await asStage(1);
+    assertEquals(await codeOf(asStage(1)), "lease_held", "its own is no other");
+    stage.heldBy(ends);
+    await later(6, async () => {
+      assertEquals((await stage.claim()).turn, 2, name);
+      assertEquals(await codeOf(asStage(2)), code, name);
+      assertEquals(await codeOf(asStage(9)), "lease_held", "not its turn");
+    });
+    assertEquals(last().turn, code ? 1 : 2, name);
+  }
+});
+
+Deno.test("holder: tells a process that runs from one that ended", async () => {
+  const me = await thisProcess();
+  assertEquals(await standing(me, me), "alive");
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ["eval", "0"],
+    stdout: "null",
+    stderr: "null",
+  }).spawn();
+  await child.status;
+  assertEquals(await standing({ ...me!, pid: child.pid }, me), "gone");
+  assertEquals(await standing({ ...me!, started: "x" }, me), "gone");
+  assertEquals(await standing({ ...me!, ...ELSEWHERE }, me), "unknown");
+  assertEquals(await standing(undefined, me), "unknown");
+  assertEquals(await standing(me, undefined), "unknown");
+});
+
+Deno.test("claim: the stage says how long it can take, also past maxHold", async () => {
+  for (const process of [undefined, {}]) {
+    const { claim, heldBy } = await stages({ term: 5, maxHold: 30 });
+    await claim("building", { minutes: 90 });
+    heldBy(process);
+    await later(89, async () => assertEquals((await claim()).won, false));
+    await later(91, async () => assertEquals((await claim()).won, true));
+  }
+});
+
+Deno.test("claim: a run of an earlier entry still has its state", async () => {
+  // Another state has a lease of its own, or its claim would hide this one.
+  const other = await stages({ term: 20 });
+  await other.claim();
+  other.enter("planning", 3);
+  assertEquals(
+    await codeOf(other.claim("planning").then(() => {})),
+    "not_allowed",
+  );
+
+  const { claim, enter, heldBy, release } = await stages({ term: 20 });
+  for (const [process, entry] of [[{}, 4], [undefined, 6]] as const) {
+    await claim();
+    heldBy(process);
+    enter("needs_attention", entry - 1);
+    enter("building", entry);
+    assertEquals((await claim()).won, false);
+    await release();
+    assertEquals((await claim()).won, true);
+    await release();
+  }
+  // One that is surely over holds nothing.
+  await claim();
+  heldBy(GONE);
+  enter("building", 8);
+  assertEquals((await claim()).won, true);
+});
+
+Deno.test("release: a claim that was released counts, unless told otherwise", async () => {
+  const { claim, release } = await stages({ maxClaims: 2 });
+  for (const won of [true, true, false]) {
+    const answer = await claim();
+    assertEquals([answer.won, answer.exhausted], [won, !won]);
+    if (won) await release();
+  }
+});
+
+Deno.test("settings: a version from before claims can read what is saved", async () => {
+  const { host, claim } = await stages();
+  await claim();
+  const saved = JSON.stringify(host.data.get("settings-main"));
+  assertStringIncludes(saved, "maxHold");
+  assertEquals(saved.includes("maxClaims"), false);
+});
+
+type Kept = { mayWork: boolean; mine: boolean; lost: boolean; why: string };
+
+/** A claimed stage, and what `keep` answers its run. */
+async function kept(settings: Record<string, unknown> = {}) {
+  const set = await stages(settings);
+  await set.claim();
+  const keep = async (turn: unknown = 1) => {
+    await set.host.run({ method: "keep", arguments: { turn } });
+    const { mayWork, mine, lost } = set.host.data.get("keep-main") as Kept;
+    return { mayWork, mine, lost };
+  };
+  const count = () => (set.last().claim as { count: number }).count;
+  return { ...set, keep, count };
+}
+const MAY = { mayWork: true, mine: true, lost: false };
+const LOST = { mayWork: false, mine: false, lost: true };
+const WAITS = { mayWork: false, mine: false, lost: false };
+const MAY_END = { mayWork: false, mine: true, lost: false };
+
+Deno.test("keep: a run goes on with its own claim, however often it asks", async () => {
+  const { keep, last } = await kept();
+  const before = last();
+  for (let n = 0; n < 5; n++) assertEquals(await keep(), MAY);
+  assertEquals(last(), before);
+});
+
+Deno.test("keep: a continued run takes its claim over once, and that counts once", async () => {
+  const { keep, heldBy, count, last } = await kept();
+  heldBy(GONE);
+  for (let n = 0; n < 5; n++) assertEquals(await keep(), MAY);
+  assertEquals([count(), last().turn], [2, 1]);
+});
+
+Deno.test("keep: once maxClaims is used up, it may only end the stage", async () => {
+  const { keep, heldBy, count, claim, release } = await kept({ maxClaims: 2 });
+  heldBy(GONE);
+  assertEquals(await keep(), MAY);
+  heldBy(GONE);
+  for (let n = 0; n < 3; n++) assertEquals(await keep(), MAY_END);
+  assertEquals(count(), 2);
+  await release();
+  assertEquals((await claim()).exhausted, true);
+});
+
+Deno.test("keep: a run whose stage somebody else has does nothing", async () => {
+  const { keep, heldBy, claim, enter, release, last } = await kept();
+  heldBy(GONE);
+  await claim();
+  const second = last();
+  assertEquals(await keep(1), LOST);
+  assertEquals(await keep(0), LOST);
+  assertEquals(last(), second);
+  heldBy(GONE);
+  enter("approving", 3);
+  assertEquals(await keep(2), LOST, "the item left");
+  enter("building", 4);
+  assertEquals(await keep(2), LOST, "it came back");
+  enter("building", 2);
+  await release();
+  assertEquals(await keep(2), LOST, "released");
+});
+
+Deno.test("keep: takes over only from a process that is surely gone", async () => {
+  // This run is not the one that claimed it, since that one still runs.
+  const parent = { pid: Deno.ppid, started: await startOf(Deno.ppid) ?? "" };
+  const alive = await kept();
+  alive.heldBy(parent);
+  assertEquals(await alive.keep(), LOST);
+  assertEquals(alive.count(), 1);
+
+  const elsewhere = await kept({ term: 20 });
+  elsewhere.heldBy(ELSEWHERE);
+  assertEquals(await elsewhere.keep(), WAITS);
+  await later(21, async () => {
+    // A new claim is another turn, and this run then has nothing left.
+    assertEquals(await elsewhere.keep(), WAITS);
+    assertEquals(elsewhere.count(), 1);
+    assertEquals((await elsewhere.claim()).turn, 2);
+    assertEquals(await elsewhere.keep(), LOST);
+  });
+});
+
+Deno.test("keep: where the system tells nothing, this process still knows itself", async () => {
+  const { keep, last, host } = await kept({ term: 20 });
+  const { process: _, ...rest } = last();
+  host.data.set("lease-main", rest);
+  assertEquals(await keep(), MAY);
+  host.data.set("lease-main", { ...rest, instance: "another" });
+  assertEquals(await keep(), WAITS);
+  await later(21, async () => assertEquals(await keep(), WAITS));
 });

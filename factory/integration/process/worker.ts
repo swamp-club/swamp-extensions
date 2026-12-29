@@ -24,6 +24,8 @@ const Settings = z.object({
   stop: z.string().default(""),
   /** Why nothing is left. It fails each time with it. */
   exhausted: z.string().optional(),
+  /** It waits as long as this file is there, and says so in `<file>-log`. */
+  hold: z.string().optional(),
 });
 
 /** Stands in for a worker: it changes a file and makes a new version. */
@@ -70,13 +72,32 @@ export const model = {
       arguments: z.object({ subject: z.string() }),
       execute: async (
         args: { subject: string },
-        context: ItemContext & { globalArgs: Record<string, unknown> },
+        context: ItemContext & {
+          globalArgs: Record<string, unknown>;
+          signal?: AbortSignal;
+        },
       ) => {
-        const { file, stop, exhausted } = Settings.parse(context.globalArgs);
+        const { file, stop, exhausted, hold } = Settings.parse(
+          context.globalArgs,
+        );
         const refusal = stop || exhausted;
         if (refusal && file) {
           await Deno.writeTextFile(file, "tried\n", { append: true });
           throw new Error(refusal);
+        }
+        if (file && hold) {
+          const run = crypto.randomUUID();
+          const say = (word: string) =>
+            Deno.writeTextFile(`${file}-log`, `${word} ${run}\n`, {
+              append: true,
+            });
+          await say("start");
+          while (await Deno.stat(hold).then(() => true, () => false)) {
+            context.signal?.throwIfAborted();
+            await say("beat");
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          await say("end");
         }
         if (file) {
           const { kind, id, round } = parseSubject(args.subject);

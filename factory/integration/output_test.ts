@@ -39,8 +39,10 @@ for (const kind of ["webhook", "bot"] as const) {
       assertEquals(first(), [`${SHOWN}\nopen`]);
       const { id } = await incidents.note(item);
 
+      const asked = kind === "bot" ? ["GET bot", "POST bot"] : ["POST webhook"];
+      assertEquals(discord.asked, asked);
       await incidents.outputs(item);
-      assertEquals(discord.asked.length, 1, "it sent the same again");
+      assertEquals(discord.asked, asked, "it sent the same again");
 
       await repo.run(item, "incident_close");
       await incidents.outputs(item);

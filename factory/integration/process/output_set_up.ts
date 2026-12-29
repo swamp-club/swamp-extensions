@@ -46,6 +46,8 @@ interface Message {
  */
 export class Discord {
   messages: Message[] = [];
+  /** Discord's own check covers only a few minutes. False is after them. */
+  knowsNonces = true;
   /** What was asked, as `POST webhook` or `GET bot`. */
   readonly asked: string[] = [];
   readonly bodies: Record<string, unknown>[] = [];
@@ -151,7 +153,7 @@ export class Discord {
     }
     const nonce = body.nonce as string | undefined;
     if (nonce && nonce.length > 25) return error(400, 50035, "Nonce too long");
-    const same = body.enforce_nonce &&
+    const same = this.knowsNonces && body.enforce_nonce &&
       this.messages.find((message) => message.nonce === nonce);
     if (same) return Response.json(same);
     const message = {
@@ -218,12 +220,14 @@ export class Incidents {
     test: (incidents: Incidents) => Promise<void>,
     changes: Record<string, unknown> = {},
     shared?: Shared,
+    /** Another factory's channel, which that one closes. */
+    theirs?: Discord,
   ): Promise<void> {
     const files = {
       ...await filesInReadme("ledgers/outputs/README.md"),
       "opener.ts": OPENER,
     };
-    const discord = new Discord();
+    const discord = theirs ?? new Discord();
     let incidents: Incidents | undefined;
     try {
       await Repo.with(
@@ -250,7 +254,7 @@ export class Incidents {
         shared,
       );
     } finally {
-      await (incidents?.discord ?? discord).close();
+      if (!theirs) await (incidents?.discord ?? discord).close();
     }
   }
 

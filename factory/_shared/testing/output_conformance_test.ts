@@ -12,7 +12,7 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assertRejects } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { z } from "zod";
 import type { LedgerContext } from "../lib/context.ts";
 import { kept } from "../lib/ledger.ts";
@@ -38,7 +38,8 @@ import {
   type Asked,
   assertOutputConformance,
   type OutputCase,
-  type Outside,
+  OutputHost,
+  Outside,
   type OutsideReply,
 } from "./output_conformance.ts";
 
@@ -60,6 +61,7 @@ type Mistake =
   | "keeps the old id"
   | "ignores the wait"
   | "takes a denial for gone"
+  | "finds one and does not say which"
   | "needs its answers in full";
 
 function target(
@@ -78,6 +80,9 @@ function target(
     }
     if (reply.status === 200) {
       if (asked === "find" && !reply.id) return { is: "none" };
+      if (
+        asked === "find" && mistake === "finds one and does not say which"
+      ) return { is: "done" };
       return { is: "done", id: old ?? reply.id };
     }
     const reason = `status ${reply.status}`;
@@ -208,14 +213,15 @@ Deno.test("output@1: accepts an output that keeps the contract", async () => {
 const MISTAKES: Record<Mistake, string> = {
   "opens nothing": "open:",
   "follows the run's settings": "pinned:",
-  "makes another when find fails": "no find",
+  "makes another when find fails": "failure:",
   "resends when a person should look": "unsure: person",
   "hides a refusal": "refused:",
-  "forgets that it may have landed": "lost",
+  "forgets that it may have landed": "unsure: resend",
   "throws on a failure": "status 429",
   "keeps the old id": "gone:",
   "ignores the wait": "failure: the wait",
   "takes a denial for gone": "refused:",
+  "finds one and does not say which": "found",
   "needs its answers in full": "cannot be read here",
 };
 for (const [mistake, rule] of Object.entries(MISTAKES)) {
@@ -227,3 +233,31 @@ for (const [mistake, rule] of Object.entries(MISTAKES)) {
     );
   });
 }
+
+Deno.test("runDeliver: a find that does not say which one it found makes no other", async () => {
+  const { model, settings } = caseOf("finds one and does not say which");
+  const outside = new Outside();
+  const open = async () => {
+    const host = new OutputHost(model, settings(outside, "find"));
+    await host.openItem("one");
+    await host.want("one");
+    await host.run("open");
+    return host;
+  };
+  const first = await open();
+  // The object is made and the reply is lost.
+  outside.faults.push("lost");
+  assertEquals((await first.deliver()).result, "failed");
+  // Another clone, which heard nothing of that and is sure of itself.
+  const other = await open();
+  other.outputs.itemId = first.outputs.itemId;
+  await other.want("two");
+  first.wait();
+  for (const host of [first, other]) {
+    assertEquals((await host.deliver()).result, "refused");
+    assertEquals(host.note().state, "stuck");
+    assertEquals(host.note().unsure, true);
+    assertEquals(outside.texts(), ["one"]);
+  }
+  assertEquals(outside.asked, ["find", "create", "find", "find"]);
+});

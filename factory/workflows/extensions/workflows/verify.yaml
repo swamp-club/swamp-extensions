@@ -22,6 +22,24 @@ inputs:
       description: >-
         A worker, or another behavior with its work and state methods, that
         fixes what blocks and advances the item. Nothing is repaired without it
+    since:
+      type: string
+      default: ""
+      description: >-
+        When the item entered its state. A checker that has said pass or fail
+        about this same version since then, with the settings it has now, does
+        not run again. Without it they all run
+    lease:
+      type: string
+      default: ""
+      description: >-
+        The lease with the claim of the stage that calls this, by its behavior's
+        name. Each repair first asks it whether the stage still has the claim,
+        and is skipped if not. Without it nothing is asked
+    turn:
+      type: integer
+      default: 0
+      description: The turn that claim answered with. It goes with `lease`
   required: [item, kind, checkers]
 # Swamp workflows have no loops, so the three repair rounds are written out. A
 # repair and its new checks share a job on purpose: a job whose only step was
@@ -43,6 +61,20 @@ inputs:
 # `labels: {}` keeps a step that only reads or writes notes on serve, next to
 # the records. Checks and repairs say nothing about their place, so they run
 # where the step that calls verify does: on a remote worker, if it has labels.
+#
+# With `since`, `answered` says who need not run again, as after a run that was
+# killed. When it cannot say so, they all run. Only the first checks ask: after a
+# repair they always run.
+#
+# With `lease`, each repair asks `keep`, as the steps of the stage do. After serve
+# was stopped, swamp goes on with this run while the stage only waits for it, so
+# the stage does not ask, and another run can take its claim. The checks do not
+# ask: a `forEach` step whose guard calls a method cannot read its item after it.
+# So a check can be done once more than needed, but never a repair.
+#
+# After a crash swamp goes on with this run, and the stage starts verify anew. To
+# `keep` both are the same stage. So with `lease`, one that `server_crash` cut off
+# does nothing more, and leaves it to the new one.
 #
 # The looks of the rounds are skipped once there is nothing left to repair, and
 # with them all that depends on them.
@@ -67,18 +99,36 @@ jobs:
           type: behavior
           behavior: ${{ inputs.item }}
           methodName: summary
+      - name: answered
+        labels: {}
+        dependsOn:
+          - step: look-0
+            condition: { type: succeeded }
+        allowFailure: true
+        guard: ${{ inputs.since == '' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}-findings
+          methodName: answered
+          inputs:
+            subject: ${{ steps['look-0'].outputs.subjects[?inputs.kind].orValue('') }}
+            checkers: ${{ inputs.checkers }}
+            since: ${{ inputs.since }}
       - name: check-${{ self.checker }}
         dependsOn:
           - step: look-0
             condition: { type: succeeded }
           - step: repairer
             condition: { type: always }
+          - step: answered
+            condition: { type: always }
         forEach:
           item: checker
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
-        guard: ${{ inputs.repairWith != '' && !steps[?'repairer'].outputs.repairs.orValue(false) }}
+        guard: >-
+          ${{ inputs.lease != '' && run.tags[?'interrupt_reason'].orValue('') == 'server_crash' || (inputs.repairWith != '' && !steps[?'repairer'].outputs.repairs.orValue(false)) || self.checker in steps[?'answered'].outputs.answered.orValue([]) }}
         task:
           type: behavior
           behavior: ${{ self.checker }}
@@ -117,7 +167,8 @@ jobs:
         allowFailure: true
         # A guard says when to skip: with nobody to repair, unless these
         # checkers all ran and one of them failed, or once another try is no use.
-        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-1'].outputs.result != 'fail' }}
+        guard: >-
+          ${{ inputs.lease != '' && (run.tags[?'interrupt_reason'].orValue('') == 'server_crash' || !model.method(inputs.lease, 'keep', {'turn': inputs.turn}).mayWork) || !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-1'].outputs.result != 'fail' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
@@ -156,7 +207,8 @@ jobs:
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
-        guard: ${{ false }}
+        guard: >-
+          ${{ inputs.lease != '' && run.tags[?'interrupt_reason'].orValue('') == 'server_crash' }}
         task:
           type: behavior
           behavior: ${{ self.checker }}
@@ -195,7 +247,8 @@ jobs:
         allowFailure: true
         # A guard says when to skip: with nobody to repair, unless these
         # checkers all ran and one of them failed, or once another try is no use.
-        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-2'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-1'].outputs.exhausted.orValue('') != '' }}
+        guard: >-
+          ${{ inputs.lease != '' && (run.tags[?'interrupt_reason'].orValue('') == 'server_crash' || !model.method(inputs.lease, 'keep', {'turn': inputs.turn}).mayWork) || !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-2'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-1'].outputs.exhausted.orValue('') != '' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
@@ -234,7 +287,8 @@ jobs:
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
-        guard: ${{ false }}
+        guard: >-
+          ${{ inputs.lease != '' && run.tags[?'interrupt_reason'].orValue('') == 'server_crash' }}
         task:
           type: behavior
           behavior: ${{ self.checker }}
@@ -273,7 +327,8 @@ jobs:
         allowFailure: true
         # A guard says when to skip: with nobody to repair, unless these
         # checkers all ran and one of them failed, or once another try is no use.
-        guard: ${{ !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-3'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-1'].outputs.exhausted.orValue('') != '' || steps[?'stopped-2'].outputs.stop.orValue('') != '' || steps[?'stopped-2'].outputs.exhausted.orValue('') != '' }}
+        guard: >-
+          ${{ inputs.lease != '' && (run.tags[?'interrupt_reason'].orValue('') == 'server_crash' || !model.method(inputs.lease, 'keep', {'turn': inputs.turn}).mayWork) || !steps[?'repairer'].outputs.repairs.orValue(false) || steps['outcome-3'].outputs.result != 'fail' || steps[?'stopped-1'].outputs.stop.orValue('') != '' || steps[?'stopped-1'].outputs.exhausted.orValue('') != '' || steps[?'stopped-2'].outputs.stop.orValue('') != '' || steps[?'stopped-2'].outputs.exhausted.orValue('') != '' }}
         task:
           type: behavior
           behavior: ${{ inputs.repairWith }}
@@ -312,7 +367,8 @@ jobs:
           in: ${{ inputs.checkers }}
         # A checker that crashes leaves its verifier missing, and the gate shut.
         allowFailure: true
-        guard: ${{ false }}
+        guard: >-
+          ${{ inputs.lease != '' && run.tags[?'interrupt_reason'].orValue('') == 'server_crash' }}
         task:
           type: behavior
           behavior: ${{ self.checker }}

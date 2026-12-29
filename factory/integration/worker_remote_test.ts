@@ -84,7 +84,7 @@ Deno.test("on a remote worker: a lost connection is told apart from a failure, a
     }, { path: checkout, worker: "builder" });
     await repo.workflow("remote", STEP);
     const { builder } = repo;
-    await placeAgent(builder, "sleep 60");
+    await placeAgent(builder, "sleep 300");
     await repo.withRemote("role=builder", async (run, line) => {
       const work = () =>
         run(...["workflow", "run", "remote", "--input", `subject=${plan}`]);
@@ -121,49 +121,78 @@ Deno.test("on a remote worker: a lost connection is told apart from a failure, a
     ]);
   }));
 
-Deno.test("on a remote worker: a connection lost before the agent starts, or after its commit, costs no attempt", () =>
-  withRepo(async (repo) => {
-    const checkout = join(repo.dir, "work", ITEM);
-    const { builder } = repo;
-    const waits = join(repo.dir, "waits");
-    const { plan, base } = await readyToWork(repo, ITEM, {
-      budget: { ...SETTINGS.budget, attempts: 1 },
-      setup: ["sh", "-c", `[ -e "${waits}" ] || { : >"${waits}"; sleep 60; }`],
-      setupInputs: [],
-    }, { path: checkout, worker: "builder" });
-    await repo.workflow("remote", STEP);
-    // Slow to move the checkout, so the line can be cut after the commit.
-    await placeAgent(
-      builder,
-      `mkdir src; i=0; while [ $i -lt 1500 ]; do echo $i >src/$i; i=$((i+1)); done; ${DONE}`,
-    );
-    await repo.withRemote("role=builder", async (run, line) => {
-      const work = () =>
-        run(...["workflow", "run", "remote", "--input", `subject=${plan}`]);
-      const cutWhen = async (what: string, path: string) => {
-        const running = work();
-        const early = running.then(({ output }) => {
-          throw new Error(`It ended before ${what}: ${output}`);
-        });
-        await Promise.race([until(what, () => there(path)), early]);
-        early.catch(() => {});
-        line.cut();
-        // Swamp waits a minute for the worker to come back before it gives up.
-        await new Promise((resolve) => setTimeout(resolve, 1_000));
-        line.mend();
-        return (await running).ok;
-      };
-      assertEquals(await cutWhen("setup runs", waits), false);
-      assertEquals(await startsOf(builder), 0);
-      await cutWhen(
-        "the commit is kept",
-        join(checkout, ".git/refs/factory/work"),
+for (
+  // Swamp keeps a step for a minute without a connection, then its run fails.
+  const [what, seconds, isLost] of [
+    [
+      "a short cut before the agent starts, and after its commit, ends no run",
+      1,
+      false,
+    ],
+    [
+      "a connection lost before the agent starts, or after its commit, costs no attempt",
+      75,
+      true,
+    ],
+  ] as const
+) {
+  Deno.test(`on a remote worker: ${what}`, () =>
+    withRepo(async (repo) => {
+      const checkout = join(repo.dir, "work", ITEM);
+      const { builder } = repo;
+      const waits = join(repo.dir, "waits");
+      const { plan, base } = await readyToWork(repo, ITEM, {
+        budget: { ...SETTINGS.budget, attempts: 1 },
+        setup: [
+          "sh",
+          "-c",
+          `[ -e "${waits}" ] || { : >"${waits}"; sleep ${isLost ? 300 : 10}; }`,
+        ],
+        setupInputs: [],
+      }, { path: checkout, worker: "builder" });
+      await repo.workflow("remote", STEP);
+      // Slow to move the checkout, so the line can be cut after the commit.
+      await placeAgent(
+        builder,
+        `mkdir src; i=0; while [ $i -lt 1500 ]; do echo $i >src/$i; i=$((i+1)); done; ${DONE}`,
       );
-      const { ok, output } = await work();
-      assert(ok, output);
-    });
-    assertEquals(await startsOf(builder), 1);
-    assertEquals(await gitIn(checkout, "rev-parse", "HEAD^"), base);
-    const work = await workOn(repo, ITEM, "commit");
-    assertEquals(work?.spent, { costUsd: COST, unknown: 0 });
-  }));
+      await repo.withRemote("role=builder", async (run, line) => {
+        const work = () =>
+          run(...["workflow", "run", "remote", "--input", `subject=${plan}`]);
+        const cutWhen = async (
+          what: string,
+          path: string,
+          running: Promise<{ output: string }>,
+        ) => {
+          const early = running.then(({ output }) => {
+            throw new Error(`It ended before ${what}: ${output}`);
+          });
+          await Promise.race([until(what, () => there(path)), early]);
+          early.catch(() => {});
+          line.cut();
+          await new Promise((resolve) => setTimeout(resolve, seconds * 1_000));
+          line.mend();
+        };
+        let running = work();
+        await cutWhen("setup runs", waits, running);
+        if (isLost) {
+          assert(!(await running).ok);
+          assertEquals(await startsOf(builder), 0);
+          running = work();
+        }
+        await cutWhen(
+          "the commit is kept",
+          join(checkout, ".git/refs/factory/work"),
+          running,
+        );
+        const { ok, output } = await running;
+        if (!isLost) return assert(ok, output);
+        const last = await work();
+        assert(last.ok, last.output);
+      });
+      assertEquals(await startsOf(builder), 1);
+      assertEquals(await gitIn(checkout, "rev-parse", "HEAD^"), base);
+      const work = await workOn(repo, ITEM, "commit");
+      assertEquals(work?.spent, { costUsd: COST, unknown: 0 });
+    }));
+}

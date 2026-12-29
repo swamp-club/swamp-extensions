@@ -68,7 +68,7 @@ record the result.
 | `secrets`        | [Vault references](#secrets), by name. For URLs and headers only.                                                                                                                                                                                                                | None                            |
 | `create`         | The request that makes an object: `method`, `url`, `headers` and `body`.                                                                                                                                                                                                         | Refused                         |
 | `update`         | The request that changes it. Its expressions can also read `id`.                                                                                                                                                                                                                 | Refused                         |
-| `find`           | A request that looks for an object by its marker, and `found`, which gives its id or null.                                                                                                                                                                                       | `whenUnsure` decides            |
+| `find`           | A request that looks for an object by its marker, and `found`, which gives its id or null. It is sent before every `create`, so it must be allowed: a refused one stops the first delivery. Use the whole marker in it.                                                          | `whenUnsure` decides            |
 | `whenUnsure`     | `resend` or `person`. See [below](#when-an-attempt-was-cut-off).                                                                                                                                                                                                                 | Refused, unless there is `find` |
 | `read`           | A GET that looks at an object by its `id`, and `same`, which says whether it shows the content. For [`reconcile`](#does-it-still-show-that).                                                                                                                                     | `reconcile` answers `unknown`   |
 | `reconcile`      | `restore: true` puts back, once, what somebody changed.                                                                                                                                                                                                                          | A change is only reported       |
@@ -328,7 +328,12 @@ be on its way, up to 50 seconds. Then:
 
 - **The id is known:** the update is sent again, which changes nothing twice.
 - **With `find`:** it looks for the marker and takes over what it finds. If
-  looking fails, nothing is made.
+  looking fails, nothing is made. It looks before the first one too, since
+  another clone may have made it and never told. That needs
+  `@swamp/factory/outputs` 2026.12.28.1 or later, whose markers no other factory
+  makes: two factories with the same names can share a channel. An older one's
+  marker may also be another factory's, so with that it only looks after an
+  attempt that was cut off.
 - **With `whenUnsure: resend`:** it makes another. This is _at least once_:
   **there may be two objects.** Choose it when a message twice is better than
   none.
@@ -355,10 +360,13 @@ the object was made. What a reply of 5xx means depends on your settings:
   mean that the gateway does not know what the target did. Discord sits behind
   Cloudflare, so an outage there can send your items to a person.
 
-**On an S3 or GCS datastore, let one `swamp serve` deliver.** Until
-[swamp-club#6382](https://swamp-club.com/lab/6382) is fixed, another clone does
-not see there that an attempt was cut off. It sends again, also with `person`,
-and there are two objects.
+**On an S3 or GCS datastore, use `find`, or let one `swamp serve` deliver.**
+Until [swamp-club#6382](https://swamp-club.com/lab/6382) is fixed, another clone
+does not see there what a killed one did, also not that it had sent the message.
+Without `find` it then sends again, also with `person`, and there are two
+objects. Without a server, let one `drive` run at a time. That makes it rarer,
+and does not rule it out. With `find` two can still come of it when two clones
+look at the same moment.
 
 **A run that wakes up late sends nothing more,** such as after the machine was
 asleep. If it had already made an object,

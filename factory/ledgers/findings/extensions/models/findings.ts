@@ -51,12 +51,15 @@ import {
   repinSettings,
   reportsKept,
   requireSavableSettings,
+  SETTINGS_NAME,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
 import {
   formatSubject,
+  ledgerInstanceName,
   parseOwnSubject,
   parseSubject,
+  sameSubject,
   type Subject,
   subjectKey,
 } from "./_lib/factory/subject.ts";
@@ -347,6 +350,60 @@ function judgedWhen(answer: Answer): string {
   return answer.receipt?.createdAt ?? answer.at;
 }
 
+/** What a checker said last. */
+const lastOf = (answers: readonly Answer[], checker: string) =>
+  answers.filter((a) => a.receipt?.behavior === checker)
+    .toSorted((a, b) => judgedWhen(a) < judgedWhen(b) ? -1 : 1).at(-1);
+
+/**
+ * Whether a checker still has the settings that it gave this answer with. Not
+ * when nobody can tell, as with a checker that does not say which it had.
+ */
+async function hasItsSettings(
+  context: RecordsContext,
+  { receipt }: Answer,
+): Promise<boolean> {
+  if (!receipt || !context.readModelData) return false;
+  const records = await context.readModelData(receipt.behavior);
+  const run = records.find(({ name, version }) =>
+    name === receipt.name && version === receipt.version
+  );
+  const details = run?.attributes.details as
+    | { settingsVersion?: unknown }
+    | undefined;
+  const now = records.find(({ name }) => name === SETTINGS_NAME)?.attributes
+    .settingsVersion;
+  return now !== undefined && now === details?.settingsVersion;
+}
+
+/**
+ * Whether the item's evidence ledger has the run too. A checker tells it last,
+ * so without it the run was cut off, and only a new one completes the record.
+ */
+async function isEvidence(
+  context: RecordsContext,
+  { id }: Subject,
+  { receipt }: Answer,
+): Promise<boolean> {
+  if (!receipt || !context.readModelData) return false;
+  const saved = z.object({
+    entries: z.array(z.object({ receipt: ProducedSchema.optional() })),
+  });
+  const records = await context.readModelData(
+    ledgerInstanceName(id, "evidence"),
+  );
+  const index = records.find(({ name }) => name === "subjects-main")
+    ?.attributes.keys;
+  return records.some(({ name, attributes }) =>
+    Array.isArray(index) && index.includes(name) &&
+    saved.safeParse(attributes).data?.entries.some((one) =>
+      one.receipt?.behavior === receipt.behavior &&
+      one.receipt.name === receipt.name &&
+      one.receipt.version === receipt.version
+    )
+  );
+}
+
 /** What the answers about a subject come to, for a gate to read. */
 function judge(
   rules: Rules,
@@ -428,8 +485,7 @@ function outcomeOf(
   const failed: string[] = [];
   let passed = 0;
   for (const checker of new Set(checkers)) {
-    const answer = answers.filter((a) => a.receipt?.behavior === checker)
-      .toSorted((a, b) => judgedWhen(a) < judgedWhen(b) ? -1 : 1).at(-1);
+    const answer = lastOf(answers, checker);
     if (!answer) {
       unsettled.push(`${checker} left no answer`);
       continue;
@@ -659,7 +715,7 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.24.6",
+  version: "2026.12.28.1",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
@@ -712,6 +768,11 @@ export const model = {
     toVersion: "2026.12.24.6",
     description:
       "Nothing changes here; published again so that the registry shows the type of more arguments",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.28.1",
+    description:
+      "answered says which checkers need not run again after a crash; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -956,6 +1017,46 @@ export const model = {
             : because && found.result === "fail"
             ? { ...found, why: `${found.why}; ${because}` }
             : found),
+        });
+        return { dataHandles: [handle] };
+      },
+    },
+    answered: {
+      description:
+        "Which of the named checkers have said pass or fail about a subject since a moment, with the settings they have now",
+      kind: "read" as const,
+      arguments: z.object({
+        subject: z.string(),
+        checkers: z.array(z.string()).describe("Behavior names"),
+        since: z.iso.datetime({ offset: true }),
+      }),
+      execute: async (
+        args: { subject: string; checkers: string[]; since: string },
+        context: LedgerContext & RecordsContext,
+      ) => {
+        const subject = own(args.subject, context);
+        const rules = await current(context);
+        // From the whole record: a run that was killed while it saved can have
+        // left an answer that no note will ever show.
+        const answers =
+          (await store.all(context)).find((judged) =>
+            sameSubject(parseSubject(judged.subject), subject)
+          )?.entries ?? [];
+        const required = requiredFor(rules.settings, subject.kind);
+        const answered: string[] = [];
+        for (const checker of new Set(args.checkers)) {
+          const answer = lastOf(answers, checker);
+          if (
+            answer && ["pass", "fail"].includes(answer.verdict) &&
+            counts(required, answer, subject.id) &&
+            Date.parse(judgedWhen(answer)) >= Date.parse(args.since) &&
+            await hasItsSettings(context, answer) &&
+            await isEvidence(context, subject, answer)
+          ) answered.push(checker);
+        }
+        const handle = await context.writeResource("view", "answered-main", {
+          ...args,
+          answered,
         });
         return { dataHandles: [handle] };
       },

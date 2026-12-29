@@ -40,6 +40,7 @@ Arguments in brackets are optional.
 | `dispose`  | `subject`, `verifier`, `finding`, `disposition`, `reason`, [`by`]                                       | Decides about a finding, by its id: `accepted`, `wont_fix`, `deferred`, `rejected`, `resolved`, or `open` again. `acceptWhen` says who may.         |
 | `outcome`  | `subject`, `checkers`, [`attention`], [`because`]                                                       | Says what some checkers, by behavior name, came to: `result` and `why`. Read it from your step's outputs. See [below](#what-some-checkers-came-to). |
 | `blockers` | `subject`                                                                                               | Reads what a repair has to fix. See below. Saved as `blockers-main`.                                                                                |
+| `answered` | `subject`, `checkers`, `since`                                                                          | Reads which of the checkers need not run again. See [below](#who-need-not-run-again).                                                               |
 | `summary`  | `subject`                                                                                               | Writes the note again, after something failed.                                                                                                      |
 | `repin`    | `settings`                                                                                              | Changes the settings and judges everything by the new ones.                                                                                         |
 | `show`     | none                                                                                                    | Reads every subject with its answers and findings. Saved as `view-main`.                                                                            |
@@ -95,6 +96,23 @@ Read the answer from the step that asked, as `steps.asked.outputs.result`.
 **Never read it with `data.latest`:** the latest `outcome-main` may be the
 answer another run got, about other checkers or another subject. A method that
 called `outcome` reads the version its call returned.
+
+### Who need not run again
+
+A stage that was killed starts anew, and a check that had already finished would
+be done, and paid for, twice. `answered` names the `checkers` whose answer still
+stands for this subject:
+
+- it says `pass` or `fail`, and was given at or after `since`,
+- it is from the `type` and `checker` that its verifier needs,
+- the evidence ledger has the same run, and
+- the checker still has the settings that it had then.
+
+So one that could not run, or was repinned, is not named. Nor is a checker of
+your own that does not keep its settings as the kit's do. Give the time when the
+item entered its state as `since`. Then an item that comes back is checked anew.
+[`verify`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/workflows/README.md#after-a-crash)
+asks this for you.
 
 ## Settings
 

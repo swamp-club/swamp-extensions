@@ -460,7 +460,7 @@ export class Repo {
 
   /**
    * Serves the repo with sign-in on. `as` runs a method as somebody who may
-   * run only what `grants` names for them.
+   * run only what `grants` names for them, and `run` any command.
    */
   async serve(
     grants: Record<string, string>,
@@ -471,7 +471,9 @@ export class Repo {
         method: string,
         args: Record<string, unknown>,
       ) => Promise<Result>,
+      run: (who: string, ...args: string[]) => Promise<Result>,
     ) => Promise<void>,
+    flags: string[] = [],
   ): Promise<void> {
     const tokens = new Map<string, string>();
     for (const [who, behavior] of Object.entries(grants)) {
@@ -493,7 +495,7 @@ export class Repo {
     const server = new Deno.Command("swamp", {
       args: [
         ...["serve", "--host", "127.0.0.1", "--port", String(port)],
-        ...["--auth-mode", "token", "--admins", "user:nobody"],
+        ...["--auth-mode", "token", "--admins", "user:nobody", ...flags],
       ],
       cwd: this.dir,
       env: environment(this.dir),
@@ -513,17 +515,21 @@ export class Repo {
         if (Date.now() > deadline) throw new Error("swamp serve did not start");
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
-      await test((who, behavior, method, args) =>
+      const run = (who: string, ...args: string[]) =>
         this.swamp(
+          ...args,
+          ...["--server", `ws://127.0.0.1:${port}`],
+          ...["--token", tokens.get(who) ?? ""],
+        );
+      await test((who, behavior, method, args) =>
+        run(
+          who,
           ...["behavior", "run", behavior, method],
           ...Object.entries(args).flatMap(([name, value]) => [
             "--input",
             `${name}:json=${JSON.stringify(value)}`,
           ]),
-          ...["--server", `ws://127.0.0.1:${port}`],
-          ...["--token", tokens.get(who) ?? ""],
-        )
-      );
+        ), run);
     } finally {
       server.kill("SIGTERM");
       await server.status;
@@ -552,6 +558,7 @@ export class Repo {
     const process = this.#into(log, [
       ...without,
       ...["swamp", "serve", "--port", "0", "--auth-mode", "none"],
+      ...["--shutdown-drain-timeout", "5s"],
     ]);
     started(process);
     let ended: Deno.CommandStatus | undefined;
@@ -590,6 +597,10 @@ export class Repo {
       server: {
         client(...args: string[]): Deno.ChildProcess;
         restart(between?: () => Promise<void>): Promise<void>;
+        /** The same, stopped as a deploy does it, with 5 seconds to finish. */
+        redeploy(between?: () => Promise<void>): Promise<void>;
+        /** The process of the server that runs now. */
+        pid(): number;
       },
     ) => Promise<void>,
   ): Promise<void> {
@@ -597,7 +608,17 @@ export class Repo {
     try {
       const serve = () => this.#startServe((process) => started.push(process));
       let server = await serve();
+      const again = async (
+        signal: Deno.Signal,
+        between?: () => Promise<void>,
+      ) => {
+        server.process.kill(signal);
+        await server.process.status;
+        await between?.();
+        server = await serve();
+      };
       await test({
+        pid: () => server.process.pid,
         client: (...args) => {
           const client = this.start(
             ...args,
@@ -606,12 +627,8 @@ export class Repo {
           started.push(client);
           return client;
         },
-        restart: async (between) => {
-          server.process.kill("SIGKILL");
-          await server.process.status;
-          await between?.();
-          server = await serve();
-        },
+        restart: (between) => again("SIGKILL", between),
+        redeploy: (between) => again("SIGTERM", between),
       });
     } finally {
       for (const process of started) {
@@ -661,8 +678,8 @@ export class Repo {
     const isThere = async (name = "builder") =>
       (await this.must("worker", "list", ...direct(), "--json"))
         .includes(name);
-    /** What starts a worker that has ended, by name. */
-    const again = new Map<string, () => void>();
+    let ended = false;
+    const kept: Promise<void>[] = [];
     const connect = async (name: string, label: string) => {
       const minted = await this.must(
         ...["worker", "token", "create", name, "--duration", "1h"],
@@ -670,23 +687,33 @@ export class Repo {
       );
       const token = minted.match(new RegExp(`${name}\\.[\\w-]+`))?.[0];
       if (!token) throw new Error("No token for the worker");
+      let lost = false;
       let worker: Deno.ChildProcess;
-      const start = () => {
-        worker = this.#startOn(join(this.dir, name), [
-          ...["worker", "connect", line.url, "--token", token],
-          ...["--label", label],
-          ...["--cache-dir", join(this.dir, `remote-${name}`)],
-        ]);
-        started.push(worker);
-        const { status } = worker;
-        again.delete(name);
-        status.then(() => again.set(name, start));
+      // It gives up when it cannot connect, and a service manager, which this
+      // is, starts it again.
+      const keep = async () => {
+        while (!ended && !lost) {
+          worker = this.#startOn(join(this.dir, name), [
+            ...["worker", "connect", line.url, "--token", token],
+            ...["--label", label],
+            ...["--cache-dir", join(this.dir, `remote-${name}`)],
+          ]);
+          started.push(worker);
+          await worker.status;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
       };
-      start();
+      const keeping = keep();
+      kept.push(keeping);
       await until("the worker is there", () => isThere(name));
       return async () => {
-        worker.kill("SIGKILL");
-        await worker.status;
+        lost = true;
+        try {
+          worker.kill("SIGKILL");
+        } catch {
+          // It has ended by itself.
+        }
+        await keeping;
       };
     };
     /** Kills serve as a crash would, and has the worker come back to a new one. */
@@ -694,11 +721,7 @@ export class Repo {
       server.kill("SIGKILL");
       await server.status;
       await serve();
-      await until("the worker is back", async () => {
-        // It gives up after a few seconds, and a service manager starts it again.
-        again.get("builder")?.();
-        return await isThere();
-      });
+      await until("the worker is back", () => isThere());
     };
     try {
       await serve();
@@ -710,6 +733,7 @@ export class Repo {
         connect,
       );
     } finally {
+      ended = true;
       line.end();
       for (const process of started.reverse()) {
         try {
@@ -719,6 +743,7 @@ export class Repo {
         }
         await process.status;
       }
+      await Promise.all(kept);
     }
   }
 

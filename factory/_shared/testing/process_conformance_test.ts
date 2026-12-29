@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { z } from "zod";
 import { FactoryError } from "../lib/errors.ts";
 import {
   itemHousekeeping,
@@ -21,6 +22,7 @@ import {
   requireProcess,
 } from "../lib/lifecycle.ts";
 import {
+  assertNextConformance,
   assertProcessConformance,
   type Process,
   type ProcessTransition,
@@ -415,4 +417,130 @@ Deno.test("ledgerHousekeeping: names each method from every state", () => {
     record: { from: ["open", "closed"] },
     summary: { from: ["open", "closed"] },
   });
+});
+
+Deno.test("next: answers for every state what the process declares", async () => {
+  const stalledByState = good.lifecycle.transitions.demo_stalled;
+  const lifecycle: Process["lifecycle"] = {
+    ...good.lifecycle,
+    transitions: {
+      ...good.lifecycle.transitions,
+      demo_stalled: {
+        ...stalledByState,
+        requires: when('!("since" in args) || args.since == lifecycle.since'),
+      },
+    },
+    timers: [
+      { in: "planning", after: "2h", run: "demo_stalled" },
+      { in: "building", after: "1d", run: "demo_stalled" },
+    ],
+    triggers: [{
+      on: { transition: { to: "planning" } },
+      signal: { workflow: "demo-planning" },
+    }],
+  };
+  type Answer = {
+    action: string;
+    method: string;
+    workflow: string;
+    since?: string;
+  };
+  interface Context {
+    lifecycle: { state: string };
+    readModelData(): Promise<
+      { version: number; attributes: { transitionedAt: string } }[]
+    >;
+    writeResource(spec: string, name: string, data: unknown): Promise<unknown>;
+  }
+  const next = (
+    change: (answer: Answer, state: string, after: string) => Partial<Answer>,
+    kind = "read",
+  ) => ({
+    kind,
+    arguments: z.object({ after: z.string().default("") }),
+    execute: async ({ after }: { after: string }, context: Context) => {
+      const { state } = context.lifecycle;
+      const [{ version, attributes }] = await context.readModelData();
+      const waited = Date.now() - Date.parse(attributes.transitionedAt);
+      const hours = { planning: 2, building: 24 }[state];
+      const late = hours !== undefined && waited >= hours * 3_600_000;
+      const starts = state === "planning" && !late;
+      const answer = {
+        action: state === "done"
+          ? "ended"
+          : !late && !starts
+          ? "wait"
+          : after === String(version)
+          ? "stopped"
+          : late
+          ? "method"
+          : "workflow",
+        method: late ? "demo_stalled" : "",
+        workflow: starts ? "demo-planning" : "",
+      };
+      return await context.writeResource("view", "view-next", {
+        state,
+        entry: String(version),
+        since: attributes.transitionedAt,
+        ...answer,
+        ...change(answer, state, after),
+      });
+    },
+  });
+  await assertNextConformance({ lifecycle }, next(() => ({})));
+  const [timer] = lifecycle.timers!;
+  const scheduled = { on: { schedule: "0 6 * * *" }, run: "demo_next" };
+  const refused: [string, Partial<Process["lifecycle"]>][] = [
+    ["has moved", {
+      transitions: { ...lifecycle.transitions, demo_stalled: stalledByState },
+    }],
+    ["must not end in _next", {
+      transitions: {
+        ...lifecycle.transitions,
+        demo_fail_next: { from: ["planning"], to: "needs_attention" },
+      },
+    }],
+    ["must not end in _next", { timers: [{ ...timer, run: "demo_next" }] }],
+    ["must not end in _next", {
+      triggers: [scheduled],
+    }],
+    ["is not like 30m", { timers: [{ ...timer, after: "1h30m" }] }],
+  ];
+  for (const [message, changed] of refused) {
+    await assertRejects(
+      () =>
+        assertNextConformance(
+          { lifecycle: { ...lifecycle, ...changed } },
+          next(() => ({})),
+        ),
+      Error,
+      message,
+    );
+  }
+  for (
+    const [message, method] of [
+      ["of the kind read", next(() => ({}), "write")],
+      [
+        "what the triggers say",
+        next((_, state) => state === "building" ? { action: "workflow" } : {}),
+      ],
+      ["since when", next(() => ({ since: "" }))],
+      [
+        "start again",
+        next(({ action }) =>
+          action === "stopped" ? { action: "workflow" } : {}
+        ),
+      ],
+      [
+        "timer that is overdue",
+        next(({ action }) => action === "method" ? { action: "wait" } : {}),
+      ],
+    ] as const
+  ) {
+    await assertRejects(
+      () => assertNextConformance({ lifecycle }, method),
+      Error,
+      message,
+    );
+  }
 });

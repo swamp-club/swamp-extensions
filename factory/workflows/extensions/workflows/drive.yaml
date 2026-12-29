@@ -1,0 +1,286 @@
+id: 5a9b87b0-888c-4bcc-bb96-2178fd29fc03
+name: "@swamp/factory/drive"
+description: >-
+  Take an item through its stages until a person is needed, it ends or a stage
+  does not move it, without swamp serve
+tags: {}
+inputs:
+  properties:
+    item:
+      type: string
+      description: The item's behavior name
+    # The first step runs this method, whatever it is. So that whoever may run
+    # this workflow cannot name one that moves the item, its name must say that
+    # it only answers.
+    next:
+      type: string
+      pattern: ^[a-z][a-z0-9_]*_next$
+      description: >-
+        The method of your process that says what comes next, such as acme_next
+    stages:
+      type: integer
+      minimum: 1
+      maximum: 8
+      default: 8
+      description: How many stages or overdue timers to run at most
+  required: [item, next]
+# Swamp workflows have no loops, so the rounds are written out. Each asks the
+# item what comes next and does that: the stage's workflow, or the method of a
+# timer that is overdue. A round that finds nothing to do ends them all.
+#
+# `after` is the entry into a state that the round before dealt with. When the
+# item is still in it, the answer is `stopped`: the stage failed, waits for
+# something, or somebody else has it. So no stage is started twice in one run.
+#
+# A method gets the `since` that the question saw. The process refuses it when
+# the item has moved since then, so that a timer never stalls the wrong state.
+#
+# The rounds wait with `always`, since a round skips one of its two steps and a
+# stage that failed may have moved the item to where its process wants it.
+#
+# After the last of `stages`, one more question says what is left to do.
+#
+# `autoContinue: false`, since `swamp serve` would continue a run by itself after
+# a crash. Whoever started it runs it again instead, and each stage is claimed
+# anew.
+#
+# `labels: {}` keeps the questions next to the records. `guard: ${{ false }}`
+# never skips: it says that the step is safe to run again.
+jobs:
+  - name: drive
+    steps:
+      - name: next1
+        labels: {}
+        guard: ${{ false }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "" }
+      - name: stage1
+        dependsOn:
+          - { step: next1, condition: { type: succeeded } }
+        guard: ${{ steps.next1.outputs.action != 'workflow' }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ steps.next1.outputs.workflow }}
+          inputs: { item: "${{ inputs.item }}" }
+      - name: method1
+        dependsOn:
+          - { step: next1, condition: { type: succeeded } }
+        guard: ${{ steps.next1.outputs.action != 'method' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ steps.next1.outputs.method }}
+          inputs: { since: "${{ steps.next1.outputs.since }}" }
+      - name: next2
+        labels: {}
+        dependsOn:
+          - { step: stage1, condition: { type: always } }
+          - { step: method1, condition: { type: always } }
+        guard: ${{ !(steps[?'next1'].outputs.action.orValue('') in ['workflow', 'method']) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "${{ steps.next1.outputs.entry }}" }
+      - name: stage2
+        dependsOn:
+          - { step: next2, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 2 || steps.next2.outputs.action != 'workflow' }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ steps.next2.outputs.workflow }}
+          inputs: { item: "${{ inputs.item }}" }
+      - name: method2
+        dependsOn:
+          - { step: next2, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 2 || steps.next2.outputs.action != 'method' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ steps.next2.outputs.method }}
+          inputs: { since: "${{ steps.next2.outputs.since }}" }
+      - name: next3
+        labels: {}
+        dependsOn:
+          - { step: stage2, condition: { type: always } }
+          - { step: method2, condition: { type: always } }
+        guard: ${{ inputs.stages < 2 || !(steps[?'next2'].outputs.action.orValue('') in ['workflow', 'method']) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "${{ steps.next2.outputs.entry }}" }
+      - name: stage3
+        dependsOn:
+          - { step: next3, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 3 || steps.next3.outputs.action != 'workflow' }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ steps.next3.outputs.workflow }}
+          inputs: { item: "${{ inputs.item }}" }
+      - name: method3
+        dependsOn:
+          - { step: next3, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 3 || steps.next3.outputs.action != 'method' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ steps.next3.outputs.method }}
+          inputs: { since: "${{ steps.next3.outputs.since }}" }
+      - name: next4
+        labels: {}
+        dependsOn:
+          - { step: stage3, condition: { type: always } }
+          - { step: method3, condition: { type: always } }
+        guard: ${{ inputs.stages < 3 || !(steps[?'next3'].outputs.action.orValue('') in ['workflow', 'method']) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "${{ steps.next3.outputs.entry }}" }
+      - name: stage4
+        dependsOn:
+          - { step: next4, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 4 || steps.next4.outputs.action != 'workflow' }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ steps.next4.outputs.workflow }}
+          inputs: { item: "${{ inputs.item }}" }
+      - name: method4
+        dependsOn:
+          - { step: next4, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 4 || steps.next4.outputs.action != 'method' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ steps.next4.outputs.method }}
+          inputs: { since: "${{ steps.next4.outputs.since }}" }
+      - name: next5
+        labels: {}
+        dependsOn:
+          - { step: stage4, condition: { type: always } }
+          - { step: method4, condition: { type: always } }
+        guard: ${{ inputs.stages < 4 || !(steps[?'next4'].outputs.action.orValue('') in ['workflow', 'method']) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "${{ steps.next4.outputs.entry }}" }
+      - name: stage5
+        dependsOn:
+          - { step: next5, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 5 || steps.next5.outputs.action != 'workflow' }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ steps.next5.outputs.workflow }}
+          inputs: { item: "${{ inputs.item }}" }
+      - name: method5
+        dependsOn:
+          - { step: next5, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 5 || steps.next5.outputs.action != 'method' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ steps.next5.outputs.method }}
+          inputs: { since: "${{ steps.next5.outputs.since }}" }
+      - name: next6
+        labels: {}
+        dependsOn:
+          - { step: stage5, condition: { type: always } }
+          - { step: method5, condition: { type: always } }
+        guard: ${{ inputs.stages < 5 || !(steps[?'next5'].outputs.action.orValue('') in ['workflow', 'method']) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "${{ steps.next5.outputs.entry }}" }
+      - name: stage6
+        dependsOn:
+          - { step: next6, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 6 || steps.next6.outputs.action != 'workflow' }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ steps.next6.outputs.workflow }}
+          inputs: { item: "${{ inputs.item }}" }
+      - name: method6
+        dependsOn:
+          - { step: next6, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 6 || steps.next6.outputs.action != 'method' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ steps.next6.outputs.method }}
+          inputs: { since: "${{ steps.next6.outputs.since }}" }
+      - name: next7
+        labels: {}
+        dependsOn:
+          - { step: stage6, condition: { type: always } }
+          - { step: method6, condition: { type: always } }
+        guard: ${{ inputs.stages < 6 || !(steps[?'next6'].outputs.action.orValue('') in ['workflow', 'method']) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "${{ steps.next6.outputs.entry }}" }
+      - name: stage7
+        dependsOn:
+          - { step: next7, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 7 || steps.next7.outputs.action != 'workflow' }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ steps.next7.outputs.workflow }}
+          inputs: { item: "${{ inputs.item }}" }
+      - name: method7
+        dependsOn:
+          - { step: next7, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 7 || steps.next7.outputs.action != 'method' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ steps.next7.outputs.method }}
+          inputs: { since: "${{ steps.next7.outputs.since }}" }
+      - name: next8
+        labels: {}
+        dependsOn:
+          - { step: stage7, condition: { type: always } }
+          - { step: method7, condition: { type: always } }
+        guard: ${{ inputs.stages < 7 || !(steps[?'next7'].outputs.action.orValue('') in ['workflow', 'method']) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "${{ steps.next7.outputs.entry }}" }
+      - name: stage8
+        dependsOn:
+          - { step: next8, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 8 || steps.next8.outputs.action != 'workflow' }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ steps.next8.outputs.workflow }}
+          inputs: { item: "${{ inputs.item }}" }
+      - name: method8
+        dependsOn:
+          - { step: next8, condition: { type: succeeded } }
+        guard: ${{ inputs.stages < 8 || steps.next8.outputs.action != 'method' }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ steps.next8.outputs.method }}
+          inputs: { since: "${{ steps.next8.outputs.since }}" }
+      # With the last round used up, this says whether there is more to do.
+      - name: result
+        labels: {}
+        dependsOn:
+          - { step: stage8, condition: { type: always } }
+          - { step: method8, condition: { type: always } }
+        guard: ${{ inputs.stages < 8 || !(steps[?'next8'].outputs.action.orValue('') in ['workflow', 'method']) }}
+        task:
+          type: behavior
+          behavior: ${{ inputs.item }}
+          methodName: ${{ inputs.next }}
+          inputs: { after: "${{ steps.next8.outputs.entry }}" }
+autoContinue: false
+version: 1

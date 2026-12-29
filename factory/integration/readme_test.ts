@@ -15,13 +15,20 @@
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
-import { assertProcessConformance } from "../_shared/testing/process_conformance.ts";
+import {
+  assertNextConformance,
+  assertProcessConformance,
+} from "../_shared/testing/process_conformance.ts";
 import { BUG, filesInReadme, filesOf, Repo } from "./harness.ts";
 import { FAIL, PASS } from "./reference/set_up.ts";
 
 Deno.test("the README's process loads as written and gates an item", async () => {
   const files = await filesInReadme();
-  assertEquals(Object.keys(files), ["acme_process.ts", "acme_stages.ts"]);
+  assertEquals(Object.keys(files), [
+    "acme_process.ts",
+    "acme_stages.ts",
+    "acme_next.ts",
+  ]);
   await Repo.with(async (repo) => {
     const { extension, workingStates } = await import(
       `file://${join(repo.dir, "extensions/models/acme_process.ts")}`
@@ -30,6 +37,10 @@ Deno.test("the README's process loads as written and gates an item", async () =>
       { lifecycle: extension.lifecycle, workingStates },
       "acme",
     );
+    const { extension: stages } = await import(
+      `file://${join(repo.dir, "extensions/models/acme_next.ts")}`
+    );
+    await assertNextConformance(extension, stages.methods[0].acme_next);
 
     const item = "acme-42";
     const ledger = `${item}-findings`;

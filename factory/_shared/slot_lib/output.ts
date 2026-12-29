@@ -150,6 +150,8 @@ const AttemptSchema = z.union([
     /** For an object that is made now, and for the one there is. */
     marker: z.string().min(1),
     ownMarker: z.string().nullable(),
+    /** Whatever has this marker is this purpose's; older ledgers can't say. */
+    unique: z.boolean().optional(),
     unsure: z.boolean(),
     /** How the attempt went that makes it unsure, where the ledger knows. */
     because: z.string().optional(),
@@ -252,6 +254,7 @@ async function reconcile(
   desired: Desired,
   current: { id: string; marker: string } | null,
   wasUnsure: boolean,
+  isUnique: boolean,
   because = "an attempt was cut off",
 ): Promise<Outcome> {
   /** A failure, and whether an object may be out there unknown. */
@@ -285,16 +288,26 @@ async function reconcile(
     if (answer.is !== "gone") return failed(answer, { unsure: wasUnsure });
   }
 
-  if (wasUnsure && target.find) {
+  if (target.find && (wasUnsure || isUnique)) {
+    // Also the first time: on a shared datastore, a clone that was killed may
+    // have made it, and what it recorded never got here. Not for a marker that
+    // another factory may have too, since its object would be written over.
     const answer = await target.find(desired);
-    if (answer.is === "done" && answer.id) {
+    // It found one and cannot say which, so there is one that nobody knows.
+    if (answer.is === "done" && !answer.id) {
+      return failed(answer, { unsure: true });
+    }
+    // A target can still list what it has just called gone.
+    if (answer.is === "done" && answer.id && answer.id !== current?.id) {
       const updated = await target.update(desired, answer.id);
       return updated.is === "done"
         ? { result: "found", id: updated.id ?? answer.id, unsure: false }
         : failed(updated, { id: answer.id, unsure: false });
     }
     // Only an answer that says there is none may lead to another object.
-    if (answer.is !== "none") return failed(answer, { unsure: true });
+    if (answer.is !== "none" && answer.is !== "done") {
+      return failed(answer, { unsure: wasUnsure });
+    }
   } else if (wasUnsure && target.whenUnsure !== "resend") {
     return {
       result: "refused",
@@ -396,7 +409,7 @@ export async function runDeliver(
   if (!attempt.data.go) {
     return finish({ result: "nothing", reason: attempt.data.why });
   }
-  const { number, content, id, marker, ownMarker, unsure, because } =
+  const { number, content, id, marker, ownMarker, unique, unsure, because } =
     attempt.data;
   const own = id === null ? null : { id, marker: ownMarker ?? marker };
   const outcome: Outcome = refusal !== undefined
@@ -406,6 +419,7 @@ export async function runDeliver(
       { content, marker },
       own,
       unsure,
+      unique === true,
       because,
     );
   const reason = outcome.reason === undefined ? {} : {

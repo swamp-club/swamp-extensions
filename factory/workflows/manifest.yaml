@@ -1,11 +1,16 @@
 manifestVersion: 1
 name: "@swamp/factory/workflows"
-version: "2026.12.25.1"
+version: "2026.12.28.1"
 license: "AGPL-3.0-or-later"
 description: |
-  Ready-made workflows for a swamp factory: `verify` runs all your checks on a plan or a commit, side by side.
+  Ready-made workflows for a swamp factory: `drive` takes an item through its stages, and `verify` runs all your checks on a plan or a commit, side by side.
 
-  The result is left on the item for your process to gate on. The last step
+  `drive` starts the workflow of each stage in turn until a person is needed,
+  without `swamp serve`: by hand, from cron or in CI. It needs a method in your
+  process that says what comes next, and stages that begin with a `claim` on
+  `@swamp/factory/lease`. The README has both.
+
+  The result of `verify` is left on the item for your process to gate on. The last step
   also says `pass`, `fail` or `attention`, when a person should look, so that
   a stage can choose what to do next. Give it a worker and it has what failed
   repaired and checks again, for at most three rounds.
@@ -21,6 +26,10 @@ description: |
   - `checkers`: the names of the checkers to run. Required.
   - `repairWith`: the worker that repairs, such as `acme-42-worker`. Without
     it nothing is repaired.
+  - `since`: when the item entered its state. A check that has finished since
+    then is not done again after a crash.
+  - `lease` and `turn`: the stage's claim. Nothing is repaired once the stage
+    has lost it.
 
   What it writes: the notes `note-findings-<kind>` and `note-evidence-<kind>`
   on the item, and `outcome-main` on the findings ledger, with `result` and
@@ -35,6 +44,7 @@ description: |
   skill, which `swamp repo init` installs.
 repository: "https://github.com/swamp-club/swamp-extensions"
 workflows:
+  - drive.yaml
   - verify.yaml
 additionalFiles:
   - README.md
@@ -47,5 +57,6 @@ labels:
 platforms: []
 dependencies:
   - "@swamp/factory/item"
+  - "@swamp/factory/lease"
   - "@swamp/factory/findings"
   - "@swamp/factory/evidence"

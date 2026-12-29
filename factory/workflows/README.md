@@ -4,6 +4,101 @@ Workflows for
 [building your own factory](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md)
 on swamp. Use them as they are, or copy one and change it.
 
+- [`drive`](#drive) takes an item through its stages, without `swamp serve`.
+- [`verify`](#verify) runs your checks on one version of something.
+
+## drive
+
+Takes one item as far as it goes: it starts the workflow of the item's stage,
+then that of the next one, until a person is needed. Run it by hand, from your
+agent, from cron or in CI:
+
+```sh
+swamp workflow run @swamp/factory/drive --input item=acme-42 --input next=acme_next
+swamp data get acme-42 view-next
+```
+
+| Input    | Means                                                                              |
+| -------- | ---------------------------------------------------------------------------------- |
+| `item`   | The item's behavior name                                                           |
+| `next`   | The method of your process that says what comes next. Its name must end in `_next` |
+| `stages` | How many stages or overdue timers to run at most, from 1 to 8. Without it, 8       |
+
+You need two things in your factory:
+
+- **The `next` method.** The
+  [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#build-your-own-factory)
+  has it, to copy. It reads the triggers and timers that your process declares.
+- **Stages that `claim`,** with an input `item`, as the
+  [lease README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/lease/README.md#one-run-per-stage)
+  shows. Without it, two runs at once do a stage's work twice. It needs
+  `@swamp/factory/lease` 2026.12.28.1 or later.
+
+`view-next` on the item says how it ended, in `action`:
+
+| `action`   | Means                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------- |
+| `wait`     | Nothing is to be done in this `state`: it waits for a person                                                  |
+| `ended`    | The item is done                                                                                              |
+| `stopped`  | The item is still in the state whose stage was started: it failed, waits for something, or another run has it |
+| `workflow` | As many as `stages` were done, and there is more: run it again                                                |
+| `method`   | The same, and a timer is overdue                                                                              |
+
+The run fails when a stage did.
+
+- **Timers fire on the next run,** before the stage they watch. So they are late
+  by up to the time between two runs. A trigger with a `schedule` does not fire
+  here: give that work to cron too.
+- **For all items at once,** name them in a workflow of your own:
+
+  ```yaml
+  inputs:
+    properties:
+      items: { type: array, items: { type: string } }
+    required: [items]
+  jobs:
+    - name: all
+      steps:
+        - name: drive-${{ self.item }}
+          forEach: { item: item, in: "${{ inputs.items }}" }
+          allowFailure: true
+          task:
+            type: workflow
+            workflowIdOrName: "@swamp/factory/drive"
+            inputs: { item: "${{ self.item }}", next: acme_next }
+  ```
+
+- **Under `swamp serve`, a grant for this workflow is a grant to move items.**
+  By default it covers every step: what the `next` method answers, which are the
+  stages, and the methods of timers that are overdue. The rules of your process
+  still hold for each. Start serve with `--steps-require-explicit-grant` to
+  judge every step by what the person may do, or give the grant only to those
+  who may move items. And let a method whose name ends in `_next` only answer.
+- **After a crash, run it again.** The stage that was cut off starts anew, on
+  the same computer at once. `swamp run doctor --fix` clears the killed runs
+  from the list. A run of `drive` through `swamp serve` is not continued by
+  itself, but the stage it was in is.
+- **Ctrl-C is not a crash.** The stage fails, and its last steps still run. If
+  one of them reports a failed stage, the item goes where that sends it, such as
+  `needs_attention`.
+- **When two runs find the same timer overdue,** one of them fires it, and the
+  other fails with exit code 1 and changes nothing. Cron may send you a mail
+  about that.
+- **While a `swamp serve` runs on this datastore, add `--server <url>`,** to
+  this and to every step that you run by hand. Without it swamp waits about a
+  minute and ends with `holds the writer lease`. Nothing was changed then.
+- **On an S3 or GCS datastore** nobody else can write while a stage's long step
+  runs, in any clone. And what a run did reaches the others only when it ends,
+  so the work of one that was killed can be done again in another clone: all of
+  its stages. With `stages: 1` it is one stage at most. Run it more often then,
+  or until `view-next` says something else than `workflow` or `method`. A team
+  is better off with a server.
+
+  ```sh
+  swamp workflow run @swamp/factory/drive \
+    --input item=acme-42 --input next=acme_next --input stages=1
+  ```
+
 ## verify
 
 Runs your checkers on the current version of something, side by side, and leaves
@@ -28,12 +123,14 @@ swamp workflow run @swamp/factory/verify \
 
 It needs `@swamp/factory/findings` 2026.12.24.1 or later.
 
-| Input        | Means                                                                                      | Without it          |
-| ------------ | ------------------------------------------------------------------------------------------ | ------------------- |
-| `item`       | The item's behavior name. Its ledgers are `<item>-findings` and `<item>-evidence`.         | Refused             |
-| `kind`       | What to check: `plan`, `commit` or your own. The item's current version of it is used.     | Refused             |
-| `checkers`   | The behavior names of the checkers: anything with a `check` method that keeps `checker@1`. | Refused             |
-| `repairWith` | A worker that fixes what blocks: `acme-45-worker`. See [Repair](#repair).                  | Nothing is repaired |
+| Input           | Means                                                                                      | Without it            |
+| --------------- | ------------------------------------------------------------------------------------------ | --------------------- |
+| `item`          | The item's behavior name. Its ledgers are `<item>-findings` and `<item>-evidence`.         | Refused               |
+| `kind`          | What to check: `plan`, `commit` or your own. The item's current version of it is used.     | Refused               |
+| `checkers`      | The behavior names of the checkers: anything with a `check` method that keeps `checker@1`. | Refused               |
+| `repairWith`    | A worker that fixes what blocks: `acme-45-worker`. See [Repair](#repair).                  | Nothing is repaired   |
+| `since`         | When the item entered its state. See [After a crash](#after-a-crash).                      | All checkers run      |
+| `lease`, `turn` | The stage's claim. See [After a crash](#after-a-crash).                                    | No claim is asked for |
 
 **The run succeeding does not mean the checks passed.** It means they were
 recorded. Your process decides by reading the item's notes.
@@ -48,12 +145,54 @@ shut.
   same version standing. If a stage needs a new one each time, have its gate
   compare `verifiedAt`; the factory README shows how.
 - **Both ledgers write their notes at the end,** whatever happened before.
-- **A run that a crash cut off** can go on, since every step is safe to run
-  again. `swamp serve` continues it by itself. Without it, use
-  `swamp workflow recover @swamp/factory/verify` and then the `resume` it names,
-  or start verify again. The check that was cut off runs again, which for an AI
-  review costs a second one. Upgrade when no run is cut off: swamp does not
-  recover one that an older version started.
+
+### After a crash
+
+**`swamp serve` goes on with a run by itself,** also after a normal stop, such
+as a deploy. Every step is safe to run again, and the check that was cut off is
+done anew. Without serve, start verify again, let its stage do that, or use
+`swamp workflow recover @swamp/factory/verify` and then the `resume` it names.
+Upgrade when no run is cut off: swamp does not continue one that an older
+version started.
+
+**With `since`, a check that had finished is not done again.** A checker is
+skipped when it said `pass` or `fail` about this same version since then, with
+the settings it has now. That matters for an AI review, which costs something. A
+stage that begins with
+[`claim`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/lease/README.md#one-run-per-stage)
+gives it so:
+
+```yaml
+- name: verify
+  dependsOn:
+    - { step: claim, condition: { type: succeeded } }
+  guard: >-
+    ${{ !model.method('lease-' + inputs.item + '-stage-building', 'keep', {'turn': steps.claim.outputs.turn}).mayWork }}
+  task:
+    type: workflow
+    workflowIdOrName: "@swamp/factory/verify"
+    inputs:
+      item: ${{ inputs.item }}
+      kind: commit
+      checkers: ["${{ inputs.item }}-tests"]
+      since: ${{ steps.claim.outputs.entered }}
+      lease: lease-${{ inputs.item }}-stage-building
+      turn: ${{ steps.claim.outputs.turn }}
+```
+
+**With `lease` and `turn`, verify repairs nothing once its stage has lost the
+claim.** It asks right before each repair. Give both to verify in every stage
+that claims: after a stop of serve, swamp goes on with verify before the stage,
+and by then another run may have the stage.
+
+- **It needs** `@swamp/factory/findings` 2026.12.28.1 and `@swamp/factory/lease`
+  2026.12.28.1 or later. With older findings all checkers run, as without it.
+- **A check that could not run, runs again.** So does every one once the item
+  has left the state and come back, and after a repair.
+- **A review that was cut off before its answer was saved** is paid for again.
+- **A review can be repeated once more** if serve is stopped during it and
+  another run asks for the stage before it is done. Both answers are about the
+  same version. Without `lease`, a crash of serve can do the same.
 
 ### How it ended
 

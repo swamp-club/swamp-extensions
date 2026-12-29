@@ -23,7 +23,8 @@ import {
 } from "./_lib/factory/by.ts";
 import type {
   CelContext,
-  LedgerContext,
+  LedgerContext as SharedContext,
+  RecordsContext,
   ResourceHandle,
 } from "./_lib/factory/context.ts";
 import { FactoryError, withoutErrorCode } from "./_lib/factory/errors.ts";
@@ -39,12 +40,22 @@ import {
   SETTINGS_NAME,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
-import { parseSubject, sameSubject } from "./_lib/factory/subject.ts";
+import {
+  formatSubject,
+  parseSubject,
+  sameSubject,
+} from "./_lib/factory/subject.ts";
+import { HolderSchema, isSame, standing, thisProcess } from "./_lib/holder.ts";
+
+type LedgerContext = SharedContext & RecordsContext;
 
 const PREFIX = "lease-";
 const RESOURCE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MINUTE = 60_000;
 const LEASE = "lease-main";
+/** What swamp keeps about an item's state. */
+const LIFECYCLE = "_lifecycle";
+const MAX_CLAIMS = 3;
 /** How many earlier turns `show` lists. */
 const SHOWN = 10;
 
@@ -70,12 +81,26 @@ const SettingsSchema = z.object({
   maxHold: Minutes.default(240),
   /** Who may take it from its holder. Nobody can without it. */
   breakWhen: z.string().optional(),
+  /**
+   * How often one entry into a state may be claimed, MAX_CLAIMS without it. No
+   * default here: it would be saved with the settings of every lease, and a
+   * clone with a version from before there were claims refuses what it does not
+   * know.
+   */
+  maxClaims: z.number().int().min(1).max(100).optional(),
 }).strict();
 type Settings = z.infer<typeof SettingsSchema>;
 
 /** `failed` is an acquire that never finished, so nobody got its turn. */
 const ENDS = ["released", "expired", "broken", "failed"] as const;
 type End = typeof ENDS[number];
+
+/** A turn of the lease that a stage claimed. */
+const StageSchema = z.object({
+  lease: z.string().min(1).describe("The lease that the stage claimed"),
+  turn: z.number().int().min(1).describe("The turn that claim returned"),
+}).strict();
+type Stage = z.infer<typeof StageSchema>;
 
 /** One holder's time with the lease. */
 const TurnSchema = AttributionSchema.extend({
@@ -102,11 +127,36 @@ const TurnSchema = AttributionSchema.extend({
     at: z.string(),
     by: AttributionSchema.optional(),
     reason: z.string().optional(),
+    /** The stage ended well and its item stays, so it may be claimed again. */
+    uncounted: z.literal(true).optional(),
   }).optional(),
+  /** Set by `claim`: which entry into a state it is for. */
+  claim: z.object({
+    state: z.string(),
+    /** The version of the item's lifecycle record. */
+    entry: z.number().int(),
+    /** Which claim of this entry it is, without the uncounted ones. */
+    count: z.number().int().min(1),
+    /** Its run was continued once too often, and may only end. */
+    spent: z.literal(true).optional(),
+    /** Every turn from this one up to this claim has surely ended its work. */
+    overFrom: z.number().int().min(1).optional(),
+  }).optional(),
+  /** Set by `claim`, where the system tells it. */
+  process: HolderSchema.optional(),
+  /** Set by `claim`: tells one process from the next where the system does not. */
+  instance: z.string().optional(),
+  /** Set by `acquire`: the claimed stage it was acquired in. */
+  stage: StageSchema.optional(),
   /** Why the holder's item did not take the note that it ended. */
   noteRefused: z.string().optional(),
 });
 type Turn = z.infer<typeof TurnSchema>;
+
+/** Whatever copy of this file a process has loaded, there is one of these. */
+const INSTANCE = Symbol.for("@swamp/factory/lease instance");
+const thisInstance = (): string =>
+  (globalThis as { [INSTANCE]?: string })[INSTANCE] ??= crypto.randomUUID();
 
 type LeaseErrorCode =
   | "lease_held"
@@ -240,7 +290,7 @@ async function end(
   context: LedgerContext,
   turn: Turn,
   cause: End,
-  about: { by?: Attribution; reason?: string } = {},
+  about: { by?: Attribution; reason?: string; uncounted?: true } = {},
 ): Promise<Turn> {
   const { acquiring: _, ...rest } = turn;
   const ended: Turn = {
@@ -258,6 +308,8 @@ async function end(
  * note is kept instead.
  */
 async function tell(context: LedgerContext, turn: Turn): Promise<Turn> {
+  // A claim is about the item's state, which no gate reads from a note.
+  if (turn.claim) return turn;
   try {
     await writeNote(
       context,
@@ -279,7 +331,7 @@ async function free(
   context: LedgerContext,
   turn: Turn,
   cause: End,
-  about?: { by?: Attribution; reason?: string },
+  about?: { by?: Attribution; reason?: string; uncounted?: true },
 ): Promise<ResourceHandle> {
   return await settle(context, await end(context, turn, cause, about));
 }
@@ -291,6 +343,48 @@ async function settle(
   const handle = await save(context, ended);
   const told = await tell(context, ended);
   return told === ended ? handle : await save(context, told);
+}
+
+/**
+ * Whether the stage that acquired this lease is surely over, and the one that
+ * now asks came after it. Not on a remote worker: an agent there may outlive
+ * the process that started it.
+ */
+async function takenOver(
+  context: LedgerContext,
+  holder: Turn,
+  stage: Stage | undefined,
+): Promise<boolean> {
+  if (
+    !stage || holder.stage?.lease !== stage.lease ||
+    holder.stage.turn >= stage.turn || holder.workspace?.worker
+  ) return false;
+  const records = await context.readModelData?.(stage.lease) ?? [];
+  const claimed = TurnSchema.safeParse(
+    records.find(({ name }) => name === LEASE)?.attributes,
+  );
+  if (!claimed.success) return false;
+  const { claim, turn, ended, item } = claimed.data;
+  return turn === stage.turn && !ended && item === holder.item &&
+    claim?.overFrom !== undefined && claim.overFrom <= holder.stage.turn;
+}
+
+/** The state an item is in, and which entry into it this is. */
+async function entryOf(context: LedgerContext, item: string) {
+  if (!context.readModelData) {
+    throw new Error("This swamp does not let a method read an item's state");
+  }
+  const records = await context.readModelData(item);
+  const record = records.find(({ name }) => name === LIFECYCLE);
+  const state = record?.attributes.state;
+  if (!record || typeof state !== "string") {
+    throw new FactoryError(
+      "process_missing",
+      `"${item}" is in no state yet. Open it first, and check that a factory's lifecycle selects it by name`,
+    );
+  }
+  const { transitionedAt } = record.attributes;
+  return { state, entry: record.version, entered: transitionedAt };
 }
 
 /** The last turn, when this is its holder. */
@@ -332,7 +426,7 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.24.4",
+  version: "2026.12.28.1",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
@@ -352,6 +446,11 @@ export const model = {
     description:
       "Nothing changes here; published again so that the registry shows the type of more arguments",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.28.1",
+    description:
+      "claim lets one run at a time do an item's stage, keep says whether it still may, and maxClaims, 3 without it, limits how often; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -360,6 +459,12 @@ export const model = {
       TurnSchema,
     ),
     turn: kept("A turn that ended, and why", TurnSchema),
+    claim: {
+      description: "What claim answered last",
+      schema: Settled,
+      lifetime: "infinite" as const,
+      garbageCollection: 5,
+    },
     settings: kept("The settings in force", PinnedSettingsSchema),
     view: {
       description: "What show returns",
@@ -370,6 +475,217 @@ export const model = {
   },
   checks: { settings: settingsCheck(SettingsSchema, compileRules) },
   methods: {
+    claim: {
+      description:
+        "Claim an item's stage, so that its work runs once however it was started. Answers won, and is not refused when somebody else has it",
+      arguments: z.object({
+        item: z.string().describe("The item's behavior name"),
+        state: z.string().describe("The state whose stage this is"),
+        minutes: Minutes.optional().describe(
+          "Longer than this stage can take. The lease's term without it",
+        ),
+        by: BySchema.optional(),
+      }),
+      execute: async (
+        args: { item: string; state: string; minutes?: number; by?: By },
+        context: LedgerContext,
+      ) => {
+        resourceOf(context);
+        const say = async (won: boolean, why: string, more = {}) =>
+          done(
+            await context.writeResource("claim", "claim-main", {
+              won,
+              exhausted: false,
+              // For `keep`, which knows that no turn has this number.
+              turn: 0,
+              why,
+              ...more,
+            }),
+          );
+        const { state, entry, entered } = await entryOf(context, args.item);
+        if (state !== args.state) {
+          return await say(
+            false,
+            `"${args.item}" is in "${state}", not in "${args.state}"`,
+          );
+        }
+        const last = await lastTurn(context);
+        // With one lease for two states, the claim of the second would hide a
+        // run of the first that still goes on.
+        if (last && (last.item !== args.item || last.claim?.state !== state)) {
+          throw new FactoryError(
+            "not_allowed",
+            `"${context.definition.name}" is for ${
+              last.claim ? `"${last.claim.state}" of ` : ""
+            }"${last.item}": give each stage of each item a lease of its own`,
+          );
+        }
+        const { settings, settingsVersion } = await inUse(context);
+        const { maxClaims = MAX_CLAIMS } = settings;
+        const me = await thisProcess();
+        const same = last?.claim?.entry === entry ? last : undefined;
+        let count = 1;
+        let tookOver: string | undefined;
+        const found = last && !last.ended
+          ? await standing(last.process, me)
+          : undefined;
+        // Also one from before the item left this state and came back: its run
+        // may still be at the same work.
+        if (last && !last.ended) {
+          const longest = Math.max(
+            Date.parse(last.since) + settings.maxHold * MINUTE,
+            Date.parse(last.until),
+          );
+          const held = found === "alive"
+            ? Date.now() < longest
+            : found === "unknown" && inForce(last) !== undefined;
+          if (held) {
+            return await say(
+              false,
+              `Turn ${last.turn} has it since ${last.since}, until ${
+                found === "alive" ? iso(longest) : last.until
+              }`,
+            );
+          }
+          tookOver = `Turn ${last.turn}, held since ${last.since}: ${
+            found === "gone"
+              ? `its process ${last.process!.pid} is gone`
+              : "its time ran out"
+          }`;
+        }
+        if (same?.claim) {
+          count = same.claim.count +
+            (same.ended?.uncounted ? 0 : 1);
+        }
+        if (count > maxClaims) {
+          return await say(
+            false,
+            `"${state}" was claimed ${maxClaims} times, which maxClaims allows, and "${args.item}" is still in it`,
+            { exhausted: true },
+          );
+        }
+        const attribution = attributionFrom(context, args.by);
+        await pin(context, attribution);
+        if (last && !last.ended) await end(context, last, "expired");
+        // Time that ran out does not say that the work has stopped.
+        const over = last?.claim &&
+          (found === "gone" || last.ended?.cause === "released");
+        const overFrom = over ? last.claim?.overFrom ?? last.turn : undefined;
+        const now = Date.now();
+        const turn: Turn = {
+          ...attribution,
+          turn: (last?.turn ?? 0) + 1,
+          item: args.item,
+          subject: formatSubject({
+            kind: "stage",
+            id: args.item,
+            digest: state,
+            round: Math.max(1, entry),
+          }),
+          since: iso(now),
+          until: iso(now + (args.minutes ?? settings.term) * MINUTE),
+          settingsVersion,
+          state: "held",
+          claim: { state, entry, count, ...(overFrom ? { overFrom } : {}) },
+          ...(me ? { process: me } : {}),
+          instance: thisInstance(),
+        };
+        await save(context, turn);
+        return await say(true, tookOver ?? "Nobody had it", {
+          turn: turn.turn,
+          subject: turn.subject,
+          ...(typeof entered === "string" ? { entered } : {}),
+          ...(tookOver ? { tookOver } : {}),
+        });
+      },
+    },
+    keep: {
+      description:
+        "Ask, before each step of a claimed stage, whether its claim still holds. A run that swamp continued after a crash takes its own claim over here",
+      arguments: z.object({
+        turn: z.number().int().min(0).describe(
+          "The turn that claim answered with. With 0 it has no claim",
+        ),
+      }),
+      execute: async (args: { turn: number }, context: LedgerContext) => {
+        const say = async (
+          why: string,
+          { mayWork = false, mine = mayWork, lost = false }: {
+            mayWork?: boolean;
+            mine?: boolean;
+            lost?: boolean;
+          } = {},
+        ) =>
+          done(
+            await context.writeResource("claim", "keep-main", {
+              mayWork,
+              mine,
+              lost,
+              why,
+            }),
+          );
+        const last = await lastTurn(context);
+        if (!last?.claim || last.turn !== args.turn || last.ended) {
+          return await say(
+            args.turn === 0
+              ? "This run did not get the claim"
+              : `Turn ${args.turn} does not have it any more`,
+            { lost: true },
+          );
+        }
+        const me = await thisProcess();
+        const isMine = me && last.process
+          ? isSame(me, last.process)
+          : last.instance === thisInstance();
+        const { settings } = await inUse(context);
+        const { maxClaims = MAX_CLAIMS } = settings;
+        const usedUp =
+          `"${last.claim.state}" was started ${maxClaims} times, which maxClaims allows`;
+        if (isMine) {
+          return last.claim.spent
+            ? await say(usedUp, { mine: true })
+            : await say("This run has it", { mayWork: true });
+        }
+        // A continued run, whose turn another process of swamp had claimed. A
+        // turn has one holder, so that process has to be surely gone. Where
+        // nobody can tell, a new claim gets a turn of its own once time is up.
+        const found = await standing(last.process, me);
+        if (found !== "gone") {
+          return await say(
+            found === "alive"
+              ? `The process ${last.process!.pid} that claimed it still runs`
+              : `Nobody can tell from here whether the process that claimed it still runs. From ${last.until} a new claim can have the stage`,
+            // One that surely runs also ends the stage, so this run may not.
+            { lost: found === "alive" },
+          );
+        }
+        const { state, entry } = await entryOf(context, last.item);
+        if (state !== last.claim.state || entry !== last.claim.entry) {
+          return await say(`"${last.item}" has left "${last.claim.state}"`, {
+            lost: true,
+          });
+        }
+        const isSpent = last.claim.count >= maxClaims;
+        const { process: _, ...rest } = last;
+        const now = Date.now();
+        await save(context, {
+          ...rest,
+          since: iso(now),
+          until: iso(now + Date.parse(last.until) - Date.parse(last.since)),
+          claim: {
+            ...last.claim,
+            ...(isSpent ? { spent: true } : { count: last.claim.count + 1 }),
+          },
+          ...(me ? { process: me } : {}),
+          instance: thisInstance(),
+        });
+        return isSpent
+          ? await say(usedUp, { mine: true })
+          : await say("This run goes on after a crash", {
+            mayWork: true,
+          });
+      },
+    },
     open: {
       description: "Give the lease its settings, before anybody acquires it",
       arguments: z.object({ settings: Settled, by: BySchema.optional() }),
@@ -391,16 +707,22 @@ export const model = {
     acquire: {
       description:
         "Take the lease for a subject that is current on its item. Refused while somebody holds it",
-      arguments: z.object({ subject: z.string(), by: BySchema.optional() }),
+      arguments: z.object({
+        subject: z.string(),
+        by: BySchema.optional(),
+        stage: StageSchema.optional().describe(
+          "The stage's own claim. With it, what an earlier claim of that stage left held is taken over",
+        ),
+      }),
       execute: async (
-        args: { subject: string; by?: By },
+        args: { subject: string; by?: By; stage?: Stage },
         context: LedgerContext,
       ) => {
         resourceOf(context);
         const subject = parseSubject(args.subject);
         const last = await lastTurn(context);
         const holder = inForce(last);
-        if (holder) {
+        if (holder && !await takenOver(context, holder, args.stage)) {
           throw new LeaseError(
             "lease_held",
             `"${context.definition.name}" is held for "${holder.subject}" until ${holder.until}`,
@@ -441,6 +763,7 @@ export const model = {
                 settingsVersion,
                 state: "held",
                 acquiring: true,
+                ...(args.stage ? { stage: args.stage } : {}),
                 ...(settings.workspace
                   ? { workspace: settings.workspace }
                   : {}),
@@ -490,6 +813,7 @@ export const model = {
             : { lapsed: [...(last.lapsed ?? []), last.until] }),
           until: iso(Math.min(now + settings.term * MINUTE, longest)),
         };
+        if (turn.claim) return done(await save(context, turn));
         let handle: ResourceHandle | undefined;
         await saveAndNote(
           context,
@@ -505,9 +829,13 @@ export const model = {
     },
     release: {
       description: "Give the lease back. Doing it twice is fine",
-      arguments: HolderArguments,
+      arguments: HolderArguments.extend({
+        counts: z.boolean().optional().describe(
+          "false for a claim of a stage that ended well and leaves its item where it is. Any other release counts towards maxClaims",
+        ),
+      }),
       execute: async (
-        args: z.infer<typeof HolderArguments>,
+        args: z.infer<typeof HolderArguments> & { counts?: boolean },
         context: LedgerContext,
       ) => {
         const last = await own(context, args);
@@ -519,6 +847,7 @@ export const model = {
         return done(
           await free(context, last, "released", {
             by: attributionFrom(context),
+            ...(last.claim && args.counts === false ? { uncounted: true } : {}),
           }),
         );
       },

@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { join } from "@std/path";
+import { withFolder } from "../_shared/testing/outside_temporary.ts";
 import { type Shared, until } from "./harness.ts";
 import {
   Incidents,
@@ -42,6 +44,8 @@ async function crashing(shared: Shared): Promise<void> {
     "bot",
     async (first) => {
       const { discord } = first;
+      // Nothing at the target hides a second message.
+      discord.knowsNonces = false;
       await first.open(ITEM, "Disk full");
       await first.clone(async (second) => {
         // Killed in one clone when the message was made, carried on in the
@@ -172,4 +176,56 @@ for (const [name, run] of Object.entries(CASES)) {
         config: { ...config, prefix: `outputs-${crypto.randomUUID()}` },
       }));
   }
+}
+
+/** Test and production, say: the same names, and one channel. */
+const twoFactories = (shared: Shared, theirs: Shared) =>
+  Incidents.with(
+    "bot",
+    async (one) => {
+      const { discord } = one;
+      discord.knowsNonces = false;
+      await one.open(ITEM, "Disk full");
+      await one.outputs(ITEM);
+      await Incidents.with(
+        "bot",
+        async (other) => {
+          await other.open(ITEM, "Fan broken");
+          await other.outputs(ITEM);
+          const contents = () => discord.messages.map(({ content }) => content);
+          assertEquals(contents().length, 2, "one wrote over the other");
+          const [mine] = contents();
+          assertStringIncludes(mine, "Disk full");
+          assertStringIncludes(contents()[1], "Fan broken");
+          await other.repo.run(ITEM, "incident_close");
+          await other.outputs(ITEM);
+          assertEquals([contents().length, contents()[0]], [2, mine]);
+        },
+        { timeoutSeconds: 1 },
+        theirs,
+        discord,
+      );
+    },
+    { timeoutSeconds: 1 },
+    shared,
+  );
+
+for (const datastore of [undefined, ...datastores]) {
+  Deno.test(
+    `two factories with the same names each keep their message on ${
+      datastore?.type ?? "a folder"
+    }`,
+    () =>
+      withFolder(async (dir) => {
+        const [one, other] = ["one", "other"].map((name): Shared =>
+          datastore
+            ? {
+              ...datastore,
+              config: { ...datastore.config, prefix: crypto.randomUUID() },
+            }
+            : { type: "filesystem", path: join(dir, name) }
+        );
+        await twoFactories(one, other);
+      }),
+  );
 }

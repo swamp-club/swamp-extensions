@@ -34,7 +34,12 @@ Deno.test("a bot killed after its message was made finds it, and shows what is n
     // The incident goes on, whatever happened to its message.
     await repo.run(ITEM, "incident_close");
     await settled(incidents);
-    assertEquals(discord.asked, ["POST bot", "GET bot", "PATCH bot"]);
+    assertEquals(discord.asked, [
+      "GET bot",
+      "POST bot",
+      "GET bot",
+      "PATCH bot",
+    ]);
     assertEquals(discord.messages.length, 1);
     assert(discord.texts()[0].startsWith("**Disk full**\nclosed"));
     const note = await incidents.note(ITEM);
