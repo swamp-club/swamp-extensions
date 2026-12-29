@@ -21,7 +21,7 @@ import {
   hostKeyPolicyIssue,
   knownHostsContent,
 } from "./host_keys.ts";
-import { withTrailingNewline } from "./identity.ts";
+import { startKeyAgent } from "./key_agent.ts";
 
 // ControlMaster sockets live in a per-user directory under TMPDIR, or /tmp
 // when TMPDIR is unset or too long (unix socket paths are capped near 104
@@ -140,8 +140,8 @@ export interface SshConn {
   identityFile?: string;
   /**
    * The private key itself, when it was given as content. Held in memory
-   * only: {@link withIdentityArgs} writes it to disk for each ssh or scp
-   * process that may read it. Never log or serialize a connection.
+   * only: {@link withIdentityArgs} gives it to a private ssh-agent for an
+   * ssh or scp process that needs it. Never log or serialize a connection.
    */
   identityContent?: string;
   socketPath: string;
@@ -375,11 +375,10 @@ export async function getConnection(opts: ConnectOpts): Promise<SshConn> {
 }
 
 /**
- * Runs `fn` with the ssh/scp options that select the connection's key. A
- * key given as content is written to a fresh 0600 file in the private socket
- * directory for the duration of `fn` and removed afterwards, whatever `fn`
- * does, so it is on disk only while a process that may read it runs; ssh is
- * told to offer that key alone. A key file path is passed as given.
+ * Runs `fn` with the ssh/scp options that select the connection's key, for a
+ * process that opens a connection of its own. A key given as content is held by a private ssh-agent for the duration of
+ * `fn`, whatever `fn` does, and never written to disk; ssh is told to offer
+ * that key alone. A key file path is passed as given.
  */
 export async function withIdentityArgs<T>(
   conn: SshConn,
@@ -388,17 +387,41 @@ export async function withIdentityArgs<T>(
   if (conn.identityContent === undefined) {
     return await fn(conn.identityFile ? ["-i", conn.identityFile] : []);
   }
-  const keyFile = `${await socketDir()}/key-${crypto.randomUUID()}`;
+  const agent = await startKeyAgent(await socketDir(), conn.identityContent);
   try {
-    await Deno.writeTextFile(
-      keyFile,
-      withTrailingNewline(conn.identityContent),
-      { mode: 0o600, createNew: true },
-    );
-    return await fn(["-o", "IdentitiesOnly=yes", "-i", keyFile]);
+    return await fn(agent.args);
   } finally {
-    await Deno.remove(keyFile).catch(() => {});
+    await agent.release();
   }
+}
+
+/**
+ * For a process served by a live master. The master has authenticated, so no
+ * key is loaded. Should it close before the process gets to it, ssh would
+ * connect by itself with whatever key it finds: the command here, which ssh
+ * runs in place of connecting, makes that an error instead.
+ */
+const MASTER_ONLY_ARGS = [
+  "-o",
+  "ForwardAgent=no",
+  "-o",
+  "ProxyCommand=echo 'the shared SSH connection to this host has closed; run again to reconnect' >&2",
+];
+
+/**
+ * {@link withIdentityArgs} for a process that uses the connection's control
+ * socket. While the master is up, a key given as content is not needed, and
+ * starting an agent for it would cost time and could fail.
+ */
+async function withSharedConnectionArgs<T>(
+  conn: SshConn,
+  fn: (args: string[]) => Promise<T>,
+): Promise<T> {
+  if (
+    conn.identityContent !== undefined &&
+    await checkMaster(conn.socketPath, `${conn.username}@${conn.host}`)
+  ) return await fn(MASTER_ONLY_ARGS);
+  return await withIdentityArgs(conn, fn);
 }
 
 /** A short, stable, fixed-length socket file name for a connection key. */
@@ -551,7 +574,7 @@ export function exec(
   command: string,
   opts?: { stdinData?: string },
 ): Promise<ExecResult> {
-  return withIdentityArgs(
+  return withSharedConnectionArgs(
     conn,
     (identity) => execWith(conn, identity, command, opts),
   );
@@ -648,7 +671,7 @@ export async function writeFile(
       "BatchMode=yes",
       ...DEAD_LINK_OPTS,
     ];
-    const output = await withIdentityArgs(conn, (identity) => {
+    const output = await withSharedConnectionArgs(conn, (identity) => {
       // swamp-quality-ignore deno-command
       const cmd = new Deno.Command("scp", {
         args: [
@@ -990,7 +1013,7 @@ export async function scpFile(
     "BatchMode=yes",
     ...DEAD_LINK_OPTS,
   ];
-  const output = await withIdentityArgs(conn, (identity) => {
+  const output = await withSharedConnectionArgs(conn, (identity) => {
     // swamp-quality-ignore deno-command
     const cmd = new Deno.Command("scp", {
       args: [

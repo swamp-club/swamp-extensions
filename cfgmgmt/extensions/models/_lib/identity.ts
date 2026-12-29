@@ -27,9 +27,10 @@ import { z } from "zod";
 
 const DESCRIPTION =
   "SSH private key content, typically set from a vault expression. It is " +
-  "written to a 0600 file in swamp's private socket directory only while an " +
-  "ssh or scp process that needs it runs, and removed afterwards; only this " +
-  "key is offered (IdentitiesOnly). Mutually exclusive with nodeIdentityFile.";
+  "never written to disk: a private ssh-agent holds it while an ssh or scp " +
+  "process that needs it runs, so ssh-agent and ssh-add must be installed " +
+  "where swamp runs. Only this key is offered (IdentitiesOnly). Mutually " +
+  "exclusive with nodeIdentityFile.";
 
 /** `nodeIdentityContent` for a model's globalArguments. */
 export const nodeIdentityContent = z.string().min(1).optional()

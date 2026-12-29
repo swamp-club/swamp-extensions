@@ -13,8 +13,9 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-// Test harness: stand-in `ssh` and `scp` binaries on PATH, so models run
-// end to end against scripted remote output with no network.
+// Test harness: stand-in `ssh`, `scp`, `ssh-agent` and `ssh-add` binaries on
+// PATH, so models run end to end against scripted remote output with no
+// network. The keys tests use are not real, which a real ssh-add would refuse.
 //
 // The fake `ssh` treats ControlMaster calls (`-M`, `-O`) as successes, logs
 // every remote command, and answers it from the first rule whose `match` is a
@@ -65,6 +66,10 @@ export interface Invocation {
   identityContent?: string;
   /** The `-i` file's permissions while the process ran, as `ls -l` shows them. */
   identityMode?: string;
+  /** The agent socket given as `IdentityAgent`, if any. */
+  agentSocket?: string;
+  /** The private key that agent held while the process ran. */
+  agentKey?: string;
 }
 
 /** Options for {@link withFakeSsh}. */
@@ -91,8 +96,36 @@ for a in "$@"; do
       ls -l "$a" | cut -c1-10 > "$call/imode"
     fi
   fi
+  case "$a" in IdentityAgent=*)
+    sock="\${a#IdentityAgent=}"
+    printf '%s' "$sock" > "$call/asock"
+    held="$dir/agents/$(basename "$(dirname "$sock")")"
+    [ -e "$sock" ] && cp "$held" "$call/akey" ;;
+  esac
   prev="$a"
 done
+`;
+
+// `-a <socket> <command...>`: like the real one, runs the command with the
+// agent's pid in its environment. A sleep stands in for the agent itself.
+const SSH_AGENT_SCRIPT = `#!/bin/sh
+sock="$2"
+shift 2
+: > "$sock"
+sleep 30 </dev/null >/dev/null 2>&1 &
+export SSH_AGENT_PID=$!
+exec "$@"
+`;
+
+// Keeps each agent's key under the harness directory, not beside the socket,
+// so a test can still tell whether the code under test wrote a key there.
+const SSH_ADD_SCRIPT = `#!/bin/sh
+dir="$(dirname "$0")"
+held="$dir/agents/$(basename "$(dirname "$SSH_AUTH_SOCK")")"
+case "$1" in
+  -t) cat > "$held" ;;
+  -L) echo "ssh-ed25519 fake$(cksum < "$held" | cut -d' ' -f1) (stdin)" ;;
+esac
 `;
 
 const SSH_SCRIPT = `#!/bin/sh
@@ -176,6 +209,8 @@ async function readInvocations(dir: string): Promise<Invocation[]> {
       identityPath: await readIfPresent(`${call}/ipath`),
       identityContent: await readIfPresent(`${call}/ikey`),
       identityMode: (await readIfPresent(`${call}/imode`))?.trim(),
+      agentSocket: await readIfPresent(`${call}/asock`),
+      agentKey: await readIfPresent(`${call}/akey`),
     });
   }
   return out;
@@ -202,6 +237,11 @@ export async function withFakeSsh(
     if (options.masterDown) await Deno.writeTextFile(`${dir}/master-down`, "");
     await Deno.writeTextFile(`${dir}/ssh`, SSH_SCRIPT, { mode: 0o755 });
     await Deno.writeTextFile(`${dir}/scp`, SCP_SCRIPT, { mode: 0o755 });
+    await Deno.writeTextFile(`${dir}/ssh-agent`, SSH_AGENT_SCRIPT, {
+      mode: 0o755,
+    });
+    await Deno.writeTextFile(`${dir}/ssh-add`, SSH_ADD_SCRIPT, { mode: 0o755 });
+    await Deno.mkdir(`${dir}/agents`);
     await Deno.mkdir(`${dir}/uploads`);
     await Deno.writeTextFile(`${dir}/commands.log`, "");
     await Deno.writeTextFile(`${dir}/uploads.log`, "");

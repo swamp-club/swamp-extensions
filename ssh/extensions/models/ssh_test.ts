@@ -21,6 +21,7 @@ import {
   type ExecRequest,
   resetCommandExecutor,
   setCommandExecutor,
+  setProcessHolder,
 } from "./_lib/runner.ts";
 import {
   resetForwardSeams,
@@ -403,6 +404,24 @@ function extractIdentityPath(req: ExecRequest): string | undefined {
   return iIdx !== -1 ? argv[iIdx + 1] : undefined;
 }
 
+/** Installs `executor` and a fake for the helper that guards the key files. */
+function setKeyFileExecutor(executor: CommandExecutor): void {
+  setCommandExecutor(executor);
+  setProcessHolder(() =>
+    Promise.resolve({
+      pid: 1,
+      firstLine: "ready",
+      release: () => Promise.resolve(true),
+      kill: () => {},
+    })
+  );
+}
+
+/** Without its helper file mode only warns, which would hide a broken one. */
+function assertNoWarnings(h: Harness): void {
+  assertEquals(h.logs.filter((l) => l.level === "warn"), []);
+}
+
 /** Assert a temp path no longer exists on disk. */
 async function assertFileRemoved(path: string, label: string): Promise<void> {
   let exists = true;
@@ -421,7 +440,7 @@ Deno.test({
     const h = makeHarness(FLEET_WITH_IDENTITY_CONTENT, "exec");
     let tempFileContent: string | undefined;
     const requests: ExecRequest[] = [];
-    setCommandExecutor((req) => {
+    setKeyFileExecutor((req) => {
       requests.push(req);
       const tmpPath = extractIdentityPath(req);
       if (tmpPath) {
@@ -442,6 +461,7 @@ Deno.test({
       assert(tmpPath!.includes("swamp-ssh-key-"), "temp path has prefix");
       assertEquals(tempFileContent, PEM_CONTENT, "temp file has PEM content");
       await assertFileRemoved(tmpPath!, "exec");
+      assertNoWarnings(h);
     } finally {
       resetCommandExecutor();
     }
@@ -455,7 +475,7 @@ Deno.test({
   fn: async () => {
     const h = makeHarness(FLEET_WITH_IDENTITY_CONTENT, "exec");
     let capturedTmpPath: string | undefined;
-    setCommandExecutor((req) => {
+    setKeyFileExecutor((req) => {
       capturedTmpPath = extractIdentityPath(req);
       return Promise.resolve({
         code: 1,
@@ -477,6 +497,7 @@ Deno.test({
       }
       assert(capturedTmpPath !== undefined, "should have captured -i path");
       await assertFileRemoved(capturedTmpPath!, "exec failure");
+      assertNoWarnings(h);
     } finally {
       resetCommandExecutor();
     }
@@ -491,7 +512,7 @@ Deno.test({
     const h = makeHarness(FLEET_WITH_IDENTITY_CONTENT, "script");
     let capturedTmpPath: string | undefined;
     let tempFileContent: string | undefined;
-    setCommandExecutor((req) => {
+    setKeyFileExecutor((req) => {
       const p = extractIdentityPath(req);
       if (p) {
         capturedTmpPath = p;
@@ -509,6 +530,7 @@ Deno.test({
       assert(capturedTmpPath !== undefined, "expected -i flag");
       assertEquals(tempFileContent, PEM_CONTENT, "temp file has PEM content");
       await assertFileRemoved(capturedTmpPath!, "script");
+      assertNoWarnings(h);
     } finally {
       resetCommandExecutor();
     }
@@ -523,7 +545,7 @@ Deno.test({
     const h = makeHarness(FLEET_WITH_IDENTITY_CONTENT, "copy");
     let capturedTmpPath: string | undefined;
     let tempFileContent: string | undefined;
-    setCommandExecutor((req) => {
+    setKeyFileExecutor((req) => {
       const argv = [req.command, ...req.args];
       const iIdx = argv.indexOf("-i");
       if (iIdx !== -1) {
@@ -544,6 +566,7 @@ Deno.test({
       assert(capturedTmpPath !== undefined, "expected -i flag");
       assertEquals(tempFileContent, PEM_CONTENT, "temp file has PEM content");
       await assertFileRemoved(capturedTmpPath!, "copy");
+      assertNoWarnings(h);
     } finally {
       resetCommandExecutor();
     }
@@ -558,7 +581,7 @@ Deno.test({
     const h = makeHarness(FLEET_WITH_IDENTITY_CONTENT, "open");
     let capturedTmpPath: string | undefined;
     let tempFileContent: string | undefined;
-    setCommandExecutor((req) => {
+    setKeyFileExecutor((req) => {
       const argv = [req.command, ...req.args];
       const iIdx = argv.indexOf("-i");
       if (iIdx !== -1) {
@@ -574,6 +597,7 @@ Deno.test({
       assert(capturedTmpPath !== undefined, "expected -i flag in open argv");
       assertEquals(tempFileContent, PEM_CONTENT, "temp file has PEM content");
       await assertFileRemoved(capturedTmpPath!, "open");
+      assertNoWarnings(h);
     } finally {
       resetCommandExecutor();
     }
@@ -613,7 +637,7 @@ Deno.test({
     };
     const h = makeHarness(mixedFleet, "exec");
     const requests: ExecRequest[] = [];
-    setCommandExecutor((req) => {
+    setKeyFileExecutor((req) => {
       requests.push(req);
       return Promise.resolve({ code: 0, signal: null, stdout: "", stderr: "" });
     });
@@ -639,6 +663,7 @@ Deno.test({
       const web2Path = extractIdentityPath(requests[1]);
       assert(web2Path !== undefined, "web-2 should have -i");
       assertEquals(web2Path, "/original/key", "web-2 keeps fleet identityFile");
+      assertNoWarnings(h);
     } finally {
       resetCommandExecutor();
     }
@@ -672,7 +697,7 @@ Deno.test({
     const h = makeHarness(fleetWithOverride, "exec");
     let tempFileContent: string | undefined;
     let capturedPath: string | undefined;
-    setCommandExecutor((req) => {
+    setKeyFileExecutor((req) => {
       capturedPath = extractIdentityPath(req);
       if (capturedPath) {
         tempFileContent = Deno.readTextFileSync(capturedPath);
@@ -693,6 +718,7 @@ Deno.test({
       );
       assertEquals(tempFileContent, PEM_CONTENT, "temp file has PEM content");
       await assertFileRemoved(capturedPath!, "override");
+      assertNoWarnings(h);
     } finally {
       resetCommandExecutor();
     }
@@ -718,7 +744,7 @@ Deno.test({
     };
     const h = makeHarness(fleetNoNewline, "exec");
     let tempFileContent: string | undefined;
-    setCommandExecutor((req) => {
+    setKeyFileExecutor((req) => {
       const p = extractIdentityPath(req);
       if (p) tempFileContent = Deno.readTextFileSync(p);
       return Promise.resolve({ code: 0, signal: null, stdout: "", stderr: "" });
@@ -734,6 +760,7 @@ Deno.test({
         pemNoNewline + "\n",
         "trailing newline appended for OpenSSH compatibility",
       );
+      assertNoWarnings(h);
     } finally {
       resetCommandExecutor();
     }

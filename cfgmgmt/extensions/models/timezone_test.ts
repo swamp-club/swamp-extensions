@@ -159,7 +159,7 @@ Deno.test("timezone: a name outside the zoneinfo tree is rejected", () => {
 const KEY_TEXT = "-----BEGIN OPENSSH PRIVATE KEY-----\n" +
   "dGVzdC1vbmx5LXRpbWV6b25lLWtleQ==\n-----END OPENSSH PRIVATE KEY-----\n";
 
-Deno.test("timezone apply: a key given as content reaches every ssh call and is removed", async () => {
+Deno.test("timezone apply: a key given as content reaches every ssh call from an agent", async () => {
   await withFakeSsh([CURRENT], async (fake) => {
     const ctx = fakeContext(
       args({ nodeHost: "web-tz-key", nodeIdentityContent: KEY_TEXT }),
@@ -171,8 +171,8 @@ Deno.test("timezone apply: a key given as content reaches every ssh call and is 
     );
     assert(calls.length > 0);
     for (const call of calls) {
-      assertEquals(call.identityContent, KEY_TEXT, call.args.join(" "));
-      assertEquals(call.identityMode, "-rw-------");
+      assertEquals(call.agentKey, KEY_TEXT, call.args.join(" "));
+      assert(!call.identityContent?.includes("PRIVATE KEY"));
       assert(!call.args.some((a) => a.includes("PRIVATE KEY")));
       let leftBehind = true;
       try {

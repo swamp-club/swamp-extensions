@@ -322,14 +322,39 @@ globalArguments:
   nodeIdentityContent: ${{ vault.get('ops-vault', 'SSH_PRIVATE_KEY') }}
 ```
 
-The key is held in memory and written to a `0600` file in swamp's private socket
+The key is never written to disk. When swamp opens a connection to a host, it
+starts a private `ssh-agent`, loads the key over stdin, and ends the agent once
+the connection is up. If swamp is killed, the agent ends too. Commands and
+copies then share that connection and need no key; if it has closed by the time
+one starts, that one gets an agent of its own. Only the agent's socket and the
+public key are files, in an `agent-<id>` directory inside swamp's private socket
 directory (`cfgmgmt-ssh-<uid>` under `TMPDIR`, or `/tmp`; see
-[Local processes](#local-processes)) only while an `ssh` or `scp` process that
-may read it runs, then removed. If swamp itself is killed while such a process
-runs, the file can be left in that directory, which only your user can open;
-deleting `key-*` files there is safe when no run is in progress. Only that key
-is offered to the host (`IdentitiesOnly=yes`), not keys from an agent or the
-runner's ssh_config; `nodeIdentityFile` keeps its existing behaviour.
+[Local processes](#local-processes)); they can stay behind if everything is
+killed at once, and are safe to delete when no run is in progress.
+
+- The machine running swamp needs `ssh-agent` and `ssh-add` from OpenSSH 8.x or
+  newer (`ssh-add -` reads the key from stdin), and `sh`. Without them the call
+  fails before connecting; use `nodeIdentityFile` there. A key with a passphrase
+  fails too: load it into your own agent and leave `nodeIdentityContent` unset.
+- Only that key is offered to the host (`IdentitiesOnly=yes`), not keys from
+  your own agent or the runner's `ssh_config`.
+- Agent forwarding is off (`ForwardAgent=no`), even if the runner's `ssh_config`
+  turns it on, so the target cannot use the key. To forward your own agent, for
+  example to clone a private repository on the target, use `nodeIdentityFile`.
+- In the rare case that the shared connection closes just as a command starts,
+  the command fails with `the shared SSH connection to this host has closed`
+  rather than connecting with some other key. Run it again.
+
+`nodeIdentityFile` keeps its existing behaviour.
+
+Versions before 2026.12.28.3 wrote the key to a `key-<id>` file in the socket
+directory while a process ran, and left it there if swamp was killed. This
+version does not remove those files. When no run is in progress, delete any that
+you find, and consider replacing the key:
+
+```bash
+ls -l "${TMPDIR:-/tmp}"/cfgmgmt-ssh-*/key-* /tmp/cfgmgmt-ssh-*/key-*
+```
 
 ## Multi-host factory pattern
 

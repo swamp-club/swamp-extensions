@@ -1113,96 +1113,48 @@ for (const mode of ["auto", "agent"] as const) {
   });
 }
 
-Deno.test({
-  name:
-    "identityContent auto: a failed reload after identifying a duplicate falls back to the temp file",
-  fn: async () => {
-    const h = twoEncodingsFleet();
-    const requests: ExecRequest[] = [];
-    // Loads: PEM_1, PEM_2, PEM_1_RSA, PEM_1_RSA alone, then the PEM_1 reload.
-    setExecutor(agentExecutor(requests, false, 5));
-    try {
-      await model.methods.exec.execute(
-        model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
-        h.ctx,
-      );
-      const ssh = requests.filter((r) => r.command === "ssh");
-      assertEquals(ssh.length, 3);
-      for (const r of ssh) {
-        assert(r.args[r.args.indexOf("-i") + 1].includes("swamp-ssh-key-"));
-        assertEquals(opt(r, "IdentityAgent"), undefined);
+for (const mode of ["auto", "agent"] as const) {
+  Deno.test({
+    name:
+      `identityContent ${mode} mode: a failed reload after identifying a duplicate fails closed`,
+    fn: async () => {
+      const h = twoEncodingsFleet({ identityContentMode: mode });
+      const requests: ExecRequest[] = [];
+      setExecutor(agentExecutor(requests, false, 5));
+      try {
+        await assertRejects(
+          () =>
+            model.methods.exec.execute(
+              model.methods.exec.arguments.parse({
+                hosts: "all",
+                command: "true",
+              }),
+              h.ctx,
+            ),
+          Error,
+          "agent refused operation",
+        );
+        assert(!requests.some((r) => r.command === "ssh"), "never connected");
+        assertEquals(agents.map((a) => a.released), [true]);
+      } finally {
+        resetCommandExecutor();
       }
-      assert(h.warns.some((w) => w.includes("temporary key file")));
-      assertEquals(agents.map((a) => a.released), [true]);
-    } finally {
-      resetCommandExecutor();
-    }
-  },
-});
+    },
+  });
+}
 
-Deno.test({
-  name:
-    "identityContent agent mode: a failed reload after identifying a duplicate fails closed",
-  fn: async () => {
-    const h = twoEncodingsFleet({ identityContentMode: "agent" });
-    const requests: ExecRequest[] = [];
-    setExecutor(agentExecutor(requests, false, 5));
-    try {
-      await assertRejects(
-        () =>
-          model.methods.exec.execute(
-            model.methods.exec.arguments.parse({
-              hosts: "all",
-              command: "true",
-            }),
-            h.ctx,
-          ),
-        Error,
-        "agent refused operation",
-      );
-      assert(!requests.some((r) => r.command === "ssh"), "never connected");
-      assertEquals(agents.map((a) => a.released), [true]);
-    } finally {
-      resetCommandExecutor();
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "identityContent auto: falls back to the temp file when the agent fails",
-  fn: async () => {
-    const h = harness(fleet({ identityContent: PEM_1 }));
-    const requests: ExecRequest[] = [];
-    setExecutor(agentExecutor(requests, true));
-    try {
-      await model.methods.exec.execute(
-        model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
-        h.ctx,
-      );
-      const ssh = requests.find((r) => r.command === "ssh")!;
-      const i = ssh.args.indexOf("-i");
-      assert(ssh.args[i + 1].includes("swamp-ssh-key-"));
-      assertEquals(opt(ssh, "IdentityAgent"), undefined);
-      assert(h.warns.some((w) => w.includes("temporary key file")));
-      // The partially started agent was still killed.
-      assertEquals(agents.map((a) => a.released), [true]);
-    } finally {
-      resetCommandExecutor();
-    }
-  },
-});
-
-Deno.test({
-  name: "identityContent agent mode: fails instead of writing the key to disk",
-  fn: async () => {
+for (const mode of ["auto", "agent"] as const) {
+  Deno.test(`identityContent ${mode} mode: fails instead of writing the key to disk`, async () => {
     const h = harness(
-      fleet({ identityContent: PEM_1 }, { identityContentMode: "agent" }),
+      fleet(
+        { identityContent: PEM_1 },
+        mode === "auto" ? {} : { identityContentMode: mode },
+      ),
     );
     const requests: ExecRequest[] = [];
     setExecutor(agentExecutor(requests, true));
     try {
-      await assertRejects(
+      const err = await assertRejects(
         () =>
           model.methods.exec.execute(
             model.methods.exec.arguments.parse({
@@ -1212,14 +1164,21 @@ Deno.test({
             h.ctx,
           ),
         Error,
-        "identityContentMode 'agent'",
+        `identityContentMode '${mode}': could not load the key into an ssh-agent: `,
       );
+      // Only auto has a next step to offer; agent asked for exactly this.
+      for (const hint of ["identityContentMode: file", "passphrase"]) {
+        assertEquals(err.message.includes(hint), mode === "auto", hint);
+      }
       assert(!requests.some((r) => r.command === "ssh"), "never connected");
+      // One holder: the agent's. A key file would have started a second.
+      assertEquals(agents.map((a) => a.released), [true]);
+      assertEquals(h.warns, []);
     } finally {
       resetCommandExecutor();
     }
-  },
-});
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Fixes from verification review
@@ -2207,9 +2166,12 @@ function signal(pid: number, sig: Deno.Signal): void {
   }
 }
 
-/** Stands in for swamp: prepares an agent, reports what it started, waits. */
+/**
+ * Stands in for swamp: prepares the key (in an agent or a file), reports what
+ * it started, waits.
+ */
 const STAND_IN = `
-const [lib, keyFile, ending] = Deno.args;
+const [lib, keyFile, ending, mode] = Deno.args;
 const { prepareIdentities } = await import(lib + "identities.ts");
 const { denoHolder, setProcessHolder } = await import(lib + "runner.ts");
 let held;
@@ -2223,101 +2185,220 @@ const { hosts } = await prepareIdentities([{
     identityContent: await Deno.readTextFile(keyFile),
   },
 }], {
-  mode: "agent", sshAgentBinary: "ssh-agent", sshAddBinary: "ssh-add",
+  mode, sshAgentBinary: "ssh-agent", sshAddBinary: "ssh-add",
   keyLifetimeSec: 60, logger: { warn() {} },
   signal: new AbortController().signal,
 });
 console.log(JSON.stringify({
-  socket: hosts[0].transport.identityAgent,
-  agent: Number(held.firstLine),
+  // The file ssh is given: the public half with an agent, else the key.
+  identity: hosts[0].transport.identityFile,
+  key: await Deno.readTextFile(hosts[0].transport.identityFile),
+  agent: mode === "agent" ? Number(held.firstLine) : undefined,
   helper: held.pid,
 }));
 if (ending === "exit") Deno.exit(1);
 setTimeout(() => {}, 20_000);
 `;
 
-for (
-  const ending of [
-    "SIGKILL",
-    "exit",
-    // How systemd stops a service: every process in it gets the signal.
-    "SIGTERM to all",
-  ]
-) {
-  Deno.test({
-    name: `identityContent agent: ends with swamp, however it ends: ${ending}`,
-    ignore: !haveOpenSsh,
-    fn: async () => {
-      const work = await Deno.makeTempDir();
-      let child: Deno.ChildProcess | undefined;
-      let started:
-        | { socket: string; agent: number; helper: number }
-        | undefined;
-      try {
-        const gen = await new Deno.Command("ssh-keygen", {
-          args: ["-q", "-t", "ed25519", "-N", "", "-f", `${work}/k`],
-        }).output();
-        assert(gen.success);
-        await Deno.writeTextFile(`${work}/stand_in.ts`, STAND_IN);
-        child = new Deno.Command(Deno.execPath(), {
-          args: [
-            "run",
-            "--no-check",
-            "--no-lock",
-            `--config=${new URL("../../deno.json", import.meta.url).pathname}`,
-            "--allow-read",
-            "--allow-write",
-            "--allow-env",
-            "--allow-run",
-            `${work}/stand_in.ts`,
-            new URL("./_lib/", import.meta.url).href,
-            `${work}/k`,
-            ending,
-          ],
-          stdout: "piped",
-          stderr: "inherit",
-        }).spawn();
-        const reader = child.stdout.getReader();
-        let line = "";
-        while (!line.includes("\n")) {
-          const { done, value } = await reader.read();
-          assert(!done, "the stand-in reported what it started");
-          line += new TextDecoder().decode(value);
-        }
-        await reader.cancel();
-        started = JSON.parse(line);
-        const { socket, agent, helper } = started!;
-        if (ending !== "exit") assert(await running(agent));
+const ENDINGS = [
+  "SIGKILL",
+  "exit",
+  // How systemd stops a service: every process in it gets the signal.
+  "SIGTERM to all",
+];
 
-        if (ending === "SIGKILL") child.kill("SIGKILL");
-        if (ending === "SIGTERM to all") {
-          for (const pid of [helper, agent, child.pid]) signal(pid, "SIGTERM");
-        }
-        await child.status;
+for (const mode of ["agent", "file"]) {
+  for (const ending of ENDINGS) {
+    Deno.test({
+      name:
+        `identityContent ${mode}: ends with swamp, however it ends: ${ending}`,
+      ignore: !haveOpenSsh,
+      fn: async () => {
+        const work = await Deno.makeTempDir();
+        let child: Deno.ChildProcess | undefined;
+        let started:
+          | { identity: string; key: string; agent?: number; helper: number }
+          | undefined;
+        try {
+          const gen = await new Deno.Command("ssh-keygen", {
+            args: ["-q", "-t", "ed25519", "-N", "", "-f", `${work}/k`],
+          }).output();
+          assert(gen.success);
+          await Deno.writeTextFile(`${work}/stand_in.ts`, STAND_IN);
+          child = new Deno.Command(Deno.execPath(), {
+            args: [
+              "run",
+              "--no-check",
+              "--no-lock",
+              `--config=${
+                new URL("../../deno.json", import.meta.url).pathname
+              }`,
+              "--allow-read",
+              "--allow-write",
+              "--allow-env",
+              "--allow-run",
+              `${work}/stand_in.ts`,
+              new URL("./_lib/", import.meta.url).href,
+              `${work}/k`,
+              ending,
+              mode,
+            ],
+            stdout: "piped",
+            stderr: "inherit",
+          }).spawn();
+          const reader = child.stdout.getReader();
+          let line = "";
+          while (!line.includes("\n")) {
+            const { done, value } = await reader.read();
+            assert(!done, "the stand-in reported what it started");
+            line += new TextDecoder().decode(value);
+          }
+          await reader.cancel();
+          started = JSON.parse(line);
+          const { identity, key, agent, helper } = started!;
+          assertEquals(
+            key === await Deno.readTextFile(`${work}/k`),
+            mode === "file",
+            "the private key is on disk in file mode only",
+          );
+          if (agent !== undefined && ending !== "exit") {
+            assert(await running(agent));
+          }
 
-        assert(
-          await within(5_000, async () => !await running(agent)),
-          "agent ended",
-        );
-        const dir = socket.slice(0, socket.lastIndexOf("/"));
-        assert(
-          await within(5_000, async () => !await exists(dir)),
-          "agent directory removed",
-        );
-      } finally {
-        // Only matters when the test failed: end what the child started.
-        if (started && await running(started.agent)) {
-          signal(started.agent, "SIGTERM");
-        }
-        if (child) {
-          signal(child.pid, "SIGKILL");
+          if (ending === "SIGKILL") child.kill("SIGKILL");
+          if (ending === "SIGTERM to all") {
+            for (const pid of [helper, agent, child.pid]) {
+              if (pid !== undefined) signal(pid, "SIGTERM");
+            }
+          }
           await child.status;
+
+          if (agent !== undefined) {
+            assert(
+              await within(5_000, async () => !await running(agent)),
+              "agent ended",
+            );
+          }
+          const dir = identity.slice(0, identity.lastIndexOf("/"));
+          assert(
+            await within(5_000, async () => !await exists(dir)),
+            "directory removed",
+          );
+        } finally {
+          // Only matters when the test failed: end what the child started.
+          if (started?.agent && await running(started.agent)) {
+            signal(started.agent, "SIGTERM");
+          }
+          if (child) {
+            signal(child.pid, "SIGKILL");
+            await child.status;
+          }
+          await Deno.remove(work, { recursive: true });
         }
-        await Deno.remove(work, { recursive: true });
-      }
-    },
-  });
+      },
+    });
+  }
 }
+
+/** Runs `exec` in file mode and returns the key file ssh was given. */
+async function execWithKeyFile(
+  h: ReturnType<typeof harness>,
+  ssh: (req: ExecRequest) => Promise<ExecOutcome> = () => ok(),
+): Promise<{ identity: string; content: string; error?: Error }> {
+  let identity = "";
+  let content = "";
+  setCommandExecutor((req) => {
+    identity = req.args[req.args.indexOf("-i") + 1];
+    content = Deno.readTextFileSync(identity);
+    return ssh(req);
+  });
+  let error: Error | undefined;
+  try {
+    await model.methods.exec.execute(
+      model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
+      h.ctx,
+    );
+  } catch (err) {
+    error = err as Error;
+  }
+  return { identity, content, error };
+}
+
+const FILE_MODE = fleet({ identityContent: PEM_1 }, {
+  identityContentMode: "file",
+});
+
+Deno.test("identityContent file: the helper is up before the key is written, and removed keys leave nothing", async () => {
+  const h = harness(FILE_MODE);
+  let dir = "";
+  let atStart: string[] | undefined;
+  let released = false;
+  setProcessHolder((req) => {
+    dir = req.args.at(-1)!;
+    // Nothing to lose yet if swamp is killed before the helper is ready.
+    atStart = [...Deno.readDirSync(dir)].map((e) => e.name);
+    return Promise.resolve({
+      pid: 1,
+      firstLine: "ready",
+      release: () => {
+        released = true;
+        return Promise.resolve(true);
+      },
+      kill: () => {},
+    });
+  });
+  try {
+    const { identity, content, error } = await execWithKeyFile(h);
+    assertEquals(error, undefined);
+    assertEquals(atStart, []);
+    assertEquals(content, PEM_1);
+    assert(identity.startsWith(`${dir}/`), identity);
+    assertStringIncludes(dir, "swamp-ssh-key-");
+    assert(released);
+    assert(!await exists(dir), "directory removed");
+    assertEquals(h.warns, []);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("identityContent file: without a helper the call warns, works and still removes the key", async () => {
+  const h = harness(FILE_MODE);
+  setProcessHolder(() => Promise.reject(new Error("no sh here")));
+  try {
+    const { identity, content, error } = await execWithKeyFile(h);
+    assertEquals(error, undefined);
+    assertEquals(content, PEM_1);
+    assertEquals(h.warns.length, 1);
+    assertStringIncludes(h.warns[0], "if swamp is killed");
+    assert(!await exists(identity), "key removed");
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("identityContent file: a helper that will not end is killed, and the key is gone", async () => {
+  const h = harness(FILE_MODE);
+  let killed = false;
+  setProcessHolder(() =>
+    Promise.resolve({
+      pid: 1,
+      firstLine: "ready",
+      release: () => Promise.resolve(false),
+      kill: () => {
+        killed = true;
+      },
+    })
+  );
+  try {
+    const { identity, error } = await execWithKeyFile(h);
+    assertEquals(error, undefined);
+    assert(killed);
+    assert(!await exists(identity), "key removed");
+  } finally {
+    resetCommandExecutor();
+  }
+});
 
 Deno.test("identityContent agent: a helper that will not end has its agent ended for it", async () => {
   const h = harness(fleet({ identityContent: PEM_1 }));
@@ -2515,6 +2596,42 @@ for (const mode of ["auto", "agent", "file"] as const) {
     }
   });
 }
+
+Deno.test("cancel: while ssh runs, file mode removes the key", async () => {
+  const h = cancellable(FILE_MODE);
+  setExecutor(() => ok()); // for its fake holder
+  try {
+    const { identity, content, error } = await execWithKeyFile(h, (req) => {
+      queueMicrotask(h.cancel);
+      return untilKilled(req);
+    });
+    assertStringIncludes(error?.message ?? "", "exec was cancelled");
+    assertEquals(content, PEM_1);
+    assert(!await exists(identity), "key removed");
+    assertEquals(agents.map((a) => a.released), [true]);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("cancel: while the file mode helper starts, no key is written", async () => {
+  const h = cancellable(FILE_MODE);
+  let dir = "";
+  setProcessHolder((req) => {
+    dir = req.args.at(-1)!;
+    h.cancel();
+    return Promise.reject(new Error("sh did not start (cancelled)"));
+  });
+  try {
+    const { identity, error } = await execWithKeyFile(h);
+    assertEquals(error?.message, "the run was cancelled");
+    assertEquals(identity, "", "never connected");
+    assertEquals(h.warns, []);
+    assert(!await exists(dir), "directory removed");
+  } finally {
+    resetCommandExecutor();
+  }
+});
 
 Deno.test("cancel: an atomic copy still removes its staging file, with the agent up", async () => {
   const src = await Deno.makeTempFile();

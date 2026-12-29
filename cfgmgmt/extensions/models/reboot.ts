@@ -154,8 +154,8 @@ async function waitForReboot(
         "-p",
         String(g.nodePort),
       ];
-      // The connection's key, so a key given as content is written for this
-      // probe only and removed after it.
+      // The connection's key; one given as content gets an agent for this
+      // probe only.
       const output = await withIdentityArgs(conn, (identity) => {
         // swamp-quality-ignore deno-command
         const cmd = new Deno.Command("ssh", {
@@ -187,7 +187,7 @@ async function waitForReboot(
  */
 export const model = {
   type: "@swamp/cfgmgmt/reboot",
-  version: "2026.12.28.2",
+  version: "2026.12.28.3",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -264,6 +264,12 @@ export const model = {
     {
       toVersion: "2026.12.28.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.3",
+      description:
+        "No attribute changes. A key given as nodeIdentityContent is held by an ssh-agent and never written to disk; without ssh-agent and ssh-add (OpenSSH 8 or newer) the call fails. Agent forwarding is off for these connections, even if ssh_config turns it on",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

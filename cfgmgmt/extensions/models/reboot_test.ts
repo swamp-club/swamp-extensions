@@ -256,7 +256,7 @@ PATH="${inner}" exec ssh "$@"
   );
 });
 
-Deno.test("reboot apply: the probe for the host coming back uses a key given as content, and removes it", async () => {
+Deno.test("reboot apply: the probe for the host coming back uses a key given as content, from an agent", async () => {
   const KEY_TEXT = "-----BEGIN OPENSSH PRIVATE KEY-----\n" +
     "dGVzdC1vbmx5LXJlYm9vdC1rZXk=\n-----END OPENSSH PRIVATE KEY-----\n";
   await fast(() =>
@@ -277,8 +277,8 @@ Deno.test("reboot apply: the probe for the host coming back uses a key given as 
       );
       assert(probes.length > 0, "no post-reboot probe ran");
       for (const probe of probes) {
-        assertEquals(probe.identityContent, KEY_TEXT);
-        assertEquals(probe.identityMode, "-rw-------");
+        assertEquals(probe.agentKey, KEY_TEXT);
+        assert(!probe.identityContent?.includes("PRIVATE KEY"));
         assert(probe.args.includes("IdentitiesOnly=yes"));
         let leftBehind = true;
         try {

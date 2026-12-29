@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/ssh"
-version: "2026.12.28.1"
+version: "2026.12.28.2"
 license: "AGPL-3.0-or-later"
 description: |
   Run commands, copy files, and open port forwards across a declared set of
@@ -44,7 +44,8 @@ description: |
     via `identityContent`) and password-based via `sshpass -e` with the
     password supplied through `${{ vault.get('<vault>', '<key>') }}`.
     `identityContent` is loaded into a short-lived per-call ssh-agent over
-    stdin by default, so the key never touches disk (`identityContentMode`).
+    stdin, so the key never touches disk; if that fails, so does the call.
+    `identityContentMode: file` uses a temporary key file instead.
   - Explicit host-key policy: `hostKeyPolicy: pinned` with `hostKeys` (e.g.
     from `collect-host-public-key`), `tofu` (first-seen key pinned as a
     `hostKeyPin` resource, a changed key fails closed, `repin` replaces it),
@@ -137,8 +138,8 @@ description: |
   ## Requirements
 
   - OpenSSH client (`ssh`, `scp`) on the runner; `ssh-agent` and `ssh-add`
-    (OpenSSH 8.x+) and `sh` for agent-loaded `identityContent`, which
-    otherwise falls back to a temp file.
+    (OpenSSH 8.x+) and `sh` for `identityContent`, unless
+    `identityContentMode: file` is set.
   - `rsync` if any `copy` call sets `useRsync: true`.
   - `tailscale` if any host uses the `tailscale` transport.
   - `sshpass` if any host uses `auth.kind: password`.

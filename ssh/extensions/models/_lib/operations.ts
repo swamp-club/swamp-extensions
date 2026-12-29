@@ -467,7 +467,7 @@ async function readPin(
 
 /**
  * Prepare every selected host for connecting: materialize identityContent
- * (agent or temp file) and write a per-call known_hosts file for each
+ * (agent or key file) and write a per-call known_hosts file for each
  * pinned/tofu host. `repin` forces tofu hosts to first-contact mode. The
  * returned `cleanup` must run in a finally.
  */

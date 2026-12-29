@@ -17,6 +17,7 @@
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertRejects,
   assertStringIncludes,
 } from "@std/assert";
@@ -32,12 +33,15 @@ import {
   shellEscape,
   socketBase,
   socketParentIsSafe,
+  type SshConn,
   SUDO_OK,
+  withIdentityArgs,
   writeFile,
   writeFileAs,
 } from "./ssh.ts";
 import { type Invocation, withFakeSsh } from "./fake_ssh.ts";
 import { HOST_KEY_POLICY_ENV } from "./host_keys.ts";
+import { startKeyAgent } from "./key_agent.ts";
 
 Deno.test("shellEscape survives a real shell round trip", async () => {
   for (
@@ -871,27 +875,34 @@ function dirOf(path: string): string {
   return path.slice(0, path.lastIndexOf("/"));
 }
 
-/** Asserts every invocation got its own 0600 copy of the key, now removed. */
-async function assertKeyFilesUsedAndRemoved(
+/**
+ * Asserts every invocation had an agent of its own with exactly the given
+ * key, which is gone now, and was given only the public half as a file.
+ */
+async function assertAgentsUsedAndGone(
   calls: Invocation[],
   socketDir: string,
 ): Promise<void> {
-  const paths = new Set<string>();
+  const sockets = new Set<string>();
   for (const call of calls) {
     const label = `${call.tool} ${call.args.join(" ")}`;
-    assert(call.identityPath, `${label}: no -i`);
-    assertEquals(dirOf(call.identityPath), socketDir, label);
-    assertEquals(call.identityContent, `${KEY_TEXT}\n`, label);
+    assert(call.agentSocket, `${label}: no IdentityAgent`);
+    const agentDir = dirOf(call.agentSocket);
+    assertEquals(dirOf(agentDir), socketDir, label);
+    assertEquals(call.agentKey, `${KEY_TEXT}\n`, label);
+    assertEquals(call.identityPath, `${agentDir}/key.pub`, label);
+    assertMatch(call.identityContent!, /^ssh-ed25519 fake\d+ \(stdin\)\n$/);
     assertEquals(call.identityMode, "-rw-------", label);
     assert(call.args.includes("IdentitiesOnly=yes"), label);
+    assert(call.args.includes("ForwardAgent=no"), label);
     assert(!call.args.some((a) => a.includes("PRIVATE KEY")), label);
-    assert(!await exists(call.identityPath), `${label}: key file left behind`);
-    paths.add(call.identityPath);
+    assert(!await exists(agentDir), `${label}: agent directory left behind`);
+    sockets.add(call.agentSocket);
   }
-  assertEquals(paths.size, calls.length, "a key file was shared between calls");
+  assertEquals(sockets.size, calls.length, "an agent was shared between calls");
 }
 
-Deno.test("a key given as content is written for each ssh and scp process and removed afterwards", async () => {
+Deno.test("a key given as content is held by an agent of its own for each ssh and scp process", async () => {
   const local = await Deno.makeTempFile();
   try {
     await withFakeSsh([], async (fake) => {
@@ -911,14 +922,14 @@ Deno.test("a key given as content is written for each ssh and scp process and re
       // The master, two commands and two copies.
       assertEquals(calls.length, 5);
       assertEquals(calls.filter((c) => c.args.includes("-M")).length, 1);
-      await assertKeyFilesUsedAndRemoved(calls, dirOf(conn.socketPath));
+      await assertAgentsUsedAndGone(calls, dirOf(conn.socketPath));
     }, { masterDown: true });
   } finally {
     await Deno.remove(local);
   }
 });
 
-Deno.test("a key file is removed when the ssh process fails", async () => {
+Deno.test("the agent is ended when the ssh process fails", async () => {
   await withFakeSsh([{ match: "boom", exitCode: 255 }], async (fake) => {
     const conn = await getConnection({
       host: "web-keyfail",
@@ -930,9 +941,367 @@ Deno.test("a key file is removed when the ssh process fails", async () => {
       c.args.includes("boom")
     );
     assertEquals(calls.length, 1);
-    await assertKeyFilesUsedAndRemoved(calls, dirOf(conn.socketPath));
+    await assertAgentsUsedAndGone(calls, dirOf(conn.socketPath));
+  }, { masterDown: true });
+});
+
+Deno.test("commands and copies over a live master load no key", async () => {
+  const local = await Deno.makeTempFile();
+  try {
+    await withFakeSsh([], async (fake) => {
+      const conn = await getConnection({
+        host: "web-keymaster",
+        username: "deploy",
+        privateKeyContent: KEY_TEXT,
+      });
+      await exec(conn, "true");
+      await exec(conn, "cat", { stdinData: "x" });
+      await writeFile(conn, "/tmp/a", "data");
+      await scpFile(conn, local, "/tmp/b");
+      const calls = (await fake.invocations()).filter((c) =>
+        !c.args.includes("-O")
+      );
+      assertEquals(calls.length, 4);
+      for (const call of calls) {
+        assertEquals(call.agentSocket, undefined);
+        assertEquals(call.identityPath, undefined);
+        // Nothing to fall back to if the master goes away.
+        assert(call.args.some((a) => a.startsWith("ProxyCommand=echo ")));
+      }
+    });
+  } finally {
+    await Deno.remove(local);
+  }
+});
+
+Deno.test("a key file path is still passed to every process over a live master", async () => {
+  await withFakeSsh([], async (fake) => {
+    const conn = await getConnection({
+      host: "web-keypath",
+      username: "deploy",
+      privateKeyPath: "/keys/a",
+    });
+    await exec(conn, "true");
+    const call = (await fake.invocations()).find((c) =>
+      !c.args.includes("-O")
+    )!;
+    assertEquals(call.identityPath, "/keys/a");
+    assert(!call.args.some((a) => a.startsWith("ProxyCommand=")));
   });
 });
+
+/** Runs `fn` with only the named real tools on PATH, plus the given scripts. */
+async function withTools(
+  tools: string[],
+  scripts: Record<string, string>,
+  fn: () => Promise<void>,
+): Promise<void> {
+  const bin = await Deno.makeTempDir();
+  const originalPath = Deno.env.get("PATH");
+  try {
+    for (const tool of tools) {
+      const found = await new Deno.Command("sh", {
+        args: ["-c", 'command -v "$1"', "sh", tool],
+      }).output();
+      const path = new TextDecoder().decode(found.stdout).trim();
+      await Deno.symlink(path, `${bin}/${tool}`);
+    }
+    for (const [name, text] of Object.entries(scripts)) {
+      await Deno.writeTextFile(`${bin}/${name}`, text, { mode: 0o755 });
+    }
+    Deno.env.set("PATH", bin);
+    await fn();
+  } finally {
+    if (originalPath === undefined) Deno.env.delete("PATH");
+    else Deno.env.set("PATH", originalPath);
+    await Deno.remove(bin, { recursive: true });
+  }
+}
+
+/** A connection that needs `key`; nothing in these tests really connects. */
+function connWithKey(key: string): SshConn {
+  return {
+    host: "web-key",
+    port: 22,
+    username: "deploy",
+    identityContent: key,
+    socketPath: "/nonexistent",
+    strictHostKeyChecking: "accept-new",
+  };
+}
+
+/** An ssh-agent that only runs its command, with `pid` as the agent's. */
+const fakeAgent = (pid: string) =>
+  `#!/bin/sh\nshift 2\nexport SSH_AGENT_PID="${pid}"\nexec "$@"\n`;
+
+for (
+  const [name, tools, scripts, reason] of [
+    ["ssh-agent is missing", ["sh"], {}, "ssh-agent"],
+    // $$ is the helper itself: a pid that is safe to signal.
+    [
+      "ssh-add is missing",
+      ["sh", "cat", "rm"],
+      { "ssh-agent": fakeAgent("$$") },
+      "ssh-add",
+    ],
+    [
+      "ssh-agent fails to start",
+      ["sh"],
+      { "ssh-agent": "#!/bin/sh\necho 'no room for a socket' >&2\nexit 1\n" },
+      "ssh-agent did not start (exit 1): no room for a socket",
+    ],
+    [
+      "ssh-agent reports no usable pid",
+      ["sh", "cat", "rm"],
+      { "ssh-agent": fakeAgent("none") },
+      "did not report SSH_AGENT_PID",
+    ],
+  ] as [string, string[], Record<string, string>, string][]
+) {
+  Deno.test(`a key given as content fails the call when ${name}`, async () => {
+    const parent = await Deno.makeTempDir();
+    try {
+      await withTools(tools, scripts, async () => {
+        const err = await assertRejects(
+          () => startKeyAgent(parent, KEY_TEXT),
+          Error,
+          reason,
+        );
+        assertStringIncludes(err.message, "needs ssh-agent and ssh-add");
+        assertStringIncludes(err.message, "nodeIdentityFile");
+        assert(!err.message.includes("PRIVATE KEY"));
+      });
+      assertEquals([...Deno.readDirSync(parent)], [], "nothing left behind");
+    } finally {
+      await Deno.remove(parent, { recursive: true });
+    }
+  });
+}
+
+Deno.test("ssh is not started when the key cannot be loaded", async () => {
+  await withTools(["sh"], {}, async () => {
+    let started = false;
+    await assertRejects(() =>
+      withIdentityArgs(connWithKey(KEY_TEXT), () => {
+        started = true;
+        return Promise.resolve();
+      })
+    );
+    assert(!started);
+  });
+});
+
+// The real ssh-agent and ssh-add, when present: the fakes above cannot show
+// that the key loads, or what is left when processes are killed.
+const haveOpenSsh = (() => {
+  try {
+    new Deno.Command("ssh-agent", { args: ["-h"] }).outputSync();
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+async function generateKey(path: string, passphrase = ""): Promise<string> {
+  const gen = await new Deno.Command("ssh-keygen", {
+    args: ["-q", "-t", "ed25519", "-N", passphrase, "-f", path],
+  }).output();
+  assert(gen.success);
+  return await Deno.readTextFile(path);
+}
+
+/** Files under `dir`, at any depth, that hold a private key. */
+async function filesWithPrivateKey(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for await (const entry of Deno.readDir(dir)) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory) out.push(...await filesWithPrivateKey(path));
+    else if (
+      entry.isFile && (await Deno.readTextFile(path)).includes("PRIVATE KEY")
+    ) out.push(path);
+  }
+  return out;
+}
+
+Deno.test({
+  name: "a real agent offers the key given as content, and ends with the call",
+  ignore: !haveOpenSsh,
+  fn: async () => {
+    const work = await Deno.makeTempDir();
+    try {
+      const key = await generateKey(`${work}/k`);
+      const pub = await Deno.readTextFile(`${work}/k.pub`);
+      let socket = "";
+      // Without the final newline, as a vault may return it.
+      await withIdentityArgs(connWithKey(key.trimEnd()), async (args) => {
+        socket = args.find((a) => a.startsWith("IdentityAgent="))!
+          .slice("IdentityAgent=".length);
+        const offered = await Deno.readTextFile(args.at(-1)!);
+        const body = (line: string) => line.split(" ").slice(0, 2).join(" ");
+        assertEquals(body(offered), body(pub));
+        assertEquals(await filesWithPrivateKey(dirOf(socket)), []);
+      });
+      assert(!await exists(dirOf(socket)));
+    } finally {
+      await Deno.remove(work, { recursive: true });
+    }
+  },
+});
+
+Deno.test({
+  name: "a key with a passphrase fails the call without asking for it",
+  ignore: !haveOpenSsh,
+  fn: async () => {
+    const work = await Deno.makeTempDir();
+    try {
+      const key = await generateKey(`${work}/k`, "secret");
+      await Deno.mkdir(`${work}/parent`);
+      await assertRejects(
+        () => startKeyAgent(`${work}/parent`, key),
+        Error,
+        "A key with a passphrase cannot be loaded",
+      );
+      assertEquals([...Deno.readDirSync(`${work}/parent`)], []);
+    } finally {
+      await Deno.remove(work, { recursive: true });
+    }
+  },
+});
+
+/** Stands in for swamp while an ssh process runs, until it is ended. */
+const STAND_IN = `
+const [lib, ending] = Deno.args;
+const { withIdentityArgs } = await import(lib + "ssh.ts");
+const identityContent = await new Response(Deno.stdin.readable).text();
+await withIdentityArgs({
+  host: "web-key", port: 22, username: "deploy", identityContent,
+  socketPath: "/nonexistent", strictHostKeyChecking: "accept-new",
+}, async (args) => {
+  console.log(args.at(-1));
+  if (ending === "exit") Deno.exit(1);
+  await new Promise((resolve) => setTimeout(resolve, 20_000));
+});
+`;
+
+/** The processes whose arguments name `text`, by pid (zombies excluded). */
+async function processesNaming(text: string): Promise<number[]> {
+  const out = await new Deno.Command("ps", {
+    args: ["-A", "-ww", "-o", "pid=,stat=,args="],
+  }).output();
+  return new TextDecoder().decode(out.stdout).split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .filter(([, stat, ...args]) =>
+      !stat?.startsWith("Z") && args.join(" ").includes(text)
+    )
+    .map(([pid]) => Number(pid));
+}
+
+async function within(
+  ms: number,
+  check: () => Promise<boolean>,
+): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return await check();
+}
+
+for (const ending of ["exit", "SIGKILL", "SIGKILL to all"]) {
+  Deno.test({
+    name: `swamp ending during an ssh process leaves no private key: ${ending}`,
+    ignore: !haveOpenSsh,
+    fn: async () => {
+      const work = await Deno.makeTempDir();
+      // Short enough for control sockets, so the code uses it as given.
+      const tmp = await Deno.makeTempDir({ dir: "/tmp", prefix: "cfg-" });
+      let child: Deno.ChildProcess | undefined;
+      let agentDir: string | undefined;
+      try {
+        const key = await generateKey(`${work}/k`);
+        await Deno.writeTextFile(`${work}/stand_in.ts`, STAND_IN);
+        child = new Deno.Command(Deno.execPath(), {
+          args: [
+            "run",
+            "--no-check",
+            "--no-lock",
+            `--config=${
+              new URL("../../../deno.json", import.meta.url).pathname
+            }`,
+            "--allow-read",
+            "--allow-write",
+            "--allow-env",
+            "--allow-run",
+            `${work}/stand_in.ts`,
+            new URL("./", import.meta.url).href,
+            ending,
+          ],
+          env: { TMPDIR: tmp },
+          stdin: "piped",
+          stdout: "piped",
+          stderr: "inherit",
+        }).spawn();
+        const writer = child.stdin.getWriter();
+        await writer.write(new TextEncoder().encode(key));
+        await writer.close();
+        const reader = child.stdout.getReader();
+        let line = "";
+        while (!line.includes("\n")) {
+          const { done, value } = await reader.read();
+          assert(!done, "the stand-in reported its public key file");
+          line += new TextDecoder().decode(value);
+        }
+        await reader.cancel();
+        agentDir = dirOf(line.trim());
+        assert(agentDir.startsWith(`${tmp}/`), agentDir);
+
+        if (ending !== "exit") {
+          assertEquals(await filesWithPrivateKey(tmp), [], "while ssh runs");
+          const helpers = await processesNaming(agentDir);
+          assert(helpers.length >= 2, "the agent and its helper run");
+          // The helper first, or it would have time to clean up.
+          if (ending === "SIGKILL to all") {
+            for (const pid of helpers) Deno.kill(pid, "SIGKILL");
+          }
+          child.kill("SIGKILL");
+        }
+        await child.status;
+
+        assert(
+          await within(
+            5_000,
+            async () => (await processesNaming(agentDir!)).length === 0,
+          ),
+          "the agent ended",
+        );
+        // With the helper killed too, a dead socket and public key may stay.
+        if (ending !== "SIGKILL to all") {
+          assert(
+            await within(5_000, async () => !await exists(agentDir!)),
+            "agent directory removed",
+          );
+        }
+        assertEquals(await filesWithPrivateKey(tmp), [], "afterwards");
+      } finally {
+        if (child) {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // Already ended.
+          }
+          await child.status;
+        }
+        // Only matters when the test failed: end what the child started.
+        for (const pid of agentDir ? await processesNaming(agentDir) : []) {
+          Deno.kill(pid, "SIGKILL");
+        }
+        await Deno.remove(work, { recursive: true });
+        await Deno.remove(tmp, { recursive: true });
+      }
+    },
+  });
+}
 
 Deno.test("a key file path and key content together are refused before ssh runs", async () => {
   await withFakeSsh([], async (fake) => {

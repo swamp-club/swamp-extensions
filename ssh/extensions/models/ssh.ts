@@ -100,7 +100,7 @@ const SELECTOR_METHODS = [
  */
 export const model = {
   type: "@swamp/ssh",
-  version: "2026.11.15.1",
+  version: "2026.12.28.2",
   globalArguments: GlobalArgsSchema,
 
   upgrades: [
@@ -341,6 +341,18 @@ export const model = {
         "to 250 ms; when the pipes are still held, the runResult record " +
         "gets the new optional `outputTruncated: true`. No " +
         "globalArguments schema change.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.2",
+      description:
+        "Security (swamp-club #6273): `identityContentMode: auto` no longer " +
+        "falls back to a temporary key file. When the key cannot be loaded " +
+        "into an ssh-agent (ssh-agent, ssh-add or sh missing, socket path " +
+        "too long, key with a passphrase) the call fails. Set " +
+        "`identityContentMode: file` to use a key file; it is now also " +
+        "removed when swamp is killed during the call. Attributes are " +
+        "unchanged.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

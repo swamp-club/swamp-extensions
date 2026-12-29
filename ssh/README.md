@@ -213,11 +213,11 @@ When `identityContent` is set, the key never appears in argv or persisted
 resources, and no external scripting or pre-loaded ssh-agent is required. How it
 reaches ssh depends on the global `identityContentMode`:
 
-| Mode             | Behavior                                                                                                                                                                                                                                                                                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto` (default) | Start a private `ssh-agent` for the call, load the key with `ssh-add -t <lifetime> -` over stdin, and point ssh at it (`IdentityAgent`, plus `-i` on the derived public key with `IdentitiesOnly=yes` so exactly that key is offered). The key never touches disk; the agent ends with the call, or with swamp. Falls back to `file` if no agent can be started. |
-| `agent`          | As `auto`, but fail the call instead of falling back — for fleets that must never write key material to disk.                                                                                                                                                                                                                                                    |
-| `file`           | Write the key to a temporary file (mode 0600), pass `-i <tmpfile>`, and remove the file when the method completes.                                                                                                                                                                                                                                               |
+| Mode             | Behavior                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auto` (default) | Start a private `ssh-agent` for the call, load the key with `ssh-add -t <lifetime> -` over stdin, and point ssh at it (`IdentityAgent`, plus `-i` on the derived public key with `IdentitiesOnly=yes` so exactly that key is offered). The key never touches disk; the agent ends with the call, or with swamp. If the key cannot be loaded, the call fails. |
+| `agent`          | The same as `auto`. Before 2026.12.28.2, `auto` fell back to a key file and `agent` did not.                                                                                                                                                                                                                                                                 |
+| `file`           | Write the key to a temporary file (mode 0600), pass `-i <tmpfile>`, and remove it when the method completes or swamp ends. For runners without a usable `ssh-agent`, and keys with a passphrase.                                                                                                                                                             |
 
 The agent path needs `ssh-agent` and `ssh-add` from OpenSSH 8.x or newer
 (`ssh-add -` reads the key from stdin). Each key's agent lifetime is
@@ -237,7 +237,18 @@ it, and when swamp is gone (even after `kill -9`) the helper ends the agent and
 removes its `swamp-ssh-agent-<id>` directory at once. If the helper is killed
 too, the agent exits by itself within about 10 seconds, but the directory
 (socket and public key, never the private key) can stay. The helper needs `sh`
-on the runner; without it, `auto` falls back to a key file and `agent` fails.
+on the runner; without it, `auto` and `agent` fail.
+
+`auto` and `agent` fail the call, before connecting, when `ssh-agent`, `ssh-add`
+or `sh` is missing, when the temporary directory's path is too long for the
+agent's socket, or when the key has a passphrase. Fix the cause, or set
+`identityContentMode: file` to accept a key file for the length of each call.
+
+In `file` mode the same kind of helper removes the key when swamp ends, even
+after `kill -9`. The key can still stay on disk if the helper is killed together
+with swamp (a container killed as a whole, a power loss), or if the runner has
+no `sh`, in which case each call logs a warning. Use the agent where that
+matters.
 
 Versions before 2026.12.28.1 left the agent running when swamp was stopped
 during a call. This version does not remove those. List them with:
@@ -248,6 +259,15 @@ ps -eo pid,etime,args | grep '[s]wamp-ssh-agent-'
 
 An agent older than your longest call is a leftover: `kill` its pid and delete
 the directory shown in its arguments.
+
+Versions before 2026.12.28.2 could leave the private key itself behind in `file`
+mode, and in `auto` when no agent could be used (the log then has a warning
+about a temporary key file). This version does not remove those files either.
+List them while no call is running, delete them, and consider replacing the key:
+
+```bash
+ls -ld "${TMPDIR:-/tmp}"/swamp-ssh-key-*
+```
 
 `identityFile` and `identityContent` are mutually exclusive. Setting both is a
 validation error. Setting neither is fine — the SSH agent is consulted.

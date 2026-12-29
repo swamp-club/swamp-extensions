@@ -35,9 +35,10 @@
  *                              Copies use scp with
  *                              `ProxyCommand=tailscale nc %h %p`.
  *
- * Every spawn goes through `Deno.Command(bin, { args })`. The one local
- * `sh -c` is the constant script that holds the per-call ssh-agent (see
- * identities.ts); values reach it as arguments, never as script text.
+ * Every spawn goes through `Deno.Command(bin, { args })`. The only local
+ * `sh -c` are the constant scripts that hold the per-call ssh-agent or key
+ * directory (see identities.ts); values reach them as arguments, never as
+ * script text.
  * Option values are guarded against newlines/NUL at schema time (see
  * schemas.ts) so a host record can't smuggle extra `-o` flags.
  *

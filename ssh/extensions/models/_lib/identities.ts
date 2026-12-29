@@ -30,8 +30,13 @@
  * killed, ssh-agent notices within about 10s that its command is gone and
  * exits; the `-t` lifetime bounds the key beyond that.
  *
- * File path (mode file, or auto when no agent can be started): write the key
- * to a 0600 temp file and pass `-i`, removed after the call.
+ * Without a working agent the call fails; only mode file puts a private key
+ * on disk (swamp-club #6273).
+ *
+ * File path (mode file): write the keys to 0600 files in a fresh 0700
+ * directory and pass `-i`. A helper shell of the same kind
+ * ({@link KEY_DIR_HOLDER}) removes the directory when swamp ends. Only if
+ * that helper is killed together with swamp can a key stay behind.
  *
  * Every spawn goes through the runner's seams, `executeCommand` and
  * `holdProcess`.
@@ -73,10 +78,10 @@ const UNIX_SOCKET_MAX = 103;
 const HELPER_TIMEOUT_MS = 30_000;
 
 /**
- * How long the helper gets to end the agent. It takes milliseconds; the bound
- * keeps a cancelled call within the few seconds swamp waits for a method.
+ * How long a helper gets to clean up and exit. It takes milliseconds; the
+ * bound keeps a cancelled call within the few seconds swamp waits for a method.
  */
-const AGENT_RELEASE_MS = 1_000;
+const HELPER_RELEASE_MS = 1_000;
 
 /**
  * Runs as ssh-agent's command, with the agent's directory as its argument.
@@ -88,6 +93,12 @@ const AGENT_HOLDER = `trap "" TERM INT HUP
 echo "$SSH_AGENT_PID"
 cat >/dev/null
 kill "$SSH_AGENT_PID" 2>/dev/null
+rm -rf -- "$1"`;
+
+/** The same for file mode: removes the key directory, its argument. */
+const KEY_DIR_HOLDER = `trap "" TERM INT HUP
+echo ready
+cat >/dev/null
 rm -rf -- "$1"`;
 
 /**
@@ -127,9 +138,9 @@ async function helper(
   });
   if (out.code !== 0) {
     throw new Error(
-      `${command} ${args[0] ?? ""} exited ${
-        out.code ?? out.signal
-      }: ${out.stderr.trim()}`,
+      `${command} ${args[0] ?? ""} exited ${out.code ?? out.signal}: ${
+        out.stderr.trim() || "no message"
+      }`,
     );
   }
   return out.stdout;
@@ -149,28 +160,46 @@ export async function makeSafeTempDir(prefix: string): Promise<string> {
 
 async function prepareFiles(
   hosts: EffectiveHost[],
+  opts: IdentityOptions,
 ): Promise<PreparedIdentities> {
-  const paths: string[] = [];
+  const dir = await makeSafeTempDir("swamp-ssh-key-");
+  let holder: HeldProcess | undefined;
   const cleanup = async () => {
-    for (const p of paths) {
-      try {
-        await Deno.remove(p);
-      } catch {
-        // Already removed or never written — ignore.
-      }
+    try {
+      await Deno.remove(dir, { recursive: true });
+    } catch {
+      // Already removed — ignore.
+    }
+    if (holder !== undefined && !await holder.release(HELPER_RELEASE_MS)) {
+      holder.kill();
     }
   };
-  const patched: EffectiveHost[] = [];
   try {
-    for (const host of hosts) {
+    // Before any key is written, so there is no moment when one is on disk
+    // and nothing would remove it.
+    try {
+      holder = await holdProcess({
+        command: "sh",
+        args: ["-c", KEY_DIR_HOLDER, "swamp-ssh-key", dir],
+        startTimeoutMs: HELPER_TIMEOUT_MS,
+        signal: opts.signal,
+      });
+    } catch (err) {
+      if (opts.signal.aborted) throw new Error("the run was cancelled");
+      opts.logger.warn(
+        "identityContentMode 'file': could not start the helper that removes the key file if swamp is killed during the call ({reason})",
+        { reason: err instanceof Error ? err.message : String(err) },
+      );
+    }
+    const patched: EffectiveHost[] = [];
+    for (const [i, host] of hosts.entries()) {
       if (host.transport.kind !== "ssh" || !needsIdentity(host)) {
         patched.push(host);
         continue;
       }
-      const tmpFile = await Deno.makeTempFile({ prefix: "swamp-ssh-key-" });
-      paths.push(tmpFile);
+      const keyFile = `${dir}/k${i}`;
       await Deno.writeTextFile(
-        tmpFile,
+        keyFile,
         withTrailingNewline(host.transport.identityContent!),
         { mode: 0o600 },
       );
@@ -178,16 +207,16 @@ async function prepareFiles(
         ...host,
         transport: {
           ...host.transport,
-          identityFile: tmpFile,
+          identityFile: keyFile,
           identityContent: undefined,
         },
       });
     }
+    return { hosts: patched, cleanup };
   } catch (err) {
     await cleanup();
     throw err;
   }
-  return { hosts: patched, cleanup };
 }
 
 async function prepareAgent(
@@ -202,7 +231,7 @@ async function prepareAgent(
   let agentPid: number | undefined;
 
   const cleanup = async () => {
-    if (agent !== undefined && !await agent.release(AGENT_RELEASE_MS)) {
+    if (agent !== undefined && !await agent.release(HELPER_RELEASE_MS)) {
       // The helper is stuck: end the agent itself, then the helper.
       try {
         if (agentPid !== undefined) Deno.kill(agentPid, "SIGTERM");
@@ -329,9 +358,10 @@ async function prepareAgent(
 }
 
 /**
- * Patch every `identityContent` host so ssh can use its key, choosing the
- * agent or temp-file path per `opts.mode`. Hosts without identityContent
- * pass through untouched. Always call `cleanup()` in a finally.
+ * Patch every `identityContent` host so ssh can use its key: from a key file
+ * in mode file, else from an agent. A key the agent cannot take fails the
+ * call rather than going to disk. Hosts without identityContent pass through
+ * untouched. Always call `cleanup()` in a finally.
  */
 export async function prepareIdentities(
   hosts: EffectiveHost[],
@@ -341,22 +371,20 @@ export async function prepareIdentities(
     return { hosts, cleanup: () => Promise.resolve() };
   }
   if (opts.signal.aborted) throw new Error("the run was cancelled");
-  if (opts.mode === "file") return await prepareFiles(hosts);
+  if (opts.mode === "file") return await prepareFiles(hosts, opts);
   try {
     return await prepareAgent(hosts, opts);
   } catch (err) {
-    // Not a reason to put the key on disk: the call is over.
     if (opts.signal.aborted) throw new Error("the run was cancelled");
     const reason = err instanceof Error ? err.message : String(err);
-    if (opts.mode === "agent") {
-      throw new Error(
-        `identityContentMode 'agent': could not load the key into an ssh-agent: ${reason}`,
-      );
-    }
-    opts.logger.warn(
-      "identityContent: could not use a per-call ssh-agent ({reason}); using a temporary key file",
-      { reason },
+    // ssh-add does not say why it refuses a key with a passphrase.
+    const hint = opts.mode === "auto"
+      ? ". The key is not written to disk unless you set " +
+        "`identityContentMode: file`, which uses a temporary key file for " +
+        "the call. A key with a passphrase cannot be loaded into the agent."
+      : "";
+    throw new Error(
+      `identityContentMode '${opts.mode}': could not load the key into an ssh-agent: ${reason}${hint}`,
     );
-    return await prepareFiles(hosts);
   }
 }

@@ -93,7 +93,7 @@ function connect(g: GlobalArgs) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/debug_exec",
-  version: "2026.12.28.2",
+  version: "2026.12.28.3",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -170,6 +170,12 @@ export const model = {
     {
       toVersion: "2026.12.28.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.3",
+      description:
+        "No attribute changes. A key given as nodeIdentityContent is held by an ssh-agent and never written to disk; without ssh-agent and ssh-add (OpenSSH 8 or newer) the call fails. Agent forwarding is off for these connections, even if ssh_config turns it on",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

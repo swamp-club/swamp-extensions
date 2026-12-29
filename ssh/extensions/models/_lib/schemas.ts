@@ -154,9 +154,9 @@ const SshTransportSchema = z.object({
       "PEM private key content — supply via `${{ vault.get('<vault>', '<key>') }}`. " +
         "Mutually exclusive with `identityFile`. By default " +
         "(`identityContentMode: auto`) the key is loaded over stdin into a " +
-        "short-lived per-call ssh-agent and never written to disk; if no " +
-        "agent can be started it falls back to a temporary file (mode " +
-        "0600) removed after the call.",
+        "short-lived per-call ssh-agent and never written to disk; if that " +
+        "fails, so does the call. Only `identityContentMode: file` writes " +
+        "it to a temporary file.",
     ),
   identityAgent: safeOptionValue("identityAgent").optional(),
   identitiesOnly: z.boolean().optional(),
@@ -310,10 +310,11 @@ export const GlobalArgsSchema = z.object({
   sshpassBinary: z.string().min(1).default("sshpass"),
   identityContentMode: z.enum(["auto", "agent", "file"]).default("auto")
     .describe(
-      "How `identityContent` keys reach ssh. 'auto': load into a per-call " +
-        "ssh-agent over stdin, falling back to a 0600 temp file when no " +
-        "agent can be started. 'agent': agent only — fail the call rather " +
-        "than write the key to disk. 'file': always use the temp file.",
+      "How `identityContent` keys reach ssh. 'auto' and 'agent': load into " +
+        "a per-call ssh-agent over stdin, and fail the call rather than " +
+        "write the key to disk. 'file': write it to a temporary file (mode " +
+        "0600) for the call; needed where no ssh-agent is available, or " +
+        "for a key with a passphrase.",
     ),
   sshAgentBinary: z.string().min(1).default("ssh-agent"),
   sshAddBinary: z.string().min(1).default("ssh-add"),
