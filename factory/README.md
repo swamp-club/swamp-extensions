@@ -836,14 +836,15 @@ later without changing the factory:
   time, and the others wait. But a clone that was killed has not pushed what it
   did, and another one can do it again. So run paid stages under a server, or
   with one `drive` at a time and `stages: 1`, and give your outputs `find`.
+- **Checkouts that share a datastore can start the same stage at the same
+  moment:** they share its lease, so one does the work at a time. This needs
+  swamp 20261229.183410.0 or later in every checkout. With an older one, both
+  could do the work ([swamp-club#6563](https://swamp-club.com/lab/6563)).
 - **A server takes a moment to notice.** It starts a stage about 30 seconds
   after a move that was made through it, and up to 5 minutes after one made
-  beside it. A server that has just started can miss an item that already waited
-  ([swamp-club#6481](https://swamp-club.com/lab/6481)): start it again, or run
-  `drive` through it.
+  beside it.
 - **While a server runs, go through it:** add `--server <url>` to what you run
-  by hand. Without it swamp waits about a minute and refuses, and changes
-  nothing.
+  by hand. Without it swamp refuses, and changes nothing.
 
 ### Know the rules
 
@@ -987,9 +988,8 @@ these conditions for you are planned.
   a worker's. Without a server every other write waits until the method ends, in
   every clone and for every item.
 - **On an S3 or GCS datastore, let one `swamp serve` take in events and deliver
-  outputs.** With more than one clone doing so, two can open the same item apart
-  from each other ([swamp-club#6381](https://swamp-club.com/lab/6381)), and
-  after a crash an output without `find` can be delivered twice
+  outputs.** With more than one clone doing so, an output without `find` can be
+  delivered twice after a crash
   ([swamp-club#6382](https://swamp-club.com/lab/6382)).
 - **Read a verdict, not a step's success.** A checker's step succeeds when it
   could record its answer, also when that is `fail` or `error`. Go by `verify`'s

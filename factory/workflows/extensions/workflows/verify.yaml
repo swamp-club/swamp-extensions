@@ -69,8 +69,7 @@ inputs:
 # With `lease`, each repair asks `keep`, as the steps of the stage do. After serve
 # was stopped, swamp goes on with this run while the stage only waits for it, so
 # the stage does not ask, and another run can take its claim. The checks do not
-# ask: a `forEach` step whose guard calls a method cannot read its item after it.
-# So a check can be done once more than needed, but never a repair.
+# ask. So a check can be done once more than needed, but never a repair.
 #
 # After a crash swamp goes on with this run, and the stage starts verify anew. To
 # `keep` both are the same stage. So with `lease`, one that `server_crash` cut off

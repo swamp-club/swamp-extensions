@@ -77,7 +77,59 @@ const clones = (shared: Shared) =>
     shared,
   );
 
+const ROUNDS = 24;
+
+/**
+ * With a lease of its own each claim would be turn 1. On one lease the second
+ * is told of turn 1, or takes it over once the first one's process is gone.
+ */
+const claims = (shared: Shared) =>
+  withStages(
+    async (repo) => {
+      const items = Array.from({ length: ROUNDS }, (_, n) => `acme-r${n}`);
+      for (const item of items) {
+        await repo.runType("@swamp/factory/item", "open", item, { title: "R" });
+      }
+      await repo.clone(async (other) => {
+        for (const item of items) {
+          const lease = `lease-${item}-stage-planning`;
+          const both = await Promise.all([repo, other].map((checkout) =>
+            checkout.swamp(
+              ...["behavior", "run", "@swamp/factory/lease", "claim", lease],
+              ...["--input", `item=${item}`, "--input", "state=planning"],
+              ...["--input", "minutes:json=60", "--json"],
+            )
+          ));
+          for (const { ok, output } of both) {
+            assert(ok, output);
+          }
+          const seen = both.map(({ output }) => ({
+            id: output.match(/"modelId":\s*"([^"]+)"/)?.[1],
+            turn: Number(output.match(/"turn":\s*(\d+)/)?.[1]),
+            why: output.match(/"why":\s*"([^"]+)"/)?.[1] ?? "",
+          }));
+          const said = `${lease}: ${JSON.stringify(seen)}`;
+          const [first, ...others] = seen.sort((a, b) =>
+            Number(b.turn === 1) - Number(a.turn === 1)
+          );
+          assert(first.id && first.turn === 1, said);
+          for (const { id, turn, why } of others) {
+            assertEquals(id, first.id, said);
+            assert(
+              turn === 2 || turn === 0 && why.startsWith("Turn 1 has it"),
+              said,
+            );
+          }
+        }
+      });
+    },
+    "2h",
+    shared,
+  );
+
 for (const datastore of datastores) {
+  Deno.test(`two checkouts claim ${ROUNDS} new leases at the same moment on ${nameOf(datastore)}: they share each one`, () =>
+    onItsOwn(datastore, claims));
   Deno.test(`two checkouts drive one item on ${nameOf(datastore)}: a stage runs once, and a killed one is taken over`, () =>
     onItsOwn(datastore, clones));
 }

@@ -85,8 +85,12 @@ The run fails when a stage did.
   other fails with exit code 1 and changes nothing. Cron may send you a mail
   about that.
 - **While a `swamp serve` runs on this datastore, add `--server <url>`,** to
-  this and to every step that you run by hand. Without it swamp waits about a
-  minute and ends with `holds the writer lease`. Nothing was changed then.
+  this and to every step that you run by hand. Without it swamp refuses, and
+  changes nothing.
+- **Checkouts that share a datastore can start the same stage at the same
+  moment:** one does the work at a time. This needs swamp 20261229.183410.0 or
+  later in every checkout. With an older one, both could do it
+  ([swamp-club#6563](https://swamp-club.com/lab/6563)).
 - **On an S3 or GCS datastore** nobody else can write while a stage's long step
   runs, in any clone. And what a run did reaches the others only when it ends,
   so the work of one that was killed can be done again in another clone: all of

@@ -114,6 +114,11 @@ state does not stop the second one: it has looked before the first one is done.
 So let every stage begin with `claim`, on a lease of its own that is named after
 the item and the state. It needs no `open` and nothing in the item's `leases`.
 
+Runs that start the same stage at the same moment share its lease, also from
+several checkouts of one datastore. This needs swamp 20261229.183410.0 or later
+in every checkout. With an older one, both could do the work
+([swamp-club#6563](https://swamp-club.com/lab/6563)).
+
 Begin with these steps:
 
 ```yaml
@@ -150,11 +155,10 @@ does not run `claim` again. By then another run may have the stage. `keep`
 tells: when the process that had this run's claim is surely gone, it takes the
 claim over for the new one. Otherwise nothing more is worked on.
 
-Guard plain steps only. In a `forEach` step a guard that calls a method hides
-the item from the step's own task, which then fails. Before such a loop, put a
-plain step that runs `keep`, and let the loop go by its answer. That answer is
-not asked for again when swamp continues the run in the middle of the loop, so
-use a loop only for what may be done twice, such as checks.
+Guard plain steps this way. Before a `forEach` step, put a plain step that runs
+`keep`, and let the loop go by its answer. That answer is not asked for again
+when swamp continues the run in the middle of the loop, so use a loop only for
+what may be done twice, such as checks.
 
 **Put the steps that work in the stage itself,** and let it call no workflow but
 [`@swamp/factory/verify`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/workflows/README.md#after-a-crash),

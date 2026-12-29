@@ -426,7 +426,7 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.28.1",
+  version: "2026.12.29.1",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
@@ -450,6 +450,11 @@ export const model = {
     toVersion: "2026.12.28.1",
     description:
       "claim lets one run at a time do an item's stage, keep says whether it still may, and maxClaims, 3 without it, limits how often; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.29.1",
+    description:
+      "Only the README changes, and swamp 20261229.183410.0 or later is needed; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

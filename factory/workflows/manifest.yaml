@@ -1,6 +1,7 @@
 manifestVersion: 1
 name: "@swamp/factory/workflows"
-version: "2026.12.28.1"
+version: "2026.12.29.1"
+minSwampVersion: "20261229.183410.0"
 license: "AGPL-3.0-or-later"
 description: |
   Ready-made workflows for a swamp factory: `drive` takes an item through its stages, and `verify` runs all your checks on a plan or a commit, side by side.

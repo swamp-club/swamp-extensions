@@ -500,18 +500,16 @@ commit is. Its other steps stay on the orchestrator, near the records.
 - **The lease's `workspace.path` must start with `/`,** and is on that machine.
 - **`writes: true` matters.** Without it swamp could run the step again
   elsewhere after a lost connection.
-- **It needs a swamp where a remote worker can call other behaviors,** from
-  2026-12-24 on. A `swamp serve --remote-only` refuses such calls, so the worker
-  cannot run there.
-- **A lost connection ends the agent, and its work is lost.** Set
+- **It cannot run with `swamp serve --remote-only`,** which refuses the calls
+  that the worker makes to other behaviors.
+- **A connection lost for more than about 50 seconds ends the agent, and its
+  work is lost.** So does a restart of the server while the agent works. Set
   `budget.cutOffs`, for example to 2, so that two of them do not use up your
   attempts. [What that can cost](#attempts-that-were-cut-off) is up to `usd` for
   each.
-- **Run the worker as a service that starts it again.** `swamp worker connect`
-  ends by itself when serve stays away for more than a few seconds, and then no
-  step runs there.
-- **`swamp serve --ws-idle-timeout 3m` rides out short drops.** In a test, the
-  agent went on through one of a minute.
+- **Run the worker as a service that starts it again.** Once connected,
+  `swamp worker connect` keeps trying for up to 5 minutes when it cannot reach
+  the server. Then it ends, and no step runs there.
 - **The commit is checked out on that machine and not on the orchestrator,** so
   whatever checks it must run there too, with that machine's absolute path as
   `workingDir`. `checker-command` and `checker-lens` both can.

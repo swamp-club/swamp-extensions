@@ -1,6 +1,7 @@
 manifestVersion: 1
 name: "@swamp/factory/lease"
-version: "2026.12.28.1"
+version: "2026.12.29.1"
+minSwampVersion: "20261229.183410.0"
 license: "AGPL-3.0-or-later"
 description: |
   Lets one worker at a time use something, such as an item's checkout or a deploy.
