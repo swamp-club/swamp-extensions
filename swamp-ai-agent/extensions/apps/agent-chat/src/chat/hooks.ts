@@ -201,10 +201,12 @@ export function useTurns(
   return {
     ...rest,
     turns,
+    /** The open conversation's id in the list. */
+    root: value?.root ?? conversation,
     more: value?.more ?? false,
     /** Starts a conversation with its first turn. */
     begin: (agent: string, turn: Turn) =>
-      put(keyOf(agent, turn.id), { turns: [turn], more: false }),
+      put(keyOf(agent, turn.id), { root: turn.id, turns: [turn], more: false }),
     /** Adds a turn to the one that is open. */
     add: (agent: string, id: string, turn: Turn) => {
       const now = current.current;

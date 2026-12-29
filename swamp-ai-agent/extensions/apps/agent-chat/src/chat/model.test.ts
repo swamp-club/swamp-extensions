@@ -119,10 +119,14 @@ describe("what a run wrote", () => {
     expect(conversationsIn(
       wrote("conversations", { conversations: [one, {}, 3], more: true }),
     )).toEqual({ conversations: [one], more: true });
-    const { turns, more } = turnsIn(
-      wrote("conversation", { turns: [{ id: ID, ...TURN }, { id: 1 }] }),
+    const { turns, more, root } = turnsIn(
+      wrote("conversation", {
+        id: "answer-first",
+        turns: [{ id: ID, ...TURN }, { id: 1 }],
+      }),
     );
     expect([turns.map(({ id }) => id), more]).toEqual([[ID], false]);
+    expect(root).toBe("answer-first");
     expect(turnsIn({ dataArtifacts: [] })).toEqual({ turns: [], more: false });
   });
 

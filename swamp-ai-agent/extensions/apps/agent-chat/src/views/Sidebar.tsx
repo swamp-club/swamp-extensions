@@ -13,8 +13,23 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { Button, cn, ScrollArea, Separator, Spinner } from "@swamp-club/ui";
-import { BotIcon, MessageSquarePlusIcon } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  cn,
+  ScrollArea,
+  Separator,
+  Spinner,
+} from "@swamp-club/ui";
+import { BotIcon, MessageSquarePlusIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
 import { useSlow } from "../chat/hooks.ts";
 import type { Agent, Conversation } from "../chat/model.ts";
 import { relativeTime } from "./format.ts";
@@ -40,8 +55,15 @@ export function Sidebar(props: {
   onSelectAgent(name: string): void;
   onSelectConversation(id: string): void;
   onNewConversation(): void;
+  /** The conversation that is being deleted. */
+  deleting?: string;
+  /** Whether the agent is answering a question in this conversation. */
+  answering(id: string): boolean;
+  onDelete(id: string): void;
 }) {
   const { list } = props;
+  const [confirming, setConfirming] = useState<Conversation>();
+  const deletingSlow = useSlow(props.deleting !== undefined);
   const slow = useSlow(list.loading);
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r bg-muted/20">
@@ -118,28 +140,52 @@ export function Sidebar(props: {
                 list.conversations.length === 0 && <p>None yet.</p>}
             </div>
             <ul className="flex flex-col gap-0.5 px-2 pb-4">
-              {list.conversations.map(({ id, title, updatedAt, turns }) => (
-                <li key={id}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      props.onSelectConversation(id)}
-                    aria-current={id === props.conversation}
-                    className={cn(
-                      "flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-accent",
-                      id === props.conversation && "bg-accent",
-                    )}
-                  >
-                    <span className="line-clamp-2 break-words text-sm">
-                      {title}
-                    </span>
-                    <span className="text-muted-foreground text-xs">
-                      {relativeTime(updatedAt)} · {turns}{" "}
-                      question{turns === 1 ? "" : "s"}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {list.conversations.map((one) => {
+                const { id, title, updatedAt, turns } = one;
+                const going = id === props.deleting;
+                return (
+                  <li key={id} className="flex items-start gap-1">
+                    <button
+                      type="button"
+                      onClick={() => props.onSelectConversation(id)}
+                      aria-current={id === props.conversation}
+                      className={cn(
+                        "flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-accent",
+                        id === props.conversation && "bg-accent",
+                      )}
+                    >
+                      <span className="line-clamp-2 break-words text-sm">
+                        {title}
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        {going
+                          ? deletingSlow
+                            ? "Waiting for the agent to delete this. It may be answering a question"
+                            : "Deleting…"
+                          : `${relativeTime(updatedAt)} · ${turns} question${
+                            turns === 1 ? "" : "s"
+                          }`}
+                      </span>
+                    </button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="shrink-0 text-muted-foreground"
+                      aria-label={`Delete conversation: ${title}`}
+                      title={props.answering(id)
+                        ? "The agent is answering in this conversation"
+                        : "Delete conversation"}
+                      disabled={props.deleting !== undefined ||
+                        props.answering(id)}
+                      onClick={() => setConfirming(one)}
+                    >
+                      {going
+                        ? <Spinner className="size-4" />
+                        : <Trash2Icon className="size-4" />}
+                    </Button>
+                  </li>
+                );
+              })}
             </ul>
             {list.more && (
               <Button
@@ -153,6 +199,34 @@ export function Sidebar(props: {
               </Button>
             )}
           </ScrollArea>
+          <AlertDialog
+            open={confirming !== undefined}
+            onOpenChange={(open) => {
+              if (!open) setConfirming(undefined);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
+                <AlertDialogDescription className="break-words">
+                  {confirming && `“${confirming.title}” `}
+                  This deletes the saved questions and answers. The logs of
+                  those runs stay until your admin’s cleanup removes them.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  onClick={() => {
+                    if (confirming) props.onDelete(confirming.id);
+                  }}
+                >
+                  Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       )}
     </aside>

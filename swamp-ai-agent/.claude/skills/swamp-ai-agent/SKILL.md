@@ -5,7 +5,8 @@ description: >
   answer questions about a swamp repo with read-only tools. Use when the user
   names the extension, or asks to "create a swamp agent", "make an agent that
   answers questions about my repo", "give the agent a tool", "ask the helper
-  agent", "let the support team ask the agent", "turn on the agent chat app", or "why did the agent refuse".
+  agent", "let the support team ask the agent", "turn on the agent chat app",
+  "delete my conversation with the agent", or "why did the agent refuse".
   Not for running Claude Code or Codex on a task (@swamp/agent-runner), stagecraft
   or factory work, or agents outside swamp.
 ---
@@ -14,7 +15,8 @@ description: >
 
 An agent is a behavior of type `@swamp/swamp-ai-agent`. Its method `ask` answers
 a question with read-only tools, as the person asking. `conversations` and
-`conversation` give people their own earlier ones back.
+`conversation` give people their own earlier ones back, and
+`delete_conversation` deletes one.
 
 **Tell the user before you set one up:** questions and answers are not private.
 They are logged and saved like any other run. Grant read on an agent's runs and
@@ -62,6 +64,12 @@ Find an earlier one with `swamp behavior run helper conversations --json`, then
 `conversation --input id=<answer id>`. Both return only the user's own. Never
 query the agent's data for them instead: that finds everyone's.
 
+**To delete a conversation**, confirm which one with the user first: there is no
+undo. Then run `delete_conversation --input id=<answer id>`. It deletes only the
+user's own. Tell them that the logs of those runs stay until an admin's
+`swamp run gc`, and that the README lists what else can stay. Never use
+`swamp data delete` for this: it can remove other people's answers.
+
 Treat an answer as a model's reading of the data, and check it before acting on
 it.
 
@@ -79,18 +87,19 @@ the vault that holds the agent's key, or `read` on the agent's data, such as
 the local one. Never turn it on for the user. Show them
 `swamp app approve @swamp/agent-chat`, which an admin runs. Each person also
 needs `read` on `access:swamp/apps/@swamp/agent-chat` and `read` on the agent.
+After an update that changes what the app may run, an admin approves it again.
 
 ## When it refuses
 
-| What it says                             | What to do                                                                   |
-| ---------------------------------------- | ---------------------------------------------------------------------------- |
-| `It needs a newer swamp`                 | Update swamp. Don't run it on a remote worker                                |
-| `The run's log says why`                 | Read that run's log. It has one of the messages below                        |
-| `is not declared read or list`           | Use another method, or have its author declare it                            |
-| `can't be used:` and a model's name      | Use a model on the public price list that can use tools, under its own name  |
-| `tools can't be found, or can't be used` | Check the behavior's name, then the asker's `read` and `run` on it           |
-| `reached its limit`                      | Ask something narrower, or have an admin raise that limit                    |
-| `There is no answer with that id`        | It expired, or isn't the asker's. Ask without `after`                        |
-| `You have no conversation with that id`  | It expired, or isn't the asker's. List them with `conversations`             |
-| `vault_access_not_set_up`                | An admin grants the asker `read` on a vault they need, never the agent's own |
-| `definition_not_approved`                | An admin saves the definition again through serve                            |
+| What it says                             | What to do                                                                    |
+| ---------------------------------------- | ----------------------------------------------------------------------------- |
+| `It needs a newer swamp`                 | Update swamp. Don't run it on a remote worker                                 |
+| `The run's log says why`                 | Read that run's log. It has one of the messages below                         |
+| `is not declared read or list`           | Use another method, or have its author declare it                             |
+| `can't be used:` and a model's name      | Use a model on the public price list that can use tools, under its own name   |
+| `tools can't be found, or can't be used` | Check the behavior's name, then the asker's `read` and `run` on it            |
+| `reached its limit`                      | Ask something narrower, or have an admin raise that limit                     |
+| `There is no answer with that id`        | It expired, was deleted, or isn't the asker's. Ask without `after`            |
+| `You have no conversation with that id`  | It expired, was deleted, or isn't the asker's. List them with `conversations` |
+| `vault_access_not_set_up`                | An admin grants the asker `read` on a vault they need, never the agent's own  |
+| `definition_not_approved`                | An admin saves the definition again through serve                             |

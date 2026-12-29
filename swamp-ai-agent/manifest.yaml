@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2026.12.29.2"
+version: "2026.12.29.3"
 minSwampVersion: "20261229.145711.0"
 license: "AGPL-3.0-or-later"
 description: |
@@ -21,10 +21,13 @@ description: |
     answer, who asked, the tools used and the cost.
   - `conversations` and `conversation`: list and read your own earlier
     conversations, and nobody else's.
+  - `delete_conversation`: deletes the saved answers of one of your own
+    conversations. The logs of its runs stay.
 
   The `agent-chat` app, for the dashboard of `swamp serve`: ask an agent,
-  follow up, and come back to your own conversations. An admin turns it on
-  with `swamp app approve`. It can't read the agent's data.
+  follow up, come back to your own conversations and delete them. An admin
+  turns it on with `swamp app approve`, and again after this update. It can't
+  read the agent's data.
 
   Main settings:
   - `model`: the provider, the model's id and the key, named by `vault.get`.

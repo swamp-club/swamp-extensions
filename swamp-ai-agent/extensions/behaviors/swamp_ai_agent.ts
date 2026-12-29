@@ -35,6 +35,9 @@ import {
   conversationsOf,
   ConversationsSchema,
   conversationWith,
+  deletionOrder,
+  DeletionSchema,
+  followersOf,
   ownAnswersQuery,
   type StoredRecord,
 } from "./_lib/ai_agent/own_answers.ts";
@@ -90,6 +93,13 @@ export interface OwnContext {
     name: string,
     data: Record<string, unknown>,
   ): Promise<unknown>;
+}
+
+/** the parts of swamp's method context that deleting one's own answers uses */
+export interface DeleteContext extends OwnContext {
+  readonly logger: Pick<AskContext["logger"], "info">;
+  /** removes every version of one saved record */
+  deleteResource(name: string): Promise<void>;
 }
 
 /** the parts of swamp's method context that `ask` uses */
@@ -300,6 +310,14 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
 
   const { outcome, spend, effortDropped, ...used } = ended;
   if (outcome.status === "cancelled") throw new Error(outcome.reason);
+  if (
+    args.after !== undefined && await context.readResource(args.after) === null
+  ) {
+    logger.info("It cost {cost}", { cost: usd(spend.costMicros) });
+    throw new Error(
+      "The conversation this follows is no longer there, so the answer was not saved",
+    );
+  }
   const note = noteOf(missing, earlier, effortDropped);
   const id = newAnswerId();
   const answered = outcome.status === "answered";
@@ -377,15 +395,43 @@ async function conversation(
   return { dataHandles: [handle] };
 }
 
+async function deleteConversation(
+  { id }: z.infer<typeof ConversationArgsSchema>,
+  context: DeleteContext,
+) {
+  const deleted = new Set<string>();
+  const { records, askedBy } = await own(context);
+  let next = deletionOrder(id, records, askedBy);
+  while (next.length > 0) {
+    for (const name of next) {
+      await context.deleteResource(name);
+      deleted.add(name);
+    }
+    // a question that was being answered may have been saved since
+    next = followersOf(deleted, (await own(context)).records, askedBy);
+  }
+  context.logger.info("Deleted {count} of your saved answers", {
+    count: deleted.size,
+  });
+  const handle = await context.writeResource("deletion", "deletion", {
+    answers: deleted.size,
+  });
+  return { dataHandles: [handle] };
+}
+
 const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
 
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.29.2",
+  version: "2026.12.29.3",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.29.3",
+    description: "A method to delete a conversation; the settings are the same",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,
@@ -404,7 +450,7 @@ export const behavior = {
       lifetime: "infinite" as const,
       garbageCollection: 2,
     },
-    // these two go to whoever ran the method and are never kept: a copy would
+    // these go to whoever ran the method and are never kept: a copy would
     // be readable by others, and outlast the answers in it
     conversations: {
       description: "Your conversations with this agent. It is not kept.",
@@ -415,6 +461,12 @@ export const behavior = {
     conversation: {
       description: "One of your conversations. It is not kept.",
       schema: ConversationSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 1,
+    },
+    deletion: {
+      description: "What delete_conversation deleted. It is not kept.",
+      schema: DeletionSchema,
       lifetime: "ephemeral" as const,
       garbageCollection: 1,
     },
@@ -439,6 +491,15 @@ export const behavior = {
       kind: "read" as const,
       arguments: ConversationArgsSchema,
       execute: conversation,
+    },
+    delete_conversation: {
+      description:
+        "Delete one of your own conversations with this agent. The logs of its runs stay.",
+      // never `delete`: swamp then marks all that the agent saved as deleted,
+      // whoever asked for it
+      kind: "action" as const,
+      arguments: ConversationArgsSchema,
+      execute: deleteConversation,
     },
   },
 };

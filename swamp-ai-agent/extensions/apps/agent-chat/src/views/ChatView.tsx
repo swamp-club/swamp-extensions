@@ -36,6 +36,8 @@ export interface Pending {
   agent: string;
   /** Unset while it starts a new conversation. */
   conversation?: string;
+  /** That conversation's id in the list. */
+  root?: string;
   question: string;
   input?: Record<string, unknown>;
 }

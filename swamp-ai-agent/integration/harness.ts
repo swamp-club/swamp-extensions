@@ -27,6 +27,12 @@ export interface Datastore {
   readonly config: Readonly<Record<string, unknown>>;
 }
 
+/** a folder in the test's own repo, in either of swamp's formats */
+export interface Folder {
+  readonly folder: string;
+  readonly format: 2 | 3;
+}
+
 export interface Result {
   readonly ok: boolean;
   readonly output: string;
@@ -216,13 +222,19 @@ export const HOST_ANSWER = {
 /** the temporary repo of a test, with this extension's own files in it */
 export async function withRepo(
   test: (repo: Access) => Promise<void>,
-  datastore?: Datastore,
+  datastore?: Datastore | Folder,
 ): Promise<void> {
   const dir = await Deno.makeTempDir({ prefix: "ai-agent-it-" });
   try {
     const repo = new Access(await Deno.realPath(dir));
     await repo.must("repo", "init", "--tool", "none");
-    if (datastore !== undefined) {
+    if (datastore !== undefined && "folder" in datastore) {
+      const { folder, format } = datastore;
+      await repo.must(
+        ...["datastore", "setup", "filesystem", "--format", String(format)],
+        ...["--path", join(repo.dir, folder)],
+      );
+    } else if (datastore !== undefined) {
       const { source, type, config } = datastore;
       await repo.must("extension", "source", "add", join(HERE, "..", source));
       const own = { ...config, prefix: `ai-agent-${crypto.randomUUID()}` };

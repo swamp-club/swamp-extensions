@@ -81,7 +81,7 @@ export function newAnswerId(): string {
 export class NoSuchAnswerError extends Error {
   constructor() {
     super(
-      "There is no answer with that id for you to follow. It may have expired. Ask without `after` to start again",
+      "There is no answer with that id for you to follow. It may have expired, or been deleted. Ask without `after` to start again",
     );
   }
 }

@@ -38,7 +38,12 @@ export const ConversationsSchema = page.extend({
 });
 
 export const ConversationSchema = page.extend({
+  id: z.string().describe("The id that your list has for it"),
   turns: z.array(TurnSchema).describe("Oldest first"),
+});
+
+export const DeletionSchema = z.object({
+  answers: z.number().int().positive().describe("How many were deleted"),
 });
 
 export type OwnAnswer = z.infer<typeof TurnSchema>;
@@ -52,7 +57,9 @@ export interface StoredRecord {
 /** says the same of someone else's conversation as of one that is not there */
 export class NoSuchConversationError extends Error {
   constructor() {
-    super("You have no conversation with that id. It may have expired");
+    super(
+      "You have no conversation with that id. It may have expired, or been deleted",
+    );
   }
 }
 
@@ -124,15 +131,82 @@ export function conversationsOf(
   };
 }
 
+/** Every turn of the conversation that holds this answer, oldest first */
+function turnsWith(
+  id: string,
+  records: readonly StoredRecord[],
+  askedBy: string,
+): OwnAnswer[] {
+  const turns = grouped(ownOf(records, askedBy)).find((turns) =>
+    turns.some((turn) => turn.id === id)
+  );
+  if (turns === undefined) throw new NoSuchConversationError();
+  return turns;
+}
+
 /** The last turns of the conversation that holds this answer */
 export function conversationWith(
   id: string,
   records: readonly StoredRecord[],
   askedBy: string,
 ): z.infer<typeof ConversationSchema> {
-  const turns = grouped(ownOf(records, askedBy)).find((turns) =>
-    turns.some((turn) => turn.id === id)
+  const turns = turnsWith(id, records, askedBy);
+  return {
+    id: turns[0].id,
+    turns: turns.slice(-PAGE),
+    more: turns.length > PAGE,
+  };
+}
+
+/**
+ * All of the conversation that holds this answer, in an order that can stop
+ * anywhere and leave the rest where the same id finds it: other branches first,
+ * each turn before the one it follows, then the line to this answer from its
+ * start. Never by time, as the machines that stamped the turns can disagree
+ */
+export function deletionOrder(
+  id: string,
+  records: readonly StoredRecord[],
+  askedBy: string,
+): string[] {
+  const turns = new Map(
+    turnsWith(id, records, askedBy).map((turn) => [turn.id, turn]),
   );
-  if (turns === undefined) throw new NoSuchConversationError();
-  return { turns: turns.slice(-PAGE), more: turns.length > PAGE };
+  const line = new Set<string>();
+  for (
+    let at: string | undefined = id;
+    at !== undefined && turns.has(at) && !line.has(at);
+    at = turns.get(at)?.after
+  ) line.add(at);
+
+  const followers = Map.groupBy(turns.values(), (turn) => turn.after);
+  const seen = new Set<string>();
+  // the line's turns are where the other branches start
+  const next = [
+    ...line,
+    ...[...turns.values()].filter(({ after }) =>
+      after === undefined || !turns.has(after)
+    ).map((turn) => turn.id),
+  ];
+  while (next.length > 0) {
+    const at = next.pop()!;
+    if (seen.has(at)) continue;
+    seen.add(at);
+    next.push(...(followers.get(at) ?? []).map((turn) => turn.id));
+  }
+  return [
+    ...[...seen].filter((one) => !line.has(one)).reverse(),
+    ...[...line].reverse(),
+  ];
+}
+
+/** The person's own answers that follow one of these and are not one of them */
+export function followersOf(
+  deleted: ReadonlySet<string>,
+  records: readonly StoredRecord[],
+  askedBy: string,
+): string[] {
+  return [...ownOf(records, askedBy)].filter(([id, { after }]) =>
+    after !== undefined && deleted.has(after) && !deleted.has(id)
+  ).map(([id]) => id);
 }

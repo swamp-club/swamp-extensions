@@ -221,9 +221,17 @@ export function conversationsIn(
   };
 }
 
-export function turnsIn(run: Written): { turns: Turn[]; more: boolean } {
+export interface Turns {
+  /** The conversation's id in the list; a link can use any answer's. */
+  root?: string;
+  turns: Turn[];
+  more: boolean;
+}
+
+export function turnsIn(run: Written): Turns {
   const page = written(run, "conversation")?.attributes;
   return {
+    root: str(page?.id),
     turns: objects(page?.turns).flatMap((turn) =>
       turnFrom(turn.id, turn) ?? []
     ),

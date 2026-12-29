@@ -26,6 +26,7 @@ import { AnswerSchema, newAnswerId } from "./_lib/ai_agent/conversation.ts";
 import {
   type AskContext,
   behavior,
+  type DeleteContext,
   type OwnContext,
 } from "./swamp_ai_agent.ts";
 
@@ -658,6 +659,182 @@ Deno.test("conversations: only for the person swamp names, and never kept", asyn
   await assertRejects(() => conversation.execute({ id }, as("user:bob")));
   await assertRejects(() => conversations.execute({ skip: 0 }, as(undefined)));
   assertEquals(written.length, 2);
+});
+
+/** a behavior's records, and a context that deletes them for one person */
+function kept(records: Record<string, unknown>) {
+  const store = new Map(Object.entries(records));
+  const written: [string, Record<string, unknown>][] = [];
+  const logged: string[] = [];
+  let left = Infinity;
+  let onQuery: (nth: number) => void = () => {};
+  let queries = 0;
+  const as = (initiatedBy?: string): DeleteContext => ({
+    definition: { name: "helper" },
+    initiatedBy,
+    logger: {
+      info: (message, values) => logged.push(message + JSON.stringify(values)),
+    },
+    queryData: () => {
+      const found = [...store].map(([name, attributes]) => ({
+        name,
+        attributes,
+      }));
+      onQuery(++queries);
+      return Promise.resolve(found);
+    },
+    deleteResource: (name) => {
+      if (left-- <= 0) return Promise.reject(new Error("the disk is full"));
+      assert(store.delete(name), "deleted twice");
+      return Promise.resolve();
+    },
+    writeResource: (spec, _name, data, ...overrides: unknown[]) => {
+      assertEquals(overrides, []);
+      written.push([spec, data]);
+      return Promise.resolve({});
+    },
+  });
+  return {
+    as,
+    store,
+    written,
+    logged,
+    failAfter: (count: number) => void (left = count),
+    onQuery: (hook: typeof onQuery) => void (onQuery = hook),
+  };
+}
+
+const saved = (askedBy: string, after?: string) => ({
+  question: `SECRETQ of ${askedBy}`,
+  askedBy,
+  askedAt: "2026-12-29T00:00:00.000Z",
+  ...(after === undefined ? {} : { after }),
+  status: "answered",
+  answer: "SECRETA",
+  provider: "anthropic",
+  model: "m",
+  modelCalls: 1,
+  toolCalls: [],
+  inputTokens: 1,
+  outputTokens: 1,
+  costUsd: 0,
+  estimated: false,
+});
+
+Deno.test("delete: one's own conversation and nothing else, saying only how many", async () => {
+  const [one, two, other, bobs] = [1, 2, 3, 4].map(newAnswerId);
+  const all = kept({
+    [one]: saved("user:ann"),
+    [two]: saved("user:ann", one),
+    [other]: saved("user:ann"),
+    [bobs]: saved("user:bob", one),
+    price: { model: "m" },
+  });
+  const { delete_conversation: method, conversation } = behavior.methods;
+  const missing = await assertRejects(
+    () => conversation.execute({ id: newAnswerId() }, all.as("user:ann")),
+    Error,
+  );
+  for (const id of [bobs, "price", newAnswerId()]) {
+    await assertRejects(
+      () => method.execute({ id }, all.as("user:ann")),
+      Error,
+      missing.message,
+    );
+  }
+  await assertRejects(() => method.execute({ id: one }, all.as(undefined)));
+  assertEquals(all.store.size, 5);
+
+  await method.execute({ id: two }, all.as("user:ann"));
+  assertEquals([...all.store.keys()], [other, bobs, "price"]);
+  assertEquals(all.written, [["deletion", { answers: 2 }]]);
+  const { schema, lifetime } = behavior.resources.deletion;
+  schema.parse(all.written[0][1]);
+  assertEquals(lifetime, "ephemeral");
+  assert(!all.logged.join().includes("SECRET"));
+});
+
+Deno.test("delete: not of a kind that would mark everybody's answers as deleted", () => {
+  // swamp marks all that a behavior saved after a method of kind delete
+  assertEquals(behavior.methods.delete_conversation.kind, "action");
+});
+
+Deno.test("delete: one that fails halfway is finished by the same id", async () => {
+  const [a, b, c, side] = [1, 2, 3, 4].map(newAnswerId);
+  for (const id of [a, b, c, side]) {
+    for (let done = 0; done < 4; done++) {
+      const all = kept({
+        [a]: saved("user:ann"),
+        [b]: saved("user:ann", a),
+        [c]: saved("user:ann", b),
+        [side]: saved("user:ann", a),
+        [newAnswerId()]: saved("user:bob"),
+      });
+      const again = () =>
+        behavior.methods.delete_conversation.execute(
+          { id },
+          all.as("user:ann"),
+        );
+      all.failAfter(done);
+      await assertRejects(again, Error, "the disk is full");
+      assertEquals(all.store.size, 5 - done);
+      all.failAfter(Infinity);
+      await again();
+      assertEquals(all.store.size, 1);
+    }
+  }
+});
+
+Deno.test("delete: follow-ups saved meanwhile go too, and a follow-up of those", async () => {
+  const [one, late, later, bobs] = [1, 2, 3, 4].map(newAnswerId);
+  const all = kept({ [one]: saved("user:ann") });
+  all.onQuery((nth) => {
+    if (nth === 1) {
+      all.store.set(late, saved("user:ann", one));
+      all.store.set(bobs, saved("user:bob", one));
+    }
+    if (nth === 2) all.store.set(later, saved("user:ann", late));
+  });
+  await behavior.methods.delete_conversation.execute(
+    { id: one },
+    all.as("user:ann"),
+  );
+  assertEquals([...all.store.keys()], [bobs]);
+  assertEquals(all.written, [["deletion", { answers: 3 }]]);
+});
+
+Deno.test("ask: an answer is not saved once the one it follows is gone", async () => {
+  await withAgent({}, fakeCaller({}), async (agent) => {
+    agent.script(says("FIRST"));
+    await agent.ask({ question: "One" });
+    const [first] = answers(agent.saved);
+    const before = agent.logged.length;
+    agent.script(() => {
+      agent.saved.delete(first.id);
+      return Response.json({
+        type: "message",
+        id: "msg",
+        role: "assistant",
+        model: "claude-test-1",
+        content: says("LATEANSWER"),
+        stop_reason: "end_turn",
+        usage: {
+          input_tokens: 100,
+          output_tokens: 10,
+          inference_geo: "global",
+        },
+      });
+    });
+    await assertRejects(
+      () => agent.ask({ question: "Two", after: first.id }),
+      Error,
+      "is no longer there, so the answer was not saved",
+    );
+    assertEquals(answers(agent.saved), []);
+    const log = agent.logged.slice(before).join("\n");
+    assert(!log.includes("LATEANSWER"), log);
+    assertStringIncludes(log, "It cost $");
+  });
 });
 
 Deno.test("source: one way to read, one place that runs a method, and the key stays in the adapters", async () => {

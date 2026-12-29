@@ -48,16 +48,20 @@ export function App() {
   const route = parsePath(path);
   const { agent, conversation } = route;
   const go = (to: Route) => navigate(pathFor(to));
-  // where the viewer is by the time an answer arrives
-  const here = useRef(route);
-  here.current = route;
 
   const agents = useAgents();
   const summary = useAgentSummary(agent);
   const list = useConversations(agent, !app.local);
   const chat = useTurns(agent, conversation, !app.local);
+  // where the viewer is by the time a run ends
+  const here = useRef({ ...route, root: chat.root });
+  here.current = { ...route, root: chat.root };
   const asking = useMethodRun();
+  const deletion = useMethodRun();
   const [pending, setPending] = useState<Pending>();
+  const [deleting, setDeleting] = useState<string>();
+  // out of the list at once: loading it again can wait for the agent
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   const [sidebar, setSidebar] = useState(() => globalThis.innerWidth >= 900);
 
   const ask = async (
@@ -65,7 +69,7 @@ export function App() {
     input?: Record<string, unknown>,
   ): Promise<boolean> => {
     if (agent === undefined || pending !== undefined) return false;
-    setPending({ agent, conversation, question, input });
+    setPending({ agent, conversation, root: chat.root, question, input });
     let turn: Turn | undefined;
     try {
       const after = chat.turns.at(-1)?.id;
@@ -106,6 +110,25 @@ export function App() {
     return turn !== undefined;
   };
 
+  const remove = async (id: string) => {
+    if (agent === undefined || deleting !== undefined) return;
+    setDeleting(id);
+    try {
+      await deletion.run({
+        modelIdOrName: agent,
+        methodName: "delete_conversation",
+        inputs: { id },
+      });
+      setDeleted((before) => new Set(before).add(id));
+      const now = here.current;
+      if (now.agent === agent && now.root === id) go({ agent });
+    } catch (error) {
+      toast.error(messageOf(error));
+    }
+    setDeleting(undefined);
+    void list.reload();
+  };
+
   const shown = pending?.agent === agent &&
       pending?.conversation === conversation
     ? pending
@@ -124,6 +147,9 @@ export function App() {
           agent={agent}
           list={{
             ...list,
+            conversations: list.conversations.filter(({ id }) =>
+              !deleted.has(id)
+            ),
             loadMore: () =>
               void list.loadMore().catch((error) =>
                 toast.error(messageOf(error))
@@ -133,6 +159,9 @@ export function App() {
           onSelectAgent={(name) => go({ agent: name })}
           onSelectConversation={(id) => go({ agent, conversation: id })}
           onNewConversation={() => go({ agent })}
+          deleting={deleting}
+          answering={(id) => pending?.agent === agent && pending?.root === id}
+          onDelete={(id) => void remove(id)}
         />
       )}
       <main className="flex min-w-0 flex-1 flex-col">

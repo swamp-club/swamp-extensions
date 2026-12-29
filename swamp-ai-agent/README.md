@@ -163,6 +163,10 @@ swamp access grant create --subject group:support --allow read --on vault:suppor
 
 - A tool needs both `read` and `run` on its behavior. The agent leaves out a
   tool that you can't see, and the answer says how many it left out.
+- `run` on the agent covers all its methods. If a grant names methods instead,
+  with `--methods`, name each one people need: `ask`, `conversations`,
+  `conversation` and `delete_conversation`. Without the last one, deleting a
+  conversation is refused, in the chat app too.
 - Nobody here gets `read` on `data:helper`, because those records hold
   everyone's answers. A wide grant such as `read` on `data:*` includes them, so
   check the grants you already have.
@@ -197,9 +201,9 @@ The second one shows them the agent's settings, including its instructions, and
 when it ran. It doesn't show them anyone's questions or answers.
 
 - **You see only your own conversations.** The app can't read the agent's data.
-  It gets conversations only from the two methods above, so a link to somebody
-  else's shows nothing. An admin can read everyone's, and can follow a question
-  while it runs.
+  It gets conversations only from `conversations` and `conversation`, so a link
+  to somebody else's shows nothing. An admin can read everyone's, and can follow
+  a question while it runs.
 - **It waits while the agent is busy.** An agent does one thing at a time, so
   your list also waits while it answers somebody else, and the app says so.
 - **There is no Stop button.** A question goes on until it ends or reaches a
@@ -208,7 +212,61 @@ when it ran. It doesn't show them anyone's questions or answers.
   out. The app shows the address instead.
 - It shows each tool's name and arguments, but not what the tool returned, which
   isn't saved.
-- It can't delete a conversation. Answers expire after `keepAnswersFor`.
+- **You can delete your own conversations** with the bin beside each one. Not
+  while the agent is answering in it. See
+  [Delete a conversation](#delete-a-conversation) for what stays.
+
+After an update that changes what the app may run, as version 2026.12.29.3 does,
+an admin has to approve it again.
+
+## Delete a conversation
+
+```sh
+swamp behavior run helper delete_conversation --input id=answer-<id>
+```
+
+This deletes every saved question and answer in one of your own conversations,
+by the id of any answer in it. Nobody can delete somebody else's this way, not
+even an admin. There is no undo. If it fails partway, run it again with the same
+id. A follow-up saved while it ran can be left as a conversation of its own,
+which you can delete too.
+
+**What stays:**
+
+| What                                       | What it holds                                                                  | Who can read it                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------ | -------------------------------------- |
+| The log of each `ask` run                  | The question, the tools' names, the answer and the cost                        | Whoever may read the agent's runs      |
+| The record of each run                     | Who asked and when, the answers' ids, and any error, which can repeat an input | Whoever may read the agent's runs      |
+| swamp's own summary of each run            | The answers' ids, but no text                                                  | Whoever may read the agent's data      |
+| What serve sends to people following a run | The same as the log, while the run goes on                                     | Whoever may follow that run            |
+| A workflow that asked the agent            | Its inputs, and what its later steps saved                                     | Whoever may read that workflow or data |
+| Runs of the agent's tools                  | What each tool logged and saved                                                | Whoever may read that tool's runs      |
+| Reports that an admin added to the agent   | Whatever they include                                                          | Whoever may read them                  |
+| What was sent to the model's provider      | The questions, and all that went with them                                     | The provider, under its terms          |
+
+Logs and run records go only when an admin runs `swamp run gc`, which removes
+those older than 30 days unless set otherwise. Serve does it by itself only with
+`garbageCollection.automatic: true` in `.swamp.yaml`.
+
+**Deleted text can also stay in storage for a while**, as it does when answers
+expire. On a format 3 datastore, the default for a new repo, it stays in the
+change history until that is compacted. With automatic cleanup on, that takes up
+to about two days, or longer if you keep more history, and long answers take a
+day more. Without it, it depends on how much the repo changes, and can take much
+longer. Another checkout keeps its copy until it next catches up, and its own
+history can keep the text after that. Backups, replicas and bucket versions keep
+it for as long as they are set to.
+
+**A follow-up asked while you delete** can survive as a conversation of its own,
+unless the agent runs on a serve whose datastore is format 3. If it does, delete
+that one too.
+
+With no serve, a datastore on S3 or GCS, or one with a replica, lets one command
+at a time run in a checkout. A delete there waits for any question that the
+checkout is asking, and is refused after a minute.
+
+If the agent finishes and finds the conversation gone, it doesn't save the
+answer, though the model call was paid for.
 
 ## What is saved and sent
 
@@ -261,9 +319,14 @@ for two more at half as much again, and then the agent stops.
   doesn't remove it. The agent can only read, and only what you may read.
 - An answer can be wrong. Check it before you act on it.
 - It doesn't run on a remote worker, or as a tool of another agent.
-- Under `swamp serve`, a workflow that pauses for an approval before it asks an
-  agent fails at the question once it resumes. Put the approval after the
-  question, or ask in a separate run ([#6574](https://swamp-club.com/lab/6574)).
+- Under `swamp serve` before version 20261229.184240.0, a workflow that pauses
+  for an approval before it asks an agent fails at the question if somebody
+  other than the person who started it resumes it, an admin included
+  ([#6574](https://swamp-club.com/lab/6574)). Update swamp, or set
+  `autoResume: true` in the workflow, so that serve resumes it once it is
+  approved, or have the person who started it resume it. Serve can't do that for
+  a run that somebody's own checkout is driving: that person resumes it. From
+  that version on, the agent answers with what both people may read.
 
 ## Development
 

@@ -24,6 +24,8 @@ import { type Answer, newAnswerId } from "./conversation.ts";
 import {
   conversationsOf,
   conversationWith,
+  deletionOrder,
+  followersOf,
   NoSuchConversationError,
   ownAnswersQuery,
   type StoredRecord,
@@ -204,4 +206,112 @@ Deno.test("own answers: names can't change the query they go into", () => {
       );
     }
   }
+});
+
+/** several people's answers, some gone, with times that say nothing of the order */
+const arbAnswers = fc.array(
+  fc.record({
+    who: fc.constantFrom("user:ann", "user:bob"),
+    follows: fc.option(fc.nat(), { freq: 8 }),
+    minute: fc.nat(500),
+    gone: fc.nat(5).map((n) => n === 0),
+  }),
+  { minLength: 5, maxLength: 25 },
+).map((steps) => {
+  const ids: { id: string; who: string }[] = [];
+  const records: StoredRecord[] = [];
+  for (const { who, follows, minute, gone } of steps) {
+    const mine = ids.filter((one) => one.who === who);
+    const after = follows === null || mine.length === 0
+      ? undefined
+      : mine[follows % mine.length].id;
+    const id = newAnswerId();
+    ids.push({ id, who });
+    if (!gone) {
+      records.push(record(id, { askedBy: who, askedAt: at(minute), after }));
+    }
+  }
+  return records;
+});
+
+/** all of a conversation, however long */
+const idsWith = (
+  id: string,
+  records: readonly StoredRecord[],
+  who: string,
+) => {
+  const { turns, more } = conversationWith(id, records, who);
+  assertEquals(more, false);
+  return turns.map((turn) => turn.id).sort();
+};
+
+Deno.test("deletion order: all of one conversation, and wherever it stops the same id finds the rest", () => {
+  let stops = 0;
+  fc.assert(
+    fc.property(arbAnswers, fc.nat(), (records, pick) => {
+      const target = records[pick % Math.max(records.length, 1)];
+      if (target === undefined) return;
+      const { askedBy: who } = target.attributes as Answer;
+      const order = deletionOrder(target.name, records, who);
+      assertEquals([...order].sort(), idsWith(target.name, records, who));
+      assertEquals(order.at(-1), target.name);
+      for (let done = 1; done < order.length; done++) {
+        const gone = new Set(order.slice(0, done));
+        const left = records.filter(({ name }) => !gone.has(name));
+        assertEquals(
+          idsWith(target.name, left, who),
+          order.slice(done).sort(),
+        );
+        stops++;
+      }
+    }),
+    { numRuns: 500 },
+  );
+  assert(stops > 500, `${stops}`);
+});
+
+Deno.test("deletion order: a turn stamped earlier than the one it follows still goes first", () => {
+  const [a, b, c, d] = [1, 2, 3, 4].map(newAnswerId);
+  const records = [
+    record(a, { askedAt: at(9) }),
+    record(b, { askedAt: at(5), after: a }),
+    record(c, { askedAt: at(1), after: b }),
+    record(d, { askedAt: at(7), after: a }),
+  ];
+  assertEquals(deletionOrder(d, records, "user:ann"), [c, b, a, d]);
+  assertEquals(deletionOrder(a, records, "user:ann").at(-1), a);
+});
+
+Deno.test("deletion order: nobody else's, and answers that follow each other still end", () => {
+  const [a, b] = [newAnswerId(), newAnswerId()];
+  const round = [record(a, { after: b }), record(b, { after: a })];
+  // the list shows these as two conversations, and so does this
+  assertEquals(deletionOrder(a, round, "user:ann"), [a]);
+  assertThrows(
+    () => deletionOrder(a, round, "user:bob"),
+    NoSuchConversationError,
+  );
+});
+
+Deno.test("deletion order: more turns than are shown", () => {
+  const ids = Array.from({ length: 120 }, newAnswerId);
+  const records = ids.map((id, i) =>
+    record(id, { askedAt: at(i), after: ids[i - 1] })
+  );
+  assertEquals(deletionOrder(ids[60], records, "user:ann").length, 120);
+  // what is shown of it still says which one of the list it is
+  const { id, turns } = conversationWith(ids[60], records, "user:ann");
+  assertEquals(id, listOf(records, "user:ann")[0].id);
+  assert(!turns.some((turn) => turn.id === id));
+});
+
+Deno.test("followers: the asker's own answers that follow one deleted, and not the deleted ones", () => {
+  const [a, b, late, bobs] = [1, 2, 3, 4].map(newAnswerId);
+  const records = [
+    record(b, { after: a }),
+    record(late, { after: b }),
+    record(bobs, { after: b, askedBy: "user:bob" }),
+  ];
+  assertEquals(followersOf(new Set([a, b]), records, "user:ann"), [late]);
+  assertEquals(followersOf(new Set([a]), records, "user:bob"), []);
 });

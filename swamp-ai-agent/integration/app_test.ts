@@ -355,6 +355,107 @@ Deno.test({
               assert(ok, output);
             },
           );
+
+          await t.step(
+            "she deletes a conversation, after a warning",
+            async () => {
+              await ann.open(`/helper/${hers}`);
+              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              const button = ann.app.getByRole("button", {
+                name: /^Delete conversation: TOOL question from ann/,
+              });
+              // opened by the link of its last answer, not its first
+              const whole = await serve.as("ann").must(
+                ...["behavior", "run", "helper", "conversation", "--json"],
+                ...["--input", `id=${hers}`],
+              );
+              const last = whole.match(
+                /"id": "(answer-[0-9a-f-]{36})",\s*"question": "THIRD/,
+              )?.[1];
+              assert(last !== undefined && last !== hers, whole);
+              await ann.open(`/helper/${last}`);
+              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              await button.click();
+              const dialog = ann.app.getByRole("alertdialog");
+              await dialog.getByText(/The logs of those runs stay/).waitFor();
+              await dialog.getByRole("button", { name: "Cancel" }).click();
+              await dialog.waitFor({ state: "detached" });
+              await ann.app.getByLabel("Answer").nth(2).waitFor();
+
+              await button.click();
+              await dialog.getByRole("button", { name: "Delete" }).click();
+              await button.waitFor({ state: "detached" });
+              await ann.page.waitForURL(/\/helper$/);
+              const list = ann.app.getByRole("list");
+              await list.getByText("FRESH start").waitFor();
+              assertEquals(await list.getByText("TOOL question").count(), 0);
+              await ann.open(`/helper/${hers}`);
+              await ann.sees(/You have no conversation with that id/);
+            },
+          );
+
+          await t.step(
+            "not while the agent is answering in it, and a refusal keeps it",
+            async () => {
+              await ann.open("/helper");
+              const list = ann.app.getByRole("list");
+              await list.getByText("FRESH start").click();
+              await ann.app.getByLabel("Answer").nth(2).waitFor();
+              const button = ann.app.getByRole("button", {
+                name: /^Delete conversation: FRESH start/,
+              });
+              await ann.ask("helper", "SLOW and not to be deleted");
+              await until(
+                "the slow question began",
+                () => model.sentFor("SLOW and not to be deleted") !== "",
+              );
+              assert(await button.isDisabled());
+              // nor from anywhere else in the app
+              await ann.app.getByRole("button", { name: "New conversation" })
+                .click();
+              await ann.page.waitForURL(/\/helper$/);
+              assert(await button.isDisabled());
+              await list.getByText("FRESH start").click();
+              await ann.app.getByLabel("Answer").nth(3).waitFor();
+              await until("it can be deleted", () => button.isEnabled(), 20);
+
+              // the pages use up serve's connections for the minute too
+              const patiently = async (...args: string[]): Promise<string> => {
+                for (let left = 7;; left--) {
+                  try {
+                    return await boss.must(...args);
+                  } catch (error) {
+                    const { message } = error as Error;
+                    if (
+                      left === 0 || !message.includes("too many in a minute")
+                    ) {
+                      throw error;
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 10_000));
+                  }
+                }
+              };
+              const granted = JSON.parse(
+                (await patiently("access", "grant", "list", "--json"))
+                  .match(/[[{][^]*[\]}]/)![0],
+              );
+              const grants: {
+                id: string;
+                actions: string[];
+                resource: { kind: string; pattern: string };
+              }[] = granted.grants ?? granted;
+              const run = grants.find(({ actions, resource }) =>
+                actions.includes("run") && resource.pattern === "helper"
+              );
+              assert(run !== undefined, JSON.stringify(granted));
+              await patiently("access", "grant", "revoke", run.id);
+              await button.click();
+              await ann.app.getByRole("alertdialog")
+                .getByRole("button", { name: "Delete" }).click();
+              await ann.sees(/Access denied|may not|denied/);
+              assertEquals(await ann.app.getByLabel("Answer").count(), 4);
+            },
+          );
         }, { dashboard: true });
       });
     } finally {
