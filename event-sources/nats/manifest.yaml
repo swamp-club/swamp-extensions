@@ -1,0 +1,55 @@
+manifestVersion: 1
+name: "@swamp/nats"
+version: "2026.12.29.1"
+license: "AGPL-3.0-or-later"
+description: |
+  An event source that starts and wakes `swamp serve` workflows from the
+  messages of a NATS JetStream stream. A message is acknowledged only once swamp
+  has taken it, so none is lost when serve or NATS stops.
+
+  ## Configuration
+
+  Add an entry to `serve.yaml` for each stream to read, with a durable name of
+  its own:
+
+  ```yaml
+  event-sources:
+    - name: eu-orders
+      type: "@swamp/nats"
+      config:
+        servers: ["nats.example.com:4222"]
+        stream: ORDERS
+        durable: swamp-eu-orders
+        subjects: ["orders.eu.>"]
+        auth: { credentials: "@vault=ops:nats-creds" }
+        tls: {}
+      signal:
+        workflow: fulfil-order
+        key: order-event
+        filter: "${{ has(event.body.id) && type(event.body.id) == string && event.body.id.matches('^[A-Za-z0-9-]{1,64}$') }}"
+        scope: "${{ event.body.id }}"
+  ```
+
+  ## Good to know
+
+  - A new durable starts at the stream's first message. Set `start: new` to skip
+    what is already there.
+  - Messages are delivered one at a time, in order.
+  - A signal's payload is limited to 16 KiB.
+  - Core NATS subjects need a stream: core NATS does not redeliver.
+
+  See the README for the workflow, the server permissions and every setting.
+repository: "https://github.com/swamp-club/swamp-extensions"
+minSwampVersion: "20261228.224039.0"
+eventSources:
+  - nats.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []
+labels:
+  - event-source
+  - nats
+  - jetstream
+  - messaging
+  - queue

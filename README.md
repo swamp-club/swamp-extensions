@@ -23,6 +23,12 @@ Official extensions for [swamp](https://github.com/systeminit/swamp).
 | ------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------ |
 | [`@swamp/sumologic-sink`](sinks/sumologic/) | Sends `swamp serve` audit events to a Sumo Logic HTTP Logs and Metrics Source | None (HTTP source via `fetch`) |
 
+## Event Source Extensions
+
+| Extension                            | Description                                                                           | Dependencies                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [`@swamp/nats`](event-sources/nats/) | Starts and wakes `swamp serve` workflows from the messages of a NATS JetStream stream | `@nats-io/transport-node`, `@nats-io/jetstream` |
+
 ## Workflow Extensions
 
 | Extension                                                    | Description                                                                                                                             | Dependencies                                                       |
@@ -110,6 +116,9 @@ swamp extension pull @swamp/gcs-datastore
 
 # Audit sink extensions
 swamp extension pull @swamp/sumologic-sink
+
+# Event source extensions
+swamp extension pull @swamp/nats
 
 # Workflow extensions
 swamp extension pull @swamp/s3-datastore-bootstrap
@@ -259,6 +268,12 @@ factories. See `datastore/s3/` for the canonical example.
 and export an `auditSink` object with `configSchema` and
 `createSink(config, { signal })` that returns `{ write }`, plus optional `flush`
 and `close`. See `sinks/sumologic/` for the canonical example.
+
+**Event source extensions** live in
+`event-sources/<name>/extensions/eventSources/<name>.ts` with shared library
+code in `_lib/`. They export an `eventSource` object with `configSchema` and
+`create(config)` that returns `{ run({ emit, signal }) }`. See
+`event-sources/nats/` for the canonical example.
 
 **Model extensions** under `model/` are auto-generated — never edit by hand. AWS
 models are structured as `model/aws/<service>/` (one directory per service, ~249

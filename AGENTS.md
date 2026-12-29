@@ -36,7 +36,8 @@ author a swamp workflow.
 - Tests that create SDK clients with connection pooling need
   `sanitizeResources: false` with a comment explaining why.
 - Use `@swamp-club/swamp-testing` conformance helpers
-  (`assertVaultExportConformance`, `assertDatastoreExportConformance`, etc.).
+  (`assertVaultExportConformance`, `assertDatastoreExportConformance`,
+  `assertEventSourceExportConformance`, etc.).
 - Canonical test example: `vault/aws-sm/extensions/vaults/aws_sm_test.ts`
 
 ## Commands
@@ -137,6 +138,21 @@ models are generated under `model/azure/<namespace>/`, one directory per ARM
 namespace (`Microsoft.Compute` → `compute`). Hetzner, DigitalOcean, Tailscale,
 exe.dev, E2B and Daytona each have a single directory. Each service directory
 has its own `deno.json`, `deno.lock`, and `manifest.yaml`.
+
+### Event source extensions (run from extension directory)
+
+```bash
+cd event-sources/nats
+deno task check          # also type-checks testing/ and integration/
+deno task test           # against a stand-in for the broker on this machine
+deno task test:bundle    # the same conformance check on the bundled source
+deno task test:brokers   # real brokers in Docker; opt-in, never in verify-build
+```
+
+An event source passes `assertEventSourceExportConformance` three times: from
+source, bundled, and against a real broker. Run `test:brokers` before opening a
+PR that touches one. Keep the stand-in in `testing/`, outside `extensions/`, so
+it is never published.
 
 ### Benchmarks (run from datastore/benchmarks/)
 

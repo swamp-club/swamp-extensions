@@ -453,6 +453,18 @@ groups:
           check: extensions/auditSinks/
           paths: extensions/auditSinks/
           testFlags: --allow-net=127.0.0.1
+      # Event sources for swamp serve. Their tests run against a stand-in for the
+      # broker on this machine. bundle repeats the conformance check on what
+      # swamp would load. integration/ needs Docker, so it is checked here but
+      # only run by hand, with deno task test:brokers.
+      - dir: event-sources/*
+        marker: manifest.yaml
+        vars:
+          check: extensions/ testing/ integration/
+          paths: extensions/ testing/ integration/
+        commands:
+          test: deno task test
+          bundle: deno task test:bundle
       # The first app extension: a Bun/Vite app, not Deno code. Every group
       # command is replaced, since a target's commands merge with the group's.
       # The build lives in serve-hub/deno.json's tasks. These commands run
