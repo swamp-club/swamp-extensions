@@ -1,0 +1,60 @@
+manifestVersion: 1
+name: "@swamp/cve/glibchit"
+version: "2026.12.30.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Reports whether a machine, container or image is vulnerable to
+  **glib\*hit (CVE-2026-136270)**, the glibc local root bug disclosed by
+  Wakefield and fixed on **2026-12-08** (GLIBC-SA-2026-0033, glibc 2.45 and
+  distribution backports).
+
+  glibc did not strip `OUTPUT_CHARSET` from the environment of setuid
+  programs. A local user who sets it, with translations installed, can make
+  `su`, `chfn`, `sudo`, `umount` or `passwd` use a mangled translated message
+  as a format string and become root. musl systems such as Alpine are not
+  affected. Plain Ubuntu server and cloud images and most container images
+  ship no translations; the official `postgres` image does.
+
+  ## Method
+
+  - `scan` runs a read-only probe on the local machine, a running Docker
+    container (`dockerContainer`), or a container started from an image
+    (`dockerImage`) and reports a verdict: `vulnerable`, `not-vulnerable`, or
+    `unknown`. It needs no root, never runs a setuid program and never changes
+    the target.
+
+  ## What it reports
+
+  The verdict, plus the facts behind it: libc and glibc version, the installed
+  glibc package release against the distribution's fixed release (Debian,
+  Ubuntu, RHEL and its rebuilds, Amazon Linux, SUSE and openSUSE), the
+  translation catalogs and setuid-root programs present, and, for a running
+  container, whether it runs with no-new-privileges. A risk level, the
+  reasons, what was not checked, the fix and stopgaps. A release the tracker
+  does not list reads `unknown`, never patched.
+
+repository: "https://github.com/swamp-club/swamp-extensions"
+
+models:
+  - glibchit.ts
+
+reports:
+  - glibchit_report.ts
+
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+
+platforms:
+  - darwin-aarch64
+  - darwin-x86_64
+  - linux-aarch64
+  - linux-x86_64
+
+labels:
+  - security
+  - vulnerability
+  - glibc
+  - privilege-escalation
+  - setuid
+  - linux

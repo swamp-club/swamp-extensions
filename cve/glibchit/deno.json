@@ -1,0 +1,18 @@
+{
+  "tasks": {
+    "check": "deno check extensions/models/*.ts extensions/models/_lib/*.ts extensions/reports/*.ts",
+    "lint": "deno lint extensions/models/ extensions/reports/",
+    "fmt": "deno fmt extensions/models/ extensions/reports/",
+    "fmt:check": "deno fmt --check extensions/models/ extensions/reports/",
+    "test": "deno test --allow-read --allow-write --allow-env --allow-net --allow-sys --allow-run=sh extensions/models/ extensions/reports/"
+  },
+  "lint": {
+    "rules": {
+      "exclude": ["no-import-prefix"]
+    }
+  },
+  "imports": {
+    "zod": "npm:zod@4.6.7",
+    "@swamp-club/swamp-testing": "jsr:@swamp-club/swamp-testing@0.20261120.73"
+  }
+}
