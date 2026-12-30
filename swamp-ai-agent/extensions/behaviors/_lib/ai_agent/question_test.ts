@@ -27,6 +27,7 @@ import {
 import { microsOf, type QuestionLimits } from "./budget.ts";
 import { RECOUNT_MARGIN } from "./prompt_bound.ts";
 import { type AgentTools, answerQuestion, type Question } from "./question.ts";
+import { Keeper } from "./trace.ts";
 
 const SEED = 6545;
 const PRICE = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
@@ -529,5 +530,110 @@ Deno.test("answerQuestion: up to the margin, a higher count of a long history is
       },
     ),
     { numRuns: 200, seed: SEED },
+  );
+});
+
+Deno.test("steps: each in order, in figures that add up to the answer's", async () => {
+  let ms = 0;
+  const startedAt = new Date(1_000_000);
+  const { ended } = ask([
+    { failure: "rate_limited", free: true },
+    {
+      ...USE,
+      text: "MODELTEXT",
+      share: { input: 0.1, cacheRead: 0.3, cacheWrite: 0.3, output: 0.01 },
+    },
+    { text: "not it" },
+    { text: "ANSWER" },
+  ], {
+    startedAt,
+    now: () => new Date(1_000_000 + (ms += 10)),
+    tools: toolsThat({
+      call: () => Promise.resolve({ ok: true, text: "TOOLTEXT" }),
+    }),
+    check: (text) =>
+      text === "ANSWER"
+        ? { ok: true, output: 1 }
+        : { ok: false, problem: "PROBLEMTEXT" },
+  });
+  const { steps, spend, outcome, modelCalls } = await ended;
+  assertEquals(outcome.status, "answered");
+  assertEquals(
+    steps.map(({ kind, ended, call, chars }) => [kind, ended ?? call, chars]),
+    [
+      ["model", "rate_limited", undefined],
+      ["model", "tools", undefined],
+      ["tool", 0, 8],
+      ["model", "answer", undefined],
+      ["correction", undefined, undefined],
+      ["model", "answer", undefined],
+    ],
+  );
+  const sum = (of: "inputTokens" | "outputTokens" | "costUsd") =>
+    steps.reduce((all, step) => all + (step[of] ?? 0), 0);
+  assertEquals(steps.filter(({ kind }) => kind === "model").length, modelCalls);
+  assertEquals(Math.round(sum("costUsd") * 1e6), spend.costMicros);
+  assertEquals(
+    [sum("inputTokens"), sum("outputTokens")],
+    [
+      spend.inputTokens + spend.cacheReadTokens + spend.cacheWriteTokens,
+      spend.outputTokens,
+    ],
+  );
+  assert(spend.cacheReadTokens > 0 && spend.cacheWriteTokens > 0);
+  const starts = steps.map(({ at }) => at);
+  assertEquals(starts, starts.toSorted((a, b) => a - b));
+  assert(steps[0].at > 0 && steps[2].ms > 0);
+  assert(steps.every(({ estimated }) => estimated === undefined));
+  assert(!/TEXT/.test(JSON.stringify(steps)), "no text of the model or a tool");
+});
+
+Deno.test("steps: those that were cut short are there too", async () => {
+  const hangs = await ask(["hang"], { limits: { ...LIMITS, seconds: 0.05 } })
+    .ended;
+  assertEquals(hangs.steps.map(({ kind, ended }) => [kind, ended]), [
+    ["model", "stopped"],
+  ]);
+  assert(hangs.steps[0].costUsd! > 0, "the most it could have cost");
+  assertEquals(hangs.steps[0].estimated, true);
+  const slow = await ask([USE], {
+    limits: { ...LIMITS, seconds: 0.05 },
+    tools: toolsThat({ call: () => new Promise(() => {}) }),
+  }).ended;
+  const { kind, call, chars, ms } = slow.steps[1];
+  assertEquals([kind, call, chars], ["tool", 0, 0]);
+  assert(ms > 0);
+});
+
+Deno.test("keeper: gets what tools returned, the text before them and the problem, by step", async () => {
+  const keeper = new Keeper((text) => text);
+  const replies = [
+    { ok: true, text: "CUT", whole: { text: "WHOLE", most: 4 } },
+    // swamp had cut this one itself
+    { ok: true, text: "PART" },
+  ];
+  const { ended } = ask([
+    { ...USE, text: "WHY" },
+    USE,
+    { text: "not it" },
+    { text: "ANSWER" },
+  ], {
+    keeper,
+    tools: toolsThat({ call: () => Promise.resolve(replies.shift()!) }),
+    check: (text) =>
+      text === "ANSWER"
+        ? { ok: true, output: 1 }
+        : { ok: false, problem: "PROBLEM" },
+  });
+  const { steps } = await ended;
+  const { entries } = keeper.record("answer-1", "user:ann")!;
+  assertEquals(
+    entries.map((one) => [steps[one.step].kind, one.text ?? one.left]),
+    [
+      ["model", "WHY"],
+      ["tool", "WHOL\n[cut: 5 characters in all]"],
+      ["tool", "shortened"],
+      ["correction", "PROBLEM"],
+    ],
   );
 });

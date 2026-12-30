@@ -216,7 +216,10 @@ async function priceOf(
 export type Asked =
   & Pick<Question, "text" | "earlier" | "startedAt" | "signal">
   & Partial<
-    Pick<Question, "limits" | "tools" | "onModelCall" | "onToolCall">
+    Pick<
+      Question,
+      "limits" | "tools" | "onModelCall" | "onToolCall" | "keeper"
+    >
   >;
 
 export interface ReadyAgent {

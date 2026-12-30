@@ -106,6 +106,7 @@ export function fakeCaller(
       return Promise.resolve({
         ok: true,
         text: '{"data":{"results":[],"total":0}}',
+        truncated: false,
       });
     },
     close: () => {

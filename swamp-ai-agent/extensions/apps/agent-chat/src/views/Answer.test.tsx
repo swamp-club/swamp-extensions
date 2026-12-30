@@ -88,6 +88,19 @@ test("nor do the keys and values of data", () => {
   }
 });
 
+test("JSON in a text can be read as data, and starts as the text", () => {
+  const draw = (value: unknown) =>
+    renderToStaticMarkup(<JsonTree value={value} />);
+  const inside = JSON.stringify({ [HOSTILE[3]]: HOSTILE[5] });
+  for (const value of [inside, { body: inside }]) {
+    const markup = draw(value);
+    loadsNothing(markup, inside);
+    expect(read(markup)).toContain(inside);
+    expect(markup).toContain("Show as data");
+  }
+  expect(draw({ a: "[1", b: "{}" })).not.toContain("Show as data");
+});
+
 test("the app has no way to put HTML in the page", async () => {
   const root = new URL("..", import.meta.url).pathname;
   let files = 0;

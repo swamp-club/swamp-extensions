@@ -15,6 +15,7 @@
 
 /** What the app shows, read out of swamp's replies. */
 import { type EvalSettings, evalsOf } from "./evals.ts";
+import { type Step, stepsFrom } from "./steps.ts";
 
 export type Obj = Record<string, unknown>;
 
@@ -42,6 +43,8 @@ export interface AgentSummary {
   /** Whether it answers with data, in a form its settings name. */
   structured: boolean;
   keepAnswersFor: string;
+  /** For how long it keeps what tools return for a question asked here. */
+  toolResultsFor?: string;
   evals?: EvalSettings;
 }
 
@@ -75,6 +78,10 @@ export interface Turn {
   servedBy?: string;
   /** Unset on answers from before it was saved. */
   seconds?: number;
+  /** Unset on answers from before they were saved. */
+  steps?: Step[];
+  /** For how long what its tools returned is kept, if it is. */
+  trace?: string;
   /** Nothing is known of it but its reason. */
   unrecorded?: boolean;
 }
@@ -149,6 +156,8 @@ export function summaryOf(globalArguments: unknown): AgentSummary {
     : "";
   const instructions = str(g.instructions);
   const evals = evalsOf(g);
+  const keepAnswersFor = str(g.keepAnswersFor) ?? "30d";
+  const toolResultsFor = resultsFor(g.trace, keepAnswersFor);
   return {
     ...(model ? { model } : {}),
     ...(instructions ? { instructions } : {}),
@@ -163,7 +172,8 @@ export function summaryOf(globalArguments: unknown): AgentSummary {
     ),
     ...(isObj(g.inputSchema) ? { inputSchema: g.inputSchema } : {}),
     structured: isObj(g.outputSchema),
-    keepAnswersFor: str(g.keepAnswersFor) ?? "30d",
+    keepAnswersFor,
+    ...(toolResultsFor ? { toolResultsFor } : {}),
     ...(evals ? { evals } : {}),
   };
 }
@@ -181,9 +191,39 @@ const UNITS: Record<string, string> = {
 export function keptFor(keep: string): string {
   if (keep === "ephemeral") return "not kept";
   if (!keepsHere(keep)) return "kept only when a workflow asks";
-  const [, count, unit] = /^(\d+)(m|h|d|w|mo|y)$/.exec(keep) ?? [];
-  if (count === undefined) return "kept for good";
-  return `kept for ${count} ${UNITS[unit]}${count === "1" ? "" : "s"}`;
+  return `kept for ${timeOf(keep) ?? "good"}`;
+}
+
+const TIME = /^(\d+)(m|h|d|w|mo|y)$/;
+
+/** "30 days", from one of swamp's times. */
+export function timeOf(time: string): string | undefined {
+  const [, count, unit] = TIME.exec(time) ?? [];
+  if (count === undefined) return undefined;
+  return `${count} ${UNITS[unit]}${count === "1" ? "" : "s"}`;
+}
+
+const HOURS: Record<string, number> = {
+  m: 1 / 60,
+  h: 1,
+  d: 24,
+  w: 7 * 24,
+  mo: 30 * 24,
+  y: 365 * 24,
+};
+
+function hoursOf(time: string): number {
+  const [, count, unit] = TIME.exec(time) ?? [];
+  return count === undefined ? Infinity : Number(count) * HOURS[unit];
+}
+
+/** As the agent does it: 7 days unless set, and no longer than the answer. */
+function resultsFor(trace: unknown, answers: string): string | undefined {
+  if (!isObj(trace) || trace.toolResults !== true || !keepsHere(answers)) {
+    return undefined;
+  }
+  const own = str(trace.keepFor) ?? "7d";
+  return hoursOf(answers) < hoursOf(own) ? answers : own;
 }
 
 /** Whether an answer that is asked for here can be read again. */
@@ -231,6 +271,8 @@ export function turnFrom(id: unknown, v: unknown): Turn | undefined {
     priceFrom: str(v.priceFrom),
     servedBy: str(v.servedBy),
     seconds: num(v.seconds),
+    ...(Array.isArray(v.steps) ? { steps: stepsFrom(v.steps) } : {}),
+    trace: str(v.trace),
   };
 }
 

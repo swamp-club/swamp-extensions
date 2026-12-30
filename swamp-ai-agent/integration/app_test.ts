@@ -63,6 +63,9 @@ function script(question: string, turn: number): Say | Promise<Say> {
   if (question.includes("LOOP")) {
     return [{ tool: "look", input: { host: "a" } }];
   }
+  if (question.includes("BAD RESULT") && turn === 0) {
+    return [{ tool: "look", input: { host: HOSTILE } }];
+  }
   if (question.includes("TOOL") && turn === 0) {
     return [{ tool: "look", input: { host: "host-asked-for" } }];
   }
@@ -288,6 +291,7 @@ Deno.test({
               await ann.page.waitForURL(/\/helper\/answer-[0-9a-f-]{36}$/);
               hers = new URL(ann.page.url()).pathname.split("/").pop()!;
               assertEquals(await ann.app.locator("strong").innerText(), "bold");
+              await ann.app.getByRole("button", { name: /^3 steps/ }).click();
               await ann.app.getByRole("button", { name: /^look/ }).click();
               await ann.sees("host-asked-for");
               await ann.sees("What this tool returned isn't saved.");
@@ -881,6 +885,134 @@ Deno.test({
           await boss.ask("short", "THIRD question");
           await boss.sees("ANSWER 1");
           assert(!model.asked.at(-1)!.text.includes("FIRST question"));
+        }, { dashboard: true });
+      });
+    } finally {
+      await browser.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "the chat app, with an agent that keeps what its tools return",
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async (t) => {
+    await using model = new Model(script);
+    const executablePath = Deno.env.get("AI_AGENT_TEST_BROWSER");
+    const browser = await chromium.launch(
+      executablePath === undefined ? { channel: "chrome" } : { executablePath },
+    );
+    try {
+      await withRepo(async (repo) => {
+        await repo.create("@probe/web", "web-1", { mark: '{"in":["a text"]}' });
+        const tokens = await tokensFor(repo, ["boss"]);
+        await withApp(repo);
+        await withServe(repo, tokens, async (serve) => {
+          const boss = serve.as("boss");
+          await boss.create(
+            "@swamp/swamp-ai-agent",
+            "keeps",
+            model.settings({
+              tools: [{ name: "look", behavior: "web-1", method: "look_up" }],
+              trace: { toolResults: true, keepFor: "2d" },
+            }),
+          );
+          const viewer = await Viewer.signIn(
+            browser,
+            serve.url,
+            tokens.get("boss")!,
+          );
+          const { app, page } = viewer;
+          // few connections, so nothing here waits for a turn
+          page.setDefaultTimeout(15_000);
+          const press = async (name: string | RegExp, key = "Enter") => {
+            await app.getByRole("button", { name }).first().focus();
+            await page.keyboard.press(key);
+          };
+
+          await t.step("it says so before anybody asks", async () => {
+            await app.getByRole("button", { name: "keeps" }).click();
+            await viewer.sees(
+              "This agent keeps what its tools return for 2 days. Whoever may read its data can read it.",
+            );
+          });
+
+          await t.step("its steps open with the keyboard", async () => {
+            await viewer.ask("keeps", "BAD RESULT question");
+            await viewer.sees("ANSWER 2");
+            await press(/^3 steps · used look$/);
+            const steps = app.getByRole("list", { name: "Steps" });
+            await steps.waitFor();
+            assertEquals(await steps.getByRole("listitem").count(), 3);
+            assertEquals(await steps.getByLabel("worked").count(), 3);
+            await press(/^look/, "Space");
+            await viewer.sees("What this tool returned can be opened above.");
+            await viewer.sees("Kept for 2 days");
+          });
+
+          await t.step("what the tool returned runs nothing", async () => {
+            await press("Open what the tools returned");
+            const result = app.getByRole("region", {
+              name: "What it returned",
+            });
+            await result.getByRole("button", { name: "Unfold all" }).click();
+            await result.getByText("HOSTILE ANSWER").first().waitFor();
+            await result.getByText("[U+202E]").first().waitFor();
+            assertEquals(await result.locator("img, script, a").count(), 0);
+            assert(await page.title() !== "RAN");
+            assertEquals(viewer.far, []);
+            assertEquals(
+              await app.getByRole("button", {
+                name: "Open what the tools returned",
+              }).count(),
+              0,
+            );
+          });
+
+          await t.step("JSON in a text opens as data", async () => {
+            await press("Show as data");
+            await viewer.sees("JSON in a text");
+            assertEquals(await app.getByText("[1 item]").count() > 0, true);
+            await press("Show as it was");
+          });
+
+          await t.step(
+            "it fills the screen, and Escape ends that",
+            async () => {
+              const result = app.getByRole("region", {
+                name: "What it returned",
+              });
+              await result.getByRole("button", { name: "Full screen" }).click();
+              const dialog = app.getByRole("dialog", {
+                name: "What it returned",
+              });
+              await dialog.getByRole("button", { name: "Unfold all" }).click();
+              await dialog.getByText("HOSTILE ANSWER").first().waitFor();
+              const [box, whole] = await Promise.all([
+                dialog.boundingBox(),
+                app.locator("html").boundingBox(),
+              ]);
+              assert(box!.width > whole!.width * 0.9, JSON.stringify(box));
+              await page.keyboard.press("Escape");
+              await dialog.waitFor({ state: "detached" });
+            },
+          );
+
+          await t.step("one that is gone says so", async () => {
+            const id = new URL(page.url()).pathname.split("/").pop()!;
+            // what a cleanup does once its time is up
+            await boss.must(
+              ...["data", "delete", "keeps", id.replace("answer", "trace")],
+              "--force",
+            );
+            await page.reload();
+            await viewer.sees("ANSWER 2");
+            await press(/^3 steps/);
+            await press("Open what the tools returned");
+            await viewer.sees("It could not be opened");
+            await viewer.sees(/Nothing is kept of what the tools returned/);
+          });
         }, { dashboard: true });
       });
     } finally {

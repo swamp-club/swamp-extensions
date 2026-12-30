@@ -17,6 +17,7 @@ import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import fc from "npm:fast-check@3.23.2";
 import {
   type Answer,
+  AnswerSchema,
   conversationTo,
   newAnswerId,
   NoSuchAnswerError,
@@ -195,4 +196,15 @@ Deno.test("conversationTo: a record that follows itself ends, and a long talk is
     ["y"],
     "too_long",
   ]);
+});
+
+Deno.test("AnswerSchema: steps of a form this version doesn't know hide no answer", () => {
+  const known = [{ kind: "dream", at: 1, ms: 2 }];
+  const read = (steps: unknown) =>
+    AnswerSchema.parse({ ...answerOf({}), steps }).steps;
+  assertEquals(read(known), known);
+  assertEquals(read([{ kind: "model", at: "later" }]), undefined);
+  assertEquals(read("none"), undefined);
+  // one from before there were any
+  assertEquals(AnswerSchema.parse(answerOf({})).steps, undefined);
 });

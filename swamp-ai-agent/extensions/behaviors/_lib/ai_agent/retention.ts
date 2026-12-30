@@ -57,6 +57,29 @@ export function keptFor(
   return { lifetime: setting, stored: true };
 }
 
+const msOf = (time: string): number | undefined => {
+  const [, count, unit] = /^(\d+)([a-z]+)$/.exec(time) ?? [];
+  return unit !== undefined && Object.hasOwn(UNITS, unit)
+    ? Number(count) * UNITS[unit]
+    : undefined;
+};
+
+/** whether it is a time, from 30 minutes to a year */
+export function isTraceTime(time: string): boolean {
+  const ms = msOf(time) ?? 0;
+  return ms >= 30 * MINUTE && ms <= UNITS.y;
+}
+
+/** how long a trace is kept: never longer than its answer */
+export function traceTime(keepFor: string | undefined, kept: Kept): string {
+  const answer = msOf(kept.lifetime);
+  if (answer === undefined && kept.lifetime !== "infinite") {
+    return kept.lifetime;
+  }
+  const own = keepFor ?? "7d";
+  return answer !== undefined && answer < msOf(own)! ? kept.lifetime : own;
+}
+
 /** what swamp says of a record's time */
 export interface Timed {
   readonly lifetime?: unknown;
@@ -75,10 +98,9 @@ export function isExpired(
   { lifetime, createdAt }: Timed,
   now = Date.now(),
 ): boolean {
-  const [, count, unit] = /^(\d+)([a-z]+)$/.exec(String(lifetime)) ?? [];
+  const ms = msOf(String(lifetime));
   // the rest have no end that can be told from the record
-  if (unit === undefined || !Object.hasOwn(UNITS, unit)) return false;
-  return now > Date.parse(String(createdAt)) + Number(count) * UNITS[unit];
+  return ms !== undefined && now > Date.parse(String(createdAt)) + ms;
 }
 
 export function unexpired<T extends Timed>(records: readonly T[]): T[] {

@@ -49,6 +49,7 @@ import {
   ownAnswersQuery,
   type StoredRecord,
 } from "./_lib/ai_agent/own_answers.ts";
+import { maskOf, MASKS_SINCE } from "./_lib/ai_agent/masking.ts";
 import { PriceListRecordSchema } from "./_lib/ai_agent/price_list.ts";
 import {
   answerQuestion,
@@ -71,10 +72,23 @@ import {
   overruled,
   type Timed,
   TIMES,
+  traceTime,
   unexpired,
 } from "./_lib/ai_agent/retention.ts";
 import { samplingOf } from "./_lib/ai_agent/sampling.ts";
 import { sentTo, textOf } from "./_lib/ai_agent/sent.ts";
+import {
+  Keeper,
+  leftBehind,
+  NOTE,
+  type Note,
+  notesQuery,
+  OwnTraceSchema,
+  traceFor,
+  traceNameOf,
+  traceQuery,
+  TraceSchema,
+} from "./_lib/ai_agent/trace.ts";
 
 // not strict: swamp passes a behavior's settings in with a method's arguments,
 // and refuses an input that is not one of these itself
@@ -110,6 +124,10 @@ const EvalArgsSchema = z.object({
   ),
 });
 
+const TraceArgsSchema = z.object({
+  id: z.string().max(100).describe("The id of one of your answers"),
+});
+
 const ReportArgsSchema = z.object({
   id: z.string().max(100).describe("The id of one of your eval reports"),
 });
@@ -119,7 +137,7 @@ export interface OwnContext {
   readonly definition: { readonly name: string };
   /** who started the run, as swamp knows them */
   readonly initiatedBy?: string;
-  queryData(predicate: string): Promise<readonly unknown[]>;
+  queryData(predicate: string, select?: string): Promise<readonly unknown[]>;
   writeResource(
     spec: string,
     name: string,
@@ -141,6 +159,9 @@ export interface AskContext extends ReadyContext {
   readonly signal: AbortSignal;
   /** swamp's own notes on the run: in a workflow, which run of it */
   readonly tagOverrides?: Readonly<Record<string, string>>;
+  /** knows the vault values that this run has read */
+  readonly redactor?: unknown;
+  deleteResource(name: string): Promise<void>;
   queryData(predicate: string, select?: string): Promise<readonly unknown[]>;
 }
 
@@ -158,6 +179,57 @@ async function unexpiredAnswers(
   );
   return async (name) => expired.has(name) ? null : await readResource(name);
 }
+
+/** saves what the tools returned, and gives the way to take it back */
+async function saveTrace(
+  keeper: Keeper | undefined,
+  id: string,
+  askedBy: string,
+  lifetime: string,
+  { writeResource, deleteResource, logger }: AskContext,
+): Promise<{ readonly kept: boolean; undo(why: string): Promise<void> }> {
+  const none = { kept: false, undo: () => Promise.resolve() };
+  const record = keeper?.record(id, askedBy);
+  if (record === undefined) return none;
+  const name = traceNameOf(id);
+  let handle: unknown;
+  try {
+    handle = await writeResource("trace", name, record, { lifetime });
+  } catch (error) {
+    logger.warn("What the tools returned could not be kept: {error}", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return none;
+  }
+  const undo = async (why: string) => {
+    try {
+      await deleteResource(nameOf(handle) ?? name);
+      logger.warn("What the tools returned is not kept: {why}", { why });
+    } catch {
+      // an answer that was paid for must not be lost to this
+      logger.warn(
+        "What the tools returned should not be kept, as {why}, but could not be deleted. It can't be opened as yours, and swamp has it under {name}",
+        { why, name: nameOf(handle) ?? name },
+      );
+    }
+  };
+  if (!isAsAsked(handle, name, lifetime)) {
+    await undo(OTHER_RULES);
+    return none;
+  }
+  return { kept: true, undo };
+}
+
+const OTHER_RULES =
+  "a workflow's step or the agent's own resources set another lifetime or name";
+
+const nameOf = (handle: unknown) =>
+  (handle as { readonly name?: string } | undefined)?.name;
+
+/** whether swamp keeps a record under the name and for the time it was given */
+const isAsAsked = (handle: unknown, name: string, lifetime: string) =>
+  (nameOf(handle) ?? name) === name &&
+  overruled({ lifetime, stored: true }, handle) === undefined;
 
 async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
   const settings = context.globalArgs;
@@ -193,6 +265,15 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
   }
 
   const { model } = settings;
+  const mask = maskOf(context.redactor);
+  const wanted = kept.stored && settings.trace?.toolResults === true;
+  const keeper = wanted && mask !== undefined ? new Keeper(mask) : undefined;
+  if (wanted && mask === undefined) {
+    logger.warn(
+      "What the tools return is not kept, as it can't be masked. That needs swamp {version} or newer",
+      { version: MASKS_SINCE },
+    );
+  }
   let missing = 0;
   let priceFrom: PriceFrom | undefined;
   let ended: Ended;
@@ -209,6 +290,7 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
           earlier,
           startedAt,
           signal: context.signal,
+          keeper,
           onModelCall: ({ costMicros }, estimated) =>
             logger.info("Model call: {cost}{estimated}", {
               cost: usd(costMicros),
@@ -247,6 +329,9 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
   const note = noteOf(missing, earlier, { effortDropped, samplingUnused });
   const id = newAnswerId();
   const answered = outcome.status === "answered";
+  const lifetime = traceTime(settings.trace?.keepFor, kept);
+  // first, so that an answer that can be seen has its trace already
+  const trace = await saveTrace(keeper, id, askedBy, lifetime, context);
   const record: Answer = {
     question: text,
     askedBy,
@@ -267,6 +352,8 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
       ? {}
       : { samplingUnused: [...samplingUnused] }),
     toolCalls: [...used.toolCalls],
+    steps: [...used.steps],
+    ...(trace.kept ? { trace: lifetime } : {}),
     inputTokens: spend.inputTokens + spend.cacheReadTokens +
       spend.cacheWriteTokens,
     outputTokens: spend.outputTokens,
@@ -275,7 +362,13 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
   };
   const handle = await context.writeResource("answer", id, record, {
     lifetime: kept.lifetime,
+  }).catch(async (error) => {
+    if (trace.kept) await trace.undo("the answer could not be saved");
+    throw error;
   });
+  if (trace.kept && !isAsAsked(handle, id, kept.lifetime)) {
+    await trace.undo(OTHER_RULES);
+  }
   const other = overruled(kept, handle);
   if (other !== undefined) logger.warn("{other}", { other });
   const cost = usd(spend.costMicros);
@@ -349,22 +442,51 @@ async function deleteConversation(
   context: DeleteContext,
 ) {
   const deleted = new Set<string>();
+  const { definition, queryData, deleteResource } = context;
   const { records, askedBy } = await own(context);
+  // read after the answers: each of those had its trace before it was saved
+  const notes = async () =>
+    await queryData(notesQuery(definition.name), NOTE) as readonly Note[];
+  let kept = await notes();
   let next = deletionOrder(id, records, askedBy);
   while (next.length > 0) {
     for (const name of next) {
-      await context.deleteResource(name);
+      const trace = traceNameOf(name);
+      if (kept.some((note) => note.name === trace)) await deleteResource(trace);
+      await deleteResource(name);
       deleted.add(name);
     }
     // a question that was being answered may have been saved since
     next = followersOf(deleted, (await own(context)).records, askedBy);
+    kept = await notes();
   }
+  for (const name of leftBehind(kept)) await deleteResource(name);
   context.logger.info("Deleted {count} of your saved answers", {
     count: deleted.size,
   });
   const handle = await context.writeResource("deletion", "deletion", {
     answers: deleted.size,
   });
+  return { dataHandles: [handle] };
+}
+
+async function trace(
+  { id }: z.infer<typeof ConversationArgsSchema>,
+  context: OwnContext,
+) {
+  const { records, askedBy } = await own(
+    context,
+    (agent, askedBy) =>
+      `${ownAnswersQuery(agent, askedBy)} && name == ${JSON.stringify(id)}`,
+  );
+  const there = unexpired(records).some(({ name }) => name === id);
+  const { queryData, definition: { name } } = context;
+  const found = there ? await queryData(traceQuery(name, id)) : [];
+  const handle = await context.writeResource(
+    "ownTrace",
+    "ownTrace",
+    traceFor(id, found as readonly StoredRecord[], askedBy),
+  );
   return { dataHandles: [handle] };
 }
 
@@ -467,7 +589,7 @@ async function deleteEvalReport(
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.30.3",
+  version: "2026.12.30.4",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -500,6 +622,11 @@ export const behavior = {
     description:
       "New settings for how much answers vary; the settings you have still work",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.4",
+    description:
+      "Answers have their steps, and a new setting keeps what tools returned; the settings you have still work",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,
   globalArguments: SettingsSchema,
@@ -521,6 +648,13 @@ export const behavior = {
         "One question and its answer. Anyone who may read this behavior's data can read it, whoever asked.",
       schema: AnswerSchema,
       lifetime: "30d" as const,
+      garbageCollection: 5,
+    },
+    trace: {
+      description:
+        "What an agent's tools returned for one answer, if an admin turned that on. Anyone who may read this behavior's data can read it, whoever asked.",
+      schema: TraceSchema,
+      lifetime: "7d" as const,
       garbageCollection: 5,
     },
     evalReport: {
@@ -547,6 +681,13 @@ export const behavior = {
     conversation: {
       description: "One of your conversations. It is not kept.",
       schema: ConversationSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 1,
+    },
+    ownTrace: {
+      description:
+        "What the tools returned for one of your answers. It is not kept.",
+      schema: OwnTraceSchema,
       lifetime: "ephemeral" as const,
       garbageCollection: 1,
     },
@@ -589,6 +730,15 @@ export const behavior = {
       kind: "read" as const,
       arguments: ConversationArgsSchema,
       execute: conversation,
+    },
+    trace: {
+      description:
+        "Read what the tools returned for one of your own answers, if this agent keeps it.",
+      // it only reads, but agents are given only read and list methods, and
+      // none should get at what another agent kept
+      kind: "action" as const,
+      arguments: TraceArgsSchema,
+      execute: trace,
     },
     delete_conversation: {
       description:

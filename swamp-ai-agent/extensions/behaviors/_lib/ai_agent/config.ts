@@ -18,7 +18,7 @@ import type { CeilingEntry } from "./caller.ts";
 import { EFFORTS } from "./provider.ts";
 import { addressProblem, isThisMachine } from "./providers/address.ts";
 import { PROVIDER_NAME } from "./providers/routed.ts";
-import { KEEP_FOR } from "./retention.ts";
+import { isTraceTime, KEEP_FOR } from "./retention.ts";
 
 const JsonSchemaObject = z.record(z.string(), z.unknown());
 
@@ -243,6 +243,17 @@ export const SettingsSchema = z.strictObject({
   ).default("30d").describe(
     "How long questions and answers are kept: a time, infinite, ephemeral for not at all, or job or workflow for as long as the workflow run that asked. Anyone who may read this behavior's data can read them",
   ),
+  trace: z.strictObject({
+    toolResults: z.boolean().default(false).describe(
+      "Whether to keep what the agent's tools returned for each question, and what the model wrote before it used them. Anyone who may read this behavior's data can read it, whoever asked. Vault values that the run knows are masked, and other secrets are not",
+    ),
+    keepFor: z.string().refine(
+      isTraceTime,
+      "is a time from 30m to 1y, such as 12h or 7d",
+    ).optional().describe(
+      "How long that is kept, and never longer than the answer. 7 days if left out",
+    ),
+  }).optional().describe("What is kept of how an answer came about"),
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;
@@ -254,11 +265,25 @@ export type MethodTool = Settings["tools"][number];
  * value of any. The schema can't say it: swamp words every problem of a schema
  * as "Invalid input" when code in it sees a secret
  */
-export function settingsProblems({ model }: Settings): string[] {
+export function settingsProblems(
+  { model, trace, keepAnswersFor }: Settings,
+): string[] {
   const { provider, apiKey, baseURL, headers, price } = model;
   const gateway = provider === "gateway";
   const compatible = provider === "openai-compatible";
   const problems: string[] = [];
+  if (trace?.toolResults === true && keepAnswersFor === "ephemeral") {
+    problems.push(
+      "trace.toolResults can't be on with keepAnswersFor: ephemeral, which keeps nothing",
+    );
+  }
+  if (
+    trace?.keepFor !== undefined && /^(job|workflow)$/.test(keepAnswersFor)
+  ) {
+    problems.push(
+      `trace.keepFor can't be used with keepAnswersFor: ${keepAnswersFor}, as what tools returned then goes with the answer`,
+    );
+  }
   const unless = (
     right: boolean,
     field: keyof ModelSettings,

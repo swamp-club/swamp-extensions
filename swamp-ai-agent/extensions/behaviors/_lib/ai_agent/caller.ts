@@ -32,7 +32,12 @@ export interface AsCaller {
   callTool(
     name: string,
     args: unknown,
-  ): Promise<{ readonly ok: boolean; readonly text: string }>;
+  ): Promise<{
+    readonly ok: boolean;
+    readonly text: string;
+    /** whether swamp shortened it */
+    readonly truncated?: boolean;
+  }>;
   close(): void;
 }
 

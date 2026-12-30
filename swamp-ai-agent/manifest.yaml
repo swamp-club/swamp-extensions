@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2026.12.30.3"
+version: "2026.12.30.4"
 minSwampVersion: "20261229.145711.0"
 license: "AGPL-3.0-or-later"
 description: |
@@ -22,11 +22,14 @@ description: |
   - `ask`: takes a question, and the id of your earlier answer in `after` to
     follow it up. An agent with an `inputSchema` also takes `input`, with a
     question or without one. It writes one `answer` record with the question, the
-    answer, who asked, the tools used, the time it took and the cost.
+    answer, who asked, the tools used, the time it took and the cost, also of
+    each step.
   - `conversations` and `conversation`: list and read your own earlier
     conversations, and nobody else's.
   - `delete_conversation`: deletes the saved answers of one of your own
     conversations. The logs of its runs stay.
+  - `trace`: opens what the tools returned for one of your own answers, if an
+    admin has the agent keep it.
   - `eval`: asks the agent's test cases and checks the answers. Each run is paid
     for, up to a limit that an admin sets first.
   - `eval_reports`, `eval_report` and `delete_eval_report`: list, read and
@@ -34,8 +37,9 @@ description: |
 
   The `agent-chat` app, for the dashboard of `swamp serve`: ask an agent,
   follow up, copy answers and code, come back to your own conversations and
-  delete them, and run the agent's test cases. An admin turns it on with `swamp app approve`, and again after
-  an update that changes what the app may do. It can't read the agent's data.
+  delete them, see how the agent got to an answer, and run its test cases. An
+  admin turns it on with `swamp app approve`, and again after an update that
+  changes what the app may do, as 2026.12.30.4 does. It can't read the agent's data.
 
   Main settings:
   - `model`: the provider, the model's id and the key, named by `vault.get`.
@@ -56,6 +60,11 @@ description: |
     not at all. An answer past its time is no longer shown, but it is deleted
     only when `swamp data gc` runs. Older versions refuse an agent that uses
     minutes, `ephemeral`, `job` or `workflow`.
+  - `trace`: keeps what the tools return, for looking back. Off unless an admin
+    turns it on, as whoever may read the agent's data can then read it. Secrets
+    that swamp knows are masked; a password in a log file or web page is not.
+    Needs swamp 20261229.165459.0 or later. Older versions refuse an agent that
+    has this setting, so update every checkout first.
   - `inputSchema`: a JSON Schema, for an agent that takes values.
   - `outputSchema`: a JSON Schema, for an answer that a workflow can use.
   - `evals`: test cases, with checks and canned tool results. Off until an admin

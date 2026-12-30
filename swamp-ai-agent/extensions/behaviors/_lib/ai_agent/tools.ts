@@ -22,7 +22,7 @@ import {
   shownArguments,
 } from "./json_schema.ts";
 import type { ToolDefinition } from "./provider.ts";
-import type { AgentTools } from "./question.ts";
+import type { AgentTools, ToolReply } from "./question.ts";
 
 /** the ones most questions need; each is more for the model to read */
 const BASIC: ReadonlySet<string> = new Set([
@@ -52,12 +52,13 @@ interface OpenTool extends MethodTool {
   readonly shown: JsonSchema;
 }
 
-interface Reply {
-  readonly ok: boolean;
-  readonly text: string;
-}
+const reply = (ok: boolean, whole: string, most: number): ToolReply => ({
+  ok,
+  text: cut(whole, most),
+  whole: { text: whole, most },
+});
 
-const refusal = (text: string): Reply => ({ ok: false, text });
+const refusal = (text: string): ToolReply => reply(false, text, MAX_OWN_CHARS);
 
 /** what an eval's case changes about a tool call */
 export interface CallOptions {
@@ -69,6 +70,8 @@ export interface CallOptions {
 
 /** what swamp cuts the results of its own tools to */
 const MAX_OWN_CHARS = 32 * 1024;
+/** swamp cuts the errors of its own tools at 512 characters */
+const SHORT_ERROR = 500;
 
 export interface OpenedTools {
   readonly tools: AgentTools;
@@ -123,13 +126,16 @@ export async function openTools(
           const problems = argumentProblems(offered.inputSchema, args);
           if (problems.length > 0) return refusal(problems.join("\n"));
           const text = mocked(mocks[name]);
-          return {
-            ok: true,
-            text: cut(isEmpty(text) ? noted(text) : text, MAX_OWN_CHARS),
-          };
+          return reply(true, isEmpty(text) ? noted(text) : text, MAX_OWN_CHARS);
         }
-        const { ok, text } = await me.callTool(name, args);
-        return { ok, text: ok && isEmpty(text) ? noted(text) : text };
+        const { ok, text: given, truncated } = await me.callTool(name, args);
+        const text = ok && isEmpty(given) ? noted(given) : given;
+        // swamp cuts an error without saying so
+        const isWhole = truncated === false &&
+          (ok || given.length <= SHORT_ERROR);
+        return isWhole
+          ? { ok, text, whole: { text, most: text.length } }
+          : { ok, text };
       }
       const method = methods.get(name);
       return method === undefined
@@ -227,7 +233,7 @@ async function run(
   args: unknown,
   cel: () => CelEnvironment,
   { mocks = {}, mayRun }: CallOptions,
-): Promise<Reply> {
+): Promise<ToolReply> {
   if (!isRecord(args)) return refusal("The arguments must be an object.");
   const shown = tool.shown.properties as Record<string, unknown>;
   const extra = Object.keys(args).find((name) => !Object.hasOwn(shown, name));
@@ -244,10 +250,11 @@ async function run(
   }
   if (Object.hasOwn(mocks, tool.name)) {
     const text = mocked(mocks[tool.name]);
-    return {
-      ok: true,
-      text: cut(text === "[]" ? noted(text) : text, tool.maxResultChars),
-    };
+    return reply(
+      true,
+      text === "[]" ? noted(text) : text,
+      tool.maxResultChars,
+    );
   }
   if (mayRun?.() === false) return refusal("No more tools may run.");
   // from fixed fields: nothing the model wrote says what runs
@@ -259,7 +266,7 @@ async function run(
   const text = ran.ok
     ? resultOf(ran.resources, tool.returns)
     : ran.error.message;
-  return { ok: ran.ok, text: cut(text, tool.maxResultChars) };
+  return reply(ran.ok, text, tool.maxResultChars);
 }
 
 /** a guard that fails refuses the call */
@@ -307,7 +314,7 @@ function isEmpty(text: string): boolean {
   return data.results.length === 0 && (data.total ?? 0) === 0;
 }
 
-function cut(text: string, most: number): string {
+export function cut(text: string, most: number): string {
   return text.length <= most
     ? text
     : `${text.slice(0, most)}\n[cut: ${text.length} characters in all]`;

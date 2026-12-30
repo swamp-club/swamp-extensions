@@ -15,6 +15,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import { SamplingSchema } from "./sampling.ts";
+import { StepSchema } from "./steps.ts";
 
 const MAX_TURNS = 20;
 const MAX_CHARS = 48_000;
@@ -74,6 +75,13 @@ export const AnswerSchema = z.object({
   // this schema is left out of every list
   seconds: z.number().nonnegative().optional().describe(
     "How long it took, without the wait for an agent that was busy",
+  ),
+  // a later version's may differ, and that must not hide the answer
+  steps: z.array(StepSchema).optional().catch(undefined).describe(
+    "What was done for it, in order, in figures only. Since 2026.12.30.4",
+  ),
+  trace: z.string().optional().describe(
+    "For how long the agent keeps what its tools returned here, if it does",
   ),
 });
 

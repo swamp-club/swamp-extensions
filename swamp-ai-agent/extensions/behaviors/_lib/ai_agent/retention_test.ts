@@ -14,8 +14,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "jsr:@std/assert@1.0.19";
-import { SettingsSchema } from "./config.ts";
-import { isExpired, keptFor, unexpired } from "./retention.ts";
+import { settingsProblems, SettingsSchema } from "./config.ts";
+import { isExpired, keptFor, traceTime, unexpired } from "./retention.ts";
 
 const NOW = Date.UTC(2026, 11, 30);
 const MINUTE = 60_000;
@@ -107,4 +107,68 @@ Deno.test("keepAnswersFor: takes a time or one of swamp's words, and no time of 
       .filter(takes),
     [],
   );
+});
+
+Deno.test("traceTime: its own time, and never longer than the answer's", () => {
+  for (
+    const [keepFor, answers, time] of [
+      [undefined, "30d", "7d"],
+      [undefined, "infinite", "7d"],
+      [undefined, "12h", "12h"],
+      ["1h", "30d", "1h"],
+      ["1y", "30d", "30d"],
+      ["1y", "infinite", "1y"],
+      ["4w", "1mo", "4w"],
+      ["31d", "1mo", "1mo"],
+      [undefined, "job", "job"],
+      [undefined, "workflow", "workflow"],
+    ] as const
+  ) {
+    assertEquals(
+      traceTime(keepFor, { lifetime: answers, stored: true }),
+      time,
+      `${keepFor} with ${answers}`,
+    );
+  }
+});
+
+Deno.test("trace: takes a time from 30 minutes to a year, and fits how answers are kept", () => {
+  const settings = (trace: unknown, keepAnswersFor = "30d") =>
+    SettingsSchema.safeParse({
+      model: { provider: "anthropic", id: "m", apiKey: "K" },
+      instructions: "I",
+      keepAnswersFor,
+      trace,
+    });
+  for (const keepFor of ["30m", "12h", "1y", "365d"]) {
+    assertEquals(settings({ toolResults: true, keepFor }).success, true);
+  }
+  for (
+    const keepFor of [
+      "29m",
+      "366d",
+      "2y",
+      "infinite",
+      "job",
+      "ephemeral",
+      "0d",
+      "7",
+    ]
+  ) {
+    assertEquals(settings({ toolResults: true, keepFor }).success, false);
+  }
+  assertEquals(settings({ results: true }).success, false);
+  // what is used when it is left out must not show as somebody's choice
+  assertEquals(settings({ toolResults: true }).data?.trace, {
+    toolResults: true,
+  });
+  assertEquals(settings({}).data?.trace, { toolResults: false });
+  const problems = (trace: unknown, keep: string) =>
+    settingsProblems(settings(trace, keep).data!).length;
+  assertEquals(problems({ toolResults: true }, "ephemeral"), 1);
+  assertEquals(problems({ toolResults: false }, "ephemeral"), 0);
+  for (const keep of ["job", "workflow"]) {
+    assertEquals(problems({ toolResults: true }, keep), 0);
+    assertEquals(problems({ toolResults: true, keepFor: "1d" }, keep), 1);
+  }
 });

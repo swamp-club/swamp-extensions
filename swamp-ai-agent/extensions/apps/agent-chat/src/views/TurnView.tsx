@@ -13,17 +13,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@swamp-club/ui";
-import { CheckIcon, ChevronRightIcon, XIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Alert, AlertDescription, AlertTitle, Badge } from "@swamp-club/ui";
+import { CheckIcon, XIcon } from "lucide-react";
+import { Fragment } from "react";
 import {
   costOf,
   factsOf,
@@ -33,33 +25,20 @@ import {
   type ToolCall,
   type Turn,
 } from "../chat/model.ts";
+import type { Trace } from "../chat/steps.ts";
 import { copyOf } from "../chat/text.ts";
 import { Answer } from "./Answer.tsx";
 import { copyButton } from "./CopyButton.tsx";
+import { Folded } from "./Folded.tsx";
 import { fullTime } from "./format.ts";
-import { JsonTree } from "./JsonTree.tsx";
+import { JsonView } from "./JsonView.tsx";
+import { Steps } from "./Steps.tsx";
 
 const TITLES = {
   limit: "The question reached a limit",
   failed: "The question failed",
   cancelled: "The question was cancelled",
 };
-
-function Folded(
-  { label, children }: { label: ReactNode; children: ReactNode },
-) {
-  return (
-    <Collapsible className="group/folded text-xs">
-      <CollapsibleTrigger className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground">
-        <ChevronRightIcon className="size-3.5 transition-transform group-data-[state=open]/folded:rotate-90" />
-        {label}
-      </CollapsibleTrigger>
-      <CollapsibleContent className="mt-1.5 flex flex-col gap-1.5 pl-5">
-        {children}
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
 
 /** What somebody sent, as they typed it. */
 export function Question({ text }: { text: string }) {
@@ -105,7 +84,10 @@ export function ToolCallView(
         </>
       }
     >
-      <JsonTree value={call.arguments ?? {}} copy={copyButton} />
+      <JsonView
+        value={call.arguments ?? {}}
+        title={`Arguments of ${call.tool}`}
+      />
       {!mocked && (
         <p className="text-muted-foreground">
           What this tool returned isn't saved.
@@ -129,6 +111,12 @@ function Details({ turn }: { turn: Turn }) {
     ],
     ["Cost", `${costOf(turn)} ${pricedBy(turn)}`],
     ...(turn.servedBy === undefined ? [] : [["Answered by", turn.servedBy]]),
+    ...(turn.steps === undefined
+      ? [[
+        "Steps",
+        "Not saved with this answer, which is from an older version",
+      ]]
+      : []),
     ["Id", turn.id],
   ];
   return (
@@ -145,12 +133,22 @@ function Details({ turn }: { turn: Turn }) {
   );
 }
 
-export function TurnView({ turn }: { turn: Turn }) {
+export function TurnView({ turn, onOpenTrace }: {
+  turn: Turn;
+  onOpenTrace(id: string): Promise<Trace>;
+}) {
   return (
     <>
       <Question text={turn.question} />
       <article className="flex min-w-0 flex-col gap-3" aria-label="Answer">
-        {turn.toolCalls.map((call, i) => <ToolCallView key={i} call={call} />)}
+        {turn.steps && turn.steps.length > 0
+          ? <Steps turn={turn} onOpenTrace={onOpenTrace} />
+          : turn.toolCalls.map((call, i) => (
+            <ToolCallView
+              key={i}
+              call={call}
+            />
+          ))}
         {turn.status !== "answered"
           ? (
             <Alert variant="destructive">
@@ -161,7 +159,7 @@ export function TurnView({ turn }: { turn: Turn }) {
             </Alert>
           )
           : turn.output !== undefined
-          ? <JsonTree value={turn.output} copy={copyButton} />
+          ? <JsonView value={turn.output} title="Answer" />
           : (
             <>
               <Answer text={turn.answer ?? ""} copy={copyButton} />

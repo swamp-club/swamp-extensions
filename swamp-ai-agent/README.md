@@ -67,21 +67,22 @@ A question of only spaces counts as none.
 
 Edit them with `swamp behavior edit helper`.
 
-| Setting          | What it does                                                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `model.provider` | `anthropic`, `openai`, `gateway` or `openai-compatible`. See [Model providers](#model-providers)                         |
-| `model.id`       | The provider's own name for the model                                                                                    |
-| `model.apiKey`   | The key, named by `vault.get`. swamp refuses the key itself here                                                         |
-| `model.effort`   | `low`, `medium` or `high`: how much the model thinks, which is most of the cost                                          |
-| `model.baseURL`  | A regional address or company proxy. It must be https, or on this machine                                                |
-| `instructions`   | What the agent is for and how it should answer                                                                           |
-| `tools`          | Behavior methods it may run, described below                                                                             |
-| `reads`          | What it may look at with swamp's own read tools, described below                                                         |
-| `limits`         | The most one question may use: `costUsd` 0.5, `modelCalls` 10, `toolCalls` 20, `seconds` 45                              |
-| `inputSchema`    | A JSON Schema for the `input` that a question brings                                                                     |
-| `outputSchema`   | A JSON Schema the answer must match. A workflow can then read it from the record's `output`                              |
-| `keepAnswersFor` | How long questions and answers are kept: 30 days unless set. See [How long answers are kept](#how-long-answers-are-kept) |
-| `evals`          | Test cases for the agent, and the most a run of them may cost. See [Test an agent](#test-an-agent)                       |
+| Setting          | What it does                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `model.provider` | `anthropic`, `openai`, `gateway` or `openai-compatible`. See [Model providers](#model-providers)                                 |
+| `model.id`       | The provider's own name for the model                                                                                            |
+| `model.apiKey`   | The key, named by `vault.get`. swamp refuses the key itself here                                                                 |
+| `model.effort`   | `low`, `medium` or `high`: how much the model thinks, which is most of the cost                                                  |
+| `model.baseURL`  | A regional address or company proxy. It must be https, or on this machine                                                        |
+| `instructions`   | What the agent is for and how it should answer                                                                                   |
+| `tools`          | Behavior methods it may run, described below                                                                                     |
+| `reads`          | What it may look at with swamp's own read tools, described below                                                                 |
+| `limits`         | The most one question may use: `costUsd` 0.5, `modelCalls` 10, `toolCalls` 20, `seconds` 45                                      |
+| `inputSchema`    | A JSON Schema for the `input` that a question brings                                                                             |
+| `outputSchema`   | A JSON Schema the answer must match. A workflow can then read it from the record's `output`                                      |
+| `keepAnswersFor` | How long questions and answers are kept: 30 days unless set. See [How long answers are kept](#how-long-answers-are-kept)         |
+| `trace`          | Whether to keep what the tools return, for looking back: not unless set. See [How it got to an answer](#how-it-got-to-an-answer) |
+| `evals`          | Test cases for the agent, and the most a run of them may cost. See [Test an agent](#test-an-agent)                               |
 
 Whoever asks can change none of these.
 
@@ -309,10 +310,11 @@ swamp access grant create --subject group:support --allow read --on vault:suppor
   tool that you can't see, and the answer says how many it left out.
 - `run` on the agent covers all its methods. If a grant names methods instead,
   with `--methods`, name each one people need: `ask`, `conversations`,
-  `conversation` and `delete_conversation`. Without the last one, deleting a
-  conversation is refused, in the chat app too. For test cases, name `eval`,
-  `eval_reports`, `eval_report` and `delete_eval_report`. Leave out `eval` to
-  keep people from running them.
+  `conversation`, `delete_conversation` and `trace`. Without
+  `delete_conversation`, deleting a conversation is refused, in the chat app
+  too. Without `trace`, nobody can open what the tools returned. For test cases,
+  name `eval`, `eval_reports`, `eval_report` and `delete_eval_report`. Leave out
+  `eval` to keep people from running them.
 - Nobody here gets `read` on `data:helper`, because those records hold
   everyone's answers. A wide grant such as `read` on `data:*` includes them, so
   check the grants you already have.
@@ -477,6 +479,12 @@ when it ran. It doesn't show them anyone's questions or answers.
 - **Details**, under each answer, has the time it took, the model calls and the
   cost. The time doesn't include waiting for a busy agent. Answers from before
   version 2026.12.29.4 have no time.
+- **Steps**, above each answer, shows
+  [how the agent got to it](#how-it-got-to-an-answer), with a bar for the time
+  that each step took. Answers from before version 2026.12.30.4 have only the
+  tools.
+- **An agent that keeps what its tools return says so** above the question box,
+  before you ask. The app loads those results only when you open them.
 - **You can delete your own conversations** with the bin beside each one. Not
   while the agent is answering in it. See
   [Delete a conversation](#delete-a-conversation) for what stays.
@@ -494,15 +502,16 @@ when it ran. It doesn't show them anyone's questions or answers.
 - The list and the open conversation don't update by themselves when something
   changes elsewhere, such as in another tab. Reload the page.
 - The agent's tools only read.
-- What a tool returned isn't shown, because it isn't saved. Its name and
-  arguments are.
+- What a tool returned isn't shown, unless the agent is set to
+  [keep it](#how-it-got-to-an-answer).
 - Pictures aren't loaded, because fetching one could send data out. The app
   shows the address instead.
 - Diagrams, such as Mermaid's, show as code, for the same reason.
 
 After an update that changes what the app may do, an admin has to approve it
 again, and until then nobody can open it. Version 2026.12.29.4 added copying to
-the clipboard, and 2026.12.29.5 added evals.
+the clipboard, 2026.12.29.5 added evals, and 2026.12.30.4 added opening what the
+tools returned.
 
 ## How long answers are kept
 
@@ -564,6 +573,62 @@ agent's data can still read one that is stored:
 swamp data query 'name == "answer-<id>"' --select attributes --json
 ```
 
+## How it got to an answer
+
+Every answer has its `steps`: each model call and tool call, when it began, how
+long it took, and what a model call cost and used. They hold no text, only
+figures. The chat app shows them above the answer.
+
+To look back at what the tools returned as well, an admin can have the agent
+keep it:
+
+```yaml
+trace:
+  toolResults: true
+  keepFor: 7d
+```
+
+> **This can be the most sensitive thing an agent saves.** Whoever may read the
+> agent's data can read it, whoever asked, and even if they may not read where
+> it came from. Turn it on only for an agent whose data few people may read.
+
+It keeps, for each step: what the tool returned, as the model was given it; what
+the model wrote before it used a tool; and what was wrong with an answer that it
+had to correct. The last two can repeat what a tool returned, so without
+`toolResults` they aren't kept either.
+
+You can open what was kept for your own answers, and nobody else's this way, in
+the chat app or with:
+
+```sh
+swamp behavior run helper trace --input id=answer-<id> --json
+```
+
+- **`keepFor`** is from 30 minutes to a year, and 7 days unless you set it. It
+  never outlasts the answer. If answers go with the
+  [workflow run](#how-long-answers-are-kept) that asked, so does this, and
+  `keepFor` can't be set. An agent whose answers are `ephemeral` can't keep it.
+  As with answers, its time being over doesn't delete it: `swamp data gc` does.
+- **Secrets are masked before it is saved**: those that swamp knows in that run,
+  from vaults and `sensitive` settings, also inside JSON in a text. Where that
+  can't be made sure, the step says so and keeps no text. swamp can't know a
+  password that a tool reads from somewhere else, such as a log file or a web
+  page. **That is kept as it is.** So is a secret that is written another way,
+  such as in base64, and one of one or two characters.
+- **It needs swamp 20261229.165459.0 or later**, which knows every secret that a
+  tool read by itself. On an older one nothing is kept, and the log says so.
+- Text from the model, and what was wrong with an answer, is cut after 10,000
+  characters. All of an answer's steps together keep up to 4 MB, and a step that
+  no longer fits says so. A result or a long error of swamp's own read tools
+  isn't kept if swamp may have shortened it, as a secret could have been cut in
+  two.
+- A workflow step that changes how long either record is kept, or its name,
+  loses it, and the log says so. `eval` keeps none.
+- **Turning `toolResults` off keeps what is already there** until its time is up
+  or its conversation is deleted.
+- An older version of this extension refuses an agent with `trace`. Update every
+  checkout first.
+
 ## Delete a conversation
 
 ```sh
@@ -571,10 +636,15 @@ swamp behavior run helper delete_conversation --input id=answer-<id>
 ```
 
 This deletes every saved question and answer in one of your own conversations,
-by the id of any answer in it. Nobody can delete somebody else's this way, not
-even an admin. There is no undo. If it fails partway, run it again with the same
-id. A follow-up saved while it ran can be left as a conversation of its own,
-which you can delete too.
+by the id of any answer in it, with what was
+[kept of its tools](#how-it-got-to-an-answer). Nobody can delete somebody else's
+this way, not even an admin. There is no undo. If it fails partway, run it again
+with the same id. A follow-up saved while it ran can be left as a conversation
+of its own, which you can delete too.
+
+Each delete also removes what was kept of answers that are gone, as after a
+crash, whoever asked, once it is two hours old. Nobody could open that through
+the agent any more.
 
 **What stays:**
 
@@ -618,10 +688,11 @@ answer, though the model call was paid for.
 **Saved** for each question, unless the agent
 [doesn't keep answers](#how-long-answers-are-kept): who asked, the question and
 any input, the answer, the model, tokens, cost, the time it took, and each
-tool's name, arguments and whether it worked. The run's log has the question but
-not its input, the name of each tool as it is used, the answer and the cost of
-each model call. What a tool returned is not copied into the record, but the
-answer can repeat it.
+tool's name, arguments and whether it worked, and the time, tokens and cost of
+each step. The run's log has the question but not its input, the name of each
+tool as it is used, the answer and the cost of each model call. What a tool
+returned is saved only if an admin [has it kept](#how-it-got-to-an-answer), but
+the answer can repeat it.
 
 **Sent to the model's provider:** your question, the instructions, what the
 tools return, and earlier turns when you follow up. The key and any headers of
@@ -684,6 +755,7 @@ server says it used**, and as the price you typed in:
   marked as data and the model is told not to obey it, which lowers the risk but
   doesn't remove it. The agent can only read, and only what you may read.
 - An answer can be wrong. Check it before you act on it.
+- An agent with `trace` needs version 2026.12.30.4 or later in every checkout.
 - Once an agent has `evals`, every checkout that uses it needs version
   2026.12.29.5 or later. Older ones refuse its settings. Agents without `evals`
   aren't affected.

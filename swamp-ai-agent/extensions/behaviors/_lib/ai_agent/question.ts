@@ -40,6 +40,8 @@ import {
   type SamplingName,
   samplingOf,
 } from "./sampling.ts";
+import type { Step } from "./steps.ts";
+import type { Keeper } from "./trace.ts";
 import { UntrustedMarker } from "./untrusted.ts";
 
 const MAX_OUTPUT_TOKENS = 16_000;
@@ -55,11 +57,19 @@ const NOTHING_USED: TokenUsage = {
   cacheWriteTokens: 0,
 };
 
+export interface ToolReply {
+  readonly ok: boolean;
+  /** what the model gets */
+  readonly text: string;
+  /** what `text` was cut from, and to how much; absent when swamp cut it */
+  readonly whole?: { readonly text: string; readonly most: number };
+}
+
 export interface AgentTools {
   /** the same for the whole question */
   readonly definitions: readonly ToolDefinition[];
   /** as the asker, and only a tool that was offered; it never throws for a refusal */
-  call(name: string, args: unknown): Promise<{ ok: boolean; text: string }>;
+  call(name: string, args: unknown): Promise<ToolReply>;
   /** whether the asker's access has ended since the question began */
   accessEnded(): Promise<boolean>;
 }
@@ -87,6 +97,8 @@ export interface Question {
   /** told of each call as it ends, so a crash still leaves what was spent */
   readonly onModelCall?: (spend: Spend, estimated: boolean) => void;
   readonly onToolCall?: (tool: string) => void;
+  /** for an agent that keeps what its tools return */
+  readonly keeper?: Keeper;
   readonly now?: () => Date;
   readonly wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -119,6 +131,8 @@ export interface Ended {
   readonly outcome: Outcome;
   readonly modelCalls: number;
   readonly toolCalls: readonly ToolCallMade[];
+  /** all of it in order, and no text of the model or a tool */
+  readonly steps: readonly Step[];
   readonly spend: Spend;
   readonly estimated: boolean;
   /** a call went without the thinking that the agent's settings ask for */
@@ -153,6 +167,7 @@ export const unasked = (outcome: Outcome): Ended => ({
   outcome,
   modelCalls: 0,
   toolCalls: [],
+  steps: [],
   spend: { ...NOTHING_USED, costMicros: 0 },
   estimated: false,
   effortDropped: false,
@@ -206,6 +221,7 @@ class Loop {
   readonly #outOfTime: AbortSignal;
   readonly #signal: AbortSignal;
   readonly #toolCalls: ToolCallMade[] = [];
+  readonly #steps: Step[] = [];
   #modelCalls = 0;
   #spend: Spend = { ...NOTHING_USED, costMicros: 0 };
   #estimated = false;
@@ -241,6 +257,7 @@ class Loop {
     return {
       modelCalls: this.#modelCalls,
       toolCalls: this.#toolCalls,
+      steps: this.#steps,
       spend: this.#spend,
       estimated: this.#estimated,
       effortDropped: this.#effortDropped,
@@ -312,6 +329,8 @@ class Loop {
       );
     }
     this.#repairs++;
+    this.#begin("correction");
+    this.#q.keeper?.keep(this.#steps.length - 1, checked.problem);
     this.#messages.push({
       from: "caller",
       text:
@@ -345,6 +364,7 @@ class Loop {
       this.#refused = [];
       const { maxOutputTokens, worstCase } = admitted.value;
       this.#modelCalls++;
+      const end = this.#begin("model");
       let turn: ModelTurn;
       try {
         turn = await this.#unlessEnded(provider.call({
@@ -355,7 +375,13 @@ class Loop {
         }));
       } catch (error) {
         const known = error instanceof ModelCallError ? error : undefined;
-        this.#settle(known?.free === true ? NOTHING_USED : undefined);
+        const { spend, estimated } = this.#settle(
+          known?.free === true ? NOTHING_USED : undefined,
+        );
+        end({
+          ended: known?.failure ?? "stopped",
+          ...figuresOf(spend, estimated),
+        });
         const ended = this.ended();
         if (ended !== undefined) return ended;
         if (known === undefined) throw error;
@@ -373,10 +399,18 @@ class Loop {
         continue;
       }
       if (turn.servedBy !== undefined) this.#servedBy.add(turn.servedBy);
-      const { estimated, overHeldMicros } = this.#settle(
+      const { estimated, overHeldMicros, spend } = this.#settle(
         turn.usage,
         turn.reportedMicros,
       );
+      const uses = turn.toolCalls.length > 0;
+      end({
+        ended: turn.finish !== "done" ? turn.finish : uses ? "tools" : "answer",
+        ...figuresOf(spend, estimated),
+      });
+      if (uses && turn.text.trim() !== "") {
+        this.#q.keeper?.keep(this.#steps.length - 1, turn.text);
+      }
       if (overHeldMicros !== undefined) return this.#overran(overHeldMicros);
       this.#bound.counted(estimated ? undefined : turn.usage, worstCase);
       this.#retries = 0;
@@ -392,6 +426,21 @@ class Loop {
         ? atLimit("cost")
         : turn;
     }
+  }
+
+  /** what it gives tells how the step ended */
+  #begin(kind: string): (figures: Partial<Step>) => void {
+    const from = this.#now().getTime();
+    const step: Step = {
+      kind,
+      at: Math.max(0, from - this.#q.startedAt.getTime()),
+      ms: 0,
+    };
+    this.#steps.push(step);
+    return (figures) =>
+      Object.assign(step, figures, {
+        ms: Math.max(0, this.#now().getTime() - from),
+      });
   }
 
   #goWithout(names: readonly SamplingName[]) {
@@ -482,12 +531,20 @@ class Loop {
       if (!admitted.ok) return atLimit(admitted.limit);
       const made = { tool, arguments: args, ok: false };
       this.#toolCalls.push(made);
+      const call = this.#toolCalls.length - 1;
+      const end = this.#begin("tool");
       // the model can also ask for one by a name it made up
       if (this.#q.tools.definitions.some(({ name }) => name === tool)) {
         this.#q.onToolCall?.(tool);
       }
-      const reply = await this.#unlessEnded(this.#q.tools.call(tool, args));
+      let reply: ToolReply | undefined;
+      try {
+        reply = await this.#unlessEnded(this.#q.tools.call(tool, args));
+      } finally {
+        end({ call, chars: reply?.text.length ?? 0 });
+      }
       made.ok = reply.ok;
+      this.#keep(reply);
       if (!reply.ok && await this.#unlessEnded(this.#q.tools.accessEnded())) {
         return failed(
           "access_ended",
@@ -505,6 +562,13 @@ class Loop {
     return undefined;
   }
 
+  /** what the last step got */
+  #keep({ whole }: ToolReply) {
+    const step = this.#steps.length - 1;
+    if (whole === undefined) this.#q.keeper?.leave(step, "shortened");
+    else this.#q.keeper?.keep(step, whole.text, whole.most);
+  }
+
   /** a method that ignores its signal can't hold the question past its end */
   #unlessEnded<T>(work: Promise<T>): Promise<T> {
     const signal = this.#signal;
@@ -518,6 +582,14 @@ class Loop {
     });
   }
 }
+
+const figuresOf = (spend: Spend, estimated: boolean) => ({
+  inputTokens: spend.inputTokens + spend.cacheReadTokens +
+    spend.cacheWriteTokens,
+  outputTokens: spend.outputTokens,
+  costUsd: spend.costMicros / 1_000_000,
+  ...(estimated ? { estimated } : {}),
+});
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {

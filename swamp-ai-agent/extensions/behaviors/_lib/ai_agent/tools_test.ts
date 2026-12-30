@@ -102,6 +102,8 @@ Deno.test("openTools: gives the model only the specs a tool returns, cut to its 
   assertEquals(failed, {
     ok: false,
     text: `${"x".repeat(100)}\n[cut: 500 characters in all]`,
+    // so that it can be masked before it is cut
+    whole: { text: "x".repeat(500), most: 100 },
   });
 });
 
@@ -199,10 +201,8 @@ Deno.test("openTools: a guard that is not exactly true refuses the call", async 
   for (const guard of ["no", "truthy", "breaks"]) {
     const { opened, ran } = open([tool({ guard, guardMessage: "NOT THAT" })]);
     const { tools } = await opened;
-    assertEquals(await tools.call("look", { host: "a" }), {
-      ok: false,
-      text: "NOT THAT",
-    });
+    const { ok, text } = await tools.call("look", { host: "a" });
+    assertEquals([ok, text], [false, "NOT THAT"]);
     assertEquals(ran, []);
   }
   const { opened, ran } = open([tool({ guard: "ok" })]);
@@ -373,4 +373,23 @@ Deno.test("SettingsSchema: the key is never sent in the clear", () => {
       ["not an address", false],
     ] as const
   ) assertEquals(takes(address), taken, address);
+});
+
+Deno.test("openTools: gives the whole of a result, unless swamp had cut it", async () => {
+  const read = async (truncated?: boolean, text = "PART", ok = true) => {
+    const { tools } = await open([], {
+      reads: { resources: ["data:*"] },
+      callTool: () => Promise.resolve({ ok, text, truncated }),
+    }).opened;
+    return (await tools.call("data_query", {})).whole;
+  };
+  assertEquals(await read(false), { text: "PART", most: 4 });
+  // a secret can have been cut in two
+  assertEquals(await read(true), undefined);
+  // an error that long can have been cut too, and swamp doesn't say so
+  assertEquals(await read(false, "x".repeat(515), false), undefined);
+  assertEquals((await read(false, "BAD", false))?.text, "BAD");
+  assertEquals((await read(false, "x".repeat(515)))?.text.length, 515);
+  // it did not say
+  assertEquals(await read(), undefined);
 });

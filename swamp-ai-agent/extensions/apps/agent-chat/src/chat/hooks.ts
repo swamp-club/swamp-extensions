@@ -34,6 +34,7 @@ import {
   type Turn,
   turnsIn,
 } from "./model.ts";
+import { type Trace, traceIn } from "./steps.ts";
 
 export const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -225,6 +226,22 @@ export function useTurns(
     },
     read,
   };
+}
+
+/** Opens what was kept of the steps of one of the viewer's own answers. */
+export function useOpenTrace(agent: string): (id: string) => Promise<Trace> {
+  const { run } = useMethodRun();
+  return useCallback(
+    async (id) =>
+      traceIn(
+        await run({
+          modelIdOrName: agent,
+          methodName: "trace",
+          inputs: { id },
+        }),
+      ),
+    [run, agent],
+  );
 }
 
 /** Cases that are being run, by the viewer. */

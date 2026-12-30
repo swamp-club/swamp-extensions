@@ -29,6 +29,8 @@ import {
   newReportId,
 } from "./_lib/ai_agent/eval_reports.ts";
 import { AnswerSchema, newAnswerId } from "./_lib/ai_agent/conversation.ts";
+import { fakeRedactor } from "../../testing/fake_redactor.ts";
+import { traceNameOf, TraceSchema } from "./_lib/ai_agent/trace.ts";
 import { ownAnswersQuery } from "./_lib/ai_agent/own_answers.ts";
 import {
   type AskContext,
@@ -173,9 +175,14 @@ async function withAgent(
         all.filter(({ modelName }) => of === undefined || of === modelName),
       );
     },
+    deleteResource: (name) => {
+      saved.delete(name);
+      times.delete(name);
+      return Promise.resolve();
+    },
     writeResource: (spec, name, data, overrides) => {
-      const { schema } =
-        behavior.resources[spec as "answer" | "price" | "evalReport"];
+      const { schema } = behavior
+        .resources[spec as "answer" | "price" | "evalReport" | "trace"];
       times.set(name, {
         lifetime: overrides?.lifetime,
         createdAt: new Date().toISOString(),
@@ -1195,9 +1202,16 @@ function kept(
     logger: {
       info: (message, values) => logged.push(message + JSON.stringify(values)),
     },
-    queryData: () => {
-      const found = [...store].map(([name, attributes]) => ({
+    queryData: (predicate) => {
+      const specOf = (name: string) =>
+        name.startsWith("trace") ? "trace" : "answer";
+      const found = [...store].filter(([name]) =>
+        specOf(name) === "trace"
+          ? predicate.includes('specName == "trace"')
+          : /specName == "(?!trace")/.test(predicate)
+      ).map(([name, attributes]) => ({
         name,
+        spec: specOf(name),
         attributes,
         lifetime: "30d",
         createdAt: expired(name) ? LONG_AGO : new Date().toISOString(),
@@ -1910,10 +1924,12 @@ Deno.test("source: one way to read, one place that runs a method, and the key st
       found,
     ) => found.replaceAll(/\s+/g, " ")),
     [
-      "queryData(predicate: string): Promise<readonly unknown[]>",
+      "queryData(predicate: string, select?: string): Promise<readonly unknown[]>",
       "queryData(predicate: string, select?: string): Promise<readonly unknown[]>",
       "queryData( ownAnswersQuery(definition.name, askedBy), TIMES, ) as readonly (Timed & { readonly name: string })[]",
       "queryData(queryFor(definition.name, initiatedBy))",
+      "queryData(notesQuery(definition.name), NOTE) as readonly Note[]",
+      "queryData(traceQuery(name, id)) : []",
     ],
   );
   assertEquals(having(/\.runModel\(/), ["tools.ts"]);
@@ -2101,4 +2117,307 @@ test("sampling: a case still passes without a setting, and the report says so", 
   } finally {
     LIST.data.splice(LIST.data.indexOf(older), 1);
   }
+});
+
+const KEEPS = { ...LOOK, trace: { toolResults: true } };
+const SECRET = 'mAdeUp"secret\nof two lines';
+const knows = { redactor: fakeRedactor({ stored: [SECRET] }) };
+const traces = (saved: Map<string, Record<string, unknown>>) =>
+  [...saved].filter(([name]) => name.startsWith("trace-")).map((
+    [name, data],
+  ) => ({ name, ...TraceSchema.parse(data) }));
+const finds = (mark: string) =>
+  web({
+    runModel: () =>
+      Promise.resolve({
+        ok: true,
+        resources: [{
+          kind: "resource",
+          specName: "found",
+          name: "one",
+          attributes: { mark, inside: JSON.stringify({ mark }) },
+        }],
+      }),
+  });
+const WHY: Content = [...says("MODELTEXT"), ...uses({ host: "a" })];
+
+test("trace: every answer has its steps, and no text of a tool or the model", async () => {
+  // the setting off, and as it is without one
+  for (const trace of [undefined, { toolResults: false }]) {
+    await withAgent({ ...LOOK, trace }, finds("TOOLTEXT"), async (agent) => {
+      agent.script(WHY, says("DONE"));
+      await agent.ask({ question: "Q" }, knows);
+      const [answer] = answers(agent.saved);
+      assertEquals(answer.steps?.map(({ kind }) => kind), [
+        "model",
+        "tool",
+        "model",
+      ]);
+      assertEquals([answer.trace, traces(agent.saved)], [undefined, []]);
+      assert(!/TOOLTEXT|MODELTEXT/.test(JSON.stringify([...agent.saved])));
+    });
+  }
+});
+
+test("trace: kept only when an admin turned it on, masked, and out of the log", async () => {
+  await withAgent(KEEPS, finds(SECRET), async (agent) => {
+    agent.script(WHY, says("DONE"));
+    await agent.ask({ question: "Q" }, knows);
+    const [answer] = answers(agent.saved);
+    const [trace] = traces(agent.saved);
+    assertEquals([trace.answer, trace.askedBy], [answer.id, "user:ann"]);
+    assertEquals(trace.entries.map(({ step }) => step), [0, 1]);
+    assertEquals(trace.entries[0].text, "MODELTEXT");
+    assertStringIncludes(trace.entries[1].text!, "***");
+    assert(!JSON.stringify(trace).includes("mAde"));
+    // before the answer, which says for how long
+    assertEquals([...agent.saved.keys()].slice(-2), [trace.name, answer.id]);
+    assertEquals([answer.trace, agent.times.get(trace.name)?.lifetime], [
+      "7d",
+      "7d",
+    ]);
+    assert(!/MODELTEXT|mAde|\*\*\*/.test(agent.logged.join("\n")));
+  });
+});
+
+test("trace: nothing is kept where it can't be masked, and the answer is", async () => {
+  const { redact, redactLog } = fakeRedactor({});
+  for (const redactor of [undefined, { redact, redactLog }]) {
+    await withAgent(KEEPS, finds("TOOLTEXT"), async (agent) => {
+      agent.script(WHY, says("DONE"));
+      await agent.ask({ question: "Q" }, { redactor });
+      assertEquals(traces(agent.saved), []);
+      assertEquals(answers(agent.saved)[0].status, "answered");
+      assertStringIncludes(agent.logged.join("\n"), "20261229.165459.0");
+      assert(!/TOOLTEXT|MODELTEXT/.test(JSON.stringify([...agent.saved])));
+    });
+  }
+});
+
+test("trace: goes with an answer that is not kept, and one of a limit has it", async () => {
+  for (const keepAnswersFor of ["job", "workflow"]) {
+    await withAgent({ ...KEEPS, keepAnswersFor }, web(), async (agent) => {
+      agent.script(WHY, says("DONE"));
+      // nobody's workflow asks
+      await agent.ask({ question: "Q" }, knows);
+      assertEquals(traces(agent.saved), []);
+      const tagOverrides = { workflowId: "w", workflowRunId: "r" };
+      agent.script(WHY, says("DONE"));
+      await agent.ask({ question: "Q" }, { ...knows, tagOverrides });
+      const [trace] = traces(agent.saved);
+      assertEquals(agent.times.get(trace.name)?.lifetime, keepAnswersFor);
+    });
+  }
+  const limits = { modelCalls: 1 };
+  await withAgent({ ...KEEPS, limits }, web(), async (agent) => {
+    agent.script(WHY);
+    await assertRejects(() => agent.ask({ question: "Q" }, knows));
+    assertEquals(answers(agent.saved)[0].trace, "7d");
+    assertEquals(traces(agent.saved)[0].entries.length, 2);
+  });
+});
+
+/** a context whose writes swamp changes, as a workflow's step can */
+const changing = (
+  saved: Map<string, Record<string, unknown>>,
+  spec: string,
+  over: { lifetime?: string; suffix?: string; fails?: boolean },
+): Partial<AskContext> => ({
+  ...knows,
+  writeResource: (to, name, data, overrides) => {
+    const mine = to === spec ? over : {};
+    if (mine.fails) return Promise.reject(new Error("DISKFULL"));
+    const as = name + (mine.suffix ?? "");
+    saved.set(as, data);
+    return Promise.resolve({
+      name: as,
+      metadata: { lifetime: mine.lifetime ?? overrides?.lifetime },
+    });
+  },
+});
+
+test("trace: is taken back when swamp keeps it or the answer otherwise than asked", async () => {
+  for (const spec of ["trace", "answer"]) {
+    for (
+      const over of [{ lifetime: "ephemeral" }, { lifetime: "1y" }, {
+        suffix: "-eu",
+      }]
+    ) {
+      await withAgent(KEEPS, web(), async (agent) => {
+        agent.script(WHY, says("DONE"));
+        await agent.ask({ question: "Q" }, changing(agent.saved, spec, over));
+        const names = [...agent.saved.keys()];
+        assertEquals(names.filter((name) => name.startsWith("trace")), []);
+        assertEquals(
+          names.filter((name) => name.startsWith("answer")).length,
+          1,
+        );
+        assertStringIncludes(
+          agent.logged.join("\n"),
+          "is not kept: a workflow's",
+        );
+      });
+    }
+  }
+});
+
+test("trace: one that can't be saved or deleted never costs the answer", async () => {
+  await withAgent(KEEPS, web(), async (agent) => {
+    agent.script(WHY, says("DONE"));
+    const { saved } = agent;
+    await agent.ask(
+      { question: "Q" },
+      changing(saved, "trace", { fails: true }),
+    );
+    assertEquals(answers(saved).map(({ trace }) => trace), [undefined]);
+    assertStringIncludes(
+      agent.logged.join("\n"),
+      "could not be kept: DISKFULL",
+    );
+    agent.script(WHY, says("DONE"));
+    await agent.ask({ question: "Q" }, {
+      ...changing(saved, "trace", { lifetime: "1y" }),
+      deleteResource: () => Promise.reject(new Error("no")),
+    });
+    assertEquals(answers(saved).length, 2);
+    assertStringIncludes(agent.logged.join("\n"), "could not be deleted");
+  });
+});
+
+test("trace: is taken back when its answer can't be saved", async () => {
+  await withAgent(KEEPS, web(), async (agent) => {
+    agent.script(WHY, says("DONE"));
+    await assertRejects(
+      () =>
+        agent.ask(
+          { question: "Q" },
+          changing(agent.saved, "answer", { fails: true }),
+        ),
+      Error,
+      "DISKFULL",
+    );
+    assertEquals(
+      [...agent.saved.keys()].filter((name) => name !== "price"),
+      [],
+    );
+  });
+});
+
+test("trace: an eval keeps none", async () => {
+  const over = { ...evalsWith([{ name: "one", question: "Q" }]), ...KEEPS };
+  await withAgent(over, web(), async (agent) => {
+    agent.script(WHY, says("DONE"));
+    await agent.evaluate({}, knows);
+    assertEquals(traces(agent.saved), []);
+    assert(!JSON.stringify([...agent.saved]).includes("MODELTEXT"));
+  });
+});
+
+const kepts = (answer: string, askedBy = "user:ann") => ({
+  answer,
+  askedBy,
+  entries: [{ step: 1, text: "SECRETRESULT" }],
+});
+
+Deno.test("trace: opens only your own, and only while its answer is there", async () => {
+  const [mine, bobs, gone, old] = [1, 2, 3, 4].map(newAnswerId);
+  const all = kept({
+    [mine]: saved("user:ann"),
+    [old]: saved("user:ann"),
+    [bobs]: saved("user:bob"),
+    [traceNameOf(mine)]: kepts(mine),
+    [traceNameOf(bobs)]: kepts(bobs, "user:bob"),
+    [traceNameOf(gone)]: kepts(gone),
+    [traceNameOf(old)]: kepts(old),
+  }, (name) => name === old);
+  const { trace } = behavior.methods;
+  await trace.execute({ id: mine }, all.as("user:ann"));
+  const [[spec, data]] = all.written;
+  assertEquals([spec, data], ["ownTrace", {
+    answer: mine,
+    entries: kepts(mine).entries,
+  }]);
+  assertEquals(behavior.resources.ownTrace.lifetime, "ephemeral");
+  behavior.resources.ownTrace.schema.parse(data);
+  assertEquals(all.logged, []);
+  const refusals = new Set<string>();
+  for (
+    const id of [
+      bobs,
+      gone,
+      old,
+      newAnswerId(),
+      traceNameOf(mine),
+      'x" || true',
+    ]
+  ) {
+    const { message } = await assertRejects(
+      () => trace.execute({ id }, all.as("user:ann")),
+      Error,
+    );
+    refusals.add(message);
+  }
+  assertEquals(refusals.size, 1);
+  await assertRejects(() => trace.execute({ id: mine }, all.as(undefined)));
+  // an agent can only be given read and list methods
+  assertEquals(trace.kind, "action");
+});
+
+Deno.test("delete: a trace goes before its answer, wherever it stops", async () => {
+  const [a, b, bobs] = [1, 2, 3].map(newAnswerId);
+  const [ofA, ofB, ofBob] = [a, b, bobs].map(traceNameOf);
+  for (let done = 0; done < 4; done++) {
+    const all = kept({
+      [a]: saved("user:ann"),
+      [b]: saved("user:ann", a),
+      [bobs]: saved("user:bob"),
+      [ofA]: kepts(a),
+      [ofB]: kepts(b),
+      [ofBob]: kepts(bobs, "user:bob"),
+    }, (name) => name === ofA);
+    const again = () =>
+      behavior.methods.delete_conversation.execute(
+        { id: b },
+        all.as("user:ann"),
+      );
+    all.failAfter(done);
+    await assertRejects(again, Error, "the disk is full");
+    // no trace is ever without its answer
+    assertEquals(all.store.has(ofA) && !all.store.has(a), false);
+    assertEquals(all.store.has(ofB) && !all.store.has(b), false);
+    all.failAfter(Infinity);
+    await again();
+    assertEquals([...all.store.keys()], [bobs, ofBob]);
+  }
+});
+
+Deno.test("delete: also traces that were left without an answer, once old", async () => {
+  const [one, other, late, bobs] = [1, 2, 3, 4].map(newAnswerId);
+  const all = kept({
+    [one]: saved("user:ann"),
+    [other]: saved("user:ann"),
+    [bobs]: saved("user:bob"),
+    [traceNameOf(other)]: kepts(other),
+    [traceNameOf(bobs)]: kepts(bobs, "user:bob"),
+    "trace-left": kepts(newAnswerId()),
+    "trace-left-by-bob": kepts(newAnswerId(), "user:bob"),
+    "trace-new": kepts(newAnswerId()),
+  }, (name) => name !== "trace-new" && name.startsWith("trace"));
+  all.onQuery((nth) => {
+    // after the first look at what there is
+    if (nth !== 2) return;
+    all.store.set(late, saved("user:ann", one));
+    all.store.set(traceNameOf(late), kepts(late));
+  });
+  await behavior.methods.delete_conversation.execute(
+    { id: one },
+    all.as("user:ann"),
+  );
+  assertEquals([...all.store.keys()], [
+    other,
+    bobs,
+    traceNameOf(other),
+    traceNameOf(bobs),
+    "trace-new",
+  ]);
 });

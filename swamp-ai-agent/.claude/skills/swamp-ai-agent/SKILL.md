@@ -6,7 +6,7 @@ description: >
   names the extension, or asks to "create a swamp agent", "make an agent that
   answers questions about my repo", "give the agent a tool", "ask the helper
   agent", "let the support team ask the agent", "turn on the agent chat app",
-  "delete my conversation with the agent", "test the agent", "add evals", or "why did the agent refuse".
+  "delete my conversation with the agent", "test the agent", "add evals", "how did the agent get to that answer", or "why did the agent refuse".
   Not for running Claude Code or Codex on a task (@swamp/agent-runner), stagecraft
   or factory work, or agents outside swamp.
 ---
@@ -16,7 +16,8 @@ description: >
 An agent is a behavior of type `@swamp/swamp-ai-agent`. Its method `ask` answers
 a question with read-only tools, as the person asking. `conversations` and
 `conversation` give people their own earlier ones back, and
-`delete_conversation` deletes one.
+`delete_conversation` deletes one. `trace` opens what the tools returned for one
+of their answers, if the agent keeps it.
 
 **Tell the user before you set one up:** questions and answers are not private.
 They are logged and saved like any other run. Grant read on an agent's runs and
@@ -94,6 +95,16 @@ the answer is shown once and shortened without it, and never pass `after`. An
 answer past its time is no longer shown, but stays stored until `swamp data gc`
 runs. Never tell the user that a short time deletes it.
 
+**To see how it got to an answer**, read the answer's `steps`: they have the
+time and cost of each model call and tool. What the tools returned is there only
+if an admin set `trace.toolResults`: open the user's own with
+`trace --input id=<answer id> --json`.
+
+**Never turn `trace.toolResults` on by yourself.** It saves what every asker's
+tools return, for whoever may read the agent's data. Tell the user that first,
+and that passwords in logs or web pages are kept as they are, since swamp masks
+only the secrets it knows. It needs swamp 20261229.165459.0 or later.
+
 Treat an answer as a model's reading of the data, and check it before acting on
 it.
 
@@ -128,25 +139,27 @@ the local one. Never turn it on for the user. Show them
 `swamp app approve @swamp/agent-chat`, which an admin runs. Each person also
 needs `read` on `access:swamp/apps/@swamp/agent-chat` and `read` on the agent.
 After an update that changes what the app may do, an admin approves it again,
-and nobody can open it until then; 2026.12.29.5 did, as it added evals.
+and nobody can open it until then; 2026.12.29.5 did, as it added evals, and
+2026.12.30.4, as it opens what the tools returned.
 
 ## When it refuses
 
-| What it says                             | What to do                                                                                                                                   |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keeps no answers`                       | It can't be followed up. Ask without `after`, and with `--json`                                                                              |
-| `It needs a newer swamp`                 | Update swamp. Don't run it on a remote worker                                                                                                |
-| `The run's log says why`                 | Read that run's log. It has one of the messages below                                                                                        |
-| `is not declared read or list`           | Use another method, or have its author declare it                                                                                            |
-| `Give a question`                        | Send a question that isn't blank. `input` can replace it if the agent has a schema for it                                                    |
-| `can't be used:` and a model's name      | Use a model on the public price list that can use tools, under its own name. For `gateway` and `openai-compatible`, the user can set `price` |
-| `settings can't work`                    | It names each setting and what to do. An admin fixes them                                                                                    |
-| `The server cut the agent's prompt`      | Have the user raise the model server's context length. Don't trust its earlier answers                                                       |
-| `tools can't be found, or can't be used` | Check the behavior's name, then the asker's `read` and `run` on it                                                                           |
-| `reached its limit`                      | Ask something narrower, or have an admin raise that limit                                                                                    |
-| `There is no answer with that id`        | It expired, was deleted, or isn't the asker's. Ask without `after`                                                                           |
-| `You have no conversation with that id`  | It expired, was deleted, or isn't the asker's. List them with `conversations`                                                                |
-| `Evals are off for this agent`           | An admin sets `evals.costUsd`                                                                                                                |
-| `The agent's evals can't run`            | It lists every mistake in the cases. An admin fixes them                                                                                     |
-| `vault_access_not_set_up`                | An admin grants the asker `read` on a vault they need, never the agent's own                                                                 |
-| `definition_not_approved`                | An admin saves the definition again through serve                                                                                            |
+| What it says                                 | What to do                                                                                                                                   |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keeps no answers`                           | It can't be followed up. Ask without `after`, and with `--json`                                                                              |
+| `It needs a newer swamp`                     | Update swamp. Don't run it on a remote worker                                                                                                |
+| `The run's log says why`                     | Read that run's log. It has one of the messages below                                                                                        |
+| `is not declared read or list`               | Use another method, or have its author declare it                                                                                            |
+| `Give a question`                            | Send a question that isn't blank. `input` can replace it if the agent has a schema for it                                                    |
+| `can't be used:` and a model's name          | Use a model on the public price list that can use tools, under its own name. For `gateway` and `openai-compatible`, the user can set `price` |
+| `settings can't work`                        | It names each setting and what to do. An admin fixes them                                                                                    |
+| `The server cut the agent's prompt`          | Have the user raise the model server's context length. Don't trust its earlier answers                                                       |
+| `tools can't be found, or can't be used`     | Check the behavior's name, then the asker's `read` and `run` on it                                                                           |
+| `reached its limit`                          | Ask something narrower, or have an admin raise that limit                                                                                    |
+| `There is no answer with that id`            | It expired, was deleted, or isn't the asker's. Ask without `after`                                                                           |
+| `You have no conversation with that id`      | It expired, was deleted, or isn't the asker's. List them with `conversations`                                                                |
+| `Nothing is kept of what the tools returned` | The agent doesn't keep it, it expired, was deleted, or isn't the asker's                                                                     |
+| `Evals are off for this agent`               | An admin sets `evals.costUsd`                                                                                                                |
+| `The agent's evals can't run`                | It lists every mistake in the cases. An admin fixes them                                                                                     |
+| `vault_access_not_set_up`                    | An admin grants the asker `read` on a vault they need, never the agent's own                                                                 |
+| `definition_not_approved`                    | An admin saves the definition again through serve                                                                                            |

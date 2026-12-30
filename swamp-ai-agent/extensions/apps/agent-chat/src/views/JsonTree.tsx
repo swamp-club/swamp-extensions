@@ -15,6 +15,7 @@
 
 import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { dataIn } from "../chat/steps.ts";
 import { jsonCopyOf, showHidden } from "../chat/text.ts";
 import type { CopyButtonFor } from "./Answer.tsx";
 
@@ -64,11 +65,36 @@ function More({ onClick, children }: { onClick(): void; children: ReactNode }) {
 }
 
 function Leaf({ value }: { value: unknown }) {
-  const [all, setAll] = useState(false);
   if (typeof value !== "string") {
     return <span className="json-value">{JSON.stringify(value)}</span>;
   }
+  return <TextLeaf value={value} />;
+}
+
+/** A string, and what is in it when that is JSON. */
+function TextLeaf({ value }: { value: string }) {
+  const [all, setAll] = useState(false);
+  const [asData, setAsData] = useState(false);
+  const inside = useMemo(() => dataIn(value), [value]);
+  const open = useMemo(() => openedIn(inside, FIRST_LEVELS).open, [inside]);
   const long = value.length > LONG_STRING;
+  const other = isContainer(inside) && (
+    <>
+      {" "}
+      <More onClick={() => setAsData(!asData)}>
+        {asData ? "Show as it was" : "Show as data"}
+      </More>
+    </>
+  );
+  if (asData) {
+    return (
+      <>
+        <span className="text-muted-foreground">JSON in a text</span>
+        {other}
+        <Node value={inside} open={open} />
+      </>
+    );
+  }
   return (
     <span className="whitespace-pre-wrap break-words">
       <span className="json-text">
@@ -86,6 +112,7 @@ function Leaf({ value }: { value: unknown }) {
           </More>
         </>
       )}
+      {other}
     </span>
   );
 }
@@ -159,7 +186,14 @@ function Node({ name, value, open }: {
 
 /** Data as a tree that folds, or as text. Every key and value is only text. */
 export function JsonTree(
-  { value, copy }: { value: unknown; copy?: CopyButtonFor },
+  { value, copy, onFull, full = false }: {
+    value: unknown;
+    copy?: CopyButtonFor;
+    /** Shows it on the whole screen. */
+    onFull?(): void;
+    /** It has the whole screen. */
+    full?: boolean;
+  },
 ) {
   const [asText, setAsText] = useState(false);
   // a new one draws the tree again, with that much of it open
@@ -196,6 +230,7 @@ export function JsonTree(
             )}
           </>
         )}
+        {onFull && <More onClick={onFull}>Full screen</More>}
         <span className="ml-auto">
           {copy?.("Copy JSON", () => jsonCopyOf(value))}
         </span>
@@ -205,7 +240,11 @@ export function JsonTree(
           This is large, so its inner parts stay folded.
         </p>
       )}
-      <div className="max-h-96 min-w-0 overflow-auto font-mono leading-relaxed">
+      <div
+        className={`min-w-0 overflow-auto font-mono leading-relaxed ${
+          full ? "" : "max-h-96"
+        }`}
+      >
         {asText
           ? (
             <pre className="whitespace-pre-wrap break-words">

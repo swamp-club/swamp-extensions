@@ -27,7 +27,7 @@ import {
 import { ArrowDownIcon } from "lucide-react";
 import type { RefObject } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { useSlow } from "../chat/hooks.ts";
+import { useOpenTrace, useSlow } from "../chat/hooks.ts";
 import {
   type AgentSummary,
   keepsHere,
@@ -36,6 +36,7 @@ import {
   textOf,
   type Turn,
 } from "../chat/model.ts";
+import { keepsResults } from "../chat/steps.ts";
 import { Composer } from "./Composer.tsx";
 import { Question, TurnView } from "./TurnView.tsx";
 
@@ -99,10 +100,12 @@ export function ChatView(props: {
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } =
     useStickToBottom({ initial: "instant" });
   const last = turns.at(-1);
+  const openTrace = useOpenTrace(props.agent);
   const keep = props.summary?.keepAnswersFor;
   const unkept = keep !== undefined && !keepsHere(keep)
     ? notKept(keep)
     : undefined;
+  const results = props.summary && keepsResults(props.summary);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
@@ -116,7 +119,9 @@ export function ChatView(props: {
                 This conversation is long, so its earliest turns aren't shown.
               </p>
             )}
-            {turns.map((turn) => <TurnView key={turn.id} turn={turn} />)}
+            {turns.map((turn) => (
+              <TurnView key={turn.id} turn={turn} onOpenTrace={openTrace} />
+            ))}
             {loading && (
               <p
                 className="flex items-center gap-2 text-muted-foreground text-sm"
@@ -180,6 +185,11 @@ export function ChatView(props: {
           </Button>
         )}
       </div>
+      {results && (
+        <p className="mx-auto w-full max-w-3xl px-4 pb-1 text-muted-foreground text-xs">
+          {results}
+        </p>
+      )}
       <Composer
         agent={props.agent}
         inputSchema={props.summary?.inputSchema}
