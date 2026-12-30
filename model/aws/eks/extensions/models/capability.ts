@@ -39,21 +39,36 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const AwsIdcSchema = z.object({
-  IdcInstanceArn: z.string().describe(
-    "The ARN of the IAM Identity Center instance to use for authentication.",
-  ),
-  IdcRegion: z.string().describe(
-    "The Region where your IAM Identity Center instance is located.",
+const AckSchema = z.object({
+  EnableCrossNamespace: z.boolean().describe(
+    "Whether cross-namespace references are enabled for ACK controllers. When not specified, the service default applies.",
+  ).optional(),
+  DisabledServices: z.array(z.string()).describe(
+    "A list of ACK service names to disable. Controllers for services in this list are not installed or managed.",
   ).optional(),
 });
 
-const SsoIdentitySchema = z.object({
-  Id: z.string().describe(
-    "The unique identifier of the IAM Identity Center user or group.",
+const NetworkAccessSchema = z.object({
+  VpceIds: z.array(z.string()).describe(
+    "A list of VPC endpoint IDs to associate with the managed Argo CD API server endpoint. Each VPC endpoint provides private connectivity from a specific VPC to the Argo CD server. You can specify multiple VPC endpoint IDs to enable access from multiple VPCs.",
+  ).optional(),
+});
+
+const AwsIdcSchema = z.object({
+  IdcRegion: z.string().describe(
+    "The Region where your IAM Identity Center instance is located.",
+  ).optional(),
+  IdcInstanceArn: z.string().describe(
+    "The ARN of the IAM Identity Center instance to use for authentication.",
   ),
+});
+
+const SsoIdentitySchema = z.object({
   Type: z.enum(["SSO_USER", "SSO_GROUP"]).describe(
     "The type of identity. Valid values are SSO_USER or SSO_GROUP.",
+  ),
+  Id: z.string().describe(
+    "The unique identifier of the IAM Identity Center user or group.",
   ),
 });
 
@@ -66,20 +81,9 @@ const ArgoCdRoleMappingSchema = z.object({
   ),
 });
 
-const NetworkAccessSchema = z.object({
-  VpceIds: z.array(z.string()).describe(
-    "A list of VPC endpoint IDs to associate with the managed Argo CD API server endpoint. Each VPC endpoint provides private connectivity from a specific VPC to the Argo CD server. You can specify multiple VPC endpoint IDs to enable access from multiple VPCs.",
-  ).optional(),
-});
-
 const ArgoCdSchema = z.object({
-  Namespace: z.string().describe(
-    "The Kubernetes namespace where Argo CD resources will be created. If not specified, the default namespace is used.",
-  ).optional(),
-  EndpointPrefix: z.string().min(1).max(50).regex(
-    new RegExp("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"),
-  ).describe(
-    "An optional prefix for the Argo CD server endpoint. When specified, EKS uses this prefix to generate the server endpoint; otherwise, the endpoint is generated automatically. This value cannot be changed after the capability is created.",
+  NetworkAccess: NetworkAccessSchema.describe(
+    "Configuration for network access to the Argo CD capability's managed API server endpoint. By default, the Argo CD server is accessible via a public endpoint. You can optionally specify one or more VPC endpoint IDs to enable private connectivity from your VPCs.",
   ).optional(),
   AwsIdc: AwsIdcSchema.describe(
     "Configuration for integrating Argo CD with IAM Identity Center. This allows you to use your organization's identity provider for authentication to Argo CD.",
@@ -87,38 +91,43 @@ const ArgoCdSchema = z.object({
   RbacRoleMappings: z.array(ArgoCdRoleMappingSchema).describe(
     "A list of role mappings that define which IAM Identity Center users or groups have which Argo CD roles. Each mapping associates an Argo CD role (ADMIN, EDITOR, or VIEWER) with one or more IAM Identity Center identities.",
   ).optional(),
-  NetworkAccess: NetworkAccessSchema.describe(
-    "Configuration for network access to the Argo CD capability's managed API server endpoint. By default, the Argo CD server is accessible via a public endpoint. You can optionally specify one or more VPC endpoint IDs to enable private connectivity from your VPCs.",
+  EndpointPrefix: z.string().min(1).max(50).regex(
+    new RegExp("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"),
+  ).describe(
+    "An optional prefix for the Argo CD server endpoint. When specified, EKS uses this prefix to generate the server endpoint; otherwise, the endpoint is generated automatically. This value cannot be changed after the capability is created.",
   ).optional(),
-});
-
-const AckSchema = z.object({
-  EnableCrossNamespace: z.boolean().describe(
-    "Whether cross-namespace references are enabled for ACK controllers. When not specified, the service default applies.",
-  ).optional(),
-  DisabledServices: z.array(z.string()).describe(
-    "A list of ACK service names to disable. Controllers for services in this list are not installed or managed.",
+  Namespace: z.string().describe(
+    "The Kubernetes namespace where Argo CD resources will be created. If not specified, the default namespace is used.",
   ).optional(),
 });
 
 const TagSchema = z.object({
-  Key: z.string().min(1).max(128).describe(
-    "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
-  ),
   Value: z.string().min(0).max(256).describe(
     "The value for the tag. You can specify a value that is 0 to 256 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
   ),
+  Key: z.string().min(1).max(128).describe(
+    "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ),
 });
 
+const AckStateSchema = z.object({
+  EnableCrossNamespace: z.boolean(),
+  DisabledServices: z.array(z.string()),
+}).partial();
+
+const NetworkAccessStateSchema = z.object({
+  VpceIds: z.array(z.string()),
+}).partial();
+
 const AwsIdcStateSchema = z.object({
-  IdcInstanceArn: z.string(),
   IdcRegion: z.string(),
   IdcManagedApplicationArn: z.string(),
+  IdcInstanceArn: z.string(),
 }).partial();
 
 const SsoIdentityStateSchema = z.object({
-  Id: z.string(),
   Type: z.string(),
+  Id: z.string(),
 }).partial();
 
 const ArgoCdRoleMappingStateSchema = z.object({
@@ -126,27 +135,18 @@ const ArgoCdRoleMappingStateSchema = z.object({
   Identities: z.array(SsoIdentityStateSchema),
 }).partial();
 
-const NetworkAccessStateSchema = z.object({
-  VpceIds: z.array(z.string()),
-}).partial();
-
 const ArgoCdStateSchema = z.object({
-  Namespace: z.string(),
-  EndpointPrefix: z.string(),
+  ServerUrl: z.string(),
+  NetworkAccess: NetworkAccessStateSchema,
   AwsIdc: AwsIdcStateSchema,
   RbacRoleMappings: z.array(ArgoCdRoleMappingStateSchema),
-  NetworkAccess: NetworkAccessStateSchema,
-  ServerUrl: z.string(),
-}).partial();
-
-const AckStateSchema = z.object({
-  EnableCrossNamespace: z.boolean(),
-  DisabledServices: z.array(z.string()),
+  EndpointPrefix: z.string(),
+  Namespace: z.string(),
 }).partial();
 
 const TagStateSchema = z.object({
-  Key: z.string(),
   Value: z.string(),
+  Key: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -165,32 +165,32 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
+  Type: z.enum(["ARGOCD", "ACK", "KRO"]).describe(
+    "The type of capability to create. Valid values are: ACK (AWS Controllers for Kubernetes, which lets you manage AWS resources directly from Kubernetes), ARGOCD (Argo CD for GitOps-based continuous delivery), or KRO (Kube Resource Orchestrator for composing and managing custom Kubernetes resources).",
+  ).optional(),
+  Configuration: z.object({
+    Ack: AckSchema.describe(
+      "Configuration settings for an ACK (AWS Controllers for Kubernetes) capability.",
+    ).optional(),
+    ArgoCd: ArgoCdSchema.describe(
+      "Configuration settings for an Argo CD capability. This includes the Kubernetes namespace, IAM Identity Center integration, RBAC role mappings, and network access configuration.",
+    ).optional(),
+  }).describe(
+    "The configuration settings for the capability. The structure of this object varies depending on the capability type. For Argo CD capabilities, you can configure IAM Identity Center integration, RBAC role mappings, and network access settings.",
+  ).optional(),
   ClusterName: z.string().min(1).max(100).describe(
     "The name of the EKS cluster where you want to create the capability.",
   ).optional(),
+  DeletePropagationPolicy: z.enum(["RETAIN"]).describe(
+    "Specifies how Kubernetes resources managed by the capability should be handled when the capability is deleted. Currently, the only supported value is RETAIN which retains all Kubernetes resources managed by the capability when the capability is deleted.",
+  ).optional(),
   CapabilityName: z.string().min(1).max(100).describe(
     "A unique name for the capability. The name must be unique within your cluster and can contain alphanumeric characters, hyphens, and underscores.",
-  ).optional(),
-  Type: z.enum(["ARGOCD", "ACK", "KRO"]).describe(
-    "The type of capability to create. Valid values are: ACK (AWS Controllers for Kubernetes, which lets you manage AWS resources directly from Kubernetes), ARGOCD (Argo CD for GitOps-based continuous delivery), or KRO (Kube Resource Orchestrator for composing and managing custom Kubernetes resources).",
   ).optional(),
   RoleArn: z.string().regex(
     new RegExp("^arn:aws[a-z-]*:iam::[0-9]+:role/[a-zA-Z0-9+=,.@_-]+$"),
   ).describe(
     "The Amazon Resource Name (ARN) of the IAM role that the capability uses to interact with AWS services. This role must have a trust policy that allows the EKS service principal to assume it, and it must have the necessary permissions for the capability type you're creating.",
-  ).optional(),
-  DeletePropagationPolicy: z.enum(["RETAIN"]).describe(
-    "Specifies how Kubernetes resources managed by the capability should be handled when the capability is deleted. Currently, the only supported value is RETAIN which retains all Kubernetes resources managed by the capability when the capability is deleted.",
-  ).optional(),
-  Configuration: z.object({
-    ArgoCd: ArgoCdSchema.describe(
-      "Configuration settings for an Argo CD capability. This includes the Kubernetes namespace, IAM Identity Center integration, RBAC role mappings, and network access configuration.",
-    ).optional(),
-    Ack: AckSchema.describe(
-      "Configuration settings for an ACK (AWS Controllers for Kubernetes) capability.",
-    ).optional(),
-  }).describe(
-    "The configuration settings for the capability. The structure of this object varies depending on the capability type. For Argo CD capabilities, you can configure IAM Identity Center integration, RBAC role mappings, and network access settings.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "An array of key-value pairs to apply to this resource.",
@@ -198,20 +198,20 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
-  ClusterName: z.string().optional(),
-  CapabilityName: z.string().optional(),
-  Type: z.string().optional(),
-  RoleArn: z.string().optional(),
-  DeletePropagationPolicy: z.string().optional(),
-  Configuration: z.object({
-    ArgoCd: ArgoCdStateSchema,
-    Ack: AckStateSchema,
-  }).partial().optional(),
-  Arn: z.string(),
   Status: z.string().optional(),
-  CreatedAt: z.string().optional(),
   ModifiedAt: z.string().optional(),
+  Type: z.string().optional(),
+  Configuration: z.object({
+    Ack: AckStateSchema,
+    ArgoCd: ArgoCdStateSchema,
+  }).partial().optional(),
   Version: z.string().optional(),
+  CreatedAt: z.string().optional(),
+  ClusterName: z.string().optional(),
+  DeletePropagationPolicy: z.string().optional(),
+  Arn: z.string(),
+  CapabilityName: z.string().optional(),
+  RoleArn: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
@@ -223,32 +223,32 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
+  Type: z.enum(["ARGOCD", "ACK", "KRO"]).describe(
+    "The type of capability to create. Valid values are: ACK (AWS Controllers for Kubernetes, which lets you manage AWS resources directly from Kubernetes), ARGOCD (Argo CD for GitOps-based continuous delivery), or KRO (Kube Resource Orchestrator for composing and managing custom Kubernetes resources).",
+  ).optional(),
+  Configuration: z.object({
+    Ack: AckSchema.describe(
+      "Configuration settings for an ACK (AWS Controllers for Kubernetes) capability.",
+    ).optional(),
+    ArgoCd: ArgoCdSchema.describe(
+      "Configuration settings for an Argo CD capability. This includes the Kubernetes namespace, IAM Identity Center integration, RBAC role mappings, and network access configuration.",
+    ).optional(),
+  }).describe(
+    "The configuration settings for the capability. The structure of this object varies depending on the capability type. For Argo CD capabilities, you can configure IAM Identity Center integration, RBAC role mappings, and network access settings.",
+  ).optional(),
   ClusterName: z.string().min(1).max(100).describe(
     "The name of the EKS cluster where you want to create the capability.",
   ).optional(),
+  DeletePropagationPolicy: z.enum(["RETAIN"]).describe(
+    "Specifies how Kubernetes resources managed by the capability should be handled when the capability is deleted. Currently, the only supported value is RETAIN which retains all Kubernetes resources managed by the capability when the capability is deleted.",
+  ).optional(),
   CapabilityName: z.string().min(1).max(100).describe(
     "A unique name for the capability. The name must be unique within your cluster and can contain alphanumeric characters, hyphens, and underscores.",
-  ).optional(),
-  Type: z.enum(["ARGOCD", "ACK", "KRO"]).describe(
-    "The type of capability to create. Valid values are: ACK (AWS Controllers for Kubernetes, which lets you manage AWS resources directly from Kubernetes), ARGOCD (Argo CD for GitOps-based continuous delivery), or KRO (Kube Resource Orchestrator for composing and managing custom Kubernetes resources).",
   ).optional(),
   RoleArn: z.string().regex(
     new RegExp("^arn:aws[a-z-]*:iam::[0-9]+:role/[a-zA-Z0-9+=,.@_-]+$"),
   ).describe(
     "The Amazon Resource Name (ARN) of the IAM role that the capability uses to interact with AWS services. This role must have a trust policy that allows the EKS service principal to assume it, and it must have the necessary permissions for the capability type you're creating.",
-  ).optional(),
-  DeletePropagationPolicy: z.enum(["RETAIN"]).describe(
-    "Specifies how Kubernetes resources managed by the capability should be handled when the capability is deleted. Currently, the only supported value is RETAIN which retains all Kubernetes resources managed by the capability when the capability is deleted.",
-  ).optional(),
-  Configuration: z.object({
-    ArgoCd: ArgoCdSchema.describe(
-      "Configuration settings for an Argo CD capability. This includes the Kubernetes namespace, IAM Identity Center integration, RBAC role mappings, and network access configuration.",
-    ).optional(),
-    Ack: AckSchema.describe(
-      "Configuration settings for an ACK (AWS Controllers for Kubernetes) capability.",
-    ).optional(),
-  }).describe(
-    "The configuration settings for the capability. The structure of this object varies depending on the capability type. For Argo CD capabilities, you can configure IAM Identity Center integration, RBAC role mappings, and network access settings.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "An array of key-value pairs to apply to this resource.",
@@ -274,7 +274,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EKS Capability. Registered at `@swamp/aws/eks/capability`. */
 export const model = {
   type: "@swamp/aws/eks/capability",
-  version: "2026.12.28.1",
+  version: "2026.12.30.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -368,6 +368,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.30.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

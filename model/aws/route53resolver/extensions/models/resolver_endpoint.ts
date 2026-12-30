@@ -60,6 +60,15 @@ const TagSchema = z.object({
   ),
 });
 
+const UpdateIpAddressSchema = z.object({
+  IpId: z.string().describe(
+    "The ID of the IP address, which is in the format of the Availability Zone and network interface, for example ipv4-ip-10-0-0-7.",
+  ),
+  Ipv6: z.string().describe(
+    "The IPv6 address that you want to use for DNS queries.",
+  ),
+});
+
 const IpAddressRequestStateSchema = z.object({
   Ip: z.string(),
   Ipv6: z.string(),
@@ -69,6 +78,11 @@ const IpAddressRequestStateSchema = z.object({
 const TagStateSchema = z.object({
   Key: z.string(),
   Value: z.string(),
+}).partial();
+
+const UpdateIpAddressStateSchema = z.object({
+  IpId: z.string(),
+  Ipv6: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -125,6 +139,9 @@ const GlobalArgsSchema = z.object({
   Tags: z.array(TagSchema).describe(
     "An array of key-value pairs to apply to this resource.",
   ).optional(),
+  UpdateIpAddresses: z.array(UpdateIpAddressSchema).describe(
+    "Specifies the IPv6 address when you update the Resolver endpoint from IPv4 to dual-stack. If you don't specify an IPv6 address, one will be automatically chosen from your subnet.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -145,6 +162,7 @@ const StateSchema = z.object({
   ResolverEndpointType: z.string().optional(),
   SecurityGroupIds: z.array(z.string()).optional(),
   Tags: z.array(TagStateSchema).optional(),
+  UpdateIpAddresses: z.array(UpdateIpAddressStateSchema).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -193,6 +211,9 @@ const InputsSchema = z.object({
   Tags: z.array(TagSchema).describe(
     "An array of key-value pairs to apply to this resource.",
   ).optional(),
+  UpdateIpAddresses: z.array(UpdateIpAddressSchema).describe(
+    "Specifies the IPv6 address when you update the Resolver endpoint from IPv4 to dual-stack. If you don't specify an IPv6 address, one will be automatically chosen from your subnet.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -214,7 +235,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Route53Resolver ResolverEndpoint. Registered at `@swamp/aws/route53resolver/resolver-endpoint`. */
 export const model = {
   type: "@swamp/aws/route53resolver/resolver-endpoint",
-  version: "2026.12.28.1",
+  version: "2026.12.30.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -294,6 +315,11 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.30.1",
+      description: "Added: UpdateIpAddresses",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -210,7 +210,7 @@ const GlobalArgsSchema = z.object({
       "ASCII hostnames (at least two LDH labels) or leading `*.` wildcards, lowercased, with one trailing dot removed and duplicates removed in input order. Null means domain filtering is not configured; a non-null list implies `block_all: true` when that field is omitted or null.",
     ).optional(),
     block_all: z.boolean().describe(
-      "Default-deny toggle. With a non-null `allow_domains`, omitted or null normalizes to `true`, and an explicit `false` is rejected with `400 NETWORK_POLICY_DOMAINS_REQUIRE_BLOCK_ALL`. With `allow_domains` null, omitted or null normalizes to `false`.",
+      "Default-deny toggle. With a non-null `allow_domains`, omitted or null normalizes to `true`, and an explicit `false` is rejected with `400 NETWORK_POLICY_DOMAINS_REQUIRE_BLOCK_ALL`. With `outbound_proxy.transparent_tcp`, omitted or null normalizes to `true` too, and an explicit `false` is rejected with `400 BAD_REQUEST`. Otherwise, omitted or null normalizes to `false`.",
     ).optional(),
     outbound_proxy: z.strictObject({
       // swamp-quality-ignore credentials-sensitive-field: the name of a secret
@@ -220,11 +220,14 @@ const GlobalArgsSchema = z.object({
       identity: z.boolean().describe(
         "Sends the sandbox's identity token to the proxy on every `CONNECT`, in the `Daytona-Identity-Token` header, with the proxy URL's origin as the token's audience. Requires an `https` proxy and permission to read the project's secrets, except when a policy update keeps `identity` and the `url` the current policy already has. Defaults to `false`.",
       ).optional(),
+      transparent_tcp: z.boolean().describe(
+        "Sends every outbound TCP connection of the sandbox through the proxy, not only HTTP and HTTPS, so SSH, Git over SSH and database clients work without a proxy setting. macOS sandboxes only. Defaults to `false`. The proxy receives `CONNECT` with the hostname and port the client asked for. Everything the proxy can't carry is blocked, including UDP. DNS lookups in the sandbox return stand-in addresses, and the proxy resolves the real ones.",
+      ).optional(),
       url: z.string().describe(
         "The proxy URL: `http://` or `https://`, a host, and an optional port (default 80 for `http`, 443 for `https`). It must not contain credentials, a path other than `/`, a query, or a fragment. A host that is an IP address in a private or reserved range is rejected. `https` is required when `credentials_secret` is set.",
       ),
     }).describe(
-      "Sends the sandbox's web egress through this HTTP or HTTPS forward proxy. Omitted or null means egress is not proxied. Combines with every other rule in the policy; destinations inside `allow_cidrs` are still reached directly.",
+      "Sends the sandbox's web egress through this HTTP or HTTPS forward proxy. Omitted or null means egress is not proxied. Combines with every other rule in the policy; destinations inside `allow_cidrs` are still reached directly. With `transparent_tcp` it can't be combined with `allow_domains`, `allow_cidrs` or `passthrough_domains`.",
     ).optional(),
     passthrough_domains: z.array(z.string()).describe(
       "Domain entries from `allow_domains` whose TCP 443 connections are relayed by SNI without TLS termination. Each entry must also appear in `allow_domains`; a `*.` entry matches subdomains only, as it does there. Omitted or empty means every allowed domain is terminated.",
@@ -564,10 +567,15 @@ const LIFECYCLE_SETTINGS = [
 /** Swamp extension model for Daytona sandbox. Registered at `@swamp/daytona/sandbox`. */
 export const model = {
   type: "@swamp/daytona/sandbox",
-  version: "2026.12.28.2",
+  version: "2026.12.30.1",
   upgrades: [
     {
       toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.30.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

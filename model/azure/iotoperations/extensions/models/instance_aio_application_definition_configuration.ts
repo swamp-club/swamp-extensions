@@ -273,13 +273,13 @@ const AioApplicationExposedServiceInput = z.object({
 
 const AioApplicationMqttBrokerAccessInput = z.looseObject({
   "accessMode": z.string().describe(
-    "The level of access granted to customer-defined MQTT topics. Known values: NotAllowed, All, Specific.",
+    "The level of access granted to customer-defined MQTT topics. Known values: All.",
   ),
 });
 
 const AioApplicationStateStoreAccessInput = z.looseObject({
   "accessMode": z.string().describe(
-    "The level of access granted to customer-defined State Store keys. Known values: NotAllowed, All, Specific.",
+    "The level of access granted to customer-defined State Store keys. Known values: All.",
   ),
 });
 
@@ -343,45 +343,23 @@ const AioApplicationExposedServiceCreate: z.ZodType = z.object({
   "ports": z.array(AioApplicationExposedServicePortCreate).nullish(),
 });
 
-const AioApplicationMqttBrokerNotAllowedAccessCreate: z.ZodType = z.object({
-  "accessMode": z.literal("NotAllowed"),
-});
-
 const AioApplicationMqttBrokerAllAccessCreate: z.ZodType = z.object({
   "accessMode": z.literal("All"),
 });
 
-const AioApplicationMqttBrokerSpecificAccessCreate: z.ZodType = z.object({
-  "accessMode": z.literal("Specific"),
-  "allowedTopics": z.array(z.string()).nullish(),
-});
-
 const AioApplicationMqttBrokerAccessCreate: z.ZodType = z.union([
-  AioApplicationMqttBrokerNotAllowedAccessCreate,
   AioApplicationMqttBrokerAllAccessCreate,
-  AioApplicationMqttBrokerSpecificAccessCreate,
   z.object({
     "accessMode": z.string().nullish(),
   }),
 ]);
 
-const AioApplicationStateStoreNotAllowedAccessCreate: z.ZodType = z.object({
-  "accessMode": z.literal("NotAllowed"),
-});
-
 const AioApplicationStateStoreAllAccessCreate: z.ZodType = z.object({
   "accessMode": z.literal("All"),
 });
 
-const AioApplicationStateStoreSpecificAccessCreate: z.ZodType = z.object({
-  "accessMode": z.literal("Specific"),
-  "allowedKeys": z.array(z.string()).nullish(),
-});
-
 const AioApplicationStateStoreAccessCreate: z.ZodType = z.union([
-  AioApplicationStateStoreNotAllowedAccessCreate,
   AioApplicationStateStoreAllAccessCreate,
-  AioApplicationStateStoreSpecificAccessCreate,
   z.object({
     "accessMode": z.string().nullish(),
   }),
@@ -641,7 +619,7 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/iotoperations/instance-aio-application-definition-configuration",
-  version: "2026.12.28.1",
+  version: "2026.12.30.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -661,6 +639,12 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.30.1",
+      description:
+        "Descriptions or types updated from the specs; stored attributes need no change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
