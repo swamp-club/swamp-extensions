@@ -58,11 +58,20 @@ export interface MaskedCase {
  * save with a mask in them are refused, by `open` and by `repin`, and never
  * pinned. Each text of the settings is taken for a secret in turn.
  */
-export async function assertNeverMasked(
+export async function assertNeverMasked(tried: MaskedCase): Promise<void> {
+  // Swamp masked a secret in all it saved, and since 2026.12.29 it only does so
+  // for a marked argument. Teams run either one.
+  for (const masks of [true, false]) await assertRefused(tried, masks);
+}
+
+async function assertRefused(
   { model, settings, given, forSecrets = [] }: MaskedCase,
+  masks: boolean,
 ): Promise<void> {
   const host = (globalArgs: Record<string, unknown>) => {
     const records = new Map<string, Record<string, unknown>>();
+    /** Also what was removed again: swamp's log keeps it. */
+    const everSaved: string[] = [];
     let secret: string | undefined;
     const { context } = createModelTestContext({});
     const run = async (name: string, args: Record<string, unknown>) => {
@@ -83,12 +92,17 @@ export async function assertNeverMasked(
             name: string,
             data: Record<string, unknown>,
           ) => {
-            records.set(name, masked(data, secret) as Record<string, unknown>);
+            const saved = masks ? masked(data, secret) : data;
+            records.set(name, saved as Record<string, unknown>);
+            everSaved.push(JSON.stringify(saved));
             return Promise.resolve({ name, version: 1 });
           },
           deleteResource: (name: string) => {
             records.delete(name);
             return Promise.resolve();
+          },
+          redactor: {
+            redact: (text: string) => masked(text, secret) as string,
           },
           readModelData: () => Promise.resolve([]),
           queryData: () => Promise.resolve([]),
@@ -103,6 +117,7 @@ export async function assertNeverMasked(
     };
     return {
       records,
+      everSaved,
       open: () => run("open", given === "created" ? {} : { settings }),
       repin: () => run("repin", { settings: withoutSecrets }),
       hide: (text: string | undefined) => secret = text,
@@ -144,6 +159,11 @@ export async function assertNeverMasked(
       continue;
     }
     isRefused(said, text, `open, with a secret in ${where},`);
+    // Short ones are also in the names of records.
+    assert(
+      masks || text.length < 12 || !fresh.everSaved.join().includes(text),
+      `masked: ${where} was saved in the clear`,
+    );
     assertEquals(
       [...fresh.records.keys()].filter((name) => /settings|secrets/.test(name)),
       [],

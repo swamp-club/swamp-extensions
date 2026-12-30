@@ -94,6 +94,9 @@ export class SlotHost {
         ...(this.remote ? {} : { initiatedBy: "user:tester" }),
         signal: this.signal,
         logger: { info() {}, warning() {}, error() {}, debug() {} },
+        redactor: {
+          redact: (text: string) => masked(text, this.secret) as string,
+        },
         readResource: (name: string) =>
           Promise.resolve(this.records.get(name)?.attributes ?? null),
         writeResource: (

@@ -179,6 +179,7 @@ export class LedgerHost {
             );
           },
           dataRepository: { namespace: "" },
+          redactor: { redact: (text: string) => text },
         } as never,
       );
       const result = await Promise.race([run, killed]);

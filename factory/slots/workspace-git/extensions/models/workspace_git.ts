@@ -26,7 +26,7 @@ const workspace = workspaceMethods(clones);
 /** An item's own clone, on whatever machine works on it. */
 export const model = {
   type: "@swamp/factory/workspace-git",
-  version: "2026.12.27.2",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.26.1",
     description:
@@ -41,6 +41,11 @@ export const model = {
     toVersion: "2026.12.27.2",
     description:
       "Settings stay as they are. When a required check is missing or could not run, push refuses if pushWhen reads the findings without asking for missingVerifiers == 0 and errored == 0, or for a pass by name; add that with repin",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

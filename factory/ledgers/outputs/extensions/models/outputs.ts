@@ -693,7 +693,7 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.28.1",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -727,6 +727,11 @@ export const model = {
     toVersion: "2026.12.28.1",
     description:
       "A new object's marker is this factory's alone, and one that was made before keeps its own. After an attempt that was cut off just before this version there can be a second object. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

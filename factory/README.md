@@ -179,11 +179,16 @@ items too, or let them finish on a copy of the old stage.
 
 #### Secrets in settings
 
-Swamp never saves a secret from a vault: in every record it writes `***` in its
-place. Ledgers and slots save their settings and go by what they saved. So a
-setting that would be saved with `***` is refused, by `open`, by `repin` and by
-a first run. The message names the setting and what that slot can do with a
-secret:
+Ledgers and slots save their settings and go by what they saved, and whoever can
+read the record can read them. Swamp does not hide a value from a vault there:
+since 2026.12.29 it writes `***` only for an argument that is marked as a
+secret, and settings are not. So a setting with a value from a vault is refused,
+by `open`, by `repin` and by a first run, before anything is saved. That is so
+for any vault value the run read, also one that is no secret: an ordinary
+setting that holds the same text, such as `443` or `dev`, is refused too. A
+value under 3 characters is not noticed, nor is a secret that came another way,
+such as from `env` or from a record. The message names the setting and what that
+slot can do with a secret:
 
 | Extension         | Where a secret goes                                                               |
 | ----------------- | --------------------------------------------------------------------------------- |
@@ -197,7 +202,24 @@ secret:
 | `decider-rules`   | Nowhere: what a rule compares is saved in the clear.                              |
 | Ledgers           | Nowhere, for the same reason.                                                     |
 
-Earlier versions pinned the `***`, and every run worked with that text. Such a
+**Did you put a value from a vault in a setting before 2026.12.30.1?** On a
+swamp of 2026.12.29 or later, it was saved as it is. If it is a secret:
+
+1. Replace it at the service it is for, and then in the vault. Only this makes
+   the saved one useless: deleting the record leaves it in swamp's history.
+2. Take the reference out of the setting, and put the secret where the table
+   says.
+3. Update the kit, and `repin` with the settings you want.
+4. Delete the old version of the record:
+   `swamp data delete <behavior> settings-main --version <number>`.
+
+A run that still brings the same reference is refused until then. Once the
+reference is gone, nothing can tell that the saved text was a secret, and it is
+used as before: so replace the secret, whatever the kit says. Look through your
+behaviors and workflows for `vault.get` too, since a ledger, or a slot after a
+`repin`, only notices when `open` brings it again.
+
+Older versions pinned the `***`, and every run worked with that text. Such a
 setting is refused now until you take the secret out and `repin`. In a ledger,
 or after an earlier `repin`, only the next `open` with the same settings can
 tell it from a `***` that somebody typed. This lists every behavior to look at:
@@ -242,8 +264,8 @@ Every filler:
 - **keeps its settings,** if it works, checks or decides: it saves the ones it
   was first used with and follows only those until somebody calls `repin`. Swamp
   lets a run by type bring others, and they would change what the answer means.
-- **never keeps a masked setting:** it refuses settings that swamp would save
-  [with `***` in place of a secret](#secrets-in-settings).
+- **never keeps a value from a vault in its settings:** it refuses them
+  [before it saves anything](#secrets-in-settings).
 
 Anything else a step needs to do, such as deploying, granting access or paging,
 is just a behavior method. It doesn't need a slot.

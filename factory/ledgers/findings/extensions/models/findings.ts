@@ -715,7 +715,7 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.28.1",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
@@ -773,6 +773,11 @@ export const model = {
     toVersion: "2026.12.28.1",
     description:
       "answered says which checkers need not run again after a crash; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

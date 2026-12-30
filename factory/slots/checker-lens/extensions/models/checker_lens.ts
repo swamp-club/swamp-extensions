@@ -40,7 +40,7 @@ import {
   runCheck,
 } from "./_lib/factory_slot/checker.ts";
 
-const VERSION = "2026.12.28.1";
+const VERSION = "2026.12.30.1";
 
 const SECRETS = {
   secrets:
@@ -803,7 +803,7 @@ const pinning = checkerSettings(UsableSettingsSchema);
 export const model = {
   type: "@swamp/factory/checker-lens",
   // Written out, since the registry lists only versions it can read here.
-  version: "2026.12.28.1",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.23.1",
     description:
@@ -893,6 +893,11 @@ export const model = {
     toVersion: "2026.12.28.1",
     description:
       "The agent has no shell with Claude, and can read only workingDir, and nothing of the swamp repository but the files that the settings name. A commit's diff is in its task: see diffFrom. reads: machine is as before. It needs @swamp/agent-runner 2026.12.28.1, and Claude Code 2.1.316 or Codex 0.156.0. A file that is named by a link is refused. A setting of the runner that would do nothing is refused, with the repin that repairs it. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

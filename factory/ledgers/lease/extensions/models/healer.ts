@@ -230,7 +230,12 @@ const Turn = z.number().int().min(0).describe("The turn that look answered");
  */
 export const model = {
   type: "@swamp/factory/healer",
-  version: "2026.12.29.2",
+  version: "2026.12.30.1",
+  upgrades: [{
+    toVersion: "2026.12.30.1",
+    description: "It has no settings, and nothing about it changes",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: z.object({}).strict(),
   resources: {
     pass: {

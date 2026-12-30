@@ -279,7 +279,7 @@ async function ask(
 /** Answers questions by calling any behavior's method, as its settings say. */
 export const model = {
   type: "@swamp/factory/decider-method",
-  version: "2026.12.24.6",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -316,6 +316,11 @@ export const model = {
     toVersion: "2026.12.24.6",
     description:
       "Nothing changes here; published again so that the registry shows optional arguments as optional",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

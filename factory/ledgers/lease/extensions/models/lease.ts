@@ -425,7 +425,7 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.29.2",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
@@ -459,6 +459,11 @@ export const model = {
     toVersion: "2026.12.29.2",
     description:
       "claim refuses an item that lost a move, before any work; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

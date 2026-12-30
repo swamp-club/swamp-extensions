@@ -56,6 +56,7 @@ async function recorded(
       throw new Error("a checker has no rules");
     },
     readResource: (name) => Promise.resolve(settings.get(name) ?? null),
+    redactor: { redact: (text: string) => text },
     writeResource: (spec, name, data) => {
       if (spec === SETTINGS_RESOURCE) {
         settings.set(name, data);

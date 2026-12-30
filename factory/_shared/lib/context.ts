@@ -63,7 +63,12 @@ export interface InitiatorContext {
   initiatedBy?: string;
 }
 
-export interface ReadContext {
+export interface SecretsContext {
+  /** Knows every value that this run read from a vault, and writes *** for it. */
+  readonly redactor?: { redact(text: string): string };
+}
+
+export interface ReadContext extends SecretsContext {
   readResource(name: string): Promise<Record<string, unknown> | null>;
 }
 

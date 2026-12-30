@@ -22,6 +22,7 @@ import type {
   LedgerContext,
   ReadContext,
   ResourceHandle,
+  SecretsContext,
   WriteContext,
 } from "./context.ts";
 import { type Attribution, AttributionSchema } from "./by.ts";
@@ -134,6 +135,36 @@ function differences(
   ];
 }
 
+/**
+ * Where a value from a vault is, by names without one. Swamp saves such a value
+ * as it is, unless the argument is marked sensitive, and it refuses ordinary
+ * settings in one that is. So the kit has to ask before it saves.
+ */
+function fromVault(
+  { redactor }: SecretsContext,
+  value: unknown,
+  path: readonly string[] = [],
+): string[] {
+  if (!redactor) return [];
+  const holds = (text: string) => redactor.redact(text) !== text;
+  // Whole, since the digits of one can sit in another.
+  const isOne = (text: string) => redactor.redact(text) === MASK;
+  const here = path.join(".") || "settings";
+  if (typeof value === "string") return holds(value) ? [here] : [];
+  if (typeof value === "number" || typeof value === "boolean") {
+    return isOne(String(value)) ? [here] : [];
+  }
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([name, inner]) =>
+    holds(name) ? [here] : fromVault({ redactor }, inner, [...path, name])
+  );
+}
+
+const hasText = (value: unknown): boolean =>
+  typeof value === "string" ||
+  typeof value === "object" && value !== null &&
+    Object.values(value).some(hasText);
+
 const named = (paths: readonly string[]) =>
   [...new Set(paths)].map((path) => `"${path}"`).join(", ");
 
@@ -236,6 +267,27 @@ export async function requireSavable(
   names: readonly string[],
   way: string,
 ): Promise<void> {
+  if (
+    typeof context.redactor?.redact !== "function" &&
+    names.some((name) => hasText(record[name]))
+  ) {
+    throw new FactoryError(
+      "settings_invalid",
+      "Settings are refused: this swamp gives the kit no way to tell a value from a vault, so a secret in them could be saved in the clear. Use a version of swamp and of the kit that go together",
+    );
+  }
+  // Before the copy, which would hold it too.
+  const secret = names.flatMap((name) =>
+    fromVault(context, record[name], name === "settings" ? [] : [name])
+  );
+  if (secret.length > 0) {
+    throw new FactoryError(
+      "settings_invalid",
+      `Settings are refused: ${
+        named(secret)
+      } holds the text of a vault value this run read, which would be saved in the clear or as ***. ${way}`,
+    );
+  }
   const trial = `${TRIAL}${crypto.randomUUID()}`;
   let saved;
   try {
@@ -292,14 +344,28 @@ export async function requireSavableSettings<T>(
   savable.add(settings);
 }
 
-/** Refuses settings that were saved with masks before that was refused. */
+/** Refuses settings that were saved with a secret, or a mask in its place. */
 function requireUnmasked<T>(
-  context: { definition?: { name: string } },
+  context: SecretsContext & { definition?: { name: string } },
   schema: z.ZodType<T>,
   saved: T,
   passed: unknown,
 ): void {
   const parsed = schema.safeParse(passed);
+  const brought = parsed.success ? fromVault(context, parsed.data) : [];
+  const clear = fromVault(context, saved).filter((path) =>
+    brought.includes(path)
+  );
+  if (clear.length > 0) {
+    throw new FactoryError(
+      "settings_invalid",
+      `${named(clear)} of "${
+        context.definition?.name ?? "this behavior"
+      }" was saved in the clear with the text of a vault value this run read. If it is a secret, replace it where it is used. Take it out of the settings, then repin and delete the old records. ${
+        wayOf(schema)
+      }`,
+    );
+  }
   const found = parsed.success ? differences(saved, parsed.data) : [];
   if (found.length === 0 || !found.every(({ masked }) => masked)) return;
   throw new FactoryError(
@@ -417,11 +483,11 @@ export async function openSettings<T>(
     unset.success && created.success && sameJson(unset.data, created.data);
   if (!fresh) {
     const current = await effectiveSettings(context, schema);
+    if (stored) requireUnmasked(context, schema, current.settings, settings);
     if (sameJson(current.settings, parsed)) {
       await keepSettings(context, schema, attribution);
       return current;
     }
-    requireUnmasked(context, schema, current.settings, settings);
     const differing = named(
       differences(current.settings, parsed).map(({ path }) =>
         path.split(".")[0]

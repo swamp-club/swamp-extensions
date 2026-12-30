@@ -12,7 +12,7 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, equal } from "@std/assert";
 import { join } from "@std/path";
 import { stringify } from "@std/yaml";
 import { Repo, type Result, type Shared, until } from "./harness.ts";
@@ -528,7 +528,8 @@ const datastores = JSON.parse(Deno.env.get(MORE) ?? "[]") as Exclude<
 
 /**
  * Killed between saving the copy and removing it: the settings are what they
- * were, the other clone goes on, and the copy holds only what swamp saves.
+ * were or all of the new ones, and the other clone goes on. With a secret there
+ * is no copy to be killed at.
  */
 async function cutOff(shared: Shared, served: boolean): Promise<void> {
   await Repo.with(
@@ -536,6 +537,7 @@ async function cutOff(shared: Shared, served: boolean): Promise<void> {
       await withVault(repo);
       const type = `${F}checker-command`;
       const fine = { verifier: "tests", command: ["true"] };
+      const next = { verifier: "tests", command: ["echo", "next"] };
       await repo.create(type, "cut", fine);
       await repo.run("cut", "open");
       await repo.clone(async (other) => {
@@ -560,7 +562,7 @@ async function cutOff(shared: Shared, served: boolean): Promise<void> {
           (await namesOf(other, "cut")).filter((n) => n !== "settings-main");
         const args = [
           ...["behavior", "run", "cut", "repin"],
-          ...["--input", `settings:json=${JSON.stringify(COMMAND)}`],
+          ...["--input", `settings:json=${JSON.stringify(next)}`],
         ];
         const watch = async (child: Deno.ChildProcess) => {
           let isOver = false;
@@ -584,11 +586,16 @@ async function cutOff(shared: Shared, served: boolean): Promise<void> {
         }
         assert(wasCut, "no run was killed while its copy was there");
         const { settings } = await other.data("cut", "settings-main");
-        assertEquals((settings as Settings).command, ["true"]);
+        const { command } = settings as Settings;
+        // The kill can come just after the copy was removed.
+        assert(
+          [fine, next].some((one) => equal(one.command, command)),
+          `half saved: ${command}`,
+        );
         // The other clone goes on, with a copy of its own.
         await until(
           "the lock is free",
-          async () => (await other.try("cut", "open")).ok,
+          async () => (await other.try("cut", "repin", { settings: fine })).ok,
         );
         isRefused(
           await other.try("cut", "repin", { settings: COMMAND }),
@@ -598,7 +605,7 @@ async function cutOff(shared: Shared, served: boolean): Promise<void> {
         // Whatever a kill leaves, it is never in the settings' place.
         for (const name of await left()) {
           const { settings } = await other.data("cut", name);
-          assertEquals((settings as Settings).command, ["echo", "***"]);
+          assertEquals((settings as Settings).command, next.command);
         }
         await nowhere(repo, "tests", shared);
         await nowhere(other, "tests");

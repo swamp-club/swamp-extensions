@@ -17,7 +17,7 @@ import { endings, made, perform, started, tidy } from "./_lib/perform.ts";
 import { checkSettings, SettingsSchema } from "./_lib/settings.ts";
 import { workerMethods, workerResources } from "./_lib/factory_slot/worker.ts";
 
-const VERSION = "2026.12.29.1";
+const VERSION = "2026.12.30.1";
 
 const worker = workerMethods({
   schema: SettingsSchema,
@@ -35,7 +35,7 @@ const worker = workerMethods({
 export const model = {
   type: "@swamp/factory/worker-agent",
   // A literal, for the registry to read. The test keeps it equal to VERSION.
-  version: "2026.12.29.1",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -125,6 +125,11 @@ export const model = {
     toVersion: "2026.12.29.1",
     description:
       "Only the README changes, and swamp 20261229.183410.0 or later is needed; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

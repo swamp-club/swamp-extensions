@@ -664,7 +664,7 @@ async function opened(context: LedgerContext & { signal?: AbortSignal }) {
 /** Shows what the factory wants shown, through any HTTP API. */
 export const model = {
   type: "@swamp/factory/output-http",
-  version: "2026.12.28.1",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "deliver works on a remote worker; settings stay as they are",
@@ -702,6 +702,11 @@ export const model = {
     toVersion: "2026.12.28.1",
     description:
       "With find, and an outputs ledger of 2026.12.28.1 or later, deliver looks for the object before it makes the first one too, so a find that is refused stops it; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

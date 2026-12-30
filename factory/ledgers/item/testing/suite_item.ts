@@ -78,6 +78,7 @@ export class RealItem implements SuiteItem {
           ...context,
           ...this.#repositories,
           initiatedBy: "user:tester",
+          redactor: { redact: (text: string) => text },
           ...(calledBy ? { calledBy } : {}),
           ...(this.state === null ? {} : { lifecycle: { state: this.state } }),
         } as never,

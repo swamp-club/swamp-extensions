@@ -36,10 +36,15 @@ function ledger(globalArgs: Record<string, unknown> = {}) {
   const swamp = {
     /** Text that swamp masks in whatever it saves. */
     secret: undefined as string | undefined,
+    /** Whether it knows a secret, and saves it as it is. */
+    clear: false,
+    /** Whether it gives a run no way to ask. */
+    cannotTell: false,
     cannotDelete: false,
     /** When each record was saved, if not now. */
     savedAt: new Map<string, Date>(),
     warnings: [] as string[],
+    everSaved: "",
   };
   const context = {
     globalArgs,
@@ -50,13 +55,21 @@ function ledger(globalArgs: Record<string, unknown> = {}) {
       name: string,
       value: Record<string, unknown>,
     ) => {
-      data.set(name, masked(value, swamp.secret) as typeof value);
+      const saved = swamp.clear ? value : masked(value, swamp.secret);
+      data.set(name, saved as typeof value);
+      swamp.everSaved += JSON.stringify(saved);
       return Promise.resolve({ name });
     },
     deleteResource: (name: string) => {
       if (swamp.cannotDelete) return Promise.reject(new Error("no network"));
       data.delete(name);
       return Promise.resolve();
+    },
+    get redactor() {
+      if (swamp.cannotTell) return undefined;
+      // One that knows nothing leaves it to the copy that is compared.
+      const known = swamp.clear ? swamp.secret : undefined;
+      return { redact: (text: string) => masked(text, known) };
     },
     queryData: () =>
       Promise.resolve(
@@ -188,6 +201,86 @@ Deno.test("settings that would be saved with a mask are never pinned", async () 
   open.swamp.secret = secret;
   await open({ names: ["***"] });
   assertEquals((await open.use()).settings.names, ["***"]);
+});
+
+Deno.test("a secret that swamp would save in the clear is never saved, not even in a copy", async () => {
+  const secret = "zebra-7731";
+  const settings = { names: ["a", `x ${secret} y`], block: { [secret]: 1 } };
+  for (const how of ["open", "keep", "repin"] as const) {
+    const open = ledger(how === "keep" ? settings : {});
+    if (how === "repin") await open({ names: ["first"] });
+    Object.assign(open.swamp, { secret, clear: true });
+    const said = await why(
+      how === "keep"
+        ? open.keep()
+        : how === "open"
+        ? open(settings)
+        : open.repin(settings),
+    );
+    assert(said.includes('"names.1"') && said.includes('"block"'), said);
+    assert(!(said + open.swamp.everSaved).includes(secret), how);
+  }
+  const open = ledger();
+  Object.assign(open.swamp, { secret, clear: true });
+  await open({ names: ["a"] });
+  assertEquals((await open.use()).settings.names, ["a"]);
+  // One that was only created with it has saved nothing yet.
+  const created = ledger(settings);
+  Object.assign(created.swamp, { secret, clear: true });
+  assert((await why(created(settings))).startsWith("Settings are refused"));
+});
+
+Deno.test("settings with a text are refused where nobody can tell a vault's", async () => {
+  for (const how of ["open", "keep", "repin"] as const) {
+    const open = ledger(how === "keep" ? { names: ["a"] } : {});
+    if (how === "repin") await open({ names: ["first"] });
+    open.swamp.cannotTell = true;
+    const before = open.swamp.everSaved;
+    const said = await why(
+      how === "keep"
+        ? open.keep()
+        : how === "open"
+        ? open({ names: ["a"] })
+        : open.repin({ names: ["a"] }),
+    );
+    assert(said.includes("no way to tell"), said);
+    assertEquals(open.swamp.everSaved, before, how);
+  }
+  // Without a text there is nothing to tell.
+  const open = ledger();
+  open.swamp.cannotTell = true;
+  await open({ names: [], block: { port: 1 } });
+});
+
+Deno.test("a number or a switch from a vault is refused, and one that only looks like it is not", async () => {
+  for (const [secret, value] of [["8443", 8443], ["true", true]] as const) {
+    const open = ledger();
+    Object.assign(open.swamp, { secret, clear: true });
+    const said = await why(open({ block: { deep: { value } } }));
+    assert(said.includes('"block.deep.value"'), said);
+  }
+  const open = ledger();
+  Object.assign(open.swamp, { secret: "443", clear: true });
+  await open({ block: { port: 8443 } });
+});
+
+Deno.test("a secret that was saved in the clear is refused until a repin", async () => {
+  const names = ["a", "x zebra-7731 y"];
+  const open = ledger({ names });
+  await open({ names });
+  Object.assign(open.swamp, { secret: "zebra-7731", clear: true });
+  for (const run of [open.use, () => open({ names })]) {
+    const said = await why(run());
+    assert(said.includes('"names.1"') && said.includes("in the clear"), said);
+    assert(said.includes("repin") && !said.includes("zebra"), said);
+  }
+  // One that got them from `open` only meets them there.
+  const opened = ledger();
+  await opened({ names });
+  Object.assign(opened.swamp, { secret: "zebra-7731", clear: true });
+  assert((await why(opened({ names }))).includes("in the clear"));
+  await open.repin({ names: ["a"] });
+  assertEquals((await open.use()).settings.names, ["a"]);
 });
 
 Deno.test("settings that were pinned with a mask are refused until a repin", async () => {

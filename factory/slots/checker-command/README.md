@@ -133,8 +133,8 @@ the first `check` saves them, so open it before anything else can run it.
   A variable that is not set where the check runs, or is empty, makes the check
   an error. Before 2026.12.24.3 it was left out, so look through `env` when you
   update. Keep one that may be missing out of `env`, and have the command use a
-  default of its own. Swamp masks secrets from a vault in the output it saves,
-  but not one from a variable, so do not let the command print it.
+  default of its own. Do not let the command print a secret: its output is
+  saved, and swamp does not mask one that came from a variable.
 
 ### On a remote worker
 
