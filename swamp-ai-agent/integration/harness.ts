@@ -224,6 +224,21 @@ export async function workflow(
   await feed(repo.dir, edited, "workflow", "edit", name);
 }
 
+/** a workflow's runs so far, the latest first, as the admin sees them */
+export async function runsOf(boss: Access, name: string) {
+  const { ok, output } = await boss.swamp(
+    ...["workflow", "history", "search", name, "--json"],
+  );
+  if (!ok) throw new Error(output);
+  const found = JSON.parse(output.match(/[[{][^]*[\]}]/)![0]);
+  return found.results as {
+    runId: string;
+    status: string;
+    triggerSource?: string;
+    failureReason?: string;
+  }[];
+}
+
 /** an answer's form that the README's workflow can use */
 export const HOST_ANSWER = {
   type: "object",

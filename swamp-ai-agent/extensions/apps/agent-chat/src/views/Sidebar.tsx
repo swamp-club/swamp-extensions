@@ -46,6 +46,8 @@ export function Sidebar(props: {
     reload(): void;
   };
   conversation?: string;
+  /** Why there may be none, for an agent that keeps no answers given here. */
+  unkept?: string;
   onSelectAgent(name: string): void;
   onSelectConversation(id: string): void;
   onNewConversation(): void;
@@ -131,7 +133,9 @@ export function Sidebar(props: {
                 </>
               )}
               {!list.loading && list.error === undefined &&
-                list.conversations.length === 0 && <p>None yet.</p>}
+                list.conversations.length === 0 && (
+                <p>{props.unkept ?? "None yet."}</p>
+              )}
             </div>
             <ul className="flex flex-col gap-0.5 px-2 pb-4">
               {list.conversations.map((one) => {

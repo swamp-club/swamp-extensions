@@ -60,6 +60,14 @@ import {
   usd,
   withReadyAgent,
 } from "./_lib/ai_agent/ready.ts";
+import {
+  isExpired,
+  keptFor,
+  overruled,
+  type Timed,
+  TIMES,
+  unexpired,
+} from "./_lib/ai_agent/retention.ts";
 import { sentTo, textOf } from "./_lib/ai_agent/sent.ts";
 
 // not strict: swamp passes a behavior's settings in with a method's arguments,
@@ -122,8 +130,27 @@ export interface DeleteContext extends OwnContext {
 
 /** the parts of swamp's method context that `ask` uses */
 export interface AskContext extends ReadyContext {
+  readonly definition: { readonly name: string };
   readonly globalArgs: Settings;
   readonly signal: AbortSignal;
+  /** swamp's own notes on the run: in a workflow, which run of it */
+  readonly tagOverrides?: Readonly<Record<string, string>>;
+  queryData(predicate: string, select?: string): Promise<readonly unknown[]>;
+}
+
+/** reads saved answers, and says of one past its time that there is none */
+async function unexpiredAnswers(
+  askedBy: string,
+  { definition, readResource, queryData }: AskContext,
+): Promise<(name: string) => Promise<unknown>> {
+  const found = await queryData(
+    ownAnswersQuery(definition.name, askedBy),
+    TIMES,
+  ) as readonly (Timed & { readonly name: string })[];
+  const expired = new Set(
+    found.filter((one) => isExpired(one)).map(({ name }) => name),
+  );
+  return async (name) => expired.has(name) ? null : await readResource(name);
 }
 
 async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
@@ -134,6 +161,14 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
   const started = performance.now();
   const sent = sentTo(settings, args);
   const text = textOf(sent);
+  const kept = keptFor(settings.keepAnswersFor, context.tagOverrides);
+  if (args.after !== undefined && !kept.stored) {
+    throw new Error(
+      `${
+        kept.why ?? "This agent keeps no answers"
+      }, so a question can't follow an earlier one. Ask without \`after\``,
+    );
+  }
   const outOfTime = AbortSignal.timeout(settings.limits.seconds * 1000);
   // part of checking the input: a refusal here is not a question that ran
   const earlier: Conversation = args.after === undefined
@@ -141,12 +176,15 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
     : await conversationTo(
       args.after,
       askedBy,
-      (name) => context.readResource(name),
+      await unexpiredAnswers(askedBy, context),
     );
-  // not the input: the log outlives a conversation that is deleted
-  logger.info("Question: {question}", {
-    question: sent.question ?? "(only input)",
-  });
+  // swamp keeps the log, so it has no text of an answer that is not kept, and
+  // never the input: the log outlives a conversation that is deleted
+  if (kept.stored) {
+    logger.info("Question: {question}", {
+      question: sent.question ?? "(only input)",
+    });
+  }
 
   const { model } = settings;
   let missing = 0;
@@ -222,15 +260,31 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
     seconds,
   };
   const handle = await context.writeResource("answer", id, record, {
-    lifetime: settings.keepAnswersFor,
+    lifetime: kept.lifetime,
   });
+  const other = overruled(kept, handle);
+  if (other !== undefined) logger.warn("{other}", { other });
+  const cost = usd(spend.costMicros);
+  if (!kept.stored) {
+    logger.info("It cost {cost}", { cost });
+    if (other === undefined) {
+      logger.info("{why}, so this one is not kept", {
+        why: kept.why ?? "This agent keeps no answers",
+      });
+    }
+    // the app shows the error in place of a record, and tells by the cost
+    if (!answered) throw new Error(`${outcome.reason}. It cost ${cost}`);
+    // swamp's own summary of a run cuts long text
+    logger.info("To see a long answer whole, ask with --json", {});
+    return { dataHandles: [handle] };
+  }
   if (note !== undefined) logger.warn("{note}", { note });
   if (!answered) {
     throw new Error(`${outcome.reason}. It is saved as ${id}`);
   }
   logger.info("Answer: {answer}", { answer: outcome.answer });
   logger.info("It cost {cost}. To follow it up, ask with after={id}", {
-    cost: usd(spend.costMicros),
+    cost,
     id,
   });
   return { dataHandles: [handle] };
@@ -253,7 +307,7 @@ async function conversations(
   context: OwnContext,
 ) {
   const { records, askedBy } = await own(context);
-  const found = conversationsOf(records, askedBy, skip);
+  const found = conversationsOf(unexpired(records), askedBy, skip);
   const handle = await context.writeResource(
     "conversations",
     "conversations",
@@ -267,7 +321,7 @@ async function conversation(
   context: OwnContext,
 ) {
   const { records, askedBy } = await own(context);
-  const found = conversationWith(id, records, askedBy);
+  const found = conversationWith(id, unexpired(records), askedBy);
   const handle = await context.writeResource(
     "conversation",
     "conversation",
@@ -302,7 +356,6 @@ async function deleteConversation(
 
 /** the parts of swamp's method context that `eval` uses */
 export interface EvalMethodContext extends AskContext {
-  readonly definition: { readonly name: string };
   readonly modelType: unknown;
   readonly definitionRepository: {
     findByName(
@@ -337,9 +390,12 @@ async function evalCases(
     throw context.signal.aborted ? new Error("The eval was cancelled") : error;
   });
   const id = newReportId();
+  const kept = keptFor(settings.keepAnswersFor, context.tagOverrides);
   const handle = await context.writeResource("evalReport", id, report, {
-    lifetime: settings.keepAnswersFor,
+    lifetime: kept.lifetime,
   });
+  const other = overruled(kept, handle);
+  if (other !== undefined) logger.warn("{other}", { other });
   const shortfall = shortfallOf(report);
   logger.info("{passed} of {all} cases passed. It cost {cost}", {
     passed: report.passed,
@@ -347,8 +403,13 @@ async function evalCases(
     cost: usd(report.costUsd * 1_000_000),
   });
   if (shortfall !== undefined && failOnFailure) {
-    throw new Error(`${shortfall}. The report is saved as ${id}`);
+    throw new Error(
+      kept.stored
+        ? `${shortfall}. The report is saved as ${id}`
+        : `${shortfall}. The report is not kept. To see one, run with failOnFailure=false and --json`,
+    );
   }
+  if (!kept.stored) return { dataHandles: [handle] };
   logger.info("The report is saved as {id}", { id });
   return { dataHandles: [handle] };
 }
@@ -361,7 +422,7 @@ async function evalReports(
   const handle = await context.writeResource(
     "evalReports",
     "evalReports",
-    reportsOf(records, askedBy, skip),
+    reportsOf(unexpired(records), askedBy, skip),
   );
   return { dataHandles: [handle] };
 }
@@ -374,7 +435,7 @@ async function evalReport(
   const handle = await context.writeResource(
     "ownEvalReport",
     "ownEvalReport",
-    reportWith(id, records, askedBy),
+    reportWith(id, unexpired(records), askedBy),
   );
   return { dataHandles: [handle] };
 }
@@ -392,7 +453,7 @@ async function deleteEvalReport(
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.29.5",
+  version: "2026.12.30.1",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -409,6 +470,11 @@ export const behavior = {
     toVersion: "2026.12.29.5",
     description:
       "Test cases for an agent, in a new setting; the ones you have still work",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.1",
+    description:
+      "More ways to say how long answers are kept; the settings you have still work",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,

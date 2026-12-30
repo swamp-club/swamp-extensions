@@ -20,6 +20,7 @@ import {
   conversationsIn,
   costOf,
   factsOf,
+  keepsHere,
   keptFor,
   parsePath,
   pathFor,
@@ -33,6 +34,7 @@ import {
   toolsSoFar,
   turnFrom,
   turnsIn,
+  unkeptTurn,
 } from "./model.ts";
 import examples from "./sent_examples.json" with { type: "json" };
 
@@ -103,12 +105,33 @@ describe("agents", () => {
   });
 
   test("how long answers are kept, in words", () => {
-    expect(["30d", "1y", "12h", "infinite"].map(keptFor)).toEqual([
-      "for 30 days",
-      "for 1 year",
-      "for 12 hours",
-      "for good",
+    expect(
+      ["30d", "1y", "12h", "1m", "infinite", "ephemeral", "job", "workflow"]
+        .map((keep) => [keptFor(keep), keepsHere(keep)]),
+    ).toEqual([
+      ["kept for 30 days", true],
+      ["kept for 1 year", true],
+      ["kept for 12 hours", true],
+      ["kept for 1 minute", true],
+      ["kept for good", true],
+      ["not kept", false],
+      ["kept only when a workflow asks", false],
+      ["kept only when a workflow asks", false],
     ]);
+  });
+
+  test("a failure with no record is shown only when the question ran", () => {
+    const ran = "The question reached its limit. It cost $0.0018";
+    const turn = unkeptTurn({ question: "Q", input: { a: 1 } }, ran);
+    expect(turn?.reason).toBe(ran);
+    expect(sentIn(turn!.question)).toEqual({ question: "Q", input: { a: 1 } });
+    for (
+      const other of [
+        "Rate-limited by server",
+        "It cost $0.0018",
+        "Tool said: x. It cost $5 to build",
+      ]
+    ) expect(unkeptTurn({ question: "Q" }, other)).toBeUndefined();
   });
 });
 

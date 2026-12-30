@@ -28,7 +28,14 @@ import { ArrowDownIcon } from "lucide-react";
 import type { RefObject } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { useSlow } from "../chat/hooks.ts";
-import { type AgentSummary, sentIn, textOf, type Turn } from "../chat/model.ts";
+import {
+  type AgentSummary,
+  keepsHere,
+  notKept,
+  sentIn,
+  textOf,
+  type Turn,
+} from "../chat/model.ts";
 import { Composer } from "./Composer.tsx";
 import { Question, TurnView } from "./TurnView.tsx";
 
@@ -92,6 +99,10 @@ export function ChatView(props: {
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } =
     useStickToBottom({ initial: "instant" });
   const last = turns.at(-1);
+  const keep = props.summary?.keepAnswersFor;
+  const unkept = keep !== undefined && !keepsHere(keep)
+    ? notKept(keep)
+    : undefined;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
@@ -122,11 +133,19 @@ export function ChatView(props: {
                 <AlertTitle>This conversation could not be loaded</AlertTitle>
                 <AlertDescription>
                   <p className="whitespace-pre-wrap">{error}</p>
+                  {unkept && <p>{unkept}</p>}
                   <Button size="sm" variant="outline" onClick={props.onReload}>
                     Try again
                   </Button>
                 </AlertDescription>
               </Alert>
+            )}
+            {unkept && turns.length > 0 && !pending && (
+              <p className="text-center text-muted-foreground text-xs">
+                {unkept}{" "}
+                Copy what you need: an answer that isn't kept is gone once you
+                leave it, and your next question starts anew.
+              </p>
             )}
             {pending && (
               <>
@@ -140,9 +159,9 @@ export function ChatView(props: {
                 <EmptyHeader>
                   <EmptyTitle>Ask {props.agent}</EmptyTitle>
                   <EmptyDescription>
-                    It answers only from what you may read yourself. Your
-                    questions and answers are saved, and anyone who may read
-                    this agent's data can read them.
+                    It answers only from what you may read yourself. {unkept
+                      ? `${unkept} You see each one once.`
+                      : "Your questions and answers are saved, and anyone who may read this agent's data can read them."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
@@ -170,7 +189,7 @@ export function ChatView(props: {
           ? LOCAL
           : props.elsewhere
           ? "Your last question is still being answered"
-          : loading || error !== undefined
+          : loading || (error !== undefined && !unkept)
           ? "This conversation has to load first"
           : undefined}
         refocus={props.refocus}

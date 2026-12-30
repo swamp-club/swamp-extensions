@@ -109,7 +109,7 @@ export function AgentHeader(props: {
             variant="outline"
             title="How long each question and its answer are kept"
           >
-            kept {keptFor(summary.keepAnswersFor)}
+            {keptFor(summary.keepAnswersFor)}
           </Badge>
           {(summary.evals || props.evals) && (
             <Button size="sm" variant="outline" onClick={props.onToggleEvals}>

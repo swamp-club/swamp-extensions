@@ -72,6 +72,8 @@ export interface Turn {
   estimated: boolean;
   /** Unset on answers from before it was saved. */
   seconds?: number;
+  /** Nothing is known of it but its reason. */
+  unrecorded?: boolean;
 }
 
 export interface Conversation {
@@ -164,6 +166,7 @@ export function summaryOf(globalArguments: unknown): AgentSummary {
 }
 
 const UNITS: Record<string, string> = {
+  m: "minute",
   h: "hour",
   d: "day",
   w: "week",
@@ -171,12 +174,24 @@ const UNITS: Record<string, string> = {
   y: "year",
 };
 
-/** "30 days", from an agent's `keepAnswersFor`. */
-export function keptFor(duration: string): string {
-  const [, count, unit] = /^(\d+)(h|d|w|mo|y)$/.exec(duration) ?? [];
-  if (count === undefined) return "for good";
-  return `for ${count} ${UNITS[unit]}${count === "1" ? "" : "s"}`;
+/** "kept for 30 days", from an agent's `keepAnswersFor`. */
+export function keptFor(keep: string): string {
+  if (keep === "ephemeral") return "not kept";
+  if (!keepsHere(keep)) return "kept only when a workflow asks";
+  const [, count, unit] = /^(\d+)(m|h|d|w|mo|y)$/.exec(keep) ?? [];
+  if (count === undefined) return "kept for good";
+  return `kept for ${count} ${UNITS[unit]}${count === "1" ? "" : "s"}`;
 }
+
+/** Whether an answer that is asked for here can be read again. */
+export const keepsHere = (keep: string): boolean =>
+  !["ephemeral", "job", "workflow"].includes(keep);
+
+/** In one sentence, for an agent that doesn't. */
+export const notKept = (keep: string): string =>
+  keep === "ephemeral"
+    ? "This agent doesn't keep answers."
+    : "This agent keeps answers only when a workflow asks.";
 
 export const toolCallsFrom = (v: unknown): ToolCall[] =>
   objects(v).map((call) => ({
@@ -275,6 +290,30 @@ export function turnsIn(run: Written): Turns {
 /** The record of a question that ended without an answer, from its error. */
 export function savedAs(error: string): string | undefined {
   return new RegExp(`It is saved as (${ANSWER_ID.source})`).exec(error)?.[1];
+}
+
+/**
+ * A question that ended without an answer, from an agent that keeps none, out
+ * of its error
+ */
+export function unkeptTurn(sent: Sent, error: string): Turn | undefined {
+  // only one that ran says so
+  if (!/\. It cost \$\d+(\.\d+)?$/.test(error.trim())) return undefined;
+  return {
+    id: "unkept",
+    question: textOf(sent),
+    askedAt: new Date().toISOString(),
+    status: "failed",
+    reason: error,
+    model: "",
+    modelCalls: 0,
+    toolCalls: [],
+    inputTokens: 0,
+    outputTokens: 0,
+    costUsd: 0,
+    estimated: false,
+    unrecorded: true,
+  };
 }
 
 /** The tools an unfinished run has called, from its log. */

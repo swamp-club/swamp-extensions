@@ -16,6 +16,7 @@
 import { z } from "npm:zod@4.6.7";
 import type { CeilingEntry } from "./caller.ts";
 import { EFFORTS } from "./provider.ts";
+import { KEEP_FOR } from "./retention.ts";
 
 const JsonSchemaObject = z.record(z.string(), z.unknown());
 
@@ -139,10 +140,10 @@ export const SettingsSchema = z.strictObject({
     "Test cases for the eval method: `costUsd`, the most one eval may cost, without which evals are off, and `cases`. The README has every field",
   ),
   keepAnswersFor: z.string().regex(
-    /^([1-9]\d*(h|d|w|mo|y)|infinite)$/,
-    "is a duration such as 12h, 30d or 1y, or infinite",
+    KEEP_FOR,
+    "is a duration such as 30m, 12h, 30d or 1y, or one of infinite, ephemeral, job and workflow",
   ).default("30d").describe(
-    "How long questions and answers are kept. Anyone who may read this behavior's data can read them",
+    "How long questions and answers are kept: a time, infinite, ephemeral for not at all, or job or workflow for as long as the workflow run that asked. Anyone who may read this behavior's data can read them",
   ),
 });
 

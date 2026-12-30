@@ -171,7 +171,7 @@ export function TurnView({ turn }: { turn: Turn }) {
         {turn.note && (
           <p className="text-muted-foreground text-xs">{turn.note}</p>
         )}
-        <Details turn={turn} />
+        {!turn.unrecorded && <Details turn={turn} />}
       </article>
     </>
   );

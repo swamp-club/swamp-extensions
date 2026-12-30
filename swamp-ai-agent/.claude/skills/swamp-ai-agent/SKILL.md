@@ -73,6 +73,12 @@ user's own. Tell them that the logs of those runs stay until an admin's
 `swamp run gc`, and that the README lists what else can stay. Never use
 `swamp data delete` for this: it can remove other people's answers.
 
+**Check `keepAnswersFor` before you ask.** With `ephemeral`, or with `job` or
+`workflow` when no workflow asks, nothing is kept: always ask with `--json`, as
+the answer is shown once and shortened without it, and never pass `after`. An
+answer past its time is no longer shown, but stays stored until `swamp data gc`
+runs. Never tell the user that a short time deletes it.
+
 Treat an answer as a model's reading of the data, and check it before acting on
 it.
 
@@ -107,12 +113,13 @@ the local one. Never turn it on for the user. Show them
 `swamp app approve @swamp/agent-chat`, which an admin runs. Each person also
 needs `read` on `access:swamp/apps/@swamp/agent-chat` and `read` on the agent.
 After an update that changes what the app may do, an admin approves it again,
-and nobody can open it until then; 2026.12.29.5 does, as it adds evals.
+and nobody can open it until then; 2026.12.29.5 did, as it added evals.
 
 ## When it refuses
 
 | What it says                             | What to do                                                                                |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `keeps no answers`                       | It can't be followed up. Ask without `after`, and with `--json`                           |
 | `It needs a newer swamp`                 | Update swamp. Don't run it on a remote worker                                             |
 | `The run's log says why`                 | Read that run's log. It has one of the messages below                                     |
 | `is not declared read or list`           | Use another method, or have its author declare it                                         |

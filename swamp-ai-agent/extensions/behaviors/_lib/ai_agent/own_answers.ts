@@ -15,6 +15,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import { type Answer, ANSWER_ID, AnswerSchema } from "./conversation.ts";
+import type { Timed } from "./retention.ts";
 import { cutTo, titleOf } from "./sent.ts";
 
 const PAGE = 50;
@@ -53,7 +54,7 @@ export const DeletionSchema = z.object({
 export type OwnAnswer = z.infer<typeof TurnSchema>;
 
 /** what is read of a record; the rest is for its schema to say */
-export interface StoredRecord {
+export interface StoredRecord extends Timed {
   readonly name: string;
   readonly attributes?: unknown;
 }

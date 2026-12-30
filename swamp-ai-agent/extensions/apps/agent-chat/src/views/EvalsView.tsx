@@ -265,6 +265,8 @@ function ReportList(props: {
 
 export function EvalsView(props: {
   settings?: EvalSettings;
+  /** Why reports are not kept, if they are not. */
+  unkept?: string;
   reports: readonly ReportSummary[];
   more: boolean;
   loading: boolean;
@@ -348,7 +350,11 @@ export function EvalsView(props: {
             }`
             : props.elsewhere
             ? "Your cases are still running on another agent."
-            : "The cases are asked as you, so they read only what you may read. Anyone who may read this agent's data can read the reports."}
+            : `The cases are asked as you, so they read only what you may read. ${
+              props.unkept
+                ? `${props.unkept} The same goes for reports, so you see each one once.`
+                : "Anyone who may read this agent's data can read the reports."
+            }`}
         </p>
         {props.error !== undefined && (
           <Alert variant="destructive">

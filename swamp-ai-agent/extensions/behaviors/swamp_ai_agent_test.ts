@@ -29,6 +29,7 @@ import {
   newReportId,
 } from "./_lib/ai_agent/eval_reports.ts";
 import { AnswerSchema, newAnswerId } from "./_lib/ai_agent/conversation.ts";
+import { ownAnswersQuery } from "./_lib/ai_agent/own_answers.ts";
 import {
   type AskContext,
   behavior,
@@ -96,6 +97,9 @@ async function withAgent(
     /** only what the model was asked, not the free counts */
     asked: Seen[];
     saved: Map<string, Record<string, unknown>>;
+    /** swamp's own notes on each record */
+    times: Map<string, { lifetime?: string; createdAt: string }>;
+    queries: string[];
     logged: string[];
     ceilings: (readonly CeilingEntry[])[];
   }) => Promise<void>,
@@ -103,6 +107,8 @@ async function withAgent(
   const asked: Seen[] = [];
   const logged: string[] = [];
   const saved = new Map<string, Record<string, unknown>>();
+  const times = new Map<string, { lifetime?: string; createdAt: string }>();
+  const queries: string[] = [];
   const ceilings: (readonly CeilingEntry[])[] = [];
   let replies: Reply[] = [];
   const server = Deno.serve(
@@ -155,11 +161,27 @@ async function withAgent(
       return Promise.resolve(caller.me);
     },
     readResource: (name) => Promise.resolve(saved.get(name) ?? null),
-    writeResource: (spec, name, data) => {
+    // another agent has answers of the same names, all of them past their time
+    queryData: (predicate) => {
+      queries.push(predicate);
+      const all = [...times].flatMap(([name, timed]) => [
+        { name, ...timed, modelName: "helper" },
+        { name, lifetime: "1m", createdAt: LONG_AGO, modelName: "other" },
+      ]);
+      const of = /modelName == "([^"]+)"/.exec(predicate)?.[1];
+      return Promise.resolve(
+        all.filter(({ modelName }) => of === undefined || of === modelName),
+      );
+    },
+    writeResource: (spec, name, data, overrides) => {
       const { schema } =
         behavior.resources[spec as "answer" | "price" | "evalReport"];
+      times.set(name, {
+        lifetime: overrides?.lifetime,
+        createdAt: new Date().toISOString(),
+      });
       saved.set(name, schema.parse(data) as Record<string, unknown>);
-      return Promise.resolve({ name });
+      return Promise.resolve({ name, metadata: { ...overrides } });
     },
   };
   try {
@@ -190,6 +212,8 @@ async function withAgent(
       },
       asked,
       saved,
+      times,
+      queries,
       logged,
       ceilings,
     });
@@ -321,6 +345,118 @@ test("ask: a question without an answer keeps its record and fails its run", asy
       assertEquals([record.status, record.answer], ["limit", undefined]);
       assertStringIncludes(record.reason!, "limit on model calls");
       assertStringIncludes(error.message, record.id);
+    },
+  );
+});
+
+const LONG_AGO = "2001-01-01T00:00:00Z";
+
+test("ask: an answer past its time can't be followed, and is no longer used", async () => {
+  await withAgent({ ...LOOK, keepAnswersFor: "30m" }, web(), async (agent) => {
+    agent.script(says("FIRST ANSWER"), says("SECOND"), says("THIRD"));
+    await agent.ask({ question: "One" });
+    const [first] = answers(agent.saved);
+    assertEquals(agent.times.get(first.id)?.lifetime, "30m");
+    await agent.ask({ question: "Two", after: first.id });
+    const second = answers(agent.saved)[1];
+    agent.times.get(first.id)!.createdAt = LONG_AGO;
+    await agent.ask({ question: "Three", after: second.id });
+    assert(!agent.asked[2].text.includes("FIRST ANSWER"));
+    assertStringIncludes(answers(agent.saved)[2].note!, "had expired");
+    await assertRejects(
+      () => agent.ask({ question: "Four", after: first.id }),
+      Error,
+      "It may have expired",
+    );
+    assertEquals(agent.asked.length, 3);
+    // once for each question that follows one, however long its conversation
+    assertEquals(
+      agent.queries,
+      Array(3).fill(ownAnswersQuery("helper", "user:ann")),
+    );
+  });
+});
+
+test("ask: one that keeps nothing leaves no text in the log and names nothing saved", async () => {
+  const nothing = { ...LOOK, limits: { modelCalls: 1 } };
+  for (
+    const [keepAnswersFor, why] of [
+      ["ephemeral", "This agent keeps no answers"],
+      ["workflow", "only when a workflow asks"],
+      ["job", "only when a workflow asks"],
+    ]
+  ) {
+    await withAgent({ ...nothing, keepAnswersFor }, web(), async (agent) => {
+      agent.script(says("ANSWERED"), uses({ host: "a" }));
+      await agent.ask({ question: "ASKED" });
+      const failure = await assertRejects(
+        () => agent.ask({ question: "ASKED" }),
+        Error,
+        "limit on model calls",
+      );
+      const ids = answers(agent.saved).map(({ id }) => id);
+      assertEquals(
+        ids.map((id) => agent.times.get(id)?.lifetime),
+        ["ephemeral", "ephemeral"],
+      );
+      const told = agent.logged.join("\n") + failure.message;
+      for (const kept of ["ASKED", "ANSWERED", ...ids]) {
+        assert(!told.includes(kept), `${keepAnswersFor}: ${kept}`);
+      }
+      assertStringIncludes(told, why);
+      assertStringIncludes(told, "It cost $");
+      assertStringIncludes(told, "whole, ask with --json");
+      await assertRejects(
+        () => agent.ask({ question: "ASKED", after: ids[0] }),
+        Error,
+        why,
+      );
+      assertEquals(agent.asked.length, 2, "a refusal costs nothing");
+    });
+  }
+});
+
+test("ask and eval: say so when swamp keeps a record for another time", async () => {
+  const over = evalsWith([{ name: "one", question: "Q" }]);
+  await withAgent(
+    { ...over, keepAnswersFor: "ephemeral" },
+    web(),
+    async (agent) => {
+      agent.script(says("A"));
+      const warnings = () =>
+        agent.logged.filter((line) =>
+          line.includes("another lifetime for this: infinite, not ephemeral")
+        ).length;
+      await agent.ask({ question: "Q" });
+      await agent.evaluate();
+      assertEquals(warnings(), 0);
+      const writeResource = () =>
+        Promise.resolve({ metadata: { lifetime: "infinite" } });
+      const priced = {
+        readResource: (name: string) =>
+          Promise.resolve(agent.saved.get(name) ?? null),
+        writeResource,
+      };
+      await agent.ask({ question: "Q" }, priced);
+      assertEquals(warnings(), 1);
+      await agent.evaluate({}, priced);
+      assertEquals(warnings(), 2);
+    },
+  );
+});
+
+test("ask: job and workflow keep an answer that a workflow asked for", async () => {
+  const tagOverrides = { workflowId: "w", workflowRunId: "r" };
+  await withAgent(
+    { ...LOOK, keepAnswersFor: "workflow" },
+    web(),
+    async (agent) => {
+      agent.script(says("A"));
+      await agent.ask({ question: "Q" }, { tagOverrides });
+      const [{ id }] = answers(agent.saved);
+      assertEquals(agent.times.get(id)?.lifetime, "workflow");
+      assertStringIncludes(agent.logged.join("\n"), `after=${id}`);
+      await agent.ask({ question: "Q", after: id }, { tagOverrides });
     },
   );
 });
@@ -782,7 +918,10 @@ Deno.test("conversations: only for the person swamp names, and never kept", asyn
 });
 
 /** a behavior's records, and a context that deletes them for one person */
-function kept(records: Record<string, unknown>) {
+function kept(
+  records: Record<string, unknown>,
+  expired: (name: string) => boolean = () => false,
+) {
   const store = new Map(Object.entries(records));
   const written: [string, Record<string, unknown>][] = [];
   const logged: string[] = [];
@@ -799,6 +938,8 @@ function kept(records: Record<string, unknown>) {
       const found = [...store].map(([name, attributes]) => ({
         name,
         attributes,
+        lifetime: "30d",
+        createdAt: expired(name) ? LONG_AGO : new Date().toISOString(),
       }));
       onQuery(++queries);
       return Promise.resolve(found);
@@ -1019,6 +1160,26 @@ test("eval: asks each case as whoever runs it, and saves what passed", async () 
     await agent.evaluate({ failOnFailure: false, cases: ["short"] });
     assertEquals(statuses(reports(agent.saved)[0]), ["failed"]);
   });
+});
+
+test("eval: a report that is not kept is named nowhere, and the run says how to see it", async () => {
+  const over = evalsWith([{ name: "short", question: "Q", assert: ["false"] }]);
+  await withAgent(
+    { ...over, keepAnswersFor: "ephemeral" },
+    web(),
+    async (agent) => {
+      agent.script(says("SECRETA"));
+      const { message } = await assertRejects(() => agent.evaluate(), Error);
+      const [{ id }] = reports(agent.saved);
+      assertEquals(agent.times.get(id)?.lifetime, "ephemeral");
+      assertStringIncludes(message, "run with failOnFailure=false and --json");
+      await agent.evaluate({ failOnFailure: false });
+      const told = agent.logged.join("\n") + message;
+      for (const text of [id, "saved as", "SECRETA"]) {
+        assert(!told.includes(text), text);
+      }
+    },
+  );
 });
 
 test("eval: a mock stands in for a tool, and gives nobody any access", async () => {
@@ -1334,6 +1495,66 @@ test("eval: the key is in nothing it saves, logs or says", async () => {
   );
 });
 
+Deno.test("expired: conversations and reports are not shown, but still deleted by their ids", async () => {
+  const [old, late, gone, report] = [
+    newAnswerId(),
+    newAnswerId(),
+    newAnswerId(),
+    newReportId(),
+  ];
+  const all = kept({
+    [old]: saved("user:ann"),
+    [late]: saved("user:ann", old),
+    [gone]: saved("user:ann"),
+    [report]: {
+      askedBy: "user:ann",
+      startedAt: "2026-12-29T00:00:00.000Z",
+      provider: "anthropic",
+      model: "m",
+      passed: 0,
+      failed: 0,
+      notRun: 0,
+      costUsd: 0,
+      estimated: false,
+      seconds: 1,
+      cases: [],
+    },
+  }, (name) => name !== late);
+  const ann = all.as("user:ann");
+  const { methods } = behavior;
+  await methods.conversations.execute({ skip: 0 }, ann);
+  await methods.conversation.execute({ id: late }, ann);
+  await methods.eval_reports.execute({ skip: 0 }, ann);
+  const [list, one, reports] = all.written.map(([, data]) => data) as [
+    { conversations: { id: string; turns: number }[] },
+    { id: string; turns: { id: string }[] },
+    { reports: unknown[] },
+  ];
+  assertEquals(list.conversations.map(({ id, turns }) => [id, turns]), [
+    [late, 1],
+  ]);
+  assertEquals([one.id, one.turns.map(({ id }) => id)], [late, [late]]);
+  assertEquals(reports.reports, []);
+  for (const id of [old, gone]) {
+    await assertRejects(
+      () => methods.conversation.execute({ id }, ann),
+      Error,
+      "It may have expired",
+    );
+  }
+  await assertRejects(
+    () => methods.eval_report.execute({ id: report }, ann),
+    Error,
+    "It may have expired",
+  );
+  // nobody has to see an answer to have it deleted
+  await methods.delete_conversation.execute({ id: late }, ann);
+  assertEquals([...all.store.keys()], [gone, report]);
+  await methods.delete_conversation.execute({ id: gone }, ann);
+  await methods.delete_eval_report.execute({ id: report }, ann);
+  assertEquals(all.store.size, 0);
+});
+
 Deno.test("eval reports: list, read and delete only one's own", async () => {
   const [anns, bobs] = [1, 2].map(newReportId);
   const report = (askedBy: string) => ({
@@ -1420,9 +1641,13 @@ Deno.test("source: one way to read, one place that runs a method, and the key st
   // each query is for the records of whoever is asking
   assertEquals(having(/queryData/), ["swamp_ai_agent.ts"]);
   assertEquals(
-    sources.get("swamp_ai_agent.ts")!.match(/queryData\([^;]*/g),
+    sources.get("swamp_ai_agent.ts")!.match(/queryData\([^;]*/g)?.map((
+      found,
+    ) => found.replaceAll(/\s+/g, " ")),
     [
       "queryData(predicate: string): Promise<readonly unknown[]>",
+      "queryData(predicate: string, select?: string): Promise<readonly unknown[]>",
+      "queryData( ownAnswersQuery(definition.name, askedBy), TIMES, ) as readonly (Timed & { readonly name: string })[]",
       "queryData(queryFor(definition.name, initiatedBy))",
     ],
   );

@@ -726,3 +726,165 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name: "the chat app, with an agent that keeps nothing",
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async () => {
+    await using model = new Model(script);
+    const executablePath = Deno.env.get("AI_AGENT_TEST_BROWSER");
+    const browser = await chromium.launch(
+      executablePath === undefined ? { channel: "chrome" } : { executablePath },
+    );
+    try {
+      await withRepo(async (repo) => {
+        await repo.create("@probe/web", "web-1", { mark: "MARK" });
+        const tokens = await tokensFor(repo, ["boss"]);
+        await withApp(repo);
+        await withServe(repo, tokens, async (serve) => {
+          await serve.as("boss").create(
+            "@swamp/swamp-ai-agent",
+            "none",
+            model.settings({
+              keepAnswersFor: "ephemeral",
+              limits: { modelCalls: 2 },
+              tools: [{ name: "look", behavior: "web-1", method: "look_up" }],
+              evals: {
+                costUsd: 5,
+                cases: [{
+                  name: "one",
+                  question: "PLAIN for an eval",
+                  assert: ["false"],
+                }],
+              },
+            }),
+          );
+          const boss = await Viewer.signIn(
+            browser,
+            serve.url,
+            tokens.get("boss")!,
+          );
+          await boss.app.getByRole("button", { name: "none" }).click();
+          await boss.sees("You see each one once.");
+          await boss.sees("not kept");
+
+          await boss.ask("none", "FIRST question");
+          await boss.sees("ANSWER 1");
+          await boss.sees("your next question starts anew");
+          await boss.page.waitForURL(/\/none\/answer-[0-9a-f-]{36}$/);
+          const list = boss.app.getByRole("complementary");
+          await list.getByText("This agent doesn't keep answers.").waitFor();
+
+          // the next one stands alone, and the model isn't sent the last
+          await boss.ask("none", "SECOND question");
+          await until(
+            "only the second",
+            async () => {
+              const text = await boss.text();
+              return text.includes("SECOND question") &&
+                text.includes("ANSWER 1") && !text.includes("FIRST question");
+            },
+            20,
+          );
+          assert(!model.asked.at(-1)!.text.includes("FIRST question"));
+
+          // one that fails says why, and what it cost
+          await boss.ask("none", "LOOP question");
+          await boss.sees(/limit on model calls.*It cost \$0\.\d+/);
+          await boss.sees("LOOP question");
+          assertEquals(
+            await boss.app.getByRole("button", { name: /^Details/ }).count(),
+            0,
+          );
+
+          // it has no address of its own
+          await boss.page.waitForURL(/\/none$/);
+
+          // an answer that is left is gone, which it says, and one can go on
+          await boss.ask("none", "THIRD question");
+          await boss.sees("ANSWER 1");
+          await boss.page.waitForURL(/\/none\/answer-[0-9a-f-]{36}$/);
+          assert(!(await boss.text()).includes("LOOP question"));
+          await boss.page.reload();
+          await boss.sees("You have no conversation with that id");
+          await boss.ask("none", "FOURTH question");
+          await boss.sees("ANSWER 1");
+
+          await boss.app.getByRole("button", { name: "Evals" }).click();
+          await boss.sees("so you see each one once");
+          await boss.app.getByRole("button", { name: /^Run all/ }).click();
+          await boss.sees(/0 passed, 1 failed/);
+        }, { dashboard: true });
+      });
+    } finally {
+      await browser.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "the chat app, with an answer that expires while it is open",
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async () => {
+    await using model = new Model(script);
+    const executablePath = Deno.env.get("AI_AGENT_TEST_BROWSER");
+    const browser = await chromium.launch(
+      executablePath === undefined ? { channel: "chrome" } : { executablePath },
+    );
+    try {
+      await withRepo(async (repo) => {
+        const tokens = await tokensFor(repo, ["boss"]);
+        await withApp(repo);
+        await withServe(repo, tokens, async (serve) => {
+          await serve.as("boss").create(
+            "@swamp/swamp-ai-agent",
+            "short",
+            model.settings({ keepAnswersFor: "1m" }),
+          );
+          const boss = await Viewer.signIn(
+            browser,
+            serve.url,
+            tokens.get("boss")!,
+          );
+          await boss.app.getByRole("button", { name: "short" }).click();
+          await boss.ask("short", "FIRST question");
+          await boss.sees("ANSWER 1");
+          const saved = Date.now();
+          const list = boss.app.getByRole("list");
+          await list.getByText("FIRST question").waitFor();
+          await until(
+            "its minute is over",
+            () => Date.now() > saved + 61_000,
+            90,
+          );
+
+          // a follow-up is refused before the model is asked, and says why
+          const before = model.asked.length;
+          await boss.ask("short", "SECOND question");
+          await boss.sees("It may have expired");
+          assertEquals(model.asked.length, before);
+          // the list knows by now, and what was typed is not lost
+          await list.getByText("FIRST question").waitFor({ state: "detached" });
+          assertEquals(
+            await boss.app.getByLabel("Ask short").inputValue(),
+            "SECOND question",
+          );
+
+          // opened again, it is gone, and one can go on without it
+          await boss.page.reload();
+          await boss.sees("You have no conversation with that id");
+          assert(!/FIRST question|ANSWER 1/.test(await boss.text()));
+          await boss.app.getByRole("button", { name: "New conversation" })
+            .click();
+          await boss.ask("short", "THIRD question");
+          await boss.sees("ANSWER 1");
+          assert(!model.asked.at(-1)!.text.includes("FIRST question"));
+        }, { dashboard: true });
+      });
+    } finally {
+      await browser.close();
+    }
+  },
+});

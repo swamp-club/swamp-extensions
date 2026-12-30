@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2026.12.29.5"
+version: "2026.12.30.1"
 minSwampVersion: "20261229.145711.0"
 license: "AGPL-3.0-or-later"
 description: |
@@ -10,7 +10,8 @@ description: |
 
   **Questions and answers are not private.** They are logged and saved like
   any other run, so anyone who may read the agent's runs and data can read
-  them. Give that only to people who may read everything its askers can.
+  them. Give that only to people who may read everything its askers can. An
+  agent can be set to keep none.
 
   What it needs: an API key for Anthropic or OpenAI, kept in a swamp vault,
   and a model on the public price list that can use tools.
@@ -32,7 +33,7 @@ description: |
   The `agent-chat` app, for the dashboard of `swamp serve`: ask an agent,
   follow up, copy answers and code, come back to your own conversations and
   delete them, and run the agent's test cases. An admin turns it on with `swamp app approve`, and again after
-  this update. It can't read the agent's data.
+  an update that changes what the app may do. It can't read the agent's data.
 
   Main settings:
   - `model`: the provider, the model's id and the key, named by `vault.get`.
@@ -42,6 +43,11 @@ description: |
   - `reads`: what it may look at with swamp's own read tools.
   - `limits`: the most one question may use. $0.50, 10 model calls, 20 tool
     calls and 45 seconds unless you set them.
+  - `keepAnswersFor`: how long answers are kept. 30 days unless you set it, from
+    a minute to for good, with the workflow run that asked, or `ephemeral` for
+    not at all. An answer past its time is no longer shown, but it is deleted
+    only when `swamp data gc` runs. Older versions refuse an agent that uses
+    minutes, `ephemeral`, `job` or `workflow`.
   - `inputSchema`: a JSON Schema, for an agent that takes values.
   - `outputSchema`: a JSON Schema, for an answer that a workflow can use.
   - `evals`: test cases, with checks and canned tool results. Off until an admin

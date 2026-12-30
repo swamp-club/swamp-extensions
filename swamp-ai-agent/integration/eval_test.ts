@@ -24,6 +24,7 @@ import {
   type Datastore,
   Model,
   type Result,
+  runsOf,
   type Say,
   tokensFor,
   until,
@@ -32,6 +33,7 @@ import {
   withServe,
   workflow,
 } from "./harness.ts";
+import { search } from "./stored.ts";
 
 const LOOK = [{ name: "look", behavior: "web-1", method: "look_up" }];
 const CASES = [
@@ -58,6 +60,10 @@ const datastore = JSON.parse(
   Deno.env.get("AI_AGENT_TEST_DATASTORE") ?? "null",
 ) as Datastore | null ?? undefined;
 
+/** what only an answer holds, twice in case a database page cuts one in two */
+const MARK = `SAID${crypto.randomUUID().slice(0, 8)}`;
+const SAID = `${MARK} and once more ${MARK}.`;
+
 const script = (question: string, turn: number): Say | Promise<Say> =>
   question.includes("HANG")
     ? "HANG"
@@ -67,6 +73,8 @@ const script = (question: string, turn: number): Say | Promise<Say> =>
     ? new Promise((done) => setTimeout(() => done("SLOW DONE"), 5000))
     : question.includes("TOOL") && turn === 0
     ? [{ tool: "look", input: { host: "a" } }]
+    : question.includes("SAYS")
+    ? SAID
     : "ALL DONE";
 
 const reportIn = ({ output }: Result): string => {
@@ -353,21 +361,6 @@ const evalOf = (agent: string) =>
 `;
 const where = datastore === undefined ? "" : ` with ${datastore.type}`;
 
-/** a workflow's runs so far, the latest first, as the admin sees them */
-async function runsOf(boss: Access, name: string) {
-  const { ok, output } = await boss.swamp(
-    ...["workflow", "history", "search", name, "--json"],
-  );
-  assert(ok, output);
-  const found = JSON.parse(output.match(/[[{][^]*[\]}]/)![0]);
-  return found.results as {
-    runId: string;
-    status: string;
-    triggerSource?: string;
-    failureReason?: string;
-  }[];
-}
-
 /** every eval report of an agent, whoever's it is, as the admin sees them */
 async function reportsOf(boss: Access, agent: string) {
   const found = await boss.must(
@@ -506,46 +499,69 @@ Deno.test({
     await using model = new Model(script);
     await withRepo(async (repo) => {
       const tokens = await tokensFor(repo, ["boss"]);
-      await workflow(repo, "long", evalOf("helper"));
+      const agents = [["none", "ephemeral"], ["helper", "30d"]];
+      for (const [name] of agents) {
+        await workflow(repo, `long-${name}`, evalOf(name));
+      }
       await withServe(repo, tokens, async (serve) => {
         const boss = serve.as("boss");
-        await boss.create(
-          "@swamp/swamp-ai-agent",
-          "helper",
-          model.settings({
-            limits: { seconds: 300 },
-            evals: {
-              costUsd: 10,
-              // two more than run at a time
-              cases: Array.from({ length: 12 }, (_, i) => ({
-                name: `long-${i}`,
-                question: "HANG until cancelled",
-              })),
-            },
-          }),
-        );
-        const run = await boss.start("workflow", "run", "long");
-        const output = run.output();
-        await until("ten cases are asked", () => model.asked.length === 10);
-        const [{ runId }] = await runsOf(boss, "long");
-        await boss.must("workflow", "cancel", "long", "--run", runId);
-        await until(
-          "the calls are dropped",
-          () => model.asked.every(({ gone }) => gone),
-          30,
-        );
-        await output;
-        await until(
-          "the run has ended",
-          async () => (await runsOf(boss, "long"))[0].status !== "running",
-        );
-        assertEquals((await runsOf(boss, "long"))[0].status, "cancelled");
+        for (const [name, keepAnswersFor] of agents) {
+          const long = `long-${name}`;
+          await boss.create(
+            "@swamp/swamp-ai-agent",
+            name,
+            model.settings({
+              keepAnswersFor,
+              limits: { seconds: 300 },
+              evals: {
+                costUsd: 10,
+                cases: [
+                  { name: "said", question: "SAYS something" },
+                  // two more than run at a time
+                  ...Array.from({ length: 12 }, (_, i) => ({
+                    name: `long-${i}`,
+                    question: "HANG until cancelled",
+                  })),
+                ],
+              },
+            }),
+          );
+          const before = model.asked.length;
+          const mine = () => model.asked.slice(before);
+          const run = await boss.start("workflow", "run", long);
+          const output = run.output();
+          await until(
+            "one case is answered, and ten more asked",
+            () => mine().length === 11,
+          );
+          const [{ runId }] = await runsOf(boss, long);
+          await boss.must("workflow", "cancel", long, "--run", runId);
+          await until(
+            "the calls are dropped",
+            () => mine().filter(({ gone }) => gone).length === 10,
+            30,
+          );
+          await output;
+          await until(
+            "the run has ended",
+            async () => (await runsOf(boss, long))[0].status !== "running",
+          );
+          assertEquals((await runsOf(boss, long))[0].status, "cancelled");
 
-        // the agent is free, and nothing of the eval goes on
-        const next = await boss.ask("helper", "NEXT question");
-        assert(next.ok, next.output);
-        assertEquals(model.asked.length, 11);
-        assertEquals(await reportsOf(boss, "helper"), []);
+          // the agent is free, and nothing of the eval goes on
+          const next = await boss.ask(name, "NEXT question");
+          assert(next.ok, next.output);
+          assertEquals(mine().length, 12);
+          assertEquals(await reportsOf(boss, name), []);
+        }
+        const none = await search(repo, [MARK], datastore);
+        assertEquals([...none.found.values()], [[]]);
+
+        // a report that is saved has it, or the search would prove nothing
+        const saved = await boss.run("helper", "eval", { cases: ["said"] });
+        assert(saved.ok, saved.output);
+        const some = await search(repo, [MARK], datastore);
+        assert(some.found.get(MARK)!.length > 0);
       });
     }, datastore);
   },

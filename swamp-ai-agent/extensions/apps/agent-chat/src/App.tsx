@@ -32,6 +32,8 @@ import {
 } from "./chat/hooks.ts";
 import {
   askedIn,
+  keepsHere,
+  notKept,
   parsePath,
   pathFor,
   type Route,
@@ -39,6 +41,7 @@ import {
   titleOf,
   toolsSoFar,
   type Turn,
+  unkeptTurn,
 } from "./chat/model.ts";
 import { AgentHeader } from "./views/AgentHeader.tsx";
 import { ChatView, type Pending } from "./views/ChatView.tsx";
@@ -49,7 +52,12 @@ export function App() {
   const { app, path, navigate } = useSwamp();
   const route = parsePath(path);
   const { agent, conversation } = route;
-  const go = (to: Route) => navigate(pathFor(to));
+  // a failed question that has no record, and so no address
+  const [lost, setLost] = useState<{ agent: string; turn: Turn }>();
+  const go = (to: Route) => {
+    setLost(undefined);
+    navigate(pathFor(to));
+  };
 
   const agents = useAgents();
   const summary = useAgentSummary(agent);
@@ -73,15 +81,22 @@ export function App() {
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   const [sidebar, setSidebar] = useState(() => globalThis.innerWidth >= 900);
 
+  const keep = summary?.keepAnswersFor;
+  const unkept = keep !== undefined && !keepsHere(keep)
+    ? notKept(keep)
+    : undefined;
+
   const ask = async (
     question: string | undefined,
     input?: Record<string, unknown>,
   ): Promise<boolean> => {
     if (agent === undefined || pending !== undefined) return false;
     setPending({ agent, conversation, root: chat.root, question, input });
+    setLost(undefined);
     let turn: Turn | undefined;
+    let failure: Turn | undefined;
     try {
-      const after = chat.turns.at(-1)?.id;
+      const after = unkept ? undefined : chat.turns.at(-1)?.id;
       turn = askedIn(
         await asking.run({
           modelIdOrName: agent,
@@ -96,17 +111,22 @@ export function App() {
     } catch (error) {
       // one that ran and has no answer kept its record, which says why
       const id = savedAs(messageOf(error));
+      failure = unkept && id === undefined
+        ? unkeptTurn({ question, input }, messageOf(error))
+        : undefined;
       turn = id === undefined ? undefined : await chat.read(agent, id).then(
         ({ turns }) => turns.find((one) => one.id === id),
         () => undefined,
       );
-      if (turn === undefined) toast.error(messageOf(error));
+      if (turn === undefined && failure === undefined) {
+        toast.error(messageOf(error));
+      }
     }
     const now = here.current;
     if (turn !== undefined && now.agent === agent) {
-      if (conversation === undefined) {
+      if (conversation === undefined || unkept) {
         // unless the viewer has gone to look at another one meanwhile
-        if (now.conversation === undefined && !now.evals) {
+        if (now.conversation === conversation && !now.evals) {
           chat.begin(agent, turn);
           go({ agent, conversation: turn.id });
         }
@@ -114,9 +134,16 @@ export function App() {
         chat.add(agent, conversation, turn);
       }
     }
+    if (
+      failure !== undefined && now.agent === agent &&
+      now.conversation === conversation && !now.evals
+    ) {
+      go({ agent });
+      setLost({ agent, turn: failure });
+    }
     setPending(undefined);
     void list.reload();
-    return turn !== undefined;
+    return turn !== undefined || failure !== undefined;
   };
 
   const remove = async (id: string) => {
@@ -188,6 +215,7 @@ export function App() {
               ),
           }}
           conversation={conversation}
+          unkept={unkept}
           onSelectAgent={(name) => go({ agent: name })}
           onSelectConversation={(id) => go({ agent, conversation: id })}
           onNewConversation={() => go({ agent })}
@@ -225,6 +253,7 @@ export function App() {
                   <EvalsView
                     key={agent}
                     settings={summary?.evals}
+                    unkept={unkept}
                     reports={evals.reports}
                     more={evals.more}
                     loading={evals.loading}
@@ -252,7 +281,9 @@ export function App() {
                     key={pathFor(route)}
                     agent={agent}
                     summary={summary}
-                    turns={chat.turns}
+                    turns={conversation === undefined && lost?.agent === agent
+                      ? [lost.turn]
+                      : chat.turns}
                     more={chat.more}
                     loading={chat.loading}
                     error={chat.error}
