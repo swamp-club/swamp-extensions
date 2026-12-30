@@ -95,3 +95,38 @@ Deno.test("AiSdkProvider: what fails before a request leaves is free only where 
     assertEquals([error.failure, error.free], ["unreachable", free]);
   }
 });
+
+Deno.test("AiSdkProvider: a setting that didn't go out as it was set is told, though the SDK says nothing", async () => {
+  await using server = Deno.serve(
+    { port: 0, hostname: "127.0.0.1", onListen: () => {} },
+    () => Response.json({}),
+  );
+  const url = `http://127.0.0.1:${server.addr.port}`;
+  const unusedOf = async (body: Record<string, unknown>) => {
+    const unused = new Set<string>();
+    const provider = new AiSdkProvider({
+      name: "test",
+      outputLimitOf: () => 1,
+      model: (_, fetch) => ({
+        doGenerate: async () => {
+          await fetch(url, { method: "POST", body: JSON.stringify(body) })
+            .then((response) => response.body?.cancel());
+          return {
+            content: [],
+            finishReason: { unified: "stop" },
+            usage: { inputTokens: {}, outputTokens: {} },
+            warnings: [],
+          };
+        },
+      } as unknown as LanguageModelV4),
+    });
+    await provider.call(callOf("m", {
+      sampling: { temperature: 0.5, seed: 7 },
+      onSamplingUnused: (names) => names.forEach((name) => unused.add(name)),
+    }));
+    return [...unused];
+  };
+  assertEquals(await unusedOf({ temperature: 0.5, seed: 7 }), []);
+  assertEquals(await unusedOf({ temperature: 0.5 }), ["seed"]);
+  assertEquals(await unusedOf({ temperature: 1, seed: 7 }), ["temperature"]);
+});

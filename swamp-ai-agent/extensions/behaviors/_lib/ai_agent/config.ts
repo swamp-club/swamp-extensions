@@ -17,6 +17,7 @@ import { z } from "npm:zod@4.6.7";
 import type { CeilingEntry } from "./caller.ts";
 import { EFFORTS } from "./provider.ts";
 import { addressProblem, isThisMachine } from "./providers/address.ts";
+import { PROVIDER_NAME } from "./providers/routed.ts";
 import { KEEP_FOR } from "./retention.ts";
 
 const JsonSchemaObject = z.record(z.string(), z.unknown());
@@ -114,6 +115,16 @@ const ModelSchema = z.strictObject({
   effort: z.enum(EFFORTS).optional().describe(
     "How much the model thinks, which is most of what an answer costs. The provider's own default if left out",
   ),
+  temperature: z.number().min(0).max(2).optional().describe(
+    "How much answers vary, from 0 to 2, or to 1 for anthropic. Current Claude and OpenAI reasoning models don't use it, topP or seed",
+  ),
+  topP: z.number().gt(0).max(1).optional().describe(
+    "Above 0, up to 1: a lower one keeps to likelier words",
+  ),
+  // some servers take a negative one to mean a random one
+  seed: z.number().int().min(0).max(2_147_483_647).optional().describe(
+    "Makes answers more alike where a model takes it, and never surely the same",
+  ),
   baseURL: z.string().refine(isWebAddress, ADDRESS).optional().describe(
     "A regional address or company proxy to use in place of the provider's own. openai-compatible has none of its own, so it needs this",
   ),
@@ -130,7 +141,7 @@ const ModelSchema = z.strictObject({
     "The most one reply may be. Needed for a model that is not on the public price list",
   ),
   gatewayProviders: z.array(
-    z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "is not a provider's name"),
+    z.string().regex(PROVIDER_NAME, "is not a provider's name"),
   ).min(1).max(20).optional().describe(
     "The only providers the gateway may use. The model's own maker if left out. Needs `price`, as theirs may differ",
   ),
@@ -260,6 +271,11 @@ export function settingsProblems({ model }: Settings): string[] {
     apiKey === undefined ? compatible : apiKey.trim() !== "",
     "apiKey",
     apiKey === undefined ? `is needed for ${provider}` : "is blank",
+  );
+  unless(
+    provider !== "anthropic" || (model.temperature ?? 0) <= 1,
+    "temperature",
+    "can be at most 1 for anthropic",
   );
   for (const field of ["headers", "allowHttp"] as const) {
     unless(

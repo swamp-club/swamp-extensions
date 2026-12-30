@@ -92,6 +92,36 @@ test("gateway: only a refusal that is surely free counts as free", async () => {
   );
 });
 
+test("gateway: says which providers have a model that its maker's does not", async () => {
+  const messageFor = async (message: string, status = 400) => {
+    let said = "";
+    await open(
+      [{ status, error: { type: "invalid_request_error", message } }],
+      async ({ provider }) => {
+        const error = await failureOf(provider, MODEL);
+        assertEquals([error.failure, error.free], ["rejected", true]);
+        said = error.message;
+      },
+    );
+    return said;
+  };
+  const plain = "The model provider gateway did not accept the request";
+  // as the gateway wrote it on 2026-12-30
+  const from = (names: string) =>
+    `No available providers match the 'only' filter: openai. Available providers are: ${names}`;
+  assertEquals(
+    await messageFor(from("azure, some-cloud")),
+    `${plain}. It has this model only from azure, some-cloud, which the agent may not use. An admin can name one in the agent's \`gatewayProviders\`, with its \`price\``,
+  );
+  // nothing but names is ever shown
+  for (const names of ["", "QUOTED", "azure and QUOTED", "azure, -x", ",,"]) {
+    const said = await messageFor(from(names));
+    assertEquals(said.includes("QUOTED") || said.includes("-x"), false, said);
+  }
+  assertEquals(await messageFor(from("a b c, azure")), plain);
+  assertEquals(await messageFor("something else"), plain);
+});
+
 test("gateway: each kind of its own errors keeps its meaning", async () => {
   for (
     const [type, status, failure, free] of [

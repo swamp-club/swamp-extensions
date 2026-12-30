@@ -21,6 +21,7 @@ import {
   type LanguageModelV4Message,
   type LanguageModelV4Usage,
   type SharedV4ProviderOptions,
+  type SharedV4Warning,
 } from "npm:@ai-sdk/provider@4.0.43";
 import {
   type ModelCall,
@@ -31,7 +32,14 @@ import {
   type ModelTurn,
 } from "../provider.ts";
 import type { TokenUsage } from "../budget.ts";
-import { FREE_REFUSALS, type Routed } from "./routed.ts";
+import {
+  SAMPLING,
+  type SamplingName,
+  samplingNamed,
+  samplingNamedIn,
+  samplingSent,
+} from "../sampling.ts";
+import { FREE_REFUSALS, type Routed, valueAt } from "./routed.ts";
 
 export interface ProviderAccess {
   readonly apiKey: string;
@@ -74,6 +82,10 @@ export interface AiSdkProviderOptions {
   readonly region?: string;
   /** where one call was kept, if not anywhere, read from its own usage */
   readonly regionOf?: (raw: Record<string, unknown>) => string | undefined;
+  /** what to do about a refusal, in our own words, where the reply tells */
+  readonly advice?: (error: APICallError) => string | undefined;
+  /** a status that may mean no host takes a setting, though it names none */
+  readonly noHostStatus?: number;
   /** for a server that an admin chose */
   readonly routed?: Routed;
 }
@@ -102,6 +114,14 @@ export class AiSdkProvider implements ModelProvider {
     let accepted = false;
     let left = false;
     let sent = "";
+    let sampled: SamplingName[] = [];
+    const { sampling = {} } = call;
+    const without = (isUnused: (name: SamplingName) => boolean) => {
+      const unused = SAMPLING.filter((name) =>
+        sampling[name] !== undefined && isUnused(name)
+      );
+      if (unused.length > 0) call.onSamplingUnused?.(unused);
+    };
     let stopped: ModelCallError | undefined;
     // an SDK may wrap what its fetch throws
     const stop = (error: unknown) => {
@@ -111,7 +131,8 @@ export class AiSdkProvider implements ModelProvider {
     try {
       const model = this.#options.model(call.model, async (url, init) => {
         // no more is held for the call than this, whatever the SDK made of it
-        const limit = this.#options.outputLimitOf(bodyOf(init));
+        const body = bodyOf(init);
+        const limit = this.#options.outputLimitOf(body);
         if (typeof limit !== "number" || limit > call.maxOutputTokens) {
           return stop(
             new ModelCallError(
@@ -127,6 +148,8 @@ export class AiSdkProvider implements ModelProvider {
           await routed.prepare(String(url), headers as Headers).catch(stop);
           call.signal.throwIfAborted();
         }
+        sampled = samplingSent(sampling, body);
+        without((name) => !sampled.includes(name));
         left = true;
         sent = String(init?.body);
         // a redirect would take the key and the prompt to another address
@@ -142,6 +165,8 @@ export class AiSdkProvider implements ModelProvider {
       if (effortDropped) call.onEffortDropped?.();
       const result = await model.doGenerate(options);
       const native = result.content.flatMap(promptPart);
+      const ignored = result.warnings.flatMap(samplingIn);
+      without((name) => ignored.includes(name));
       return {
         text: native.map((part) => part.type === "text" ? part.text : "")
           .join(""),
@@ -167,7 +192,16 @@ export class AiSdkProvider implements ModelProvider {
       const isRouted = routed !== undefined;
       throw said === undefined || isRouted && !left
         ? noAnswerFrom(this.name, isRouted && !left)
-        : callErrorOf(this.name, said, accepted, isRouted);
+        : callErrorOf(
+          this.name,
+          said,
+          accepted,
+          isRouted,
+          this.#options.advice?.(said),
+          said.statusCode === this.#options.noHostStatus
+            ? sampled
+            : refusedOver(said).filter((name) => sampled.includes(name)),
+        );
     }
   }
 
@@ -225,6 +259,7 @@ export class AiSdkProvider implements ModelProvider {
       maxOutputTokens: call.maxOutputTokens,
       abortSignal: call.signal,
       reasoning: call.effort,
+      ...call.sampling,
       providerOptions: typeof providerOptions === "function"
         ? providerOptions(call.model)
         : providerOptions,
@@ -327,6 +362,22 @@ function promptMessage(message: ModelMessage): LanguageModelV4Message {
   }
 }
 
+/** the settings that a reply says were left out; a server may have written it */
+function samplingIn(warning: SharedV4Warning): SamplingName[] {
+  const type = valueAt(warning, "type");
+  return type === "unsupported" || type === "other"
+    ? samplingNamed(
+      `${valueAt(warning, "feature")} ${valueAt(warning, "message")}`,
+    )
+    : [];
+}
+
+/** its words can quote the question, so they are only searched */
+const refusedOver = (error: APICallError): SamplingName[] =>
+  error.statusCode === 400 || error.statusCode === 422
+    ? samplingNamedIn(`${error.message} ${error.responseBody ?? ""}`)
+    : [];
+
 const GATEWAY_ERROR = Symbol.for("vercel.ai.gateway.error");
 
 /** the reply that a failure is about; the gateway's own errors wrap it */
@@ -354,6 +405,8 @@ function callErrorOf(
   error: APICallError,
   accepted: boolean,
   isRouted: boolean,
+  advice: string | undefined,
+  refusedSampling: readonly SamplingName[],
 ): ModelCallError {
   const { responseHeaders } = error;
   // the SDK gives a failure inside an accepted reply a status of its own
@@ -402,7 +455,9 @@ function callErrorOf(
   }
   return new ModelCallError(
     "rejected",
-    `The model provider ${provider} did not accept the request`,
-    { free },
+    `The model provider ${provider} did not accept the request${
+      advice === undefined ? "" : `. ${advice}`
+    }`,
+    { free, refusedSampling },
   );
 }

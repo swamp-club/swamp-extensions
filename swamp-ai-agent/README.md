@@ -109,6 +109,10 @@ models themselves. For those, or to use another cloud, name who may answer in
 `gatewayProviders`, with a `price`. `effort` works only with OpenAI's models
 here. For Claude with `effort`, use `provider: anthropic`.
 
+The gateway may have a model only from another provider, as it has had some of
+OpenAI's only from Azure. The question then fails, and says which providers have
+it.
+
 **OpenRouter, LiteLLM or another server that speaks OpenAI's chat completions.**
 You say what it costs, from your provider's price page:
 
@@ -166,6 +170,53 @@ model:
   changes its address between the check and the request.
 - If `HTTP_PROXY` or `HTTPS_PROXY` is set where swamp runs, requests go through
   that proxy, even those to `localhost`. List your own servers in `NO_PROXY`.
+
+### How much answers vary
+
+Three optional settings, for any provider:
+
+```yaml
+model:
+  provider: openai-compatible
+  baseURL: http://localhost:11434/v1
+  id: some-model
+  price: free
+  maxOutputTokens: 4000
+  temperature: 0.2
+  topP: 0.9
+  seed: 7
+```
+
+| Setting             | What it does                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `model.temperature` | 0 to 2, or to 1 for `anthropic`. A lower one makes answers vary less                 |
+| `model.topP`        | Above 0, up to 1. A lower one keeps to likelier words                                |
+| `model.seed`        | A whole number from 0 to 2147483647. Makes answers more alike where a model takes it |
+
+**Current Claude and OpenAI reasoning models don't use any of them.** They
+mostly help with open and local models:
+
+- `anthropic`: only models before Claude Opus 4.7 take `temperature` or `topP`,
+  one of the two, and mostly not with `effort`. None takes `seed`.
+- `openai`: models that don't reason, such as GPT-4.1, take `temperature` and
+  `topP`. None takes `seed` here.
+- `gateway` and `openai-compatible`: it depends on the model and its server.
+
+**An agent still answers when a setting isn't used**, and the record's `note`
+and `samplingUnused` say which. If a server refuses one by name, the agent asks
+again without it, at most three times for a question. Each counts towards
+`modelCalls` and has to fit the other limits.
+
+**A server can ignore a setting without saying so, and that can't be noticed.**
+The answer then has no note. OpenRouter is asked to use only hosts that take
+every setting, which leaves fewer of them. If there are none, the agent asks
+once more without the three.
+
+**No setting makes a model give the same answer every time**, not even
+`temperature: 0` with a `seed`.
+
+An agent with any of the three needs version 2026.12.30.3 or later in every
+checkout: older ones refuse its settings.
 
 ### Tools
 
@@ -363,6 +414,14 @@ swamp behavior run helper eval_reports --json
 swamp behavior run helper eval_report --input id=eval-<id> --json
 swamp behavior run helper delete_eval_report --input id=eval-<id>
 ```
+
+The agent's `temperature`, `topP` and `seed` go with every case, and the report
+has them. **A case still passes when one of them wasn't used.** The report's
+`samplingUnused` and the case's `note` then say so. For `gateway` and
+`openai-compatible` it also says that a server can ignore them silently. A
+`seed` can make two runs more alike, but never surely the same. A try that a
+server refused over a setting counts in `modelCalls`, so a check such as
+`modelCalls == 1` can fail because of it.
 
 These show and delete only your own reports. But as with answers, anyone who may
 read the agent's data can read everyone's. Whoever may read the agent can also

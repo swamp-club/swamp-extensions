@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2026.12.30.2"
+version: "2026.12.30.3"
 minSwampVersion: "20261229.145711.0"
 license: "AGPL-3.0-or-later"
 description: |
@@ -42,6 +42,9 @@ description: |
     Prices come from a public list, or you set them. For a gateway or router,
     the cost limit relies on what that server says it used. Older versions
     refuse an agent that uses the new providers or a price of its own.
+    `temperature`, `topP` and `seed` mostly help with open and local models:
+    current Claude and OpenAI reasoning models don't use them. Older versions
+    refuse an agent that sets one.
   - `instructions`: what the agent is for.
   - `tools`: behavior methods it may run. Each must be declared `read` or
     `list`. You can fix arguments and add a guard.

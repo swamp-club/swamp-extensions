@@ -15,6 +15,7 @@
 
 import { createOpenAICompatible } from "npm:@ai-sdk/openai-compatible@3.0.112";
 import type { ModelProvider } from "../provider.ts";
+import { samplingOf } from "../sampling.ts";
 import type { Lookup, Reach } from "./address.ts";
 import { AiSdkProvider } from "./ai_sdk.ts";
 import {
@@ -63,13 +64,20 @@ export function createCompatibleProvider(
           ? {
             transformRequestBody: (body) => ({
               ...body,
-              // or it may use hosts that keep the questions, or train on them
-              provider: { data_collection: "deny" },
+              provider: {
+                // or it may use hosts that keep the questions, or train on them
+                data_collection: "deny",
+                // or it may use hosts that ignore these and don't say so
+                ...(samplingOf({ ...body, topP: body.top_p }) === undefined
+                  ? {}
+                  : { require_parameters: true }),
+              },
             }),
           }
           : {}),
       }).chatModel(name),
     outputLimitOf: (body) => body.max_tokens,
+    ...(isOpenRouter ? { noHostStatus: 404 } : {}),
     routed: {
       prepare: gateFor({
         baseUrl,

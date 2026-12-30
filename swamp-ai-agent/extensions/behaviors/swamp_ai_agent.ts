@@ -73,6 +73,7 @@ import {
   TIMES,
   unexpired,
 } from "./_lib/ai_agent/retention.ts";
+import { samplingOf } from "./_lib/ai_agent/sampling.ts";
 import { sentTo, textOf } from "./_lib/ai_agent/sent.ts";
 
 // not strict: swamp passes a behavior's settings in with a method's arguments,
@@ -232,7 +233,8 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
   }
 
   const seconds = Math.round((performance.now() - started) / 100) / 10;
-  const { outcome, spend, effortDropped, ...used } = ended;
+  const { outcome, spend, effortDropped, samplingUnused, ...used } = ended;
+  const sampling = samplingOf(model);
   if (outcome.status === "cancelled") throw new Error(outcome.reason);
   if (
     args.after !== undefined && await context.readResource(args.after) === null
@@ -242,7 +244,7 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
       "The conversation this follows is no longer there, so the answer was not saved",
     );
   }
-  const note = noteOf(missing, earlier, effortDropped);
+  const note = noteOf(missing, earlier, { effortDropped, samplingUnused });
   const id = newAnswerId();
   const answered = outcome.status === "answered";
   const record: Answer = {
@@ -260,6 +262,10 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
     model: model.id,
     ...used,
     ...(priceFrom === undefined ? {} : { priceFrom }),
+    ...(sampling === undefined ? {} : { sampling }),
+    ...(samplingUnused.length === 0
+      ? {}
+      : { samplingUnused: [...samplingUnused] }),
     toolCalls: [...used.toolCalls],
     inputTokens: spend.inputTokens + spend.cacheReadTokens +
       spend.cacheWriteTokens,
@@ -461,7 +467,7 @@ async function deleteEvalReport(
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.30.2",
+  version: "2026.12.30.3",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -488,6 +494,11 @@ export const behavior = {
     toVersion: "2026.12.30.2",
     description:
       "More model providers, and prices of your own; the settings you have still work",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.3",
+    description:
+      "New settings for how much answers vary; the settings you have still work",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,

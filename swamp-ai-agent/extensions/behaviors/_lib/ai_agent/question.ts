@@ -34,6 +34,12 @@ import {
   type ModelTurn,
   type ToolDefinition,
 } from "./provider.ts";
+import {
+  SAMPLING,
+  type Sampling,
+  type SamplingName,
+  samplingOf,
+} from "./sampling.ts";
 import { UntrustedMarker } from "./untrusted.ts";
 
 const MAX_OUTPUT_TOKENS = 16_000;
@@ -70,6 +76,7 @@ export interface Question {
   readonly provider: ModelProvider;
   readonly model: string;
   readonly effort?: ModelEffort;
+  readonly sampling?: Sampling;
   readonly terms: ModelTerms;
   readonly limits: QuestionLimits;
   readonly tools: AgentTools;
@@ -116,6 +123,8 @@ export interface Ended {
   readonly estimated: boolean;
   /** a call went without the thinking that the agent's settings ask for */
   readonly effortDropped: boolean;
+  /** settings that at least one call went without */
+  readonly samplingUnused: readonly SamplingName[];
   /** who answered, for a provider that passes calls on */
   readonly servedBy?: string;
 }
@@ -147,6 +156,7 @@ export const unasked = (outcome: Outcome): Ended => ({
   spend: { ...NOTHING_USED, costMicros: 0 },
   estimated: false,
   effortDropped: false,
+  samplingUnused: [],
 });
 
 function instructionsFor(question: Question, marker: UntrustedMarker): string {
@@ -200,6 +210,9 @@ class Loop {
   #spend: Spend = { ...NOTHING_USED, costMicros: 0 };
   #estimated = false;
   #effortDropped = false;
+  readonly #samplingUnused = new Set<SamplingName>();
+  /** that the last call was refused over, until another is made */
+  #refused: readonly SamplingName[] = [];
   readonly #servedBy = new Set<string>();
   #lastCallMicros = 0;
   #retries = 0;
@@ -231,6 +244,7 @@ class Loop {
       spend: this.#spend,
       estimated: this.#estimated,
       effortDropped: this.#effortDropped,
+      samplingUnused: SAMPLING.filter((name) => this.#samplingUnused.has(name)),
       ...(this.#servedBy.size === 0
         ? {}
         : { servedBy: [...this.#servedBy].join(", ") }),
@@ -242,7 +256,20 @@ class Loop {
     if (this.#q.signal.aborted) {
       return { status: "cancelled", reason: "The question was cancelled" };
     }
-    return this.#outOfTime.aborted ? atLimit("seconds") : undefined;
+    return this.#outOfTime.aborted ? this.#atLimit("seconds") : undefined;
+  }
+
+  #atLimit(limit: LimitName): Outcome {
+    if (this.#refused.length === 0) return atLimit(limit);
+    return {
+      status: "limit",
+      limit,
+      reason: `The model provider ${this.#q.provider.name} did not accept ${
+        this.#refused.join(", ")
+      }, and the question reached ${
+        LIMITS[limit]
+      } before it could be asked without`,
+    };
   }
 
   async toEnd(): Promise<Outcome> {
@@ -314,7 +341,8 @@ class Loop {
         maxOutputTokens: most,
         minOutputTokens: Math.min(MIN_OUTPUT_TOKENS, most),
       }, this.#now());
-      if (!admitted.ok) return atLimit(admitted.limit);
+      if (!admitted.ok) return this.#atLimit(admitted.limit);
+      this.#refused = [];
       const { maxOutputTokens, worstCase } = admitted.value;
       this.#modelCalls++;
       let turn: ModelTurn;
@@ -323,6 +351,7 @@ class Loop {
           ...this.#callOf(prompt),
           maxOutputTokens,
           onEffortDropped: () => this.#effortDropped = true,
+          onSamplingUnused: (names) => this.#goWithout(names),
         }));
       } catch (error) {
         const known = error instanceof ModelCallError ? error : undefined;
@@ -330,6 +359,12 @@ class Loop {
         const ended = this.ended();
         if (ended !== undefined) return ended;
         if (known === undefined) throw error;
+        if (known.refusedSampling.length > 0) {
+          // never sent again, so this ends after one try for each
+          this.#goWithout(known.refusedSampling);
+          this.#refused = known.refusedSampling;
+          continue;
+        }
         const retry = this.#retryDelay(known);
         if (retry === undefined) {
           return failed(`model_${known.failure}`, known.message);
@@ -357,6 +392,10 @@ class Loop {
         ? atLimit("cost")
         : turn;
     }
+  }
+
+  #goWithout(names: readonly SamplingName[]) {
+    for (const name of names) this.#samplingUnused.add(name);
   }
 
   /** each retry is a call of its own, admitted like the first */
@@ -395,9 +434,11 @@ class Loop {
 
   #callOf(prompt: Prompt): Omit<ModelCall, "maxOutputTokens"> {
     const { model, effort } = this.#q;
+    const sampling = samplingOf(this.#q.sampling ?? {}, this.#samplingUnused);
     return {
       model,
       ...(effort === undefined ? {} : { effort }),
+      ...(sampling === undefined ? {} : { sampling }),
       ...prompt,
       signal: this.#signal,
     };

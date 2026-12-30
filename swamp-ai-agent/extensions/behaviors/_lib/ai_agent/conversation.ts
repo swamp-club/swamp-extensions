@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
+import { SamplingSchema } from "./sampling.ts";
 
 const MAX_TURNS = 20;
 const MAX_CHARS = 48_000;
@@ -63,6 +64,11 @@ export const AnswerSchema = z.object({
   priceFrom: PriceFromSchema.optional(),
   servedBy: z.string().optional().describe(
     "Which server answered, for gateway and openai-compatible",
+  ),
+  sampling: SamplingSchema.optional().describe("As the agent sets it"),
+  // any text, so that a later version's records can still be listed
+  samplingUnused: z.array(z.string()).optional().describe(
+    "What of `sampling` is known not to have been used for all of the answer",
   ),
   // records saved before 2026.12.29.4 have none, and one that doesn't match
   // this schema is left out of every list

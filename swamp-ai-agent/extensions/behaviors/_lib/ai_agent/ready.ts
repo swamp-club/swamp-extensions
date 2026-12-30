@@ -32,7 +32,8 @@ import { createAnthropicProvider } from "./providers/anthropic.ts";
 import { createGatewayProvider } from "./providers/gateway.ts";
 import { createOpenAIProvider } from "./providers/openai.ts";
 import { createCompatibleProvider } from "./providers/openai_compatible.ts";
-import type { Question } from "./question.ts";
+import type { Ended, Question } from "./question.ts";
+import { samplingOf } from "./sampling.ts";
 import { type CelEnvironment, type OpenedTools, openTools } from "./tools.ts";
 
 const PRICE = "price";
@@ -274,6 +275,7 @@ export async function withReadyAgent<T>(
           provider,
           model: model.id,
           effort: model.effort,
+          sampling: samplingOf(model),
           terms,
           check: outputSchema && answerCheck(outputSchema),
         }),
@@ -290,7 +292,10 @@ export async function withReadyAgent<T>(
 export function noteOf(
   missing: number,
   { omitted }: Conversation,
-  effortDropped: boolean,
+  { effortDropped, samplingUnused }: Pick<
+    Ended,
+    "effortDropped" | "samplingUnused"
+  >,
 ): string | undefined {
   const notes = [
     ...(omitted === undefined ? [] : [OMITTED[omitted]]),
@@ -302,6 +307,11 @@ export function noteOf(
     ...(effortDropped
       ? ["Effort dropped: the limit leaves too little for thinking."]
       : []),
+    ...(samplingUnused.length === 0 ? [] : [
+      `Not used for all of this answer: ${
+        samplingUnused.join(", ")
+      }. Current Claude and OpenAI reasoning models don't take these settings.`,
+    ]),
   ];
   return notes.length === 0 ? undefined : notes.join(" ");
 }

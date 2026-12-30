@@ -34,9 +34,12 @@ import {
   usd,
   withReadyAgent,
 } from "./ready.ts";
+import { SAMPLING, type SamplingName, samplingOf } from "./sampling.ts";
 
 /** swamp's own limit for the runs that one run may start */
 const MAX_TOOL_RUNS = 100;
+const CAN_IGNORE =
+  "A server can ignore temperature, topP or seed without saying so.";
 
 const NOT_RUN: Record<Stopped, string> = {
   time: "The eval ran out of time before this case could end",
@@ -62,6 +65,8 @@ export async function evaluate(
 ): Promise<EvalReport> {
   const { model, limits } = settings;
   const { askedBy } = askerOf(context);
+  const isRouted = model.provider === "gateway" ||
+    model.provider === "openai-compatible";
   const startedAt = new Date();
   const started = performance.now();
   const caseMs = limits.seconds * 1000;
@@ -71,6 +76,8 @@ export async function evaluate(
   let ran: CaseResult[] | undefined;
   let priceFrom: PriceFrom | undefined;
   const servers = new Set<string>();
+  const unused = new Set<SamplingName>();
+  let mayBeIgnored = false;
   const checkTime = new CheckTime();
 
   const outOfTime = AbortSignal.timeout(caseMs);
@@ -127,6 +134,7 @@ export async function evaluate(
   if (context.signal.aborted) throw new Error("The eval was cancelled");
   if (results instanceof Error) throw results;
 
+  const sampling = samplingOf(model);
   const having = (status: CaseResult["status"]) =>
     results.filter((one) => one.status === status).length;
   return {
@@ -137,6 +145,11 @@ export async function evaluate(
     ...(model.effort === undefined ? {} : { effort: model.effort }),
     ...(priceFrom === undefined ? {} : { priceFrom }),
     ...(servers.size === 0 ? {} : { servedBy: [...servers].join(", ") }),
+    ...(sampling === undefined ? {} : { sampling }),
+    ...(unused.size === 0
+      ? {}
+      : { samplingUnused: SAMPLING.filter((name) => unused.has(name)) }),
+    ...(mayBeIgnored ? { samplingNote: CAN_IGNORE } : {}),
     passed: having("passed"),
     failed: having("failed"),
     notRun: having("not_run"),
@@ -202,6 +215,10 @@ export async function evaluate(
       onToolCall: (tool) => logger.info("{name}: tool {tool}", { name, tool }),
     }));
     const { spend, modelCalls, estimated, servedBy } = ended;
+    ended.samplingUnused.forEach((name) => unused.add(name));
+    // told by case, as another case may have gone without the same setting
+    mayBeIgnored ||= isRouted &&
+      samplingOf(model, new Set(ended.samplingUnused)) !== undefined;
     if (servedBy !== undefined) servers.add(servedBy);
     const used = {
       toolCalls: ended.toolCalls.map((call) => ({
@@ -220,7 +237,7 @@ export async function evaluate(
     const note = noteOf(
       agent.opened.missing,
       { turns: [] },
-      ended.effortDropped,
+      ended,
     );
     const result: CaseResult = {
       ...asked(one),

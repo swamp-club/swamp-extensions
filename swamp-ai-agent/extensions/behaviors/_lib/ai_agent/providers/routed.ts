@@ -22,6 +22,8 @@ import { ModelCallError } from "../provider.ts";
 import { checkAddress, type Lookup, type Reach } from "./address.ts";
 
 const MAX_NAME = 100;
+/** as the gateway names who serves a model */
+export const PROVIDER_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /**
  * What differs for a server that an admin chose: it may pass a call on to

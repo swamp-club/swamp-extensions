@@ -15,6 +15,7 @@
 
 import type { Free, ModelPricing } from "./pricing.ts";
 import type { TokenUsage } from "./budget.ts";
+import type { Sampling, SamplingName } from "./sampling.ts";
 
 export const EFFORTS = ["low", "medium", "high"] as const;
 
@@ -79,6 +80,9 @@ export interface ModelCall {
   readonly signal: AbortSignal;
   /** told when `maxOutputTokens` leaves too little for the thinking asked for */
   readonly onEffortDropped?: () => void;
+  readonly sampling?: Sampling;
+  /** told which of `sampling` the model did without, or got another value of */
+  readonly onSamplingUnused?: (names: readonly SamplingName[]) => void;
 }
 
 export interface ModelTerms {
@@ -103,6 +107,8 @@ export class ModelCallError extends Error {
   /** true only when the provider surely charged nothing */
   readonly free: boolean;
   readonly retryAfterMs: number | undefined;
+  /** what the call carried and the provider refused it over */
+  readonly refusedSampling: readonly SamplingName[];
 
   constructor(
     failure: ModelFailure,
@@ -110,6 +116,7 @@ export class ModelCallError extends Error {
     options: {
       readonly free: boolean;
       readonly retryAfterMs?: number;
+      readonly refusedSampling?: readonly SamplingName[];
     },
   ) {
     super(message);
@@ -117,6 +124,7 @@ export class ModelCallError extends Error {
     this.failure = failure;
     this.free = options.free;
     this.retryAfterMs = options.retryAfterMs;
+    this.refusedSampling = options.refusedSampling ?? [];
   }
 }
 

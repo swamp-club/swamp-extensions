@@ -203,3 +203,31 @@ Deno.test("model settings: headers can't take the place of the request's own", (
     assertWrong({ ...COMPATIBLE, headers: { a: value } }, "can't have");
   }
 });
+
+Deno.test("model settings: how much answers vary has limits, and Claude's is lower", () => {
+  const CLAUDE = { provider: "anthropic", id: "m", apiKey: "SECRETK" };
+  const right = (model: Record<string, unknown>) =>
+    settingsProblems(SettingsSchema.parse({ model, instructions: "I" }));
+  for (
+    const base of [COMPATIBLE, GATEWAY, CLAUDE, {
+      ...CLAUDE,
+      provider: "openai",
+    }]
+  ) {
+    for (
+      const over of [
+        { temperature: 0, topP: 0.01, seed: 0 },
+        { temperature: 1, topP: 1, seed: 2_147_483_647 },
+      ]
+    ) assertEquals(right({ ...base, ...over }), []);
+    assertWrong({ ...base, temperature: -0.1 }, "temperature");
+    assertWrong({ ...base, temperature: 2.1 }, "temperature");
+    assertWrong({ ...base, topP: 0 }, "topP");
+    assertWrong({ ...base, topP: 1.1 }, "topP");
+    for (const seed of [-1, 1.5, 2_147_483_648]) {
+      assertWrong({ ...base, seed }, "seed");
+    }
+  }
+  assertEquals(right({ ...COMPATIBLE, temperature: 2 }), []);
+  assertWrong({ ...CLAUDE, temperature: 1.1 }, "temperature can be at most 1");
+});

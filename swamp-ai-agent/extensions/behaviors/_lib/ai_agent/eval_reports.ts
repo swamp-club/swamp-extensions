@@ -16,6 +16,7 @@ import { z } from "npm:zod@4.6.7";
 import type { Checked } from "./eval_checks.ts";
 import { PriceFromSchema } from "./conversation.ts";
 import type { StoredRecord } from "./own_answers.ts";
+import { SamplingSchema } from "./sampling.ts";
 
 const PAGE = 50;
 const REPORT_ID =
@@ -73,6 +74,11 @@ export const EvalReportSchema = z.object({
   servedBy: z.string().optional().describe(
     "Which server answered, for gateway and openai-compatible",
   ),
+  sampling: SamplingSchema.optional().describe("As the agent sets it"),
+  samplingUnused: z.array(z.string()).optional().describe(
+    "What of `sampling` is known not to have been used in at least one case",
+  ),
+  samplingNote: z.string().optional(),
   passed: count,
   failed: count,
   notRun: count,

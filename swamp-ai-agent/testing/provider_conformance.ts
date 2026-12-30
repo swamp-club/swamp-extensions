@@ -260,8 +260,10 @@ export async function assertModelProviderConformance(
       // a reply can quote the key or the prompt back
       assertEquals(
         Object.keys(error).sort(),
-        ["failure", "free", "name", "retryAfterMs"],
+        ["failure", "free", "name", "refusedSampling", "retryAfterMs"],
       );
+      // and this has only our own names in it, never the reply's words
+      assertEquals(error.refusedSampling, []);
       assert(!error.message.includes("QUOTED") && error.cause === undefined);
     });
   }

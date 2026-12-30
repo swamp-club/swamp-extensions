@@ -1933,3 +1933,172 @@ Deno.test("source: one way to read, one place that runs a method, and the key st
     "ready.ts",
   ]);
 });
+
+const SAMPLED = { temperature: 0.2, seed: 7 };
+const OWN = {
+  ...ROUTER,
+  apiKey: undefined,
+  price: "free",
+  maxOutputTokens: 4000,
+};
+const refusesSeed: Reply = (body) =>
+  JSON.parse(body).seed === undefined
+    ? (compatibleReply(COUNTED) as (body: string) => Response)(body)
+    : Response.json({ error: { message: "seed" } }, { status: 400 });
+
+test("sampling: the record has what was set and what wasn't used, answered or not", async () => {
+  const [plain] = await asked(OWN, compatibleReply(COUNTED));
+  assertEquals(
+    ["sampling", "samplingUnused", "note"].filter((name) => name in plain),
+    [],
+  );
+  // a server may ignore them, but that is told in the README, not each time
+  const [used] = await asked(
+    { ...OWN, ...SAMPLED },
+    compatibleReply(COUNTED),
+  );
+  assertEquals(
+    [used.sampling, used.samplingUnused, used.note],
+    [SAMPLED, undefined, undefined],
+  );
+  const [without, log] = await asked({ ...OWN, ...SAMPLED }, refusesSeed);
+  assertEquals(
+    [without.status, without.sampling, without.samplingUnused],
+    ["answered", SAMPLED, ["seed"]],
+  );
+  assertStringIncludes(without.note!, "Not used for all of this answer: seed.");
+  assertStringIncludes(log, without.note!);
+  const [failed] = await asked({ ...OWN, ...SAMPLED }, refusesSeed, {
+    limits: { modelCalls: 1 },
+  });
+  assertEquals([failed.status, failed.samplingUnused], ["limit", ["seed"]]);
+  assertStringIncludes(failed.reason!, "did not accept seed");
+});
+
+test("records that 2026.12.30.2 saved can still be read", () => {
+  const spent = { costUsd: 0.002, estimated: false, seconds: 1.2 };
+  const model = {
+    provider: "openai-compatible",
+    model: "some/model",
+    priceFrom: "setting",
+    servedBy: "127.0.0.1",
+  };
+  const answer = {
+    question: "Q",
+    askedBy: "user:ann",
+    askedAt: "2026-12-30T10:00:00.000Z",
+    status: "answered",
+    answer: "A",
+    modelCalls: 1,
+    toolCalls: [],
+    inputTokens: 1000,
+    outputTokens: 10,
+    ...model,
+    ...spent,
+  };
+  assertEquals<unknown>(AnswerSchema.parse(answer), answer);
+  const report = {
+    askedBy: "user:ann",
+    startedAt: "2026-12-30T10:00:00.000Z",
+    passed: 1,
+    failed: 0,
+    notRun: 0,
+    cases: [],
+    ...model,
+    ...spent,
+  };
+  assertEquals<unknown>(EvalReportSchema.parse(report), report);
+  return Promise.resolve();
+});
+
+test("sampling: an answer that went without a setting can be followed up", async () => {
+  await withAgent(
+    { ...LOOK, model: { ...OWN, ...SAMPLED } },
+    web(),
+    async (agent) => {
+      agent.script(refusesSeed);
+      await agent.ask({ question: "One" });
+      const [{ id }] = answers(agent.saved);
+      await agent.ask({ question: "Two", after: id });
+      assertEquals(answers(agent.saved).map(({ status }) => status), [
+        "answered",
+        "answered",
+      ]);
+      // each question finds out for itself
+      assertEquals(
+        agent.asked.map(({ text }) => JSON.parse(text).seed),
+        [7, undefined, 7, undefined],
+      );
+    },
+  );
+});
+
+test("sampling: a case still passes without a setting, and the report says so", async () => {
+  const reportOf = async (model: Record<string, unknown>, reply: Reply) => {
+    let report;
+    await withAgent(
+      {
+        ...evalsWith([
+          { name: "one", question: "Q" },
+          { name: "two", question: "Q" },
+        ]),
+        model,
+      },
+      web(),
+      async (agent) => {
+        agent.script(reply);
+        await agent.evaluate();
+        report = [...agent.saved].filter(([name]) => name.startsWith("eval-"))
+          .map(([, data]) => EvalReportSchema.parse(data))[0];
+      },
+    );
+    return report! as ReturnType<typeof EvalReportSchema.parse>;
+  };
+  const without = await reportOf({ ...OWN, ...SAMPLED }, refusesSeed);
+  assertEquals(
+    [without.passed, without.sampling, without.samplingUnused],
+    [2, SAMPLED, ["seed"]],
+  );
+  for (const { note } of without.cases) assertStringIncludes(note!, "seed");
+  assertStringIncludes(without.samplingNote!, "can ignore");
+
+  // refused in one case only: the other may still have been ignored
+  let refused = 0;
+  const once = await reportOf(
+    { ...OWN, seed: 7 },
+    (body) =>
+      JSON.parse(body).seed !== undefined && refused++ === 0
+        ? Response.json({ error: { message: "seed" } }, { status: 400 })
+        : (compatibleReply(COUNTED) as (body: string) => Response)(body),
+  );
+  assertEquals([once.passed, once.samplingUnused], [2, ["seed"]]);
+  assertStringIncludes(once.samplingNote!, "can ignore");
+  const gated = await reportOf({ ...GATEWAY, seed: 7 }, gatewayReply());
+  assertStringIncludes(gated.samplingNote!, "can ignore");
+
+  // neither where all of them are known not to be used, nor where none is set
+  const none = await reportOf({ ...OWN, seed: 7 }, refusesSeed);
+  assertEquals([none.passed, none.samplingNote], [2, undefined]);
+  const plain = await reportOf(OWN, compatibleReply(COUNTED));
+  assertEquals([plain.sampling, plain.samplingNote], [undefined, undefined]);
+  // Anthropic refuses what it doesn't take
+  const direct = await reportOf(SAMPLED, says("A"));
+  assertEquals(
+    [direct.passed, direct.samplingUnused, direct.samplingNote],
+    [2, ["temperature", "seed"], undefined],
+  );
+  const older = { ...LIST.data[0], id: "anthropic/claude-sonnet-4.6" };
+  LIST.data.push(older);
+  try {
+    const taken = await reportOf(
+      { id: "claude-sonnet-4-6", temperature: 0.2 },
+      says("A"),
+    );
+    assertEquals(
+      [taken.passed, taken.sampling, taken.samplingUnused, taken.samplingNote],
+      [2, { temperature: 0.2 }, undefined, undefined],
+    );
+  } finally {
+    LIST.data.splice(LIST.data.indexOf(older), 1);
+  }
+});

@@ -51,7 +51,11 @@ data only to people who may read everything its askers can.
 6. For Ollama, have the user raise `OLLAMA_CONTEXT_LENGTH` first. It cuts a long
    prompt without a word, and what goes first is the agent's instructions, with
    the rule to distrust text in the data. The agent notices only a large cut.
-7. Run `swamp behavior validate helper`. It says which settings can't work
+7. Leave out `temperature`, `topP` and `seed` unless the user asks for them.
+   Current Claude and OpenAI reasoning models don't use them. The answer's
+   `note` says so, but a gateway or another server can ignore one without saying
+   it. Never promise the same answer twice.
+8. Run `swamp behavior validate helper`. It says which settings can't work
    together.
 
 `swamp behavior type describe @swamp/swamp-ai-agent` lists every setting.

@@ -14,18 +14,35 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { createGateway } from "npm:@ai-sdk/gateway@4.0.180";
+import type { APICallError } from "npm:@ai-sdk/provider@4.0.43";
 import type { ModelProvider } from "../provider.ts";
 import type { Lookup } from "./address.ts";
 import { AiSdkProvider } from "./ai_sdk.ts";
 import {
   gateFor,
   microsReported,
+  PROVIDER_NAME,
   servedBy,
   usageOf,
   valueAt,
 } from "./routed.ts";
 
 const API_URL = "https://ai-gateway.vercel.sh/v4/ai";
+
+const ONLY_OTHERS =
+  /No available providers match the 'only' filter: .{0,2000}?Available providers are: ([a-z0-9, -]{1,1000})/;
+
+/** the only words of a reply that are shown: names, each checked to be one */
+function adviceOn({ statusCode, message }: APICallError): string | undefined {
+  const names = statusCode === 400
+    ? ONLY_OTHERS.exec(message)?.[1].split(",").map((name) => name.trim())
+    : undefined;
+  return names?.every((name) => PROVIDER_NAME.test(name))
+    ? `It has this model only from ${
+      names.slice(0, 10).join(", ")
+    }, which the agent may not use. An admin can name one in the agent's \`gatewayProviders\`, with its \`price\``
+    : undefined;
+}
 
 export interface GatewayAccess {
   readonly apiKey: string;
@@ -51,6 +68,7 @@ export function createGatewayProvider(
     model: (name, fetch) =>
       createGateway({ apiKey, baseURL: baseUrl, fetch })(name),
     outputLimitOf: (body) => body.maxOutputTokens,
+    advice: adviceOn,
     providerOptions: (model) => ({
       gateway: { only: [...servers(model)] },
       // as when OpenAI is asked directly: it keeps nothing, at the usual price

@@ -30,6 +30,7 @@ import {
 const ROUTER_KEY = "made-up-router-key-Wm4";
 const TEAM = "made-up-team-Hx9";
 const GATEWAY_KEY = "made-up-gateway-key-Rt2";
+const ECHO = "made-up-echo-Lk3";
 const LISTED = "anthropic/claude-test-1";
 const PRICE = {
   "model.price.inputUsdPerMillion": 1,
@@ -60,14 +61,19 @@ class Router implements AsyncDisposable {
     { port: 0, hostname: "127.0.0.1", onListen: () => {} },
     async (request) => {
       const { pathname, origin } = new URL(request.url);
+      const body = await request.text();
       if (pathname === "/list") return Response.json(LIST);
+      if (pathname === "/v1/chat/completions" && body.includes('"seed":7')) {
+        return Response.json({ error: { message: `No seed ${ECHO}` } }, {
+          status: 400,
+        });
+      }
       if (pathname === "/moved/chat/completions") {
         return new Response(null, {
           status: 307,
           headers: { location: `${origin}/v1/chat/completions` },
         });
       }
-      const body = await request.text();
       this.seen.push({
         url: request.url,
         headers: Object.fromEntries(request.headers),
@@ -378,5 +384,38 @@ Deno.test("a proxy in the environment gets the requests, as it does for all of s
       .ask("routed", "Is a up again?");
     assert(direct.ok, direct.output);
     assertEquals([proxy.seen.length, router.seen.length], [2, 2]);
+  });
+});
+
+Deno.test("settings for how much answers vary: a refused one is left out, and the record says so", async () => {
+  await withRouter(async (repo, router) => {
+    await agent(repo, router, "varied", {
+      "model.provider": "openai-compatible",
+      "model.id": "some-model",
+      "model.baseURL": `${router.url}/v1`,
+      "model.price": "free",
+      "model.maxOutputTokens": 4000,
+      "model.temperature": 0.2,
+      "model.topP": 0.9,
+      "model.seed": 7,
+    });
+    const said = await repo.ask("varied", "Is a up?");
+    assert(said.ok, said.output);
+    assertStringIncludes(said.output, "Not used for all of this answer: seed.");
+    const [answer] = await answersOf(repo, "varied");
+    assertEquals(
+      [answer.sampling, answer.samplingUnused, answer.modelCalls],
+      [{ temperature: 0.2, topP: 0.9, seed: 7 }, ["seed"], 3],
+    );
+    assertEquals(
+      router.seen.map(({ body }) => {
+        const { temperature, top_p, seed } = JSON.parse(body);
+        return [temperature, top_p, seed];
+      }),
+      Array(2).fill([0.2, 0.9, undefined]),
+    );
+    // the server's own words
+    assert(!said.output.includes(ECHO), said.output);
+    assertEquals(await filesWith(repo.dir, ECHO), []);
   });
 });
