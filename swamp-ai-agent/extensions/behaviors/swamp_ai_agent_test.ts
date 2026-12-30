@@ -20,13 +20,20 @@ import {
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
 import { fakeCaller, LOOK_UP } from "../../testing/fake_caller.ts";
+import { realCel } from "../../testing/real_cel.ts";
 import type { CeilingEntry } from "./_lib/ai_agent/caller.ts";
 import { SettingsSchema } from "./_lib/ai_agent/config.ts";
+import {
+  type EvalReport,
+  EvalReportSchema,
+  newReportId,
+} from "./_lib/ai_agent/eval_reports.ts";
 import { AnswerSchema, newAnswerId } from "./_lib/ai_agent/conversation.ts";
 import {
   type AskContext,
   behavior,
   type DeleteContext,
+  type EvalMethodContext,
   type OwnContext,
 } from "./swamp_ai_agent.ts";
 
@@ -54,6 +61,19 @@ const uses = (input: unknown, name = "look"): Content => [
   { type: "tool_use", id: "t1", name, input },
 ];
 
+/** a reply can depend on what was asked, for questions asked side by side */
+type Reply = Content | ((asked: string) => Response | Promise<Response>);
+const replyWith = (content: Content) =>
+  Response.json({
+    type: "message",
+    id: "msg",
+    role: "assistant",
+    model: "claude-test-1",
+    content,
+    stop_reason: content[0].type === "tool_use" ? "tool_use" : "end_turn",
+    usage: { input_tokens: 100, output_tokens: 10, inference_geo: "global" },
+  });
+
 interface Seen {
   readonly headers: Headers;
   readonly text: string;
@@ -68,7 +88,11 @@ async function withAgent(
       args: Record<string, unknown>,
       as?: Partial<AskContext>,
     ): Promise<unknown>;
-    script(...replies: (Content | (() => Response))[]): void;
+    evaluate(
+      args?: Record<string, unknown>,
+      as?: Partial<EvalMethodContext>,
+    ): Promise<unknown>;
+    script(...replies: Reply[]): void;
     /** only what the model was asked, not the free counts */
     asked: Seen[];
     saved: Map<string, Record<string, unknown>>;
@@ -80,7 +104,7 @@ async function withAgent(
   const logged: string[] = [];
   const saved = new Map<string, Record<string, unknown>>();
   const ceilings: (readonly CeilingEntry[])[] = [];
-  let replies: (Content | (() => Response))[] = [];
+  let replies: Reply[] = [];
   const server = Deno.serve(
     { port: 0, hostname: "127.0.0.1", onListen: () => {} },
     async (request) => {
@@ -89,22 +113,10 @@ async function withAgent(
       if (pathname.endsWith("/count_tokens")) {
         return Response.json({ input_tokens: 100 });
       }
-      asked.push({ headers: request.headers, text: await request.text() });
+      const text = await request.text();
+      asked.push({ headers: request.headers, text });
       const reply = replies.length > 1 ? replies.shift()! : replies[0];
-      if (typeof reply === "function") return reply();
-      return Response.json({
-        type: "message",
-        id: "msg",
-        role: "assistant",
-        model: "claude-test-1",
-        content: reply,
-        stop_reason: reply[0].type === "tool_use" ? "tool_use" : "end_turn",
-        usage: {
-          input_tokens: 100,
-          output_tokens: 10,
-          inference_geo: "global",
-        },
-      });
+      return typeof reply === "function" ? await reply(text) : replyWith(reply);
     },
   );
   const at = `http://127.0.0.1:${server.addr.port}`;
@@ -113,7 +125,15 @@ async function withAgent(
       message.replaceAll(/\{(\w+)\}/g, (_, name) => String(values[name])),
     );
   };
-  const context: AskContext = {
+  const context: EvalMethodContext = {
+    definition: { name: "helper" },
+    modelType: "@swamp/swamp-ai-agent",
+    definitionRepository: {
+      findByName: (type, name) => {
+        assertEquals([type, name], ["@swamp/swamp-ai-agent", "helper"]);
+        return Promise.resolve({ globalArguments: over });
+      },
+    },
     globalArgs: SettingsSchema.parse({
       instructions: "INSTRUCTIONS",
       ...over,
@@ -136,7 +156,8 @@ async function withAgent(
     },
     readResource: (name) => Promise.resolve(saved.get(name) ?? null),
     writeResource: (spec, name, data) => {
-      const { schema } = behavior.resources[spec as "answer" | "price"];
+      const { schema } =
+        behavior.resources[spec as "answer" | "price" | "evalReport"];
       saved.set(name, schema.parse(data) as Record<string, unknown>);
       return Promise.resolve({ name });
     },
@@ -152,6 +173,16 @@ async function withAgent(
               ...args,
             }),
             { ...context, ...as },
+          )
+        ),
+      evaluate: (args = {}, as = {}) =>
+        Promise.resolve().then(() =>
+          behavior.methods.eval.execute(
+            behavior.methods.eval.arguments.parse({
+              ...context.globalArgs,
+              ...args,
+            }),
+            { ...context, createCelEnvironment: realCel, ...as },
           )
         ),
       script: (...next) => {
@@ -344,16 +375,7 @@ test("ask: each record says how long it took, whatever came of it", async () => 
     clock += ms;
     return reply();
   };
-  const reply = (content: Content) => () =>
-    Response.json({
-      type: "message",
-      id: "msg",
-      role: "assistant",
-      model: "claude-test-1",
-      content,
-      stop_reason: content[0].type === "tool_use" ? "tool_use" : "end_turn",
-      usage: { input_tokens: 100, output_tokens: 10, inference_geo: "global" },
-    });
+  const reply = (content: Content) => () => replyWith(content);
   const only = (saved: Map<string, Record<string, unknown>>) => {
     const [{ status, seconds }] = answers(saved);
     return [status, seconds];
@@ -935,6 +957,434 @@ Deno.test("ask: an answer is not saved once the one it follows is gone", async (
   });
 });
 
+const evalsWith = (
+  cases: Record<string, unknown>[],
+  over: Record<string, unknown> = {},
+) => ({ ...LOOK, evals: { costUsd: 10, cases }, ...over });
+const reports = (saved: Map<string, Record<string, unknown>>) =>
+  [...saved].filter(([name]) => name.startsWith("eval-")).map(([id, data]) => ({
+    id,
+    ...EvalReportSchema.parse(data),
+  }));
+const statuses = ({ cases }: EvalReport) => cases.map(({ status }) => status);
+
+test("eval: asks each case as whoever runs it, and saves what passed", async () => {
+  const caller = web();
+  const cases = [
+    {
+      name: "up",
+      question: "Is a up?",
+      assert: ['answer.contains("up")', '"look" in tools', "modelCalls == 2"],
+    },
+    { name: "short", question: "SECRETQ", assert: ["size(answer) < 3"] },
+    { name: "plain", question: "Anything?" },
+  ];
+  await withAgent(evalsWith(cases), caller, async (agent) => {
+    agent.script((text) =>
+      replyWith(
+        text.includes("Is a up?") && !text.includes("SEEN")
+          ? uses({ host: "a" })
+          : says("SECRETA is up"),
+      )
+    );
+    const error = await assertRejects(() => agent.evaluate(), Error);
+    const [report] = reports(agent.saved);
+    assertEquals(
+      error.message,
+      `Of 3 cases, 1 failed (short). The report is saved as ${report.id}`,
+    );
+    assertEquals(statuses(report), ["passed", "failed", "passed"]);
+    assertEquals(
+      [report.askedBy, report.passed, report.failed, report.notRun],
+      ["user:ann", 2, 1, 0],
+    );
+    assertEquals(report.cases[0].toolCalls, [
+      { tool: "look", arguments: { host: "a" }, ok: true, mocked: false },
+    ]);
+    assertEquals(report.cases[1].checks, [{
+      expression: "size(answer) < 3",
+      passed: false,
+      result: "It was false",
+    }]);
+    assertEquals(report.costUsd, 0.0018);
+    // access is asked for once, and only what was opened is closed
+    assertEquals([agent.ceilings.length, caller.state.closed], [1, 1]);
+    assertEquals(answers(agent.saved), []);
+    // the log and the error stay when the report is deleted
+    assert(!`${agent.logged.join()}${error.message}`.includes("SECRET"));
+    assert(agent.logged.includes("Case short: failed"));
+    assert(agent.logged.includes("up: tool look"));
+
+    agent.saved.clear();
+    await agent.evaluate({ failOnFailure: false, cases: ["short"] });
+    assertEquals(statuses(reports(agent.saved)[0]), ["failed"]);
+  });
+});
+
+test("eval: a mock stands in for a tool, and gives nobody any access", async () => {
+  const look = (host: string) => ({
+    name: host,
+    question: host,
+    mocks: { look: { seen: "MOCKED" } },
+    assert: ["toolCalls.all(c, c.mocked)", 'answer == "done"'],
+  });
+  const script = (host: string) => (text: string) =>
+    replyWith(text.includes("t1") ? says("done") : uses({ host }));
+  const caller = web();
+  await withAgent(evalsWith([look("a")]), caller, async (agent) => {
+    agent.script(script("a"));
+    await agent.evaluate();
+    assertEquals(caller.ran, []);
+    assertStringIncludes(agent.asked[1].text, "MOCKED");
+    const [{ cases: [one] }] = reports(agent.saved);
+    assertEquals([one.mocks, one.toolCalls[0].mocked], [
+      { look: { seen: "MOCKED" } },
+      true,
+    ]);
+  });
+  // arguments that the method doesn't take are still refused
+  await withAgent(evalsWith([look("a")]), caller, async (agent) => {
+    agent.script((text) =>
+      replyWith(text.includes("t1") ? says("done") : uses({ gone: 1 }))
+    );
+    await agent.evaluate({ failOnFailure: false });
+    assert(!agent.asked[1].text.includes("MOCKED"));
+    const [{ cases: [one] }] = reports(agent.saved);
+    assertEquals([one.toolCalls[0].mocked, one.status], [false, "failed"]);
+  });
+  // somebody who can't use the tool isn't given its mock either
+  await withAgent(
+    evalsWith([look("a")]),
+    web({ hidden: ["web.look_up"] }),
+    async (agent) => {
+      agent.script(script("a"));
+      await agent.evaluate({ failOnFailure: false });
+      assert(!JSON.stringify(agent.asked).includes("MOCKED"));
+      assertStringIncludes(
+        reports(agent.saved)[0].cases[0].note!,
+        "can't be found, or can't be used with your access",
+      );
+    },
+  );
+  // one of swamp's own tools, and a name the agent does not have
+  const own = {
+    name: "own",
+    question: "Q",
+    mocks: { data_query: '{"data":{"results":[],"total":0}}' },
+  };
+  await withAgent(
+    evalsWith([own], { reads: { resources: ["data:*"] } }),
+    caller,
+    async (agent) => {
+      agent.script(uses({}, "data_query"), says("done"));
+      await agent.evaluate();
+      assertEquals(caller.read, []);
+      assertStringIncludes(agent.asked[1].text, "may");
+    },
+  );
+  await withAgent(evalsWith([own]), caller, async (agent) => {
+    await assertRejects(() => agent.evaluate(), Error, 'mocks "data_query"');
+    assertEquals([agent.asked, reports(agent.saved)], [[], []]);
+  });
+});
+
+test("eval: nothing is paid for until every case is right", async () => {
+  await withAgent(
+    evalsWith([{ name: "one", question: "Q", assert: ["(("] }]),
+    web(),
+    async (agent) => {
+      agent.script(says("A"));
+      await assertRejects(() => agent.evaluate(), Error, "not a CEL");
+      await assertRejects(() => agent.evaluate({ cases: [] }), Error);
+      assertEquals([agent.asked, agent.ceilings, reports(agent.saved)], [
+        [],
+        [],
+        [],
+      ]);
+      // people can still ask it
+      await agent.ask({ question: "Q" });
+      assertEquals(answers(agent.saved).length, 1);
+    },
+  );
+  await withAgent(
+    evalsWith([{ name: "one", question: "Q" }]),
+    web(),
+    async (agent) => {
+      agent.script(says("A"));
+      const nobody: Partial<EvalMethodContext> = {
+        definitionRepository: { findByName: () => Promise.resolve(null) },
+      };
+      await assertRejects(
+        () => agent.evaluate({}, nobody),
+        Error,
+        "saved settings could not be read",
+      );
+      await assertRejects(() => agent.evaluate({}, { asCaller: undefined }));
+      await assertRejects(() => agent.evaluate({}, { initiatedBy: undefined }));
+      const refused = await assertRejects(
+        () =>
+          agent.evaluate({}, {
+            asCaller: () => Promise.reject(new Error("WHY")),
+          }),
+        Error,
+        "swamp did not let the agent act",
+      );
+      assert(!refused.message.includes("WHY"));
+      assertStringIncludes(agent.logged.join(), "WHY");
+      assertEquals([agent.asked, reports(agent.saved)], [[], []]);
+    },
+  );
+});
+
+test("eval: keeps to one count of tool runs, one cost and one time for all", async () => {
+  const many = Array.from({ length: 20 }, (_, i) => ({
+    name: `case-${i}`,
+    question: "Q",
+  }));
+  const caller = web();
+  await withAgent(
+    evalsWith(many, { limits: { modelCalls: 20, toolCalls: 20 } }),
+    caller,
+    async (agent) => {
+      agent.script(uses({ host: "a" }));
+      await agent.evaluate({ failOnFailure: false });
+      assertEquals(caller.ran.length, 100);
+      const [report] = reports(agent.saved);
+      assert(report.notRun >= 10, String(report.notRun));
+      assertStringIncludes(
+        report.cases.at(-1)!.reason!,
+        "run the agent's tools 100 times",
+      );
+    },
+  );
+  await withAgent(
+    evalsWith(many, { evals: { costUsd: 0.5, cases: many.slice(0, 3) } }),
+    web(),
+    async (agent) => {
+      agent.script(says("A"));
+      await agent.evaluate({ failOnFailure: false });
+      // the full $0.50 no longer fits once anything has been spent
+      const [report] = reports(agent.saved);
+      assertEquals(statuses(report), ["passed", "not_run", "not_run"]);
+      assertStringIncludes(report.cases[1].reason!, "cost limit");
+    },
+  );
+  await withAgent(
+    evalsWith(many.slice(0, 11), { limits: { seconds: 1 } }),
+    web(),
+    async (agent) => {
+      agent.script(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return replyWith(says("A"));
+      });
+      const error = await assertRejects(() => agent.evaluate(), Error);
+      assertStringIncludes(error.message, "1 did not run (case-10)");
+    },
+  );
+});
+
+test("eval: a case that had the whole time and ran out of it has failed", async () => {
+  const cases = [{ name: "one", question: "Q" }];
+  await withAgent(
+    evalsWith(cases, { ...LOOK, limits: { seconds: 1 } }),
+    web({ runModel: () => new Promise(() => {}) }),
+    async (agent) => {
+      agent.script(uses({ host: "a" }));
+      await agent.evaluate({ failOnFailure: false });
+      const [{ cases: [one] }] = reports(agent.saved);
+      assertEquals(one.status, "failed");
+      assertStringIncludes(one.reason!, "its time limit");
+    },
+  );
+});
+
+test("eval: arguments for a mocked tool of swamp's own are checked too", async () => {
+  const caller = web({
+    tools: () => [{
+      name: "data_query",
+      description: "",
+      inputSchema: {
+        type: "object",
+        properties: { predicate: { type: "string" } },
+        required: ["predicate"],
+      },
+    }],
+  });
+  const cases = [{ name: "one", question: "Q", mocks: { data_query: "CAN" } }];
+  await withAgent(
+    evalsWith(cases, { reads: { resources: ["data:*"] } }),
+    caller,
+    async (agent) => {
+      agent.script(
+        uses({ predicate: 3 }, "data_query"),
+        uses({ predicate: "true" }, "data_query"),
+        says("done"),
+      );
+      await agent.evaluate();
+      assert(!agent.asked[1].text.includes("CAN"));
+      assertStringIncludes(agent.asked[2].text, "CAN");
+      const [{ cases: [one] }] = reports(agent.saved);
+      assertEquals(one.toolCalls.map(({ ok }) => ok), [false, true]);
+      assertEquals(caller.read, []);
+    },
+  );
+});
+
+test("ask and eval: an error nobody foresaw is told only in the log", async () => {
+  const cases = [{ name: "one", question: "Q", assert: ["true"] }];
+  const caller = web({
+    close: () => {
+      throw new Error("SECRETWHY");
+    },
+  });
+  await withAgent(evalsWith(cases), caller, async (agent) => {
+    agent.script(says("A"));
+    const { message } = await assertRejects(
+      () => agent.ask({ question: "Q" }),
+      Error,
+      "The agent failed after it started. The run's log says why",
+    );
+    assert(!message.includes("SECRETWHY"), message);
+    assertStringIncludes(agent.logged.join(), "SECRETWHY");
+    // an eval's cases are paid for by then, so their report is kept
+    agent.logged.length = 0;
+    await agent.evaluate();
+    assertEquals(statuses(reports(agent.saved)[0]), ["passed"]);
+    assertStringIncludes(agent.logged.join(), "SECRETWHY");
+    assert(!JSON.stringify([...agent.saved]).includes("SECRETWHY"));
+  });
+});
+
+test("eval: a case that breaks takes no other with it, and counts in full", async () => {
+  const cases = ["one", "two"].map((name) => ({ name, question: name }));
+  await withAgent(evalsWith(cases), web(), async (agent) => {
+    agent.script(says("A"));
+    const logged: string[] = [];
+    await agent.evaluate({ failOnFailure: false }, {
+      logger: {
+        info: (message, values) => {
+          if (message.includes("model call") && values.name === "one") {
+            throw new Error("SECRETWHY");
+          }
+        },
+        warn: (_, values) => void logged.push(JSON.stringify(values)),
+      },
+    });
+    const [report] = reports(agent.saved);
+    assertEquals(statuses(report), ["failed", "passed"]);
+    assert(!JSON.stringify(report).includes("SECRETWHY"));
+  });
+});
+
+test("eval: with no time left to start, it says that and saves nothing", async () => {
+  await withAgent(
+    evalsWith([{ name: "one", question: "Q" }], { limits: { seconds: 1 } }),
+    web({
+      request: () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve({ ok: false, code: "cancelled", message: "ended" }),
+            1100,
+          )
+        ),
+    }),
+    async (agent) => {
+      await assertRejects(
+        () => agent.evaluate(),
+        Error,
+        "ran out of time before any case could start",
+      );
+      assertEquals([agent.asked, reports(agent.saved)], [[], []]);
+    },
+  );
+});
+
+test("eval: a cancelled one saves nothing", async () => {
+  await withAgent(
+    evalsWith([{ name: "one", question: "Q" }]),
+    web({ runModel: () => new Promise(() => {}) }),
+    async (agent) => {
+      agent.script(uses({ host: "a" }));
+      await assertRejects(
+        () => agent.evaluate({}, { signal: AbortSignal.timeout(200) }),
+        Error,
+        "The eval was cancelled",
+      );
+      assertEquals(reports(agent.saved), []);
+    },
+  );
+});
+
+test("eval: the key is in nothing it saves, logs or says", async () => {
+  await withAgent(
+    evalsWith([{ name: "one", question: "Q", assert: ["false"] }]),
+    web(),
+    async (agent) => {
+      agent.script(() =>
+        Response.json({
+          type: "error",
+          error: { type: "invalid_request_error", message: `bad ${KEY}` },
+        }, { status: 400 })
+      );
+      const error = await assertRejects(() => agent.evaluate(), Error);
+      const all = [[...agent.saved], agent.logged, error.message, error.stack];
+      assertEquals(reports(agent.saved)[0].cases[0].status, "failed");
+      assert(!JSON.stringify(all).includes(KEY));
+    },
+  );
+});
+
+Deno.test("eval reports: list, read and delete only one's own", async () => {
+  const [anns, bobs] = [1, 2].map(newReportId);
+  const report = (askedBy: string) => ({
+    askedBy,
+    startedAt: "2026-12-29T00:00:00.000Z",
+    provider: "anthropic",
+    model: "m",
+    passed: 0,
+    failed: 0,
+    notRun: 0,
+    costUsd: 0,
+    estimated: false,
+    seconds: 1,
+    cases: [],
+  });
+  const all = kept({
+    [anns]: report("user:ann"),
+    [bobs]: report("user:bob"),
+    [newAnswerId()]: saved("user:ann"),
+  });
+  const { eval_reports, eval_report, delete_eval_report } = behavior.methods;
+  const ann = all.as("user:ann");
+  await eval_reports.execute({ skip: 0 }, ann);
+  await eval_report.execute({ id: anns }, ann);
+  assertEquals(all.written.map(([spec]) => spec), [
+    "evalReports",
+    "ownEvalReport",
+  ]);
+  for (const [spec, data] of all.written) {
+    const { schema, lifetime } =
+      behavior.resources[spec as "evalReports" | "ownEvalReport"];
+    schema.parse(data);
+    assertEquals(lifetime, "ephemeral");
+    assert(!JSON.stringify(data).includes(bobs));
+  }
+  for (const method of [eval_report, delete_eval_report]) {
+    await assertRejects(
+      () => method.execute({ id: bobs }, ann),
+      Error,
+      "no eval report",
+    );
+    await assertRejects(() => method.execute({ id: anns }, all.as(undefined)));
+  }
+  await delete_eval_report.execute({ id: anns }, ann);
+  assertEquals([all.store.has(anns), all.store.size], [false, 2]);
+  // swamp marks all that a behavior saved after a method of kind delete
+  assertEquals(delete_eval_report.kind, "action");
+  // no agent may have this one as a tool
+  assertEquals(behavior.methods.eval.kind, "action");
+});
+
 Deno.test("source: one way to read, one place that runs a method, and the key stays in the adapters", async () => {
   const dir = new URL("./", import.meta.url);
   const lib = new URL("./_lib/ai_agent/", dir);
@@ -954,19 +1404,30 @@ Deno.test("source: one way to read, one place that runs a method, and the key st
     having(
       /readModelData|findResource|dataRepository|definitionRepository|vaultService|dataQueryService|repoDir|Deno\.|node:/,
     ),
-    [],
+    ["swamp_ai_agent.ts"],
   );
-  // the one query is for the answers of whoever is asking
+  // only for what an eval's cases say before swamp puts values in
+  assertEquals(
+    sources.get("swamp_ai_agent.ts")!.match(
+      /readModelData|findResource|dataRepository|definitionRepository[^;]*|vaultService|dataQueryService|repoDir|Deno\.|node:|\bsaved\b[.!]\w+\.?\w*/g,
+    )?.map((found) => found.replaceAll(/\s+/g, " ")),
+    [
+      "definitionRepository: { findByName( type: unknown, name: string, ): Promise<{ readonly globalArguments: Record<string, unknown> } | null>",
+      "definitionRepository.findByName( modelType, definition.name, )",
+      "saved.globalArguments.evals",
+    ],
+  );
+  // each query is for the records of whoever is asking
   assertEquals(having(/queryData/), ["swamp_ai_agent.ts"]);
   assertEquals(
     sources.get("swamp_ai_agent.ts")!.match(/queryData\([^;]*/g),
     [
       "queryData(predicate: string): Promise<readonly unknown[]>",
-      "queryData(ownAnswersQuery(definition.name, initiatedBy))",
+      "queryData(queryFor(definition.name, initiatedBy))",
     ],
   );
   assertEquals(having(/\.runModel\(/), ["tools.ts"]);
-  assertEquals(having(/\.readResource\(/), ["swamp_ai_agent.ts"]);
+  assertEquals(having(/\.readResource\(/), ["ready.ts", "swamp_ai_agent.ts"]);
   assertEquals(having(/\bfetch\(/), [
     "ai_sdk.ts",
     "anthropic.ts",
@@ -977,6 +1438,6 @@ Deno.test("source: one way to read, one place that runs a method, and the key st
     "anthropic.ts",
     "config.ts",
     "openai.ts",
-    "swamp_ai_agent.ts",
+    "ready.ts",
   ]);
 });

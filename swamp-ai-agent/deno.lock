@@ -8,10 +8,12 @@
     "jsr:@std/path@1.1.4": "1.1.4",
     "jsr:@std/path@1.1.6": "1.1.6",
     "jsr:@std/path@^1.1.5": "1.1.6",
+    "jsr:@std/yaml@1.0.10": "1.0.10",
     "npm:@ai-sdk/anthropic@4.0.126": "4.0.126_zod@4.6.7",
     "npm:@ai-sdk/openai@4.0.142": "4.0.142_zod@4.6.7",
     "npm:@ai-sdk/provider@4.0.43": "4.0.43",
     "npm:@cfworker/json-schema@4.1.6": "4.1.6",
+    "npm:@marcbachmann/cel-js@7.6.1": "7.6.1",
     "npm:fast-check@3.23.2": "3.23.2",
     "npm:playwright-core@1.66.1": "1.66.1",
     "npm:zod@4.6.7": "4.6.7"
@@ -44,6 +46,9 @@
       "dependencies": [
         "jsr:@std/internal@^1.0.14"
       ]
+    },
+    "@std/yaml@1.0.10": {
+      "integrity": "245706ea3511cc50c8c6d00339c23ea2ffa27bd2c7ea5445338f8feff31fa58e"
     }
   },
   "npm": {
@@ -81,6 +86,10 @@
     },
     "@cfworker/json-schema@4.1.6": {
       "integrity": "sha512-YzVGTHXf4bzlyAL5KAvHYCdNbbt6zM5cYkAgxqxQPDQM6aZ4ShIIN5yJ+6q7YeonnevxT8k/LmD2tJi/jOiKkg=="
+    },
+    "@marcbachmann/cel-js@7.6.1": {
+      "integrity": "sha512-YyY8yiDU07ByKb2rJUoNgMAkYeeDvkdrONBREV2MP9siAW7yNft0KfbIoonWTIMY0fGtv8og0EhzKx3Xsi1Nmg==",
+      "bin": true
     },
     "@standard-schema/spec@1.1.0": {
       "integrity": "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="

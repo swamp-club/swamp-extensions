@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { type JsonSchema, problemsOf } from "./json_schema.ts";
+
 type Input = Record<string, unknown>;
 
 /** What somebody sent: what they typed, and the input that went with it */
@@ -24,6 +26,30 @@ export interface Sent {
 // JSON has no line breaks of its own, so the last mark is always the real one
 const MARK = "Input:\n";
 const GAP = "\n\n";
+
+/** What was sent, once it is known to be something this agent takes */
+export function sentTo(
+  { inputSchema }: { readonly inputSchema?: JsonSchema },
+  args: Sent,
+): Sent {
+  const { input } = args;
+  const question = args.question?.trim() === "" ? undefined : args.question;
+  if (inputSchema === undefined) {
+    if (input !== undefined) throw new Error("This agent takes no input");
+    if (question === undefined) throw new Error("Give a question");
+    return { question };
+  }
+  if (question === undefined && Object.keys(input ?? {}).length === 0) {
+    throw new Error("Give a question, or input");
+  }
+  const problems = problemsOf(inputSchema, input ?? {});
+  if (problems.length > 0) {
+    throw new Error(
+      `The input is not what this agent takes: ${problems.join("; ")}`,
+    );
+  }
+  return { question, input: input ?? {} };
+}
 
 /** as one text, which is what the model gets and the record keeps */
 export function textOf({ question, input }: Sent): string {

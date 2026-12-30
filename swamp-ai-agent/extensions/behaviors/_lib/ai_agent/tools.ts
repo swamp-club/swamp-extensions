@@ -59,8 +59,21 @@ interface Reply {
 
 const refusal = (text: string): Reply => ({ ok: false, text });
 
+/** what an eval's case changes about a tool call */
+export interface CallOptions {
+  /** what a tool gives, by its name, in place of running it */
+  readonly mocks?: Readonly<Record<string, unknown>>;
+  /** asked before each real run of a behavior's method; false refuses it */
+  readonly mayRun?: () => boolean;
+}
+
+/** what swamp cuts the results of its own tools to */
+const MAX_OWN_CHARS = 32 * 1024;
+
 export interface OpenedTools {
   readonly tools: AgentTools;
+  /** the same tools, for a case */
+  toolsWith(options: CallOptions): AgentTools;
   /** how many of the agent's tools the asker may not use, and so are left out */
   readonly missing: number;
 }
@@ -89,33 +102,56 @@ export async function openTools(
       `The agent's tool ${taken.name} has the name of one of swamp's own. An admin needs to rename it`,
     );
   }
-  const own = new Set(swamps.map(({ name }) => name));
+  const own = new Map(swamps.map((tool) => [tool.name, tool]));
+  const toolsWith = (options: CallOptions): AgentTools => ({
+    definitions: [
+      ...[...methods.values()].map(({ definition }) => definition),
+      ...swamps.map(({ name, description, inputSchema }) => ({
+        name,
+        description,
+        inputSchema,
+      })),
+    ],
+    accessEnded: () => accessEnded(me),
+    call: async (name, args) => {
+      // swamp would run any of its read tools, offered or not
+      const offered = own.get(name);
+      if (offered !== undefined) {
+        const { mocks = {} } = options;
+        if (Object.hasOwn(mocks, name)) {
+          // swamp checks them for a real call
+          const problems = argumentProblems(offered.inputSchema, args);
+          if (problems.length > 0) return refusal(problems.join("\n"));
+          const text = mocked(mocks[name]);
+          return {
+            ok: true,
+            text: cut(isEmpty(text) ? noted(text) : text, MAX_OWN_CHARS),
+          };
+        }
+        const { ok, text } = await me.callTool(name, args);
+        return { ok, text: ok && isEmpty(text) ? noted(text) : text };
+      }
+      const method = methods.get(name);
+      return method === undefined
+        ? refusal("There is no such tool.")
+        : await run(me, method.tool, args, cel, options);
+    },
+  });
   return {
     missing: described.length - methods.size,
-    tools: {
-      definitions: [
-        ...[...methods.values()].map(({ definition }) => definition),
-        ...swamps.map(({ name, description, inputSchema }) => ({
-          name,
-          description,
-          inputSchema,
-        })),
-      ],
-      accessEnded: () => accessEnded(me),
-      call: async (name, args) => {
-        // swamp would run any of its read tools, offered or not
-        if (own.has(name)) {
-          const { ok, text } = await me.callTool(name, args);
-          return { ok, text: ok && isEmpty(text) ? noted(text) : text };
-        }
-        const method = methods.get(name);
-        return method === undefined
-          ? refusal("There is no such tool.")
-          : await run(me, method.tool, args, cel);
-      },
-    },
+    tools: toolsWith({}),
+    toolsWith,
   };
 }
+
+const argumentProblems = (schema: JsonSchema, args: unknown) =>
+  isRecord(args)
+    ? problemsOf(schema, args)
+    : ["The arguments must be an object."];
+
+/** as the model gets it: text as it is, and anything else as JSON */
+const mocked = (value: unknown) =>
+  typeof value === "string" ? value : JSON.stringify(value) ?? "null";
 
 /** undefined for a tool the asker can't see */
 async function describe(
@@ -190,6 +226,7 @@ async function run(
   tool: OpenTool,
   args: unknown,
   cel: () => CelEnvironment,
+  { mocks = {}, mayRun }: CallOptions,
 ): Promise<Reply> {
   if (!isRecord(args)) return refusal("The arguments must be an object.");
   const shown = tool.shown.properties as Record<string, unknown>;
@@ -205,6 +242,14 @@ async function run(
       tool.guardMessage ?? "The agent's settings refuse this call.",
     );
   }
+  if (Object.hasOwn(mocks, tool.name)) {
+    const text = mocked(mocks[tool.name]);
+    return {
+      ok: true,
+      text: cut(text === "[]" ? noted(text) : text, tool.maxResultChars),
+    };
+  }
+  if (mayRun?.() === false) return refusal("No more tools may run.");
   // from fixed fields: nothing the model wrote says what runs
   const ran = await me.runModel({
     definition: tool.behavior,

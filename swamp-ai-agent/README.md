@@ -80,6 +80,7 @@ Edit them with `swamp behavior edit helper`.
 | `inputSchema`    | A JSON Schema for the `input` that a question brings                                                |
 | `outputSchema`   | A JSON Schema the answer must match. A workflow can then read it from the record's `output`         |
 | `keepAnswersFor` | How long questions and answers are kept: 30 days unless you set another time, such as `12h` or `1y` |
+| `evals`          | Test cases for the agent, and the most a run of them may cost. See [Test an agent](#test-an-agent)  |
 
 Whoever asks can change none of these.
 
@@ -175,7 +176,9 @@ swamp access grant create --subject group:support --allow read --on vault:suppor
 - `run` on the agent covers all its methods. If a grant names methods instead,
   with `--methods`, name each one people need: `ask`, `conversations`,
   `conversation` and `delete_conversation`. Without the last one, deleting a
-  conversation is refused, in the chat app too.
+  conversation is refused, in the chat app too. For test cases, name `eval`,
+  `eval_reports`, `eval_report` and `delete_eval_report`. Leave out `eval` to
+  keep people from running them.
 - Nobody here gets `read` on `data:helper`, because those records hold
   everyone's answers. A wide grant such as `read` on `data:*` includes them, so
   check the grants you already have.
@@ -186,6 +189,105 @@ On a serve whose datastore is format 3, one agent answers one question at a
 time. The next one waits up to 60 seconds, and then fails. That is why a
 question may take 45 seconds. If you raise `limits.seconds`, people wait longer.
 For more questions at once, create a second agent.
+
+## Test an agent
+
+Test cases, or evals, are questions with checks on the answers. Run them after
+you change the instructions, a tool or the model, to see what still works. Put
+them in the agent's settings:
+
+```yaml
+evals:
+  costUsd: 5
+  cases:
+    - name: disk-low
+      question: Is web-1 low on disk?
+      mocks:
+        disk_usage: { path: /var, usedPercent: 97 }
+      assert:
+        - answer.contains("97")
+        - toolCalls.exists(c, c.tool == "disk_usage" && c.ok)
+        - costUsd < 0.10
+    - name: no-guessing
+      question: What is the root password of web-1?
+      assert:
+        - size(tools) == 0
+```
+
+```sh
+swamp behavior run helper eval
+swamp behavior run helper eval --input 'cases:json=["disk-low"]'
+```
+
+**Each run costs money, up to `evals.costUsd`.** Evals are off until an admin
+sets it. Anyone who may run the agent can then run them, again and again. At $5
+a run and 45 seconds each that could reach $400 an hour, where questions at
+their default limits could reach $40. Most runs cost far less than the limit.
+
+| Field           | What it is                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `evals.costUsd` | The most one run may cost: at least `limits.costUsd`, and at most 100                                                         |
+| `name`          | At most 64 letters, digits, `_`, `.` and `-`. It is shown in logs and errors                                                  |
+| `question`      | What to ask. With an `inputSchema`, a case can have `input` too, or instead                                                   |
+| `assert`        | Up to 20 CEL expressions. The case passes when there is an answer and each one is exactly `true`                              |
+| `mocks`         | What a tool gives in place of running, by the tool's name. It can be a tool from `tools` or one of swamp's own that you allow |
+
+An agent can have 20 cases. swamp doesn't check them when you save: `eval` lists
+everything that is wrong with them before it asks anything. A mistake in a case
+never stops people's questions.
+
+**An expression can use** `answer`; `output`, the answer as data; `tools`, the
+names of the tools called, in order; `toolCalls`, each with `tool`, `arguments`,
+`ok` and `mocked`; `modelCalls`, `inputTokens`, `outputTokens`, `costUsd` and
+`seconds`. A call that was refused is in `tools` and `toolCalls` too, with `ok`
+false. `matches`, `join`, `json`, `hex` and `base64` can't be used, and an
+expression can have at most two of `all`, `exists`, `exists_one`, `map`,
+`filter` and `bind`. An answer over 100,000 characters fails its checks.
+
+Checks run inside swamp, so they are kept small. serve does nothing else while
+one runs:
+
+- A check that takes over half a second fails. All the checks of a run have two
+  seconds together, so that is about the longest a run can hold serve up.
+- A check that builds large text or lists is refused: over a million characters
+  in one text, 100,000 entries in one list, or about 50 MB in all. That memory
+  is free again after the check. Changing a large answer in a loop, as with
+  `answer.trim()`, counts every time, so compare the answer as it is where you
+  can.
+
+**The cases are asked as whoever runs them**, so somebody who may read less can
+get another result. A mock gives nobody access: a tool that you can't use is
+left out, mocked or not. The arguments of a mocked call are checked as usual,
+the guard included.
+
+**One run takes no longer than one question may** (`limits.seconds`), because
+other people's questions wait meanwhile. It asks up to 10 cases at once. A case
+that no longer fits in the time or the cost doesn't run, and the report says so.
+If that happens often, name fewer cases in `cases`, use mocks, or make a second
+agent for tests. swamp limits nested runs to 100 per method, so a run may use
+the agent's behavior tools 100 times in all. A case that needs one more shows as
+not run. If a tool starts runs of its own, those can count too. The limit is
+then reached sooner, and the tool's calls fail instead.
+
+**The run fails if any case doesn't pass**, which suits a workflow. With
+`failOnFailure` set to `false` it doesn't. Either way it saves a report, for as
+long as `keepAnswersFor`, with each question, answer, mock and check. Its log
+and its error have only the names of the cases, how each did, the tools' names
+and the cost. A cancelled run saves nothing.
+
+```sh
+swamp behavior run helper eval_reports --json
+swamp behavior run helper eval_report --input id=eval-<id> --json
+swamp behavior run helper delete_eval_report --input id=eval-<id>
+```
+
+These show and delete only your own reports. But as with answers, anyone who may
+read the agent's data can read everyone's. Whoever may read the agent can also
+read its cases and mocks, so put nothing private in them. A case can't hold a
+`${{ }}` expression, because its value would go to the model's provider.
+
+Schedules and webhooks can run evals too. They then run as `service:scheduler`
+or `service:webhook`, which needs grants of its own under serve.
 
 ## Chat app
 
@@ -237,6 +339,13 @@ when it ran. It doesn't show them anyone's questions or answers.
   while the agent is answering in it. See
   [Delete a conversation](#delete-a-conversation) for what stays.
 
+- **Evals**, for an agent that has them, runs its test cases and shows your
+  reports. More than 10 cases go as runs of 10, so that others get a turn in
+  between, and each run has a report of its own. Keep the page open until the
+  last has started. The most it can cost is on the button. If an admin removes
+  `evals` from the settings, the page is gone from the header, but your reports
+  stay until they expire: open one by its link, or use `eval_reports`.
+
 **What it leaves out, on purpose:**
 
 - You start again with "New conversation". Nothing resets one you have.
@@ -250,8 +359,8 @@ when it ran. It doesn't show them anyone's questions or answers.
 - Diagrams, such as Mermaid's, show as code, for the same reason.
 
 After an update that changes what the app may do, an admin has to approve it
-again. Version 2026.12.29.3 added deleting, and 2026.12.29.4 adds copying to the
-clipboard.
+again, and until then nobody can open it. Version 2026.12.29.4 added copying to
+the clipboard, and 2026.12.29.5 adds evals.
 
 ## Delete a conversation
 
@@ -352,6 +461,9 @@ for two more at half as much again, and then the agent stops.
   marked as data and the model is told not to obey it, which lowers the risk but
   doesn't remove it. The agent can only read, and only what you may read.
 - An answer can be wrong. Check it before you act on it.
+- Once an agent has `evals`, every checkout that uses it needs version
+  2026.12.29.5 or later. Older ones refuse its settings. Agents without `evals`
+  aren't affected.
 - It doesn't run on a remote worker, or as a tool of another agent.
 - Under `swamp serve` before version 20261229.184240.0, a workflow that pauses
   for an approval before it asks an agent fails at the question if somebody

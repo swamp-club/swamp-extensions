@@ -133,6 +133,11 @@ export const SettingsSchema = z.strictObject({
   outputSchema: JsonSchemaObject.optional().describe(
     "A JSON Schema the answer must match. The answer is text if left out",
   ),
+  // loosely, as swamp checks all of this for every method, and a mistake in a
+  // test case must not stop people's questions. `eval` checks the rest
+  evals: z.unknown().optional().describe(
+    "Test cases for the eval method: `costUsd`, the most one eval may cost, without which evals are off, and `cases`. The README has every field",
+  ),
   keepAnswersFor: z.string().regex(
     /^([1-9]\d*(h|d|w|mo|y)|infinite)$/,
     "is a duration such as 12h, 30d or 1y, or infinite",

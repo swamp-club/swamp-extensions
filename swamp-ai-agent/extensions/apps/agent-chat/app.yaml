@@ -11,4 +11,12 @@ capabilities: [catalog:read, clipboard:write]
 run: []
 methods:
   - type: "@swamp/swamp-ai-agent"
-    methods: [ask, conversations, conversation, delete_conversation]
+    methods:
+      - ask
+      - conversations
+      - conversation
+      - delete_conversation
+      - eval
+      - eval_reports
+      - eval_report
+      - delete_eval_report

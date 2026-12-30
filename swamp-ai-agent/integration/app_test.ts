@@ -96,6 +96,18 @@ function noClipboard() {
   document.execCommand = () => false;
 }
 
+/** says when serve refuses a page, as the app only shows that it waits */
+function logRefusals(page: Page) {
+  const log = (what: string) =>
+    console.log(`${new Date().toISOString()} refused: ${what}`);
+  page.on("websocket", (socket) => {
+    socket.on("socketerror", (error) => log(`connection, ${error}`));
+  });
+  page.on("response", (response) => {
+    if (response.status() === 429) log(new URL(response.url()).pathname);
+  });
+}
+
 /** someone signed in to the dashboard, with a browser of their own */
 class Viewer {
   private constructor(
@@ -121,6 +133,7 @@ class Viewer {
     );
     await context.addInitScript(noClipboard);
     const page = await context.newPage();
+    logRefusals(page);
     // serve takes 50 connections a minute from one address, and these pages use
     // more than that: the app then waits, and connects again by itself
     page.setDefaultTimeout(75_000);
@@ -217,7 +230,29 @@ Deno.test({
           await boss.create(
             "@swamp/swamp-ai-agent",
             "helper",
-            model.settings({ tools }),
+            model.settings({
+              tools,
+              evals: {
+                costUsd: 5,
+                cases: [
+                  {
+                    name: "looks",
+                    question: "TOOL for an eval",
+                    mocks: { look: { host: `${FAR}/mock` } },
+                    assert: ["toolCalls.all(c, c.mocked)"],
+                  },
+                  {
+                    name: "hostile",
+                    question: "HOSTILE for an eval",
+                    assert: ['answer == "other"'],
+                  },
+                  ...Array.from({ length: 9 }, (_, i) => ({
+                    name: `more-${i}`,
+                    question: "PLAIN for an eval",
+                  })),
+                ],
+              },
+            }),
           );
           await boss.create(
             "@swamp/swamp-ai-agent",
@@ -558,6 +593,67 @@ Deno.test({
               assertEquals(await list.getByText("TOOL question").count(), 0);
               await ann.open(`/helper/${hers}`);
               await ann.sees(/You have no conversation with that id/);
+            },
+          );
+
+          await t.step(
+            "she runs the test cases, and only she sees her reports",
+            async () => {
+              // the steps before have used most of serve's connections for the
+              // minute, and a page that is refused for long has to be reloaded
+              await new Promise((resolve) => setTimeout(resolve, 61_000));
+              await ann.open("/helper");
+              await ann.app.getByRole("button", { name: "Evals" }).click();
+              await ann.page.waitForURL(/\/helper\/evals$/);
+              await ann.sees("None yet.");
+              const row = (name: string) =>
+                ann.app.getByLabel("Cases").getByRole("listitem")
+                  .filter({ hasText: name });
+              await ann.app.getByLabel("Select looks").click();
+              await ann.app.getByLabel("Select hostile").click();
+              const before = model.asked.length;
+              await ann.app.getByRole("button", {
+                name: "Run selected (2, at most $1.00)",
+              }).click();
+              await ann.page.waitForURL(/\/evals\/eval-[0-9a-f-]{36}$/);
+              await ann.sees("1/2 passed");
+              assertEquals(model.asked.length, before + 3);
+              const first = ann.page.url();
+
+              await row("hostile").getByRole("button", { name: /hostile/ })
+                .click();
+              await ann.sees("It was false");
+              await ann.sees(/picture not loaded: chart/);
+              await row("looks").getByRole("button", { name: /looks/ }).click();
+              await ann.sees(`${FAR}/mock`);
+              await ann.app.getByText("mocked", { exact: true }).waitFor();
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+              assertEquals(ann.far, []);
+
+              // eleven cases are two runs
+              await ann.app.getByRole("button", { name: /^Run all \(11/ })
+                .click();
+              const list = ann.app.getByLabel("Your eval reports");
+              await list.getByText("9/10 passed").waitFor();
+              await list.getByText("1/1 passed").waitFor();
+              await ann.page.reload();
+              await list.getByText("1/2 passed").waitFor();
+              assertEquals(await list.getByRole("listitem").count(), 3);
+
+              await bob.open(new URL(first).pathname.split("agent-chat")[1]);
+              await bob.sees(/You have no eval report with that id/);
+              await bob.sees("None yet.");
+
+              await list.getByRole("button", {
+                name: "Delete report: 1/2 passed",
+              }).click();
+              await ann.app.getByRole("alertdialog")
+                .getByRole("button", { name: "Delete" }).click();
+              await list.getByText("1/2 passed").waitFor({ state: "detached" });
+              await ann.app.getByRole("button", { name: "Back to asking" })
+                .click();
+              await ann.app.getByRole("list").getByText("FRESH start")
+                .waitFor();
             },
           );
 

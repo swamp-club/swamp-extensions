@@ -45,6 +45,9 @@ export function AgentHeader(props: {
   title: string;
   sidebar: boolean;
   onToggleSidebar(): void;
+  /** Whether the eval reports are shown. */
+  evals: boolean;
+  onToggleEvals(): void;
 }) {
   const { summary } = props;
   const toggle = props.sidebar ? "Hide the sidebar" : "Show the sidebar";
@@ -108,6 +111,11 @@ export function AgentHeader(props: {
           >
             kept {keptFor(summary.keepAnswersFor)}
           </Badge>
+          {(summary.evals || props.evals) && (
+            <Button size="sm" variant="outline" onClick={props.onToggleEvals}>
+              {props.evals ? "Back to asking" : "Evals"}
+            </Button>
+          )}
         </div>
       )}
     </header>

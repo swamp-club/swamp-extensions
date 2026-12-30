@@ -14,15 +14,17 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 /** What the app shows, read out of swamp's replies. */
+import { type EvalSettings, evalsOf } from "./evals.ts";
 
-type Obj = Record<string, unknown>;
+export type Obj = Record<string, unknown>;
 
 export const isObj = (v: unknown): v is Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown) => typeof v === "string" ? v : undefined;
-const num = (v: unknown) =>
+export const str = (v: unknown) => typeof v === "string" ? v : undefined;
+export const num = (v: unknown) =>
   typeof v === "number" && Number.isFinite(v) ? v : undefined;
-const objects = (v: unknown): Obj[] => Array.isArray(v) ? v.filter(isObj) : [];
+export const objects = (v: unknown): Obj[] =>
+  Array.isArray(v) ? v.filter(isObj) : [];
 
 const AGENT_TYPE = "@swamp/swamp-ai-agent";
 const ANSWER_ID = /answer-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/;
@@ -40,6 +42,7 @@ export interface AgentSummary {
   /** Whether it answers with data, in a form its settings name. */
   structured: boolean;
   keepAnswersFor: string;
+  evals?: EvalSettings;
 }
 
 export interface ToolCall {
@@ -80,29 +83,45 @@ export interface Conversation {
   unanswered: number;
 }
 
-/** Where the app is: an agent, and one of the viewer's conversations. */
+/** Where the app is: an agent, and a conversation or eval report of the viewer's. */
 export interface Route {
   agent?: string;
   conversation?: string;
+  evals?: boolean;
+  /** Only with `evals`. */
+  report?: string;
 }
 
+/** In place of a conversation's id, which starts with "answer-". */
+const EVALS = "evals";
+
 export function parsePath(path: string): Route {
-  const [agent, conversation] = path.split("/").filter(Boolean).map((part) => {
-    try {
-      return decodeURIComponent(part);
-    } catch {
-      return part;
-    }
-  });
-  return agent === undefined ? {} : {
+  const [agent, second, report] = path.split("/").filter(Boolean).map(
+    (part) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    },
+  );
+  if (agent === undefined) return {};
+  if (second === EVALS) {
+    return { agent, evals: true, ...(report === undefined ? {} : { report }) };
+  }
+  return {
     agent,
-    ...(conversation === undefined ? {} : { conversation }),
+    ...(second === undefined ? {} : { conversation: second }),
   };
 }
 
-export function pathFor({ agent, conversation }: Route): string {
+export function pathFor(
+  { agent, conversation, evals, report }: Route,
+): string {
   return "/" +
-    [agent, conversation].filter((part) => part !== undefined)
+    (evals ? [agent, EVALS, report] : [agent, conversation]).filter((part) =>
+      part !== undefined
+    )
       .map(encodeURIComponent).join("/");
 }
 
@@ -124,6 +143,7 @@ export function summaryOf(globalArguments: unknown): AgentSummary {
     ? [str(g.model.provider), str(g.model.id)].filter(Boolean).join(" · ")
     : "";
   const instructions = str(g.instructions);
+  const evals = evalsOf(g);
   return {
     ...(model ? { model } : {}),
     ...(instructions ? { instructions } : {}),
@@ -139,6 +159,7 @@ export function summaryOf(globalArguments: unknown): AgentSummary {
     ...(isObj(g.inputSchema) ? { inputSchema: g.inputSchema } : {}),
     structured: isObj(g.outputSchema),
     keepAnswersFor: str(g.keepAnswersFor) ?? "30d",
+    ...(evals ? { evals } : {}),
   };
 }
 
@@ -156,6 +177,13 @@ export function keptFor(duration: string): string {
   if (count === undefined) return "for good";
   return `for ${count} ${UNITS[unit]}${count === "1" ? "" : "s"}`;
 }
+
+export const toolCallsFrom = (v: unknown): ToolCall[] =>
+  objects(v).map((call) => ({
+    tool: str(call.tool) ?? "",
+    arguments: call.arguments,
+    ok: call.ok === true,
+  }));
 
 export function turnFrom(id: unknown, v: unknown): Turn | undefined {
   if (typeof id !== "string" || !isObj(v)) return undefined;
@@ -177,11 +205,7 @@ export function turnFrom(id: unknown, v: unknown): Turn | undefined {
     note: str(v.note),
     model: str(v.model) ?? "",
     modelCalls: num(v.modelCalls) ?? 0,
-    toolCalls: objects(v.toolCalls).map((call) => ({
-      tool: str(call.tool) ?? "",
-      arguments: call.arguments,
-      ok: call.ok === true,
-    })),
+    toolCalls: toolCallsFrom(v.toolCalls),
     inputTokens: num(v.inputTokens) ?? 0,
     outputTokens: num(v.outputTokens) ?? 0,
     costUsd: num(v.costUsd) ?? 0,
@@ -199,7 +223,7 @@ export interface Written {
   }[];
 }
 
-function written({ dataArtifacts }: Written, spec: string) {
+export function written({ dataArtifacts }: Written, spec: string) {
   const found = dataArtifacts.find(({ tags }) => tags?.specName === spec);
   return found && isObj(found.attributes)
     ? { name: found.name, attributes: found.attributes }
@@ -315,7 +339,9 @@ export function tookFor(seconds: number): string {
 }
 
 /** An answer's time, model calls and cost, in one line. */
-export function factsOf(turn: Turn): string {
+export function factsOf(
+  turn: Pick<Turn, "seconds" | "modelCalls" | "costUsd" | "estimated">,
+): string {
   return [
     ...(turn.seconds === undefined ? [] : [tookFor(turn.seconds)]),
     `${turn.modelCalls} model call${turn.modelCalls === 1 ? "" : "s"}`,
@@ -324,6 +350,8 @@ export function factsOf(turn: Turn): string {
 }
 
 /** "$0.0031", or a bound when a call's use is not known. */
-export function costOf({ costUsd, estimated }: Turn): string {
+export function costOf(
+  { costUsd, estimated }: Pick<Turn, "costUsd" | "estimated">,
+): string {
   return `${estimated ? "at most " : ""}$${costUsd.toFixed(4)}`;
 }

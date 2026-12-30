@@ -27,6 +27,7 @@ import {
   useAgents,
   useAgentSummary,
   useConversations,
+  useEvals,
   useTurns,
 } from "./chat/hooks.ts";
 import {
@@ -41,6 +42,7 @@ import {
 } from "./chat/model.ts";
 import { AgentHeader } from "./views/AgentHeader.tsx";
 import { ChatView, type Pending } from "./views/ChatView.tsx";
+import { EvalsView } from "./views/EvalsView.tsx";
 import { Sidebar } from "./views/Sidebar.tsx";
 
 export function App() {
@@ -53,6 +55,11 @@ export function App() {
   const summary = useAgentSummary(agent);
   const list = useConversations(agent, !app.local);
   const chat = useTurns(agent, conversation, !app.local);
+  const evals = useEvals(
+    agent,
+    route.report,
+    route.evals === true && !app.local,
+  );
   // where the viewer is by the time a run ends
   const here = useRef({ ...route, root: chat.root });
   here.current = { ...route, root: chat.root };
@@ -61,6 +68,7 @@ export function App() {
   const deletion = useMethodRun();
   const [pending, setPending] = useState<Pending>();
   const [deleting, setDeleting] = useState<string>();
+  const [deletingReport, setDeletingReport] = useState<string>();
   // out of the list at once: loading it again can wait for the agent
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   const [sidebar, setSidebar] = useState(() => globalThis.innerWidth >= 900);
@@ -98,7 +106,7 @@ export function App() {
     if (turn !== undefined && now.agent === agent) {
       if (conversation === undefined) {
         // unless the viewer has gone to look at another one meanwhile
-        if (now.conversation === undefined) {
+        if (now.conversation === undefined && !now.evals) {
           chat.begin(agent, turn);
           go({ agent, conversation: turn.id });
         }
@@ -122,12 +130,35 @@ export function App() {
       });
       setDeleted((before) => new Set(before).add(id));
       const now = here.current;
-      if (now.agent === agent && now.root === id) go({ agent });
+      if (now.agent === agent && !now.evals && now.root === id) go({ agent });
     } catch (error) {
       toast.error(messageOf(error));
     }
     setDeleting(undefined);
     void list.reload();
+  };
+
+  const evaluate = (names: string[]) =>
+    evals.start(names, (from, report) => {
+      const now = here.current;
+      if (now.agent === from && now.evals) {
+        go({ agent: from, evals: true, report: report.id });
+      }
+    }).catch((error) => toast.error(messageOf(error)));
+
+  const removeReport = async (id: string) => {
+    if (agent === undefined || deletingReport !== undefined) return;
+    setDeletingReport(id);
+    try {
+      await evals.remove(id);
+      const now = here.current;
+      if (now.agent === agent && now.evals && now.report === id) {
+        go({ agent, evals: true });
+      }
+    } catch (error) {
+      toast.error(messageOf(error));
+    }
+    setDeletingReport(undefined);
   };
 
   const shown = pending?.agent === agent &&
@@ -183,26 +214,57 @@ export function App() {
               <AgentHeader
                 agent={agent}
                 summary={summary}
-                title={title}
+                title={route.evals ? "Evals" : title}
+                evals={route.evals === true}
+                onToggleEvals={() => go({ agent, evals: !route.evals })}
                 sidebar={sidebar}
                 onToggleSidebar={() => setSidebar(!sidebar)}
               />
-              <ChatView
-                key={pathFor(route)}
-                agent={agent}
-                summary={summary}
-                turns={chat.turns}
-                more={chat.more}
-                loading={chat.loading}
-                error={chat.error}
-                pending={shown}
-                tools={shown ? toolsSoFar(asking.state.output) : []}
-                elsewhere={pending !== undefined && shown === undefined}
-                local={app.local}
-                refocus={refocus}
-                onReload={() => void chat.reload()}
-                onSend={ask}
-              />
+              {route.evals
+                ? (
+                  <EvalsView
+                    key={agent}
+                    settings={summary?.evals}
+                    reports={evals.reports}
+                    more={evals.more}
+                    loading={evals.loading}
+                    error={evals.error}
+                    onReload={() => void evals.reload()}
+                    id={evals.id}
+                    one={{
+                      ...evals.one,
+                      reload: () => void evals.one.reload(),
+                    }}
+                    running={evals.running?.agent === agent
+                      ? evals.running
+                      : undefined}
+                    elsewhere={evals.running !== undefined &&
+                      evals.running.agent !== agent}
+                    deleting={deletingReport}
+                    local={app.local}
+                    onSelect={(report) => go({ agent, evals: true, report })}
+                    onDelete={(id) => void removeReport(id)}
+                    onRun={(names) => void evaluate(names)}
+                  />
+                )
+                : (
+                  <ChatView
+                    key={pathFor(route)}
+                    agent={agent}
+                    summary={summary}
+                    turns={chat.turns}
+                    more={chat.more}
+                    loading={chat.loading}
+                    error={chat.error}
+                    pending={shown}
+                    tools={shown ? toolsSoFar(asking.state.output) : []}
+                    elsewhere={pending !== undefined && shown === undefined}
+                    local={app.local}
+                    refocus={refocus}
+                    onReload={() => void chat.reload()}
+                    onSend={ask}
+                  />
+                )}
             </>
           )}
       </main>

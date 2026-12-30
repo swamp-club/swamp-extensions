@@ -16,6 +16,15 @@
 import { useMethodRun, useRequest } from "@swamp-club/app-sdk/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  casesSoFar,
+  type CaseStatus,
+  type Report,
+  reportIn,
+  type Reports,
+  reportsIn,
+  runsOf,
+} from "./evals.ts";
+import {
   type Agent,
   agentsFrom,
   type AgentSummary,
@@ -215,5 +224,108 @@ export function useTurns(
       put(keyOf(agent, id), { ...now, turns: [...now.turns, turn] });
     },
     read,
+  };
+}
+
+/** Cases that are being run, by the viewer. */
+export interface Running {
+  agent: string;
+  names: string[];
+  /** Those that have ended. */
+  done: ReadonlyMap<string, CaseStatus>;
+}
+
+/** The viewer's own eval reports from an agent, and one of them in full. */
+export function useEvals(
+  agent: string | undefined,
+  wanted: string | undefined,
+  enabled: boolean,
+) {
+  const { run } = useMethodRun();
+  const call = useCallback(
+    (methodName: string, inputs: Record<string, unknown>) =>
+      run({ modelIdOrName: agent ?? "", methodName, inputs }),
+    [run, agent],
+  );
+  const { value, put, ...list } = useLoaded<Reports>(
+    enabled ? agent : undefined,
+    async () => reportsIn(await call("eval_reports", {})),
+  );
+  const reports = value?.reports ?? [];
+  // for what goes on after the viewer has moved to another agent
+  const current = useRef({ agent, value, enabled });
+  current.current = { agent, value, enabled };
+  // the latest, until one is picked
+  const id = wanted ?? reports[0]?.id;
+  const keyOf = (agent: string, id: string) => `${agent}/${id}`;
+  const { put: putReport, ...one } = useLoaded<Report | undefined>(
+    enabled && agent !== undefined && id !== undefined
+      ? keyOf(agent, id)
+      : undefined,
+    async () => reportIn(await call("eval_report", { id })),
+  );
+
+  const evaluation = useMethodRun();
+  const [running, setRunning] = useState<Omit<Running, "done">>();
+  const [ended, setEnded] = useState<Running["done"]>(new Map());
+  const done = useMemo(
+    () => new Map([...ended, ...casesSoFar(evaluation.state.output)]),
+    [ended, evaluation.state.output],
+  );
+
+  /** Runs the cases; `onReport` is told of each report as it is written. */
+  const start = async (
+    names: string[],
+    onReport: (agent: string, report: Report) => void,
+  ) => {
+    if (agent === undefined || running !== undefined) return;
+    setRunning({ agent, names });
+    const statuses = new Map<string, CaseStatus>();
+    setEnded(new Map());
+    try {
+      for (const cases of runsOf(names)) {
+        const report = reportIn(
+          await evaluation.run({
+            modelIdOrName: agent,
+            methodName: "eval",
+            inputs: { cases, failOnFailure: false },
+          }),
+        );
+        if (report === undefined) throw new Error("The eval gave no report");
+        for (const { name, status } of report.cases) statuses.set(name, status);
+        setEnded(new Map(statuses));
+        const { agent: at, value: now, enabled: open } = current.current;
+        if (at === agent && open) {
+          // loading it would wait for the next run
+          putReport(keyOf(agent, report.id), report);
+          if (now === undefined) void list.reload();
+          else put(agent, { ...now, reports: [report, ...now.reports] });
+        }
+        onReport(agent, report);
+      }
+    } finally {
+      setRunning(undefined);
+    }
+  };
+
+  return {
+    ...list,
+    reports,
+    more: value?.more ?? false,
+    id,
+    one,
+    running: running && { ...running, done },
+    start,
+    /** Out of the list at once: loading it again can wait for the agent. */
+    remove: async (gone: string) => {
+      if (agent === undefined) return;
+      await call("delete_eval_report", { id: gone });
+      const { agent: at, value: now } = current.current;
+      if (at !== agent || now === undefined) return;
+      put(agent, {
+        ...now,
+        reports: now.reports.filter(({ id }) => id !== gone),
+      });
+    },
   };
 }

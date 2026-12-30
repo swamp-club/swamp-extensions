@@ -17,6 +17,7 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
+  Badge,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -83,7 +84,9 @@ export function Question({ text }: { text: string }) {
   );
 }
 
-function ToolCallView({ call }: { call: ToolCall }) {
+export function ToolCallView(
+  { call, mocked = false }: { call: ToolCall; mocked?: boolean },
+) {
   return (
     <Folded
       label={
@@ -97,13 +100,16 @@ function ToolCallView({ call }: { call: ToolCall }) {
                 aria-label="failed"
               />
             )}
+          {mocked && <Badge variant="outline">mocked</Badge>}
         </>
       }
     >
       <JsonTree value={call.arguments ?? {}} copy={copyButton} />
-      <p className="text-muted-foreground">
-        What this tool returned isn't saved.
-      </p>
+      {!mocked && (
+        <p className="text-muted-foreground">
+          What this tool returned isn't saved.
+        </p>
+      )}
     </Folded>
   );
 }

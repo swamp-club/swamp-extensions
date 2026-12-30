@@ -14,22 +14,25 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
-import type { OpenAsCaller } from "./_lib/ai_agent/caller.ts";
-import {
-  ceilingOf,
-  type Settings,
-  SettingsSchema,
-} from "./_lib/ai_agent/config.ts";
+import { type Settings, SettingsSchema } from "./_lib/ai_agent/config.ts";
 import {
   type Answer,
   AnswerSchema,
   type Conversation,
   conversationTo,
   newAnswerId,
-  OMITTED,
 } from "./_lib/ai_agent/conversation.ts";
-import { answerCheck, problemsOf } from "./_lib/ai_agent/json_schema.ts";
-import { termsOf } from "./_lib/ai_agent/kept_price.ts";
+import { evaluate, shortfallOf } from "./_lib/ai_agent/eval.ts";
+import { evalsOf } from "./_lib/ai_agent/eval_cases.ts";
+import {
+  EvalReportSchema,
+  EvalReportsSchema,
+  newReportId,
+  OwnReportSchema,
+  ownReportsQuery,
+  reportsOf,
+  reportWith,
+} from "./_lib/ai_agent/eval_reports.ts";
 import {
   ConversationSchema,
   conversationsOf,
@@ -41,14 +44,7 @@ import {
   ownAnswersQuery,
   type StoredRecord,
 } from "./_lib/ai_agent/own_answers.ts";
-import { fetchPriceCatalog } from "./_lib/ai_agent/price_catalog.ts";
-import {
-  type PricedModel,
-  PriceListRecordSchema,
-} from "./_lib/ai_agent/price_list.ts";
-import type { ModelProvider } from "./_lib/ai_agent/provider.ts";
-import { createAnthropicProvider } from "./_lib/ai_agent/providers/anthropic.ts";
-import { createOpenAIProvider } from "./_lib/ai_agent/providers/openai.ts";
+import { PriceListRecordSchema } from "./_lib/ai_agent/price_list.ts";
 import {
   answerQuestion,
   atLimit,
@@ -56,10 +52,15 @@ import {
   failed,
   unasked,
 } from "./_lib/ai_agent/question.ts";
-import { type Sent, textOf } from "./_lib/ai_agent/sent.ts";
-import { type CelEnvironment, openTools } from "./_lib/ai_agent/tools.ts";
-
-const PRICE = "price";
+import {
+  askerOf,
+  noteOf,
+  NotReadyError,
+  type ReadyContext,
+  usd,
+  withReadyAgent,
+} from "./_lib/ai_agent/ready.ts";
+import { sentTo, textOf } from "./_lib/ai_agent/sent.ts";
 
 // not strict: swamp passes a behavior's settings in with a method's arguments,
 // and refuses an input that is not one of these itself
@@ -85,6 +86,20 @@ const ConversationArgsSchema = z.object({
   id: z.string().max(100).describe("The id of any of your answers in it"),
 });
 
+// not strict, for the same reason as `ask`'s
+const EvalArgsSchema = z.object({
+  cases: z.array(z.string().max(100)).min(1).optional().describe(
+    "The names of the test cases to run. All of them if left out",
+  ),
+  failOnFailure: z.boolean().default(true).describe(
+    "Whether the run fails if a case does not pass. The report is saved either way",
+  ),
+});
+
+const ReportArgsSchema = z.object({
+  id: z.string().max(100).describe("The id of one of your eval reports"),
+});
+
 /** the parts of swamp's method context that reading one's own answers uses */
 export interface OwnContext {
   readonly definition: { readonly name: string };
@@ -106,134 +121,15 @@ export interface DeleteContext extends OwnContext {
 }
 
 /** the parts of swamp's method context that `ask` uses */
-export interface AskContext {
+export interface AskContext extends ReadyContext {
   readonly globalArgs: Settings;
   readonly signal: AbortSignal;
-  /** who started the run, as swamp knows them */
-  readonly initiatedBy?: string;
-  readonly logger: Record<
-    "info" | "warn",
-    (message: string, values: Record<string, unknown>) => void
-  >;
-  readonly asCaller?: OpenAsCaller;
-  createCelEnvironment(): CelEnvironment;
-  readResource(name: string): Promise<Record<string, unknown> | null>;
-  writeResource(
-    spec: string,
-    name: string,
-    data: Record<string, unknown>,
-    overrides?: { readonly lifetime: string },
-  ): Promise<unknown>;
-}
-
-const PROVIDERS = {
-  anthropic: createAnthropicProvider,
-  openai: createOpenAIProvider,
-};
-
-const UNPRICED: Record<
-  Exclude<PricedModel, { ok: true }>["problem"],
-  string
-> = {
-  expired:
-    "the public price list could not be read, and no price from the last three days is kept",
-  not_listed:
-    "it is not on the public price list. Use the provider's own name for it, without a date",
-  no_price: "the public price list gives it no price",
-  unknown_format: "its price is not in a form the agent can read",
-  varies: "its price varies, so no limit could be kept",
-  no_tools: "the public price list does not say that it can use tools",
-  variant: "that name is a way of calling another model, not a model",
-  ambiguous: "the public price list has it more than once",
-};
-
-async function priceOf(
-  { model }: Settings,
-  provider: ModelProvider,
-  context: AskContext,
-  signal: AbortSignal,
-) {
-  const priced = await termsOf(provider, model.id, {
-    load: () => context.readResource(PRICE),
-    save: (record) => context.writeResource(PRICE, PRICE, record),
-    warn: (message) => context.logger.warn("{message}", { message }),
-    signal,
-    fetchCatalog: (signal) =>
-      fetchPriceCatalog(signal, { url: model.priceList }),
-  });
-  if (priced.ok) return priced.terms;
-  throw new Error(
-    `The model ${model.id} can't be used: ${UNPRICED[priced.problem]}`,
-  );
-}
-
-/** what was sent, once it is known to be something this agent takes */
-function sentTo(
-  { inputSchema }: Settings,
-  args: z.infer<typeof AskSchema>,
-): Sent {
-  const { input } = args;
-  const question = args.question?.trim() === "" ? undefined : args.question;
-  if (inputSchema === undefined) {
-    if (input !== undefined) throw new Error("This agent takes no input");
-    if (question === undefined) throw new Error("Give a question");
-    return { question };
-  }
-  if (question === undefined && Object.keys(input ?? {}).length === 0) {
-    throw new Error("Give a question, or input");
-  }
-  const problems = problemsOf(inputSchema, input ?? {});
-  if (problems.length > 0) {
-    throw new Error(
-      `The input is not what this agent takes: ${problems.join("; ")}`,
-    );
-  }
-  return { question, input: input ?? {} };
-}
-
-/**
- * What a question that never started says in its record. The error itself goes
- * only to the log: it can name what a reader of the records may not see
- */
-const NOT_STARTED = {
-  provider: "The agent's model provider could not be set up",
-  access: "swamp did not let the agent act as the person asking",
-  tools: "The agent's tools could not be set up",
-  price: "The agent's model has no price that can be used",
-};
-
-function noteOf(
-  missing: number,
-  { omitted }: Conversation,
-  effortDropped: boolean,
-) {
-  const notes = [
-    ...(omitted === undefined ? [] : [OMITTED[omitted]]),
-    ...(missing === 0 ? [] : [
-      `${missing} of this agent's tools can't be found, or can't be used with your access, so it worked without ${
-        missing === 1 ? "it" : "them"
-      }.`,
-    ]),
-    ...(effortDropped
-      ? ["Effort dropped: the limit leaves too little for thinking."]
-      : []),
-  ];
-  return notes.length === 0 ? undefined : notes.join(" ");
 }
 
 async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
   const settings = context.globalArgs;
-  const { asCaller, initiatedBy: askedBy, logger } = context;
-  if (asCaller === undefined) {
-    throw new Error(
-      "This agent reads only as the person asking, and this run has no way to do that. It needs a newer swamp, and a run that is not on a remote worker or started by another agent",
-    );
-  }
-  if (askedBy === undefined) {
-    throw new Error(
-      "swamp did not say who is asking, so the agent can't start",
-    );
-  }
+  const { logger } = context;
+  const { askedBy } = askerOf(context);
   const startedAt = new Date();
   const started = performance.now();
   const sent = sentTo(settings, args);
@@ -254,72 +150,39 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
 
   const { model } = settings;
   let missing = 0;
-  let step: keyof typeof NOT_STARTED = "provider";
   let ended: Ended;
   try {
-    ended = await toEnd();
+    ended = await withReadyAgent(
+      settings,
+      context,
+      AbortSignal.any([context.signal, outOfTime]),
+      (agent) => {
+        missing = agent.opened.missing;
+        return answerQuestion(agent.question({
+          text,
+          earlier,
+          startedAt,
+          signal: context.signal,
+          onModelCall: ({ costMicros }, estimated) =>
+            logger.info("Model call: {cost}{estimated}", {
+              cost: usd(costMicros),
+              estimated: estimated ? ", the most it could have been" : "",
+            }),
+          onToolCall: (tool) => logger.info("Tool: {tool}", { tool }),
+        }));
+      },
+    );
   } catch (error) {
     // nothing past the first model call throws
     if (context.signal.aborted) throw new Error("The question was cancelled");
+    if (!(error instanceof NotReadyError)) throw error;
     if (outOfTime.aborted) {
       ended = unasked(atLimit("seconds"));
     } else {
       logger.warn("The question could not start: {error}", {
-        error: error instanceof Error ? error.message : String(error),
+        error: error.why,
       });
-      ended = unasked(
-        failed("not_started", `${NOT_STARTED[step]}. The run's log says why`),
-      );
-    }
-  }
-
-  async function toEnd(): Promise<Ended> {
-    const signal = AbortSignal.any([context.signal, outOfTime]);
-    const { limits, outputSchema } = settings;
-    const provider = PROVIDERS[model.provider]({
-      apiKey: model.apiKey,
-      baseUrl: model.baseURL,
-    });
-    step = "access";
-    const me = await asCaller!({ ceiling: ceilingOf(settings), signal });
-    try {
-      step = "tools";
-      const opened = await openTools(
-        me,
-        settings,
-        () => context.createCelEnvironment(),
-      );
-      // a tool refused only because time ran out is not a missing one
-      signal.throwIfAborted();
-      missing = opened.missing;
-      step = "price";
-      const terms = await priceOf(settings, provider, context, signal);
-      return await answerQuestion({
-        text,
-        earlier,
-        instructions: outputSchema === undefined
-          ? settings.instructions
-          : `${settings.instructions}\n\nGive your final answer as JSON and nothing else, matching this JSON Schema:\n${
-            JSON.stringify(outputSchema)
-          }`,
-        provider,
-        model: model.id,
-        effort: model.effort,
-        terms,
-        limits,
-        tools: opened.tools,
-        check: outputSchema && answerCheck(outputSchema),
-        startedAt,
-        signal: context.signal,
-        onModelCall: ({ costMicros }, estimated) =>
-          logger.info("Model call: {cost}{estimated}", {
-            cost: usd(costMicros),
-            estimated: estimated ? ", the most it could have been" : "",
-          }),
-        onToolCall: (tool) => logger.info("Tool: {tool}", { tool }),
-      });
-    } finally {
-      me.close();
+      ended = unasked(failed("not_started", error.message));
     }
   }
 
@@ -376,11 +239,12 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
 /** what the person asking has asked this agent, whoever may read its data */
 async function own(
   { definition, initiatedBy, queryData }: OwnContext,
+  queryFor = ownAnswersQuery,
 ): Promise<{ records: readonly StoredRecord[]; askedBy: string }> {
   if (initiatedBy === undefined) {
     throw new Error("swamp did not say who is asking");
   }
-  const found = await queryData(ownAnswersQuery(definition.name, initiatedBy));
+  const found = await queryData(queryFor(definition.name, initiatedBy));
   return { records: found as readonly StoredRecord[], askedBy: initiatedBy };
 }
 
@@ -436,12 +300,99 @@ async function deleteConversation(
   return { dataHandles: [handle] };
 }
 
-const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
+/** the parts of swamp's method context that `eval` uses */
+export interface EvalMethodContext extends AskContext {
+  readonly definition: { readonly name: string };
+  readonly modelType: unknown;
+  readonly definitionRepository: {
+    findByName(
+      type: unknown,
+      name: string,
+    ): Promise<{ readonly globalArguments: Record<string, unknown> } | null>;
+  };
+}
+
+async function evalCases(
+  { cases, failOnFailure }: z.infer<typeof EvalArgsSchema>,
+  context: EvalMethodContext,
+) {
+  const { globalArgs: settings, logger, modelType, definition } = context;
+  const saved = await context.definitionRepository.findByName(
+    modelType,
+    definition.name,
+  );
+  if (saved === null) {
+    throw new Error("The agent's saved settings could not be read");
+  }
+  const evals = evalsOf(
+    settings,
+    saved.globalArguments.evals,
+    cases,
+    () => context.createCelEnvironment(),
+  );
+  const report = await evaluate(settings, evals, context).catch((error) => {
+    if (error instanceof NotReadyError && !context.signal.aborted) {
+      logger.warn("The eval could not start: {error}", { error: error.why });
+    }
+    throw context.signal.aborted ? new Error("The eval was cancelled") : error;
+  });
+  const id = newReportId();
+  const handle = await context.writeResource("evalReport", id, report, {
+    lifetime: settings.keepAnswersFor,
+  });
+  const shortfall = shortfallOf(report);
+  logger.info("{passed} of {all} cases passed. It cost {cost}", {
+    passed: report.passed,
+    all: report.cases.length,
+    cost: usd(report.costUsd * 1_000_000),
+  });
+  if (shortfall !== undefined && failOnFailure) {
+    throw new Error(`${shortfall}. The report is saved as ${id}`);
+  }
+  logger.info("The report is saved as {id}", { id });
+  return { dataHandles: [handle] };
+}
+
+async function evalReports(
+  { skip }: z.infer<typeof ConversationsArgsSchema>,
+  context: OwnContext,
+) {
+  const { records, askedBy } = await own(context, ownReportsQuery);
+  const handle = await context.writeResource(
+    "evalReports",
+    "evalReports",
+    reportsOf(records, askedBy, skip),
+  );
+  return { dataHandles: [handle] };
+}
+
+async function evalReport(
+  { id }: z.infer<typeof ReportArgsSchema>,
+  context: OwnContext,
+) {
+  const { records, askedBy } = await own(context, ownReportsQuery);
+  const handle = await context.writeResource(
+    "ownEvalReport",
+    "ownEvalReport",
+    reportWith(id, records, askedBy),
+  );
+  return { dataHandles: [handle] };
+}
+
+async function deleteEvalReport(
+  { id }: z.infer<typeof ReportArgsSchema>,
+  context: DeleteContext,
+) {
+  const { records, askedBy } = await own(context, ownReportsQuery);
+  await context.deleteResource(reportWith(id, records, askedBy).id);
+  context.logger.info("Deleted your report {id}", { id });
+  return { dataHandles: [] };
+}
 
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.29.4",
+  version: "2026.12.29.5",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -454,6 +405,11 @@ export const behavior = {
     toVersion: "2026.12.29.4",
     description: "A question can be input alone; the settings are the same",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.29.5",
+    description:
+      "Test cases for an agent, in a new setting; the ones you have still work",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,
   globalArguments: SettingsSchema,
@@ -462,6 +418,13 @@ export const behavior = {
       description:
         "One question and its answer. Anyone who may read this behavior's data can read it, whoever asked.",
       schema: AnswerSchema,
+      lifetime: "30d" as const,
+      garbageCollection: 5,
+    },
+    evalReport: {
+      description:
+        "One eval: its cases, their answers and what passed. Anyone who may read this behavior's data can read it, whoever ran it.",
+      schema: EvalReportSchema,
       lifetime: "30d" as const,
       garbageCollection: 5,
     },
@@ -482,6 +445,18 @@ export const behavior = {
     conversation: {
       description: "One of your conversations. It is not kept.",
       schema: ConversationSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 1,
+    },
+    evalReports: {
+      description: "Your eval reports from this agent. It is not kept.",
+      schema: EvalReportsSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 1,
+    },
+    ownEvalReport: {
+      description: "One of your eval reports. It is not kept.",
+      schema: OwnReportSchema,
       lifetime: "ephemeral" as const,
       garbageCollection: 1,
     },
@@ -521,6 +496,34 @@ export const behavior = {
       kind: "action" as const,
       arguments: ConversationArgsSchema,
       execute: deleteConversation,
+    },
+    eval: {
+      description:
+        "Run the agent's test cases and check the answers. It reads only what you may read. It can cost up to the agent's evals.costUsd.",
+      // it only reads, but agents are given only read and list methods, and
+      // none may spend this much by itself
+      kind: "action" as const,
+      arguments: EvalArgsSchema,
+      execute: evalCases,
+    },
+    eval_reports: {
+      description: "List your own eval reports from this agent, latest first.",
+      kind: "list" as const,
+      arguments: ConversationsArgsSchema,
+      execute: evalReports,
+    },
+    eval_report: {
+      description: "Read one of your own eval reports from this agent.",
+      kind: "read" as const,
+      arguments: ReportArgsSchema,
+      execute: evalReport,
+    },
+    delete_eval_report: {
+      description:
+        "Delete one of your own eval reports. The logs of its run stay.",
+      kind: "action" as const,
+      arguments: ReportArgsSchema,
+      execute: deleteEvalReport,
     },
   },
 };

@@ -14,14 +14,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
   cn,
@@ -33,6 +25,7 @@ import { BotIcon, MessageSquarePlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { useSlow } from "../chat/hooks.ts";
 import type { Agent, Conversation } from "../chat/model.ts";
+import { ConfirmDelete } from "./ConfirmDelete.tsx";
 import { relativeTime } from "./format.ts";
 
 const HEADING =
@@ -209,34 +202,17 @@ export function Sidebar(props: {
               </Button>
             )}
           </ScrollArea>
-          <AlertDialog
-            open={confirming !== undefined}
-            onOpenChange={(open) => {
-              if (!open) setConfirming(undefined);
+          <ConfirmDelete
+            title={confirming && "Delete this conversation?"}
+            onDelete={() => {
+              if (confirming) props.onDelete(confirming.id);
             }}
+            onClose={() => setConfirming(undefined)}
           >
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
-                <AlertDialogDescription className="break-words">
-                  {confirming && `“${confirming.title}” `}
-                  This deletes the saved questions and answers. The logs of
-                  those runs stay until your admin’s cleanup removes them.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  variant="destructive"
-                  onClick={() => {
-                    if (confirming) props.onDelete(confirming.id);
-                  }}
-                >
-                  Delete
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+            {confirming && `“${confirming.title}” `}
+            This deletes the saved questions and answers. The logs of those runs
+            stay until your admin’s cleanup removes them.
+          </ConfirmDelete>
         </>
       )}
     </aside>

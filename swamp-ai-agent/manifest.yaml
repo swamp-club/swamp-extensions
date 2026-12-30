@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2026.12.29.4"
+version: "2026.12.29.5"
 minSwampVersion: "20261229.145711.0"
 license: "AGPL-3.0-or-later"
 description: |
@@ -24,10 +24,14 @@ description: |
     conversations, and nobody else's.
   - `delete_conversation`: deletes the saved answers of one of your own
     conversations. The logs of its runs stay.
+  - `eval`: asks the agent's test cases and checks the answers. Each run is paid
+    for, up to a limit that an admin sets first.
+  - `eval_reports`, `eval_report` and `delete_eval_report`: list, read and
+    delete your own reports of those runs.
 
   The `agent-chat` app, for the dashboard of `swamp serve`: ask an agent,
   follow up, copy answers and code, come back to your own conversations and
-  delete them. An admin turns it on with `swamp app approve`, and again after
+  delete them, and run the agent's test cases. An admin turns it on with `swamp app approve`, and again after
   this update. It can't read the agent's data.
 
   Main settings:
@@ -40,13 +44,16 @@ description: |
     calls and 45 seconds unless you set them.
   - `inputSchema`: a JSON Schema, for an agent that takes values.
   - `outputSchema`: a JSON Schema, for an answer that a workflow can use.
+  - `evals`: test cases, with checks and canned tool results. Off until an admin
+    sets the most that one run may cost. Older versions refuse an agent that has
+    this setting, so update every checkout first.
 
   The key, the question and what the tools return go to the model's provider.
   The public price list is read from ai-gateway.vercel.sh, which is sent
   nothing about you.
 
   It does not run on a remote worker, and it has no limit on total spending,
-  only on each question.
+  only on each question and each run of the test cases.
 repository: "https://github.com/swamp-club/swamp-extensions"
 behaviors:
   - swamp_ai_agent.ts
