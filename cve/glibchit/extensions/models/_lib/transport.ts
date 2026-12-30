@@ -114,13 +114,50 @@ export async function runArgv(
   return { stdout: out, stderr: err, exitCode: code };
 }
 
+/** A target the probe cannot run on at all: no shell, or nothing to keep a
+ * scan container alive. The scan records it as unknown instead of failing. */
+export class TargetUnscannable extends Error {}
+
+/**
+ * Whether docker's error says the `sh` or `sleep` it was asked to run does
+ * not exist in the target. Only those two: any other missing file (the
+ * daemon socket, a container's working directory) is a real failure and
+ * must not be recorded as an unscannable target.
+ */
+export function missingExecutable(text: string): boolean {
+  return /exec: "?(sh|sleep)"?: (executable file not found|no such file or directory)|"(sh|sleep)": executable file not found/i
+    .test(text);
+}
+
+/**
+ * The shell that reads the probe on stdin, under the target's own `timeout`
+ * when it has one. Killing the local `sh` or the `docker exec` client stops
+ * neither the probe's `find` children (which hold the output open) nor the
+ * probe inside a container; `timeout` stops them on the target itself, a
+ * little before the caller gives up. GNU `timeout` kills the probe's whole
+ * process group; BusyBox's kills the probe's shell, which ends the scan, and
+ * a `find` it started finishes on its own. Without a working `timeout` the
+ * probe runs as before.
+ */
+export function guardedShell(timeoutMs: number): string[] {
+  const secs = Math.max(5, Math.floor(timeoutMs / 1000) - 10);
+  return [
+    "sh",
+    "-c",
+    `if timeout 5 true >/dev/null 2>&1; then exec timeout -s KILL ${secs} sh -s; fi; exec sh -s`,
+  ];
+}
+
 /** Wraps a shell script so it runs on the chosen transport, via `sh -s`. */
-export function probeCommand(t: Transport): string[] {
+export function probeCommand(
+  t: Transport,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): string[] {
   switch (t.kind) {
     case "local":
-      return ["sh", "-s"];
+      return guardedShell(timeoutMs);
     case "docker":
-      return ["docker", "exec", "-i", t.container, "sh", "-s"];
+      return ["docker", "exec", "-i", t.container, ...guardedShell(timeoutMs)];
   }
 }
 
@@ -131,7 +168,7 @@ export type Runner = (
 
 export function makeRunner(t: Transport, logger: Logger): Runner {
   return (script: string, timeoutMs = DEFAULT_TIMEOUT_MS) => {
-    const cmd = probeCommand(t);
+    const cmd = probeCommand(t, timeoutMs);
     logger.debug(`run: ${cmd.join(" ")}`);
     return runArgv(cmd, timeoutMs, script);
   };
@@ -206,6 +243,11 @@ export async function startDockerImage(
       );
       await stopContainer(name, logger, opts);
     }
+    if (missingExecutable(res.stderr)) {
+      throw new TargetUnscannable(
+        "the image has no sleep to keep a scan container running (a distroless image?)",
+      );
+    }
     throw new Error(`docker run failed: ${res.stderr || res.stdout}`);
   }
   return name;
@@ -230,6 +272,12 @@ export async function scanTarget(
 ): Promise<Status> {
   const res = await run(PROBE_SCRIPT);
   if (!res.stdout.includes("GLIBCHIT_DONE=1")) {
+    // docker exec prints the OCI runtime's error on stdout, not stderr.
+    if (missingExecutable(`${res.stdout}\n${res.stderr}`)) {
+      throw new TargetUnscannable(
+        "the target has no sh to run the probe (a distroless image?)",
+      );
+    }
     throw new Error(
       `probe did not complete on ${target} (exit ${res.exitCode})${
         res.stderr ? `: ${res.stderr}` : ""

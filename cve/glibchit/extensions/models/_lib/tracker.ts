@@ -188,6 +188,22 @@ function lowest(versions: string[], cmp: (a: string, b: string) => number) {
   return [...versions].sort(cmp)[0];
 }
 
+/**
+ * The installed release that is graded when several architectures are
+ * installed: the lowest, compared as the tracker compares it (an Oracle
+ * `.0.N` set aside). The status reports this same release.
+ */
+export function lowestInstalled(
+  pkgManager: string,
+  versions: string[],
+): string | undefined {
+  if (versions.length === 0) return undefined;
+  return pkgManager === "dpkg" ? lowest(versions, compareDebVersions) : lowest(
+    versions,
+    (a, b) => compareRpmVersions(rebuildBase(a), rebuildBase(b)),
+  );
+}
+
 function grade(
   entry: Entry | undefined,
   installed: string | undefined,
@@ -249,9 +265,7 @@ export function trackerVerdict(t: TrackerInput): TrackerResult {
   const id = t.id.toLowerCase();
   const major = t.versionId.split(".")[0];
   if (t.pkgManager === "dpkg") {
-    const installed = t.pkgVersions.length
-      ? lowest(t.pkgVersions, compareDebVersions)
-      : undefined;
+    const installed = lowestInstalled("dpkg", t.pkgVersions);
     if (id === "debian") {
       const codename = t.codename || DEBIAN_CODENAMES[major] || "";
       return grade(
@@ -288,12 +302,7 @@ export function trackerVerdict(t: TrackerInput): TrackerResult {
     );
   }
   if (t.pkgManager === "rpm") {
-    const installed = t.pkgVersions.length
-      ? lowest(
-        t.pkgVersions,
-        (a, b) => compareRpmVersions(rebuildBase(a), rebuildBase(b)),
-      )
-      : undefined;
+    const installed = lowestInstalled("rpm", t.pkgVersions);
     if (id === "rhel") return gradeRhel(t, installed, major);
     if (RHEL_REBUILDS.has(id)) {
       const entry = RHEL[major];

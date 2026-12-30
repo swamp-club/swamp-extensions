@@ -20,8 +20,9 @@
  * read, and the setuid programs present. It emits `KEY=value` lines only and
  * never changes the target. Nothing it reads needs root.
  *
- * The script is BusyBox/ash-safe (no bashisms), so it also runs on Alpine and
- * in slim images. It is a JavaScript template, so it never writes a dollar
+ * The script is plain POSIX sh (no bashisms, no \`local\`), so it also runs
+ * on BusyBox ash, dash and Alpine and in slim images. Its variables are
+ * global; the script runs once in its own shell. It is a JavaScript template, so it never writes a dollar
  * sign followed by a brace (that would interpolate): the dpkg format string
  * is split across two quoted words instead.
  *
@@ -98,7 +99,6 @@ glibchit_find_ok() {
 # directory that exists but cannot be listed is reported, so a scan that could
 # not look is never read as "none installed".
 glibchit_catalogs() {
-  local d all found n unreadable
   if ! glibchit_find_ok; then
     emit SCAN_TOOL missing
     return 0
@@ -134,21 +134,52 @@ glibchit_dpkg_query() {
   done
 }
 
-# The installed libc6 version(s) read from dpkg's status file, for images
-# that dropped dpkg-query: one per installed architecture.
+# The installed libc6 version(s) read from dpkg's database files, for images
+# that dropped dpkg-query: the status file, or the per-package files under
+# status.d that distroless images keep. One per installed architecture. A
+# status.d entry may carry no Status field; it lists installed packages only.
 glibchit_dpkg_status() {
-  awk '/^Package: / { p = $2 } /^Status: / { s = $0 } /^Version: / { v = $2 }
-    /^$/ { if (p == "libc6" && s ~ / installed$/) print v; p = ""; s = ""; v = "" }
-    END { if (p == "libc6" && s ~ / installed$/) print v }' "$GLIBCHIT_ROOT/var/lib/dpkg/status" 2>/dev/null | while IFS= read -r v; do
+  if [ -r "$GLIBCHIT_ROOT/var/lib/dpkg/status" ]; then
+    set -- "$GLIBCHIT_ROOT/var/lib/dpkg/status"
+  else
+    set -- "$GLIBCHIT_ROOT"/var/lib/dpkg/status.d/*
+  fi
+  awk 'function flush() { if (p == "libc6" && (s == "" || s ~ / installed$/)) print v; p = ""; s = ""; v = "" }
+    FNR == 1 { flush() }
+    /^Package: / { p = $2 } /^Status: / { s = $0 } /^Version: / { v = $2 }
+    /^$/ { flush() }
+    END { flush() }' "$@" 2>/dev/null | while IFS= read -r v; do
     [ -n "$v" ] && emit PKG_VERSION "$v"
   done
 }
 
+# Whether a glibc libc.so.6 is in one of the usual places, for images with
+# neither getconf nor ldd. Each path is tested on its own: ls of several
+# fails when any one is missing.
+glibchit_has_libc6() {
+  for f in "$GLIBCHIT_ROOT"/lib/libc.so.6 "$GLIBCHIT_ROOT"/lib64/libc.so.6 "$GLIBCHIT_ROOT"/lib/*-linux-gnu/libc.so.6 "$GLIBCHIT_ROOT"/usr/lib/*-linux-gnu/libc.so.6 "$GLIBCHIT_ROOT"/usr/lib64/libc.so.6; do
+    [ -e "$f" ] && return 0
+  done
+  return 1
+}
+
+# A package database whose tool the probe does not use: its glibc may carry
+# a vendor backport the upstream version does not show.
+glibchit_pkg_db() {
+  if [ -d "$GLIBCHIT_ROOT/var/lib/rpm" ] || [ -d "$GLIBCHIT_ROOT/usr/lib/sysimage/rpm" ]; then echo rpm
+  elif [ -d "$GLIBCHIT_ROOT/var/db/pkg" ]; then echo portage
+  elif [ -d "$GLIBCHIT_ROOT/nix/store" ]; then echo nix
+  elif [ -d "$GLIBCHIT_ROOT/var/db/xbps" ]; then echo xbps
+  elif [ -d "$GLIBCHIT_ROOT/var/lib/swupd" ]; then echo swupd
+  elif [ -d "$GLIBCHIT_ROOT/var/lib/pkgtools/packages" ] || [ -d "$GLIBCHIT_ROOT/var/log/packages" ]; then echo slackware
+  elif [ -d "$GLIBCHIT_ROOT/var/lib/opkg" ]; then echo opkg
+  fi
+}
+
 # Setuid regular files under the usual program directories, as "path|uid"
-# lines, at most 100. A directory given as a symlink (merged /usr) is not
+# lines: at most 100 owned by root and 20 others. A directory given as a symlink (merged /usr) is not
 # followed, so nothing is listed twice.
 glibchit_setuid() {
-  local spec dir depth list
   if ! glibchit_find_ok; then
     emit SCAN_TOOL missing
     return 0
@@ -162,10 +193,13 @@ glibchit_setuid() {
     [ -L "$GLIBCHIT_ROOT$dir" ] && continue
     find "$GLIBCHIT_ROOT$dir" -maxdepth "$depth" -type f -perm -4000 2>/dev/null || echo "@partial@"
   done)
-  printf '%s\n' "$list" | grep -v '^@partial@$' | grep . | head -n 100 | while IFS= read -r f; do
-    uid=$(ls -ln "$f" 2>/dev/null | awk '{ print $3 }')
-    emit SETUID "$(printf '%s' "$f" | sed "s|^$GLIBCHIT_ROOT||")|$uid"
-  done
+  # Each with its owner: at most 100 root-owned and 20 other programs, so a
+  # directory full of user-owned setuid files cannot push root ones out.
+  # A first cap keeps a tree with thousands of setuid files from costing
+  # thousands of ls runs; 500 holds every root-owned program on a real host.
+  printf '%s\n' "$list" | grep -v '^@partial@$' | grep . | head -n 500 | while IFS= read -r f; do
+    printf '%s|%s\n' "$(printf '%s' "$f" | sed "s|^$GLIBCHIT_ROOT||")" "$(ls -ln "$f" 2>/dev/null | awk '{ print $3 }')"
+  done | awk -F'|' -v p="$P" '$NF == "0" { if (r++ < 100) print p "_SETUID=" $0; next } { if (o++ < 20) print p "_SETUID=" $0 }'
   if printf '%s\n' "$list" | grep -qx '@partial@'; then
     emit SETUID_SCAN partial
   else
@@ -208,7 +242,7 @@ elif ls /lib/ld-musl-*.so.1 >/dev/null 2>&1; then
 elif ldd --version 2>&1 | head -n 1 | grep -qiE 'glibc|gnu libc'; then
   emit LIBC glibc
   emit GLIBC_VERSION "$(ldd --version 2>&1 | head -n 1 | awk '{ print $NF }')"
-elif ls /lib/libc.so.6 /lib64/libc.so.6 /lib/*-linux-gnu/libc.so.6 /usr/lib/*-linux-gnu/libc.so.6 /usr/lib64/libc.so.6 >/dev/null 2>&1; then
+elif glibchit_has_libc6; then
   emit LIBC glibc
 else
   emit LIBC unknown
@@ -221,28 +255,28 @@ fi
 if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W libc6 >/dev/null 2>&1; then
   emit PKG_MANAGER dpkg
   glibchit_dpkg_query
-elif command -v rpm >/dev/null 2>&1; then
+# rpm and pacman count only when they know glibc too: BusyBox carries an
+# rpm applet, which a distroless debug image has without any rpm database.
+elif command -v rpm >/dev/null 2>&1 && rpm -q glibc >/dev/null 2>&1; then
   emit PKG_MANAGER rpm
   rpm -q --qf '%{VERSION}-%{RELEASE}\n' glibc 2>/dev/null | grep -v 'not installed' | while IFS= read -r v; do
     [ -n "$v" ] && emit PKG_VERSION "$v"
   done
-elif command -v pacman >/dev/null 2>&1; then
+elif command -v pacman >/dev/null 2>&1 && pacman -Q glibc >/dev/null 2>&1; then
   emit PKG_MANAGER pacman
   v=$(pacman -Q glibc 2>/dev/null | awk '{ print $2 }')
   [ -n "$v" ] && emit PKG_VERSION "$v"
 elif command -v apk >/dev/null 2>&1; then
   emit PKG_MANAGER apk
-elif [ -r /var/lib/dpkg/status ]; then
-  # A slim image that dropped dpkg-query keeps the database it reads.
+elif [ -r /var/lib/dpkg/status ] || [ -d /var/lib/dpkg/status.d ]; then
+  # A slim or distroless image that dropped dpkg-query keeps the database.
   emit PKG_MANAGER dpkg
   emit PKG_SOURCE status-file
   glibchit_dpkg_status
 else
   emit PKG_MANAGER none
-  # An rpm database without rpm: the vendor's release cannot be read.
-  if [ -d /var/lib/rpm ] || [ -d /usr/lib/sysimage/rpm ]; then
-    emit PKG_DB rpm
-  fi
+  db=$(glibchit_pkg_db)
+  [ -n "$db" ] && emit PKG_DB "$db"
 fi
 
 glibchit_catalogs

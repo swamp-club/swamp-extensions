@@ -85,10 +85,14 @@ How the rest are graded:
 - **Debian 11 bullseye** reads `unknown`: Debian's tracker has no entry for it
   and an Extended LTS build cannot be told apart by version.
 - **glibc 2.45 or later** is `patched` on any distribution.
-- **No package manager** (a source build or a minimal image): below 2.45 is
-  `unpatched`, since no vendor backport can apply. A slim image that dropped
-  `dpkg-query` but kept `/var/lib/dpkg/status` is graded from that file; an rpm
-  database without `rpm` reads `unknown`.
+- **No package manager the scan uses**: a slim image that dropped `dpkg-query`
+  is graded from `/var/lib/dpkg/status`, and a distroless image from its
+  per-package files under `/var/lib/dpkg/status.d/`. Where another vendor's
+  package database is present (an rpm database without `rpm`, Gentoo's
+  `/var/db/pkg`, `/nix/store`, Void's xbps, Clear Linux's swupd, Slackware's
+  package log, opkg), the glibc may carry a backport the scan cannot read, so it
+  reads `unknown`. Only with no package database at all (a source build) is
+  glibc below 2.45 `unpatched`.
 - **Everything else** reads `unknown`: Fedora, Arch, CentOS Stream, openSUSE
   Tumbleweed and other distributions, until the tracker lists them.
 
@@ -107,7 +111,14 @@ verdict. The target is chosen by the model's global arguments:
 It needs no root, never runs a setuid program, never sets `OUTPUT_CHARSET`, and
 never changes the target. A scan without root that cannot read part of a locale
 or program directory says so, and reads `unknown` rather than "none found"; so
-does a target without a usable `find`.
+does a target without a usable `find`. Where the target has a `timeout` command,
+the probe runs under it and is stopped on the target itself before the scan
+gives up, children included.
+
+A target the probe cannot run on at all, such as a distroless image with no `sh`
+(or no `sleep` to keep a scan container running), gets an `unknown` status that
+says so, rather than a failed method: scan the image it was built from, or its
+`:debug` variant.
 
 ```bash
 swamp extension pull @swamp/cve/glibchit
@@ -121,7 +132,12 @@ swamp behavior run glibchit-postgres scan
 
 ## What it reports
 
-Every scan writes a `status` resource whose `verdict` is the headline answer:
+Every scan writes a `status` resource whose `verdict` is the headline answer. It
+is named for the target: `localhost`, `docker-<container>`, or
+`image-<reference>-<hash>` for an image, the reference made portable and
+followed by a short hash of the original (`postgres:17` becomes
+`image-postgres_17-<hash>`), so two targets never share a name. The scan takes
+no method inputs; the target is set with `--global-arg`.
 
 | `verdict`        | Meaning                                                                              |
 | ---------------- | ------------------------------------------------------------------------------------ |

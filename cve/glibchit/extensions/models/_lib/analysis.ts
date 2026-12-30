@@ -42,12 +42,12 @@ import type {
   Status,
   VerdictT,
 } from "./schemas.ts";
+import { compareDotted } from "./versions.ts";
 import {
-  compareDebVersions,
-  compareDotted,
-  compareRpmVersions,
-} from "./versions.ts";
-import { TRACKER_SNAPSHOT, trackerVerdict } from "./tracker.ts";
+  lowestInstalled,
+  TRACKER_SNAPSHOT,
+  trackerVerdict,
+} from "./tracker.ts";
 
 export const CVE = "CVE-2026-136270";
 export const FIXED_VERSION =
@@ -212,7 +212,9 @@ export function decidePatch(f: ProbeFacts): Decision {
         fixed: null,
         advisory: null,
         reason:
-          `An ${f.pkgDb} package database exists but its tool is not installed, so the vendor's glibc release, which may carry a backport, could not be read`,
+          `A package database (${f.pkgDb}) exists that the scan does not read, so a vendor backport in glibc ${
+            f.glibcVersion || "(version unknown)"
+          } cannot be ruled out`,
       };
     }
     // No package manager: a source build or a minimal image with no vendor
@@ -270,14 +272,14 @@ function upgradeCommand(f: ProbeFacts, advisory: string | null): string {
 
 /** The installed glibc package release graded: the lowest of them. */
 export function lowestPackage(f: ProbeFacts): string | null {
-  if (f.pkgVersions.length === 0) return null;
-  const cmp = f.pkgManager === "dpkg" ? compareDebVersions : compareRpmVersions;
-  return [...f.pkgVersions].sort(cmp)[0];
+  return lowestInstalled(f.pkgManager, f.pkgVersions) ?? null;
 }
 
 export type AnalyzeOptions = {
   target: string;
   targetKind: TargetKind;
+  /** Why the probe could not run on the target at all. */
+  unscannable?: string;
   now?: Date;
 };
 
@@ -347,6 +349,23 @@ export function analyze(f: ProbeFacts, opts: AnalyzeOptions): Status {
     recommendations: [...new Set(recommendations)],
     stopgaps: [...new Set(stopgaps)],
   });
+
+  if (opts.unscannable) {
+    reasons.push(`The probe could not run: ${opts.unscannable}`);
+    notChecked.push(
+      opts.targetKind === "local"
+        ? "everything: the scan needs sh on this machine"
+        : opts.targetKind === "container"
+        ? "everything: scan the image this container runs, built from its base or a debug variant that has a shell"
+        : "everything: scan the image this one was built from, or its debug variant with a shell",
+    );
+    return finish(
+      "unknown",
+      "unknown",
+      "investigate",
+      `Could not scan: ${opts.unscannable}`,
+    );
+  }
 
   // 1. glibc at all.
   if (f.libc === "musl") {
@@ -463,6 +482,14 @@ export function analyze(f: ProbeFacts, opts: AnalyzeOptions): Status {
     } else if (noNewPrivs === "unknown") {
       notChecked.push("whether the container runs with no-new-privileges");
     }
+  } else if (
+    opts.targetKind === "local" && f.inContainer && f.noNewPrivs === "yes"
+  ) {
+    // Only the probe's own process is known to have it; the container's
+    // other processes may not, so it does not change the verdict.
+    notChecked.push(
+      "whether every process in this container runs with no-new-privileges (the scan's own process does)",
+    );
   } else if (opts.targetKind === "image") {
     notChecked.push(
       "how containers from this image are run (no-new-privileges takes setuid away)",

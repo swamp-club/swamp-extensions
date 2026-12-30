@@ -295,3 +295,65 @@ Deno.test("a partial setuid scan that found su still counts it", () => {
   assertEquals(s.setuidRoot, "yes");
   assertEquals(s.verdict, "vulnerable");
 });
+
+Deno.test("an unread package database means unknown, never graded by version", () => {
+  for (const db of ["nix", "portage", "xbps", "rpm"]) {
+    const s = grade(
+      {
+        ...UBUNTU,
+        OS_ID: "gentoo",
+        OS_VER: "2.17",
+        PKG_MANAGER: "none",
+        PKG_DB: db,
+        GLIBC_VERSION: "2.40",
+      },
+      { ...LISTS, PKG_VERSION: [] },
+    );
+    assertEquals(s.patchState, "unknown", db);
+    assert(s.reasons.some((r) => r.includes(db)), db);
+  }
+});
+
+Deno.test("a local scan inside a no-new-privileges container says what it did not check", () => {
+  const s = grade({ ...UBUNTU, CONTAINER: "yes", NNP: "1" });
+  assertEquals(s.verdict, "vulnerable");
+  assert(
+    s.notChecked.some((n) => n.includes("every process in this container")),
+  );
+});
+
+Deno.test("the reported package is the one graded on Oracle Linux", () => {
+  const s = grade(
+    {
+      ...UBUNTU,
+      OS_ID: "ol",
+      OS_VER: "8.10",
+      PKG_MANAGER: "rpm",
+      GLIBC_VERSION: "2.28",
+    },
+    {
+      ...LISTS,
+      PKG_VERSION: ["2.28-251.0.1.el8_10.55", "2.28-251.0.9.el8_10.54"],
+    },
+  );
+  // Plain rpm order would pick .0.1.el8_10.55; Red Hat's terms pick .54.
+  assertEquals(s.pkgVersion, "2.28-251.0.9.el8_10.54");
+  assertEquals(s.patchState, "unknown");
+});
+
+Deno.test("unscannable advice fits the kind of target", () => {
+  const facts = parseProbe("");
+  const image = analyze(facts, {
+    target: "x",
+    targetKind: "image",
+    unscannable: "no sh",
+  });
+  const container = analyze(facts, {
+    target: "x",
+    targetKind: "container",
+    unscannable: "no sh",
+  });
+  assert(image.notChecked[0].includes("debug variant"));
+  assert(container.notChecked[0].includes("the image this container runs"));
+  assertEquals(container.verdict, "unknown");
+});

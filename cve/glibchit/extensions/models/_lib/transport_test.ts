@@ -5,9 +5,13 @@ import {
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
 import {
+  guardedShell,
+  missingExecutable,
   NOT_FOUND_EXIT,
   runArgv,
+  scanTarget,
   startDockerImage,
+  TargetUnscannable,
   TIMEOUT_EXIT,
 } from "./transport.ts";
 
@@ -122,4 +126,109 @@ Deno.test("startDockerImage refuses an option-like image reference", async () =>
     Error,
     "Refusing unsafe dockerImage",
   );
+});
+
+Deno.test("the guarded shell runs the probe from stdin", async () => {
+  const res = await runArgv(guardedShell(30_000), 10_000, "echo hello\n");
+  assertEquals(res.stdout, "hello");
+  assertEquals(res.exitCode, 0);
+});
+
+Deno.test("the guarded shell's timeout stops the probe's children", async () => {
+  // Only where the machine has a timeout command (GNU or BusyBox).
+  const probe = await runArgv(["sh", "-c", "timeout 5 true"], 5_000);
+  if (probe.exitCode !== 0) return;
+  const started = Date.now();
+  // A child that holds the output open: without the target-side timeout
+  // the caller would wait the full 60 s for it.
+  const res = await runArgv(
+    guardedShell(15_000),
+    30_000,
+    "sleep 60; echo late\n",
+  );
+  assert(Date.now() - started < 20_000, "the child outlived the timeout");
+  assertEquals(res.stdout, "");
+});
+
+Deno.test("docker's missing-command errors are recognised", () => {
+  assert(missingExecutable(
+    'OCI runtime exec failed: exec failed: unable to start container process: exec: "sh": executable file not found in $PATH: unknown',
+  ));
+  assert(missingExecutable(
+    'docker: Error response from daemon: failed to create task: exec: "sleep": executable file not found in $PATH',
+  ));
+  assert(!missingExecutable("permission denied"));
+  // Other missing files are real failures, not a target without sh.
+  assert(
+    !missingExecutable(
+      "Cannot connect to the Docker daemon: dial unix /var/run/docker.sock: connect: no such file or directory",
+    ),
+  );
+  assert(
+    !missingExecutable(
+      'OCI runtime exec failed: exec failed: unable to start container process: chdir to cwd ("/app") set in config.json failed: no such file or directory: unknown',
+    ),
+  );
+});
+
+Deno.test("a target without sh is unscannable, not a failed probe", async () => {
+  const noShell = () =>
+    Promise.resolve({
+      stdout: "",
+      stderr:
+        'OCI runtime exec failed: exec: "sh": executable file not found in $PATH',
+      exitCode: 127,
+    });
+  await assertRejects(
+    () => scanTarget(noShell, "distroless", "container"),
+    TargetUnscannable,
+  );
+  // As docker exec really reports it: on stdout, with nothing on stderr.
+  const noShellStdout = () =>
+    Promise.resolve({
+      stdout:
+        'OCI runtime exec failed: exec failed: unable to start container process: exec: "sh": executable file not found in $PATH',
+      stderr: "",
+      exitCode: 127,
+    });
+  await assertRejects(
+    () => scanTarget(noShellStdout, "pause", "container"),
+    TargetUnscannable,
+  );
+  const crashed = () =>
+    Promise.resolve({
+      stdout: "GLIBCHIT_UNAME=Linux",
+      stderr: "",
+      exitCode: 1,
+    });
+  await assertRejects(
+    () => scanTarget(crashed, "box", "container"),
+    Error,
+    "probe did not complete",
+  );
+});
+
+Deno.test("an image with nothing to run is unscannable", async () => {
+  const dir = await Deno.makeTempDir({ prefix: "glibchit-docker-" });
+  try {
+    await Deno.writeTextFile(
+      `${dir}/docker.sh`,
+      [
+        `case "$1" in`,
+        `  image) exit 0 ;;`,
+        `  run) echo 'docker: Error response from daemon: failed to create task: exec: "sleep": executable file not found in $PATH' >&2; exit 127 ;;`,
+        `  rm) exit 0 ;;`,
+        `esac`,
+      ].join("\n"),
+    );
+    await assertRejects(
+      () =>
+        startDockerImage("gcr.io/distroless/base", logger, {
+          docker: ["sh", `${dir}/docker.sh`],
+        }),
+      TargetUnscannable,
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 });

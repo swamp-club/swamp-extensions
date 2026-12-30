@@ -225,6 +225,94 @@ Deno.test("the probe asks dpkg-query for the status with the version", () => {
   );
 });
 
+Deno.test("distroless status.d files give libc6 without a Status field", async () => {
+  const root = await Deno.makeTempDir({ prefix: "glibchit-probe-" });
+  try {
+    await Deno.mkdir(`${root}/var/lib/dpkg/status.d`, { recursive: true });
+    // No trailing blank line: each file is its own stanza.
+    await Deno.writeTextFile(
+      `${root}/var/lib/dpkg/status.d/libc6`,
+      "Package: libc6\nVersion: 2.36-9+deb12u15\nArchitecture: arm64",
+    );
+    await Deno.writeTextFile(
+      `${root}/var/lib/dpkg/status.d/base-files`,
+      "Package: base-files\nVersion: 12.4+deb12u12\n",
+    );
+    const facts = parseProbe(await runFn(root, "glibchit_dpkg_status"));
+    assertEquals(facts.pkgVersions, ["2.36-9+deb12u15"]);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("package databases the scan does not read are named", async () => {
+  for (
+    const [dir, name] of [
+      ["var/db/pkg", "portage"],
+      ["nix/store", "nix"],
+      ["var/db/xbps", "xbps"],
+      ["var/lib/swupd", "swupd"],
+      ["var/log/packages", "slackware"],
+      ["usr/lib/sysimage/rpm", "rpm"],
+    ]
+  ) {
+    const root = await Deno.makeTempDir({ prefix: "glibchit-probe-" });
+    try {
+      await Deno.mkdir(`${root}/${dir}`, { recursive: true });
+      assertEquals((await runFn(root, "glibchit_pkg_db")).trim(), name, dir);
+    } finally {
+      await Deno.remove(root, { recursive: true });
+    }
+  }
+  const empty = await Deno.makeTempDir({ prefix: "glibchit-probe-" });
+  try {
+    assertEquals((await runFn(empty, "glibchit_pkg_db")).trim(), "");
+  } finally {
+    await Deno.remove(empty, { recursive: true });
+  }
+});
+
+Deno.test("setuid files not owned by root are capped at 20", async () => {
+  const root = await Deno.makeTempDir({ prefix: "glibchit-probe-" });
+  try {
+    for (let i = 0; i < 25; i++) {
+      await touch(`${root}/usr/bin/mine${i}`);
+      await Deno.chmod(`${root}/usr/bin/mine${i}`, 0o4755);
+    }
+    const facts = parseProbe(await runFn(root, "glibchit_setuid"));
+    if (Deno.uid() !== 0) assertEquals(facts.setuid.length, 20);
+    assertEquals(facts.setuidScanned, true);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("libc.so.6 is found whichever of the usual paths holds it", async () => {
+  for (const path of ["lib/aarch64-linux-gnu", "usr/lib64", "lib"]) {
+    const root = await Deno.makeTempDir({ prefix: "glibchit-probe-" });
+    try {
+      await touch(`${root}/${path}/libc.so.6`);
+      const out = await runFn(root, "glibchit_has_libc6 && echo yes");
+      assertEquals(out.trim(), "yes", path);
+    } finally {
+      await Deno.remove(root, { recursive: true });
+    }
+  }
+  const empty = await Deno.makeTempDir({ prefix: "glibchit-probe-" });
+  try {
+    assertEquals(
+      (await runFn(empty, "glibchit_has_libc6 || echo no")).trim(),
+      "no",
+    );
+  } finally {
+    await Deno.remove(empty, { recursive: true });
+  }
+});
+
+Deno.test("the probe uses no local, which strict POSIX sh lacks", () => {
+  assert(!/^\s*local\s/m.test(PROBE_SCRIPT));
+});
+
 Deno.test("the main probe clears an inherited GLIBCHIT_ROOT", () => {
   assert(PROBE_MAIN.trimStart().startsWith("GLIBCHIT_ROOT=\n"));
   assertEquals(PROBE_SCRIPT, PROBE_FUNCTIONS + PROBE_MAIN);
