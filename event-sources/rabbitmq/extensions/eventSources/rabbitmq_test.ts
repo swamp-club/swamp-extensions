@@ -56,9 +56,17 @@ const never = () => new Promise<void>(() => {});
 const acks = (server: FakeRabbitServer) =>
   server.received.filter((name) => name === "basic.ack").length;
 
-/** The one line a failed run ends with. */
-async function failureOf(host: Host): Promise<string> {
-  const { message } = await assertRejects(() => host.ended, Error);
+/**
+ * The one line a failed run ends with. serve starts the source again, unless
+ * the error is final.
+ */
+async function failureOf(
+  host: Host,
+  { final = false } = {},
+): Promise<string> {
+  const error = await assertRejects(() => host.ended, Error);
+  const { message } = error;
+  assertEquals("stopSource" in error && error.stopSource === true, final);
   assertEquals(message.includes("\n"), false);
   assertEquals(message.includes(PASSWORD), false);
   return message;
@@ -102,7 +110,10 @@ Deno.test("eventSource: passes the ack timeout on, and says so when the queue re
       ? refusal(channel, 406, "PRECONDITION_FAILED - 'x-consumer-timeout'")
       : undefined;
   const host = start(server, undefined, { ackTimeoutSeconds: 7200 });
-  assertStringIncludes(await failureOf(host), "only quorum queues do");
+  assertStringIncludes(
+    await failureOf(host, { final: true }),
+    "only quorum queues do",
+  );
   server.intercept = () => undefined;
   const taken = start(server, undefined, { ackTimeoutSeconds: 7200 });
   await waitFor(() => server.consumeArguments !== "", "a consume");
@@ -114,7 +125,7 @@ Deno.test("eventSource: passes the ack timeout on, and says so when the queue re
 Deno.test("eventSource: refuses an ack timeout that the release would ignore", async () => {
   await using server = startFakeRabbitServer({ version: "4.2.9" });
   const host = start(server, undefined, { ackTimeoutSeconds: 7200 });
-  const message = await failureOf(host);
+  const message = await failureOf(host, { final: true });
   assertStringIncludes(message, "4.3 or later");
   // the hint for a queue that refuses it would blame the wrong thing
   assertEquals(message.includes("only quorum queues"), false);
@@ -129,11 +140,11 @@ Deno.test("eventSource: does not acknowledge an event that emit refused", async 
   assertEquals([acks(server), server.acknowledged()], [0, 0]);
 });
 
-Deno.test("eventSource: a message without an id ends the run and stays unacknowledged", async () => {
+Deno.test("eventSource: a message without an id stops the source and stays unacknowledged", async () => {
   await using server = startFakeRabbitServer();
   server.publish("private", { messageId: null });
   const host = start(server);
-  const message = await failureOf(host);
+  const message = await failureOf(host, { final: true });
   assertStringIncludes(message, "change id.from");
   assertEquals(message.includes("private"), false);
   assertEquals([host.emitted.length, acks(server)], [0, 0]);
@@ -208,8 +219,20 @@ Deno.test("eventSource: refuses a stream, but not a queue with a stream's header
   server.isStream = true;
   server.publish("{}", { headers });
   const refused = start(server);
-  assertStringIncludes(await failureOf(refused), "is a stream");
+  assertStringIncludes(
+    await failureOf(refused, { final: true }),
+    "is a stream",
+  );
   assertEquals([refused.emitted.length, acks(server)], [0, 0]);
+  server.intercept = (name) =>
+    name === "basic.consume"
+      ? refusal(0, 540, "NOT_IMPLEMENTED - not supported by stream queues")
+      : undefined;
+  assertStringIncludes(
+    await failureOf(start(server), { final: true }),
+    "is a stream",
+  );
+  server.intercept = () => undefined;
 
   server.isStream = false;
   server.publish("{}", { headers });

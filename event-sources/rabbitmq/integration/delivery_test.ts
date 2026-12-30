@@ -44,6 +44,12 @@ const emits = (host: Host, count = 1) =>
 const empties = (broker: Broker, queue = QUEUE) =>
   waitFor(async () => await broker.count(queue) === 0, "an empty queue", SLOW);
 
+/** The run fails with this text. serve starts it again, unless it is final. */
+async function fails(host: Host, text: string, { final = false } = {}) {
+  const error = await assertRejects(() => host.ended, Error, text);
+  assertEquals("stopSource" in error && error.stopSource === true, final);
+}
+
 async function conforms(source: EventSourceExport, type: string) {
   await using broker = await startBroker();
   await using operator = await broker.connect();
@@ -80,7 +86,7 @@ async function restarted() {
   const holding = start(eventSource, configFor(broker), never);
   await emits(holding);
   await broker.restart();
-  await assertRejects(() => holding.ended, Error, "lost the connection");
+  await fails(holding, "lost the connection");
   holding.stop();
 
   const again = start(eventSource, configFor(broker));
@@ -103,7 +109,7 @@ async function ackTimeout() {
   const holding = start(eventSource, configFor(broker), never);
   await emits(holding);
   const id = holding.emitted[0].id;
-  await assertRejects(() => holding.ended, Error, "ackTimeoutSeconds");
+  await fails(holding, "ackTimeoutSeconds");
   holding.stop();
   assertEquals(await broker.count(QUEUE), 1);
 
@@ -120,7 +126,11 @@ async function ackTimeout() {
   await longer.ended;
 }
 
-/** The README's section on quorum queues: what is lost, and what prevents it. */
+/**
+ * The README's section on quorum queues: what is lost, and what prevents it.
+ * serve stops the source at the first message without an id. Here it is started
+ * again each time, as an older swamp does.
+ */
 async function deliveryLimit() {
   await using broker = await startBroker();
   await using operator = await broker.connect();
@@ -148,9 +158,16 @@ async function deliveryLimit() {
     await operator.publish(queue, "1", { messageId: undefined });
     for (let run = 0; run <= DELIVERY_LIMIT; run++) {
       const host = start(eventSource, configFor(broker, { queue }));
-      await assertRejects(() => host.ended, Error, "id.from");
+      await fails(host, "id.from", { final: true });
       // until the message is back in the queue
       await pause(50);
+      if (run === 0) {
+        await waitFor(
+          async () => await broker.count(queue) === 1,
+          "the message to be back",
+          SLOW,
+        );
+      }
     }
   }));
   await empties(broker, "plain");
@@ -170,7 +187,7 @@ async function queueTypes() {
   // a stream hands out only what arrives later
   await pause(1_000);
   await operator.publish("stream", "1");
-  await assertRejects(() => stream.ended, Error, "is a stream");
+  await fails(stream, "is a stream", { final: true });
   assertEquals(stream.emitted.length, 0);
 
   await operator.channel.assertQueue("classic");
@@ -184,7 +201,7 @@ async function queueTypes() {
     eventSource,
     configFor(broker, { queue: "classic", ackTimeoutSeconds: 60 }),
   );
-  await assertRejects(() => refused.ended, Error, "only quorum queues do");
+  await fails(refused, "only quorum queues do", { final: true });
 
   const held = start(eventSource, configFor(broker, { queue: "classic" }));
   await waitFor(
@@ -194,7 +211,7 @@ async function queueTypes() {
     SLOW,
   );
   await operator.channel.deleteQueue("classic");
-  await assertRejects(() => held.ended, Error, "queue was deleted");
+  await fails(held, "queue was deleted");
 }
 
 /** Every header type RabbitMQ clients send, over the wire. */

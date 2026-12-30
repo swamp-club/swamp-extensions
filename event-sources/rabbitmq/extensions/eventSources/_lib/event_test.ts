@@ -132,14 +132,17 @@ Deno.test("toSourceEvent: refuses a message without a usable id, and says what t
       [header, { headers: { "x-id": "s".repeat(1024) } }, "too long"],
     ] as const
   ) {
-    const { message: told } = await assertRejects(
+    const error = await assertRejects(
       () => toSourceEvent(message("secret", properties), configFor(id)),
       Error,
     );
+    assertEquals("stopSource" in error && error.stopSource, true);
+    const { message: told } = error;
     assertStringIncludes(told, text);
     assertStringIncludes(told, "id.from");
-    assertStringIncludes(told, "dead-letter");
-    assertEquals(told.length < 240, true, told);
+    assertStringIncludes(told, "stays in the queue");
+    // serve shows 200 characters, and puts the worker's name in front
+    assertEquals(told.length <= 170, true, told);
     assertEquals(/secret|\n|sss/.test(told), false);
   }
 });

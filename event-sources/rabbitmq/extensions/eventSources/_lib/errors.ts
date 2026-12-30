@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-const HINTS: readonly (readonly [RegExp, string])[] = [
+/** The first that matches counts. A final one stops the source for good. */
+const HINTS: readonly (readonly [RegExp, string, "final"?])[] = [
   [
     /handshake terminated by server.*ACCESS.REFUSED/i,
     "the server refused the login: check the user and password in url",
@@ -33,7 +34,8 @@ const HINTS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     /NOT.IMPLEMENTED.*stream/i,
-    "the queue is a stream, which this source cannot read without losing messages: bind a classic or quorum queue to the same exchange",
+    "the queue is a stream, which this source cannot read: bind a classic or quorum queue to the same exchange",
+    "final",
   ],
   [
     /delivery acknowledgement.*timed out/i,
@@ -42,6 +44,7 @@ const HINTS: readonly (readonly [RegExp, string])[] = [
   [
     /PRECONDITION.FAILED.*x-consumer-timeout/i,
     "the queue does not take ackTimeoutSeconds: only quorum queues do",
+    "final",
   ],
   [
     /NOT.FOUND.*queue/i,
@@ -74,14 +77,29 @@ const HINTS: readonly (readonly [RegExp, string])[] = [
   ],
 ];
 
+/**
+ * An error after which serve does not start the source again until it is
+ * reloaded. Only for what an operator has to change, never for an outage.
+ */
+export function finalError(message: string): Error {
+  return Object.assign(new Error(message), { stopSource: true });
+}
+
+/** A new error, final if `error` is: serve does not look at a cause. */
+export function insteadOf(error: unknown, message: string): Error {
+  const { stopSource } = Object(error);
+  return stopSource === true ? finalError(message) : new Error(message);
+}
+
 /** One line that says what failed and, where it is known, what to check. */
 export function failure(what: string, error: unknown): Error {
   const code = (error as { code?: unknown } | null | undefined)?.code;
   const message = error instanceof Error ? error.message : String(error);
   const reason = message.split("\n")[0];
   const text = typeof code === "string" ? `${reason} ${code}` : reason;
-  const hint = HINTS.find(([pattern]) => pattern.test(text))?.[1];
-  return new Error(
-    hint === undefined ? `${what}: ${reason}` : `${what}: ${hint} (${reason})`,
-  );
+  const [, hint, final] = HINTS.find(([pattern]) => pattern.test(text)) ?? [];
+  const told = hint === undefined
+    ? `${what}: ${reason}`
+    : `${what}: ${hint} (${reason})`;
+  return final ? finalError(told) : insteadOf(error, told);
 }

@@ -12,7 +12,8 @@ drops a message from one after 21 deliveries. See
 ## Requirements
 
 - swamp `20261228.224039.0` or later, or `20261229.195003.0` or later to run the
-  source on a remote worker
+  source on a remote worker. From `20261230.175821.0` on, serve can
+  [stop the source for good](#errors-that-stop-the-source).
 - A RabbitMQ server with a classic or quorum queue. The source does not create
   queues, exchanges or bindings.
 - Publishers that give each message an id of its own. See [The id](#the-id).
@@ -135,11 +136,11 @@ for it. RabbitMQ gives messages no id, so it has to come from the publisher:
 **Each message needs an id of its own.** A second message with a used id is taken
 for a repeat and starts nothing.
 
-A message without the id stops the source with an error, and is not acknowledged.
-serve starts the source again after a wait that grows from 1 second to 5 minutes.
-The messages behind it wait too. To go on, set `id` to something the message has,
-or take the message off the queue. `filter` cannot skip it, since it never becomes
-an event.
+**A message without the id stops the source for good.** It stays in the queue, and
+nothing behind it is read, also if the queue has a dead-letter exchange. To go on,
+set `id` to something the message has, or take the message off the queue. Then run
+`swamp serve reload`. `filter` cannot skip it, since it never becomes an event.
+See [Errors that stop the source](#errors-that-stop-the-source).
 
 ### Quorum queues
 
@@ -147,8 +148,6 @@ RabbitMQ 4.0 and later counts how often a quorum queue delivers a message, and
 **drops the message after 21 deliveries** unless the queue says otherwise. Each of
 these uses one up:
 
-- the source starts again because the message has no id: about an hour of that
-  uses all of them
 - serve, the source or the connection stops while the message is held
 - the message is held past its ack timeout
 - the source checks whether the queue is a stream, which it does once per
@@ -184,8 +183,9 @@ If your runs take longer, raise the limit:
 | 4.3 and later | `ackTimeoutSeconds: 7200`, which overrides the queue's own             | Takes neither setting                  |
 | before 4.3    | The queue argument `x-consumer-timeout`, in milliseconds               | The same argument                      |
 
-The source refuses to run with `ackTimeoutSeconds` where RabbitMQ would not honour
-it.
+With `ackTimeoutSeconds` where RabbitMQ would not honour it, the source stops for
+good. That includes a node that is still on an older release while you upgrade a
+cluster: run `swamp serve reload` once all of them are on 4.3.
 
 ### TLS
 
@@ -240,11 +240,33 @@ the type of each field as above.
 - **A message swamp refuses for good stops the source**, and it stays in the
   queue. Admin health names the source. Fix the cause or tighten `filter`, then
   run `swamp serve reload`.
+- **An error that only you can fix stops the source**. See
+  [below](#errors-that-stop-the-source).
 - **After a long RabbitMQ outage it can take up to 5 minutes to go on.** serve
   waits longer between attempts, from 1 second up to 5 minutes.
 - **A signal's payload may be 16 KiB.** Map the fields the workflow needs.
 - **A workflow that publishes to a queue it is started from can loop.** Nothing
   stops it.
+
+## Errors that stop the source
+
+serve starts the source again after most errors, such as a lost connection, a
+refused login or a missing queue. These it does not, since trying again cannot
+help:
+
+- a message has no usable id
+- the queue is a stream
+- `ackTimeoutSeconds` is set, and RabbitMQ is older than 4.3 or the queue is not
+  a quorum queue
+
+The source stops after one try, and admin health turns `degraded` and gives the
+reason. Fix the cause, then run `swamp serve reload`. A restart of serve starts
+the source again too.
+
+**swamp before `20261230.175821.0` tries again instead**, after a wait that grows
+from 1 second to 5 minutes. This goes for serve and for the worker the source runs
+on. Each try uses up one delivery of a message without an id, so a quorum queue
+drops that message after about an hour. See [Quorum queues](#quorum-queues).
 
 ## Troubleshooting
 

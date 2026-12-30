@@ -15,6 +15,7 @@
 
 import { Buffer } from "node:buffer";
 import type { RabbitConfig } from "./config.ts";
+import { finalError } from "./errors.ts";
 
 /** What `emit` takes. */
 export interface SourceEvent {
@@ -102,10 +103,11 @@ async function idOf(
     : usable
     ? `has a ${what} that is too long`
     : `has a ${what} that is neither text nor a whole number below 2^53`;
-  // serve cuts a long error off, so this stays short
-  throw new Error(
-    `a message ${problem}: have its publisher set one, or change id.from. ` +
-      "It is not acknowledged, but a quorum queue without a dead-letter exchange drops it after some deliveries",
+  // Trying again would use up the message's deliveries, and a quorum queue
+  // drops it then. serve cuts a long error off, so this stays short.
+  throw finalError(
+    `a message ${problem}: take it off the queue or change id.from. ` +
+      "It stays in the queue and holds up the rest",
   );
 }
 

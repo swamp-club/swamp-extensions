@@ -20,7 +20,7 @@ import {
   type ConsumeMessage,
 } from "npm:amqplib@2.4.5";
 import { addressOf, type RabbitConfig } from "./config.ts";
-import { failure } from "./errors.ts";
+import { failure, finalError, insteadOf } from "./errors.ts";
 import { interruptible } from "./interruptible.ts";
 
 const CONNECT_TIMEOUT_MS = 10_000;
@@ -95,7 +95,7 @@ function refuseOldRelease({ connection }: ChannelModel): void {
   if (product !== "RabbitMQ" || major > 4 || (major === 4 && minor >= 3)) {
     return;
   }
-  throw new Error(
+  throw finalError(
     `ackTimeoutSeconds needs RabbitMQ 4.3 or later, and this is ${version}: leave it out, and set x-consumer-timeout on the queue`,
   );
 }
@@ -179,7 +179,7 @@ export async function openFeed(
     const what = `could not read queue '${queue}'`;
     // that reason says already what to check
     throw error === lost.signal.reason
-      ? new Error(`${what}: ${(error as Error).message}`)
+      ? insteadOf(error, `${what}: ${(error as Error).message}`)
       : failure(what, error);
   }
 }
