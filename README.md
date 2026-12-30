@@ -25,9 +25,10 @@ Official extensions for [swamp](https://github.com/systeminit/swamp).
 
 ## Event Source Extensions
 
-| Extension                            | Description                                                                           | Dependencies                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [`@swamp/nats`](event-sources/nats/) | Starts and wakes `swamp serve` workflows from the messages of a NATS JetStream stream | `@nats-io/transport-node`, `@nats-io/jetstream` |
+| Extension                                    | Description                                                                           | Dependencies                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [`@swamp/nats`](event-sources/nats/)         | Starts and wakes `swamp serve` workflows from the messages of a NATS JetStream stream | `@nats-io/transport-node`, `@nats-io/jetstream` |
+| [`@swamp/rabbitmq`](event-sources/rabbitmq/) | Starts and wakes `swamp serve` workflows from the messages of a RabbitMQ queue        | `amqplib`                                       |
 
 ## Workflow Extensions
 
@@ -119,6 +120,7 @@ swamp extension pull @swamp/sumologic-sink
 
 # Event source extensions
 swamp extension pull @swamp/nats
+swamp extension pull @swamp/rabbitmq
 
 # Workflow extensions
 swamp extension pull @swamp/s3-datastore-bootstrap

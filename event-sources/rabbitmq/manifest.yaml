@@ -1,0 +1,52 @@
+manifestVersion: 1
+name: "@swamp/rabbitmq"
+version: "2026.12.30.1"
+license: "AGPL-3.0-or-later"
+description: |
+  An event source that starts and wakes `swamp serve` workflows from the
+  messages of a RabbitMQ queue. A message is acknowledged only once swamp has
+  taken it, so RabbitMQ delivers it again if serve stops first.
+
+  ## Configuration
+
+  Add an entry to `serve.yaml` for each queue to read:
+
+  ```yaml
+  event-sources:
+    - name: orders
+      type: "@swamp/rabbitmq"
+      config:
+        url: "@vault=ops:rabbitmq-url" # amqps://user:password@host/vhost
+        queue: orders
+      signal:
+        workflow: fulfil-order
+        key: order-event
+        filter: "${{ has(event.body.id) && type(event.body.id) == string && event.body.id.matches('^[A-Za-z0-9-]{1,64}$') }}"
+        scope: "${{ event.body.id }}"
+  ```
+
+  ## Good to know
+
+  - Each message needs an id of its own: its `message-id`, or a header. Without
+    one the source stops.
+  - A quorum queue drops a message after 21 deliveries. Give it a dead-letter
+    exchange first; the README shows how.
+  - Messages are delivered one at a time. Two entries on one queue share them.
+  - A signal's payload is limited to 16 KiB.
+  - Streams are refused.
+
+  See the README for the workflow, the server permissions and every setting.
+repository: "https://github.com/swamp-club/swamp-extensions"
+minSwampVersion: "20261228.224039.0"
+eventSources:
+  - rabbitmq.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []
+labels:
+  - event-source
+  - rabbitmq
+  - amqp
+  - messaging
+  - queue
