@@ -92,6 +92,8 @@ export interface DataRecord {
   workflowRunId?: string;
   /** The behavior that saved it. */
   modelName?: string;
+  /** Its id, which stays when it is renamed. */
+  modelId?: string;
   namespace?: string;
   attributes: Record<string, unknown>;
 }
@@ -103,12 +105,18 @@ export interface RecordsContext {
   queryData?(predicate: string): Promise<unknown[]>;
   /** This repository's own part of a datastore it may share. */
   readonly dataRepository?: { readonly namespace: string };
+  /** Refuses in a method that runs with the rights of whoever asked. */
+  readonly definitionRepository?: {
+    findByNameGlobal(
+      name: string,
+    ): Promise<{ definition: { id?: string; name?: string } } | null>;
+  };
 }
 
 export interface LedgerContext
   extends CelContext, ItemContext, InitiatorContext, ReadContext, WriteContext {
   globalArgs: Record<string, unknown>;
-  definition: { name: string };
+  definition: { id?: string; name: string };
   /** Records of any version, when the query names one. */
   queryData?(predicate: string): Promise<unknown[]>;
 }

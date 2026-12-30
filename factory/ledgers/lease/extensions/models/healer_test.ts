@@ -38,6 +38,23 @@ type Look = {
   items: { id: string; item: string; entry: number }[];
   why: string;
 };
+interface Report extends Fields {
+  ok: boolean;
+  why: string;
+  lost: { item: string; repair: string }[];
+}
+/** What each method answers. Not all save an answer. */
+interface Answers {
+  look: Look;
+  try: { go: boolean; why: string };
+  failed: undefined;
+  report: Report;
+  alarm: undefined;
+}
+interface Method {
+  arguments: { parse(args: Fields): unknown };
+  execute(args: unknown, context: unknown): Promise<unknown>;
+}
 const ago = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -90,12 +107,14 @@ function factory(working: unknown = WORKING) {
       });
     },
   };
-  // deno-lint-ignore no-explicit-any -- each method has arguments of its own
-  const call = async (method: string, args: Fields): Promise<any> => {
-    // deno-lint-ignore no-explicit-any
-    const { arguments: schema, execute } = (model.methods as any)[method];
+  const call = async <M extends keyof Answers>(
+    method: M,
+    args: Fields,
+  ): Promise<Answers[M]> => {
+    const { arguments: schema, execute } = model
+      .methods[method] as unknown as Method;
     await execute(schema.parse(args), context);
-    return data.get(`${method}-main`);
+    return data.get(`${method}-main`) as Answers[M];
   };
   /** An item that entered its state so many minutes ago. */
   const add = (id: string, minutes: number, more: {
@@ -112,7 +131,10 @@ function factory(working: unknown = WORKING) {
       modelName: more.stored ?? `acme-${id}`,
       version,
       createdAt: ago(minutes),
-      attributes: { state, runId: "a" },
+      attributes: {
+        ...{ state, previousState: null, method: null, runId: "a" },
+        ...{ lifecycleOwner: "@acme/process", transitionedAt: ago(minutes) },
+      },
     };
     rows.set(id, [
       row,

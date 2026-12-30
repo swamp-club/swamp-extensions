@@ -40,16 +40,16 @@ note, so nothing can be acquired.
 
 Arguments in brackets are optional.
 
-| Method    | Arguments                            | What it does                                                                                                                                                                                                       |
-| --------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `open`    | `settings`, [`by`]                   | Gives the lease its settings. Safe to run again with the ones it has.                                                                                                                                              |
-| `acquire` | `subject`, [`by`], [`stage`]         | Takes the lease for a subject that is current on its item, and returns its `turn` and `workspace`. Refused while anybody holds it.                                                                                 |
-| `renew`   | `subject`, `turn`                    | Keeps it for another term.                                                                                                                                                                                         |
-| `release` | `subject`, `turn`                    | Gives it back. Doing it twice is fine.                                                                                                                                                                             |
-| `claim`   | `item`, `state`, [`minutes`], [`by`] | Claims an item's stage, so that its work runs once. Answers `won`, and never fails because somebody else has it. Fails for an item that [lost a move](#an-item-that-lost-a-move). See [below](#one-run-per-stage). |
-| `break`   | `reason`, [`by`]                     | Takes it from its holder, when `breakWhen` allows it. The reason is kept.                                                                                                                                          |
-| `repin`   | `settings`, [`by`]                   | Changes the settings. Whoever holds the lease keeps the time they have.                                                                                                                                            |
-| `show`    | none                                 | Reads who holds it, its settings and its last turns, with how each ended. Saved as `view-main`.                                                                                                                    |
+| Method    | Arguments                                    | What it does                                                                                                                                                                                                       |
+| --------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `open`    | `settings`, [`by`]                           | Gives the lease its settings. Safe to run again with the ones it has.                                                                                                                                              |
+| `acquire` | `subject`, [`by`], [`stage`]                 | Takes the lease for a subject that is current on its item, and returns its `turn` and `workspace`. Refused while anybody holds it.                                                                                 |
+| `renew`   | `subject`, `turn`                            | Keeps it for another term.                                                                                                                                                                                         |
+| `release` | `subject`, `turn`                            | Gives it back. Doing it twice is fine.                                                                                                                                                                             |
+| `claim`   | `item`, [`id`], `state`, [`minutes`], [`by`] | Claims an item's stage, so that its work runs once. Answers `won`, and never fails because somebody else has it. Fails for an item that [lost a move](#an-item-that-lost-a-move). See [below](#one-run-per-stage). |
+| `break`   | `reason`, [`by`]                             | Takes it from its holder, when `breakWhen` allows it. The reason is kept.                                                                                                                                          |
+| `repin`   | `settings`, [`by`]                           | Changes the settings. Whoever holds the lease keeps the time they have.                                                                                                                                            |
+| `show`    | none                                         | Reads who holds it, its settings and its last turns, with how each ended. Saved as `view-main`.                                                                                                                    |
 
 `by` is who the entry comes from, as the caller says: `kind` (`person`, `agent`
 or `rule`), `id`, and optionally `model` and `version`. Without it, swamp says
@@ -119,7 +119,20 @@ several checkouts of one datastore. This needs swamp 20261229.183410.0 or later
 in every checkout. With an older one, both could do the work
 ([swamp-club#6563](https://swamp-club.com/lab/6563)).
 
-Begin with these steps:
+Give the stage's workflow two inputs, the item's name and its id:
+
+```yaml
+# In the stage's workflow
+inputs:
+  properties:
+    item: { type: string }
+    id: { type: string, default: "" }
+  required: [item]
+```
+
+`drive` and the trigger in the
+[factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#build-your-own-factory)
+send both. Begin with these steps:
 
 ```yaml
 - name: claim
@@ -130,8 +143,12 @@ Begin with these steps:
     behaviorType: "@swamp/factory/lease"
     behaviorName: lease-${{ inputs.item }}-stage-building
     methodName: claim
-    # Longer than this stage can take.
-    inputs: { item: "${{ inputs.item }}", state: building, minutes: 60 }
+    inputs:
+      item: ${{ inputs.item }}
+      id: ${{ inputs.id }}
+      state: building
+      # Longer than this stage can take.
+      minutes: 60
 - name: stuck
   dependsOn:
     - { step: claim, condition: { type: succeeded } }
@@ -294,6 +311,22 @@ first one may still be in it:
   # ...
 ```
 
+### An item whose name was used before
+
+When an item is renamed and a new one gets its old name, swamp gives the records
+of both under that name. `claim` uses only those of the item that has the name
+now, which it looks up.
+
+Two cases are refused, before any work:
+
+- **The stage was started for another item.** Its `id` is not the one that has
+  the name now.
+- **Nobody can tell which item it is.** The name cannot be looked up, and no
+  `id` was given. That is so in a checkout that does not know the item, and in a
+  method that runs with the rights of whoever asked. Claim it in a checkout that
+  knows it, or give `claim` the `id` that your process's `next` answers. The
+  `id` is not enough when there are records of two items under the name.
+
 ### An item that lost a move
 
 A run can be killed in the very moment in which it moves its item. Swamp then
@@ -303,7 +336,14 @@ would do all its work and then fail to move it.
 
 So `claim` fails for such an item, before any work and without using up a turn.
 For the first two minutes it only answers `won: false`, because the move may
-still be going on. The message says what to do:
+still be going on. The two minutes are the kit's own guess: swamp refuses from
+the start. A start time that is no time, or more than two minutes ahead, counts
+as a lost move at once.
+
+`claim` also fails when swamp cannot read what it keeps about the item's state
+or its last move. Swamp refuses every move of such an item too.
+
+The message says what to do:
 
 1. Make sure that no run is still at it, in any checkout. A move that another
    one is making looks the same.

@@ -30,10 +30,15 @@ You need two things in your factory:
 - **The `next` method.** The
   [factory README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#build-your-own-factory)
   has it, to copy. It reads the triggers and timers that your process declares.
-- **Stages that `claim`,** with an input `item`, as the
+- **Stages that `claim`,** with the inputs `item` and `id`, as the
   [lease README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/lease/README.md#one-run-per-stage)
   shows. Without it, two runs at once do a stage's work twice. It needs
   `@swamp/factory/lease` 2026.12.28.1 or later.
+
+  `id` is what your `next` answers as `id`, so that a stage never takes a new
+  item for an older one of the same name. It needs `@swamp/factory/lease`
+  2026.12.30.2 or later. A stage without that input is started too, unless its
+  inputs say `additionalProperties: false`: add `id` there.
 
 `view-next` on the item says how it ended, in `action`:
 
@@ -262,6 +267,9 @@ and by then another run may have the stage.
 
 - **It needs** `@swamp/factory/findings` 2026.12.28.1 and `@swamp/factory/lease`
   2026.12.28.1 or later. With older findings all checkers run, as without it.
+  Upgrade `findings` and `evidence` to 2026.12.30.2 together: beside an older
+  one every checker runs again. So does each that answered before the upgrade,
+  once.
 - **A check that could not run, runs again.** So does every one once the item
   has left the state and come back, and after a repair.
 - **A review that was cut off before its answer was saved** is paid for again.

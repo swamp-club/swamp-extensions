@@ -35,6 +35,7 @@ import {
   saveAndNote,
   writeNote,
 } from "./_lib/factory/note.ts";
+import { onlyOwn, ownRecords } from "./_lib/factory/own_records.ts";
 import {
   type Receipt,
   receiptRefused,
@@ -224,12 +225,16 @@ async function intakeFrom(
     `ns == ${JSON.stringify(namespace)}`,
   ].join(" && ")) as DataRecord[]).filter((record) =>
     same(record) && record.version === version
-  ).toSorted((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)).at(-1);
-  const record = exact ??
-    (await context.readModelData(behavior)).find((record) =>
+  ).toSorted((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  const own = await onlyOwn(context, behavior, exact);
+  const record = own.records[0] ??
+    (await ownRecords(context, behavior)).records.find((record) =>
       same(record) && record.version > version
     );
   if (!record) throw refuse("does not exist");
+  if (!own.id) {
+    throw refuse(`may be of another one that had this name: ${own.unknown}`);
+  }
   if (record.modelType !== source.type) {
     throw refuse(
       `was saved by a "${record.modelType}", not a "${source.type}"`,
@@ -365,7 +370,7 @@ const done = () => ({ dataHandles: [] });
 /** What came in for an item: its events, and the signals they are about. */
 export const model = {
   type: "@swamp/factory/signals",
-  version: "2026.12.30.1",
+  version: "2026.12.30.2",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description: "record works on a remote worker; settings stay as they are",
@@ -388,6 +393,11 @@ export const model = {
     toVersion: "2026.12.30.1",
     description:
       "Settings with a value from a vault are refused before anything is saved; others stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.2",
+    description:
+      "What a source saved that had the name before does not count; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

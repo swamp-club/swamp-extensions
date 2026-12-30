@@ -16,6 +16,7 @@
 import { z } from "npm:zod@4.6.7";
 import type { DataRecord, RecordsContext } from "./context.ts";
 import { FactoryError } from "./errors.ts";
+import { onlyOwn, type OwnRecords, ownRecords } from "./own_records.ts";
 
 /** Names the record a behavior saved about a check, a deploy or the like. */
 export const ReceiptSchema = z.object({
@@ -53,13 +54,13 @@ export function evidenceLabel({ kind, name }: EvidenceLabel): string {
 
 /**
  * The record at exactly the version the receipt names, so what "latest" means
- * at that moment plays no part. A behavior deleted and created again counts its
- * versions from 1 once more, so of two such records the newest one is meant.
+ * at that moment plays no part. Every behavior counts its versions from 1, so
+ * one that had the name before may have saved the same version.
  */
 async function exactly(
   context: RecordsContext,
   { behavior, name, version }: Receipt,
-): Promise<DataRecord | undefined> {
+): Promise<OwnRecords> {
   const wanted = {
     modelName: behavior,
     name,
@@ -72,11 +73,15 @@ async function exactly(
     `version == ${version}`,
     `ns == ${JSON.stringify(wanted.namespace)}`,
   ].join(" && ")) as DataRecord[];
-  return records.filter((record) =>
-    record.modelName === wanted.modelName && record.name === wanted.name &&
-    record.version === wanted.version &&
-    (record.namespace ?? "") === wanted.namespace
-  ).toSorted((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)).at(-1);
+  return await onlyOwn(
+    context,
+    behavior,
+    records.filter((record) =>
+      record.modelName === wanted.modelName && record.name === wanted.name &&
+      record.version === wanted.version &&
+      (record.namespace ?? "") === wanted.namespace
+    ).toSorted((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)),
+  );
 }
 
 /**
@@ -88,17 +93,23 @@ export async function recordFrom(
   context: RecordsContext,
   receipt: Receipt,
   { subject, evidence }: { subject: string; evidence: EvidenceLabel },
-): Promise<{ attributes: Record<string, unknown>; receipt: Produced }> {
+): Promise<{
+  attributes: Record<string, unknown>;
+  receipt: Produced;
+  /** The id of the behavior that saved it. Older ledgers refuse it in a receipt. */
+  producedBy: string;
+}> {
   const refuse = (why: string) => receiptRefused(receipt, why);
   const named = receipt.version !== undefined;
   if (named ? !context.queryData : !context.readModelData) {
     throw refuse("cannot be read here");
   }
-  const record = named
+  const { id, records, unknown } = named
     ? await exactly(context, receipt)
-    : (await context.readModelData!(receipt.behavior))
-      .find((r) => r.name === receipt.name);
+    : await ownRecords(context, receipt.behavior);
+  const record = records.find((r) => r.name === receipt.name);
   if (!record) throw refuse("does not exist");
+  if (!id) throw refuse(`may be of another one that had this name: ${unknown}`);
   const about = AboutSchema.safeParse(record.attributes);
   if (!about.success) {
     throw refuse("does not say which subject and evidence it is");
@@ -110,6 +121,7 @@ export async function recordFrom(
   if (Number.isNaN(createdAt.getTime())) throw refuse("has no valid time");
   return {
     attributes: record.attributes,
+    producedBy: id,
     receipt: {
       behavior: receipt.behavior,
       name: receipt.name,

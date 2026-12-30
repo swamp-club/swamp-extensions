@@ -123,6 +123,8 @@ const EntrySchema = AttributionSchema.extend({
   ran: z.boolean(),
   /** The record it was copied from. */
   receipt: ProducedSchema.optional(),
+  /** The id of the behavior that saved it. Older entries have none. */
+  producedBy: z.string().optional(),
   settingsVersion: z.number().int(),
   at: z.string(),
 });
@@ -290,6 +292,7 @@ interface Fact {
   data: Record<string, unknown>;
   ran: boolean;
   receipt?: Entry["receipt"];
+  producedBy?: string;
 }
 
 /** The fact a swamp run recorded, read from its own record. */
@@ -304,7 +307,8 @@ async function factFrom(
     evidence: claimed,
   });
   const { subject: _, evidence: _kind, ...data } = record.attributes;
-  return { ...claimed, data, ran: true, receipt: record.receipt };
+  const { receipt: from, producedBy } = record;
+  return { ...claimed, data, ran: true, receipt: from, producedBy };
 }
 
 const SettingsArgument = z.record(z.string(), z.unknown());
@@ -313,7 +317,7 @@ const done = () => ({ dataHandles: [] });
 /** Facts about a subject, so "never ran" and "ran clean" never look alike. */
 export const model = {
   type: "@swamp/factory/evidence",
-  version: "2026.12.30.1",
+  version: "2026.12.30.2",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -352,6 +356,11 @@ export const model = {
     toVersion: "2026.12.30.1",
     description:
       "Settings with a value from a vault are refused before anything is saved; others stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.2",
+    description:
+      "A receipt says which behavior saved the record, and one that had the name before does not count; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

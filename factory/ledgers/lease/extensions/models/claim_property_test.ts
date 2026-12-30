@@ -15,7 +15,10 @@
 
 import { assert, assertEquals } from "@std/assert";
 import fc from "fast-check";
-import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
+import {
+  inState,
+  LedgerHost,
+} from "../../../../_shared/testing/ledger_host.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
 import { withOneAnswer } from "../../testing/one_answer.ts";
 import { startOf } from "./_lib/holder.ts";
@@ -143,13 +146,7 @@ class Factory {
       );
       this.leases.set(state, host);
     }
-    host.records.set("wi-1", [{
-      name: "_lifecycle",
-      version: this.entry,
-      modelType: "@swamp/factory/item",
-      createdAt: new Date().toISOString(),
-      attributes: { state: this.state },
-    }]);
+    host.records.set("wi-1", [inState(this.state, this.entry)]);
     return host;
   }
 

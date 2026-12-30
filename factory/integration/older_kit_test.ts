@@ -216,6 +216,41 @@ Deno.test({
     }),
 });
 
+for (const ledger of ["findings", "evidence"]) {
+  Deno.test({
+    name:
+      `an older kit: beside its ${ledger} ledger a checker runs once more, and nothing passes without it`,
+    ignore: !OLDER,
+    fn: () =>
+      withStages(async (repo) => {
+        const { reviews, settings } = await reviewing(repo);
+        const since = new Date(Date.now() - 1000).toISOString();
+        const verify = async () => {
+          await repo.swamp(
+            ...["workflow", "run", "@swamp/factory/verify"],
+            ...["--input", `item=${ITEM}`, "--input", "kind=plan"],
+            ...["--input", `checkers:json=["${ITEM}-tests"]`],
+            ...["--input", `since=${since}`],
+          );
+          return (await repo.summary(ITEM, "findings", "plan")).verifiers;
+        };
+        assertEquals(await verify(), { tests: "pass" });
+        // The older one reads what this one saved, as in a clone that is behind.
+        const path = `ledgers/${ledger}`;
+        await repo.must("extension", "source", "rm", join(FACTORY, path));
+        await repo.must("extension", "source", "add", join(older(), path));
+        await repo.must("behavior", "run", `${ITEM}-${ledger}`, "show");
+        assertEquals(await verify(), { tests: "pass" });
+        const ran = await reviews();
+        assert(ran <= 3, `it ran ${ran} times`);
+        await repo.run(`${ITEM}-tests`, "repin", {
+          settings: { ...settings, command: ["sh", "-c", "exit 1"] },
+        });
+        assertEquals(await verify(), { tests: "fail" });
+      }),
+  });
+}
+
 Deno.test({
   name: "an older kit: it reads and gives back a lease that this one took",
   ignore: !OLDER,

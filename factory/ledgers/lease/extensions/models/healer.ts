@@ -23,13 +23,7 @@ import type {
 } from "./_lib/factory/context.ts";
 import { FactoryError, withoutErrorCode } from "./_lib/factory/errors.ts";
 import { HolderSchema, standing, thisProcess } from "./_lib/holder.ts";
-import {
-  INTENT,
-  LIFECYCLE,
-  type LostMove,
-  lostMove,
-  repairOf,
-} from "./_lib/moves.ts";
+import { INTENT, LIFECYCLE, lostMove, repairOf } from "./_lib/moves.ts";
 
 const ITEM = "@swamp/factory/item";
 const PASS = "pass-main";
@@ -89,7 +83,7 @@ interface Row extends DataRecord {
 }
 interface HealContext
   extends ItemContext, ReadContext, RecordsContext, WriteContext {
-  definitionRepository?: {
+  definitionRepository?: RecordsContext["definitionRepository"] & {
     findById(type: string, id: string): Promise<{ name: string } | null>;
   };
 }
@@ -230,10 +224,15 @@ const Turn = z.number().int().min(0).describe("The turn that look answered");
  */
 export const model = {
   type: "@swamp/factory/healer",
-  version: "2026.12.30.1",
+  version: "2026.12.30.2",
   upgrades: [{
     toVersion: "2026.12.30.1",
     description: "It has no settings, and nothing about it changes",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.2",
+    description:
+      "look also tells of a state that swamp cannot read; there are no settings",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: z.object({}).strict(),
@@ -352,7 +351,7 @@ export const model = {
         const due: Row[] = [];
         for (const row of working ? rows : []) {
           const intent = intentOf.get(row.modelId);
-          const move: LostMove | undefined = lostMove(
+          const move = lostMove(
             intent ? [row, intent] : [row],
             now,
           );

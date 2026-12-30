@@ -15,7 +15,7 @@
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { assertLedgerConformance } from "../../../../_shared/testing/ledger_conformance.ts";
-import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
+import { idOf, LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
 import { errorCodeOf } from "./_lib/factory/errors.ts";
 import { findingIds } from "./_lib/finding_id.ts";
@@ -892,6 +892,7 @@ Deno.test("findings: answered names the checkers that need not run again", async
     type: CHECKER,
     createdAt: at,
   };
+  const producedBy = idOf("wi-1-tests");
   const answered = async (
     {
       verdict = "pass",
@@ -899,7 +900,7 @@ Deno.test("findings: answered names the checkers that need not run again", async
       ranWith = 1 as number | null,
       hasNow = 1 as number | null,
       evidence = [
-        about("judged-1", { subject, entries: [{ receipt }] }),
+        about("judged-1", { subject, entries: [{ receipt, producedBy }] }),
         about("subjects-main", { keys: ["judged-1"] }),
       ],
       type = CHECKER,
@@ -946,7 +947,19 @@ Deno.test("findings: answered names the checkers that need not run again", async
   assertEquals(await answered({ evidence: [] }), []);
   assertEquals(
     await answered({
-      evidence: [about("judged-1", { subject, entries: [{ receipt }] })],
+      evidence: [
+        about("judged-1", { subject, entries: [{ receipt, producedBy }] }),
+      ],
+    }),
+    [],
+  );
+  // Told by an older ledger, which did not say whose run it was.
+  assertEquals(
+    await answered({
+      evidence: [
+        about("judged-1", { subject, entries: [{ receipt }] }),
+        about("subjects-main", { keys: ["judged-1"] }),
+      ],
     }),
     [],
   );
@@ -997,4 +1010,79 @@ Deno.test("findings: because adds to a fail, and changes no result", async () =>
 Deno.test("findings: outcome takes the ledger's lock, since it keeps what blockers goes by", () => {
   // Swamp runs a read without the lock, and two at once then lose a list.
   assertEquals("kind" in model.methods.outcome, false);
+});
+
+Deno.test("findings: what a checker said that had the name before is not the present one's answer", async () => {
+  const { item, host } = setUp({ requiredVerifiers: { plan: ["tests"] } });
+  const subject = await item.advance("plan", "v1");
+  const NAME = "wi-1-tests";
+  const since = new Date(Date.now() - 60_000).toISOString();
+  await ranBy(host, subject, NAME, {
+    verdict: "pass",
+    details: { settingsVersion: 1 },
+  });
+  const [run] = host.records.get(NAME)!;
+  const pinned = {
+    ...run,
+    name: "settings-main",
+    attributes: { settingsVersion: 1 },
+  };
+  const evidence = {
+    ...run,
+    name: "judged-1",
+    attributes: {
+      entries: [{
+        receipt: {
+          ...{ behavior: NAME, name: "run-1", version: 1, type: CHECKER },
+          createdAt: run.createdAt,
+        },
+        producedBy: idOf(NAME),
+      }],
+    },
+  };
+  host.records.set("wi-1-evidence", [evidence, {
+    ...evidence,
+    name: "subjects-main",
+    attributes: { keys: ["judged-1"] },
+  }]);
+  const answered = async () => {
+    await host.run({
+      method: "answered",
+      arguments: { subject, checkers: [NAME], since },
+    });
+    return host.data.get("answered-main")!.answered;
+  };
+  host.records.set(NAME, [run, pinned]);
+  assertEquals(await answered(), [NAME]);
+
+  // Renamed, and another one made under its name, with settings of version 1.
+  const older = { modelId: "the older one" };
+  host.records.set(NAME, [
+    { ...run, ...older },
+    { ...pinned, ...older },
+    { ...pinned, modelId: idOf(NAME) },
+  ]);
+  assertEquals(await answered(), []);
+  // Nor does its run become the new one's by its number.
+  host.records.set(NAME, [run, pinned]);
+  host.looksUp = false;
+  assertEquals(await answered(), [], "nobody can tell");
+  host.looksUp = true;
+  assertEquals(await answered(), [NAME]);
+
+  // The new one has a run and settings of the same numbers, but the answer and
+  // its evidence are from the older one.
+  const byOlder = <T>(value: T): T =>
+    JSON.parse(
+      JSON.stringify(value).replaceAll(
+        `"producedBy":"${idOf(NAME)}"`,
+        '"producedBy":"the older one"',
+      ),
+    );
+  for (const [name, value] of host.data) host.data.set(name, byOlder(value));
+  host.records.set(
+    "wi-1-evidence",
+    byOlder(host.records.get("wi-1-evidence")!),
+  );
+  assertEquals(await answered(), []);
 });

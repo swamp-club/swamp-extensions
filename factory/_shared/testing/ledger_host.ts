@@ -44,13 +44,39 @@ export interface Call {
   arguments: Record<string, unknown>;
 }
 
+/** The id a behavior has here, unless a test gives its records another. */
+export const idOf = (behavior: string) => `id of ${behavior}`;
+
 function latest(records: readonly DataRecord[]): DataRecord[] {
-  return [...new Map(records.map((record) => [record.name, record])).values()];
+  return [
+    ...new Map(
+      records.map((record) => [`${record.modelId} ${record.name}`, record]),
+    ).values(),
+  ];
 }
+
+/** What swamp keeps about the state an item is in. */
+export const inState = (
+  state: string,
+  version: number,
+  more: Record<string, unknown> = {},
+): DataRecord => ({
+  name: "_lifecycle",
+  version,
+  modelType: "@swamp/factory/item",
+  createdAt: new Date().toISOString(),
+  attributes: {
+    ...{ state, previousState: null, method: null },
+    ...{ lifecycleOwner: "@demo/process", transitionedAt: ENTERED },
+    ...more,
+  },
+});
+export const ENTERED = "2026-12-28T06:00:00.000Z";
 
 /** Answers the only form of query the kit asks: fields that equal values. */
 function matching(
   records: ReadonlyMap<string, DataRecord[]>,
+  idOf: (behavior: string) => string | undefined,
   query: string,
 ): DataRecord[] {
   const wanted = [...query.matchAll(/(\w+) == ("(?:[^"\\]|\\.)*"|\d+)/g)]
@@ -62,7 +88,11 @@ function matching(
     throw new Error(`The test host cannot answer ${query}`);
   }
   return [...records].flatMap(([modelName, all]) =>
-    all.map((record) => ({ namespace: "", ...record, modelName }))
+    all.map((record) => ({
+      ...{ namespace: "", modelId: idOf(modelName) },
+      ...record,
+      modelName,
+    }))
   ).filter((record) =>
     wanted.every(([field, value]) =>
       record[(field === "ns" ? "namespace" : field) as keyof typeof record] ===
@@ -90,6 +120,8 @@ export class LedgerHost {
   remote = false;
   /** The id that swamp gave the item, unless it can't be read. */
   itemId: string | undefined = crypto.randomUUID();
+  /** Whether a method may look up behaviors: not with a caller's rights. */
+  looksUp = true;
   readonly #answers = new RemoteAnswers();
 
   constructor(
@@ -101,6 +133,10 @@ export class LedgerHost {
     /** The swamp repository, for a ledger that writes a file. */
     readonly repoDir?: string,
   ) {}
+
+  #idOf(behavior: string): string | undefined {
+    return behavior === this.item.name ? this.itemId : idOf(behavior);
+  }
 
   #context(method: string) {
     return createModelTestContext({
@@ -170,12 +206,33 @@ export class LedgerHost {
                   createdAt: new Date(0),
                 }]
                 : []),
-              ...latest(this.records.get(behavior) ?? []),
+              ...latest(this.records.get(behavior) ?? []).map((record) => ({
+                modelId: this.#idOf(behavior),
+                ...record,
+              })),
             ]),
+          definition: { id: idOf(this.name), name: this.name },
+          definitionRepository: this.looksUp
+            ? {
+              findByNameGlobal: (name: string) => {
+                const id = this.#idOf(name);
+                return Promise.resolve(
+                  id ? { definition: { id, name } } : null,
+                );
+              },
+            }
+            // As swamp does: it is there, and refuses as soon as it is touched.
+            : new Proxy({}, {
+              get: () => {
+                throw new Error("with a caller's rights");
+              },
+            }),
           queryData: (query: string) => {
             const answered = this.#answers.read(query);
             return Promise.resolve(
-              answered.length > 0 ? answered : matching(this.records, query),
+              answered.length > 0
+                ? answered
+                : matching(this.records, (name) => this.#idOf(name), query),
             );
           },
           dataRepository: { namespace: "" },

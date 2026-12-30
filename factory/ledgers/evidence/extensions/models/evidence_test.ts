@@ -15,7 +15,7 @@
 
 import { assertEquals, assertRejects } from "@std/assert";
 import { assertLedgerConformance } from "../../../../_shared/testing/ledger_conformance.ts";
-import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
+import { idOf, LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
 import { errorCodeOf } from "./_lib/factory/errors.ts";
 import { model } from "./evidence.ts";
@@ -185,6 +185,7 @@ Deno.test("evidence: a claim never counts as something swamp ran", async () => {
     workflowRunId: "run-7",
     createdAt: "2026-12-22T10:00:00.000Z",
   }]);
+  assertEquals(entry.producedBy, idOf("wi-1-tests"));
 });
 
 Deno.test("evidence: a receipt that does not check out is refused", async () => {

@@ -64,7 +64,10 @@ jobs:
         task:
           type: workflow
           workflowIdOrName: ${{ steps.next1.outputs.workflow }}
-          inputs: { item: "${{ inputs.item }}" }
+          inputs: {
+            item: "${{ inputs.item }}",
+            id: "${{ steps.next1.outputs[?'id'].orValue('') }}",
+          }
       - name: method1
         dependsOn:
           - { step: next1, condition: { type: succeeded } }
@@ -92,7 +95,10 @@ jobs:
         task:
           type: workflow
           workflowIdOrName: ${{ steps.next2.outputs.workflow }}
-          inputs: { item: "${{ inputs.item }}" }
+          inputs: {
+            item: "${{ inputs.item }}",
+            id: "${{ steps.next2.outputs[?'id'].orValue('') }}",
+          }
       - name: method2
         dependsOn:
           - { step: next2, condition: { type: succeeded } }
@@ -120,7 +126,10 @@ jobs:
         task:
           type: workflow
           workflowIdOrName: ${{ steps.next3.outputs.workflow }}
-          inputs: { item: "${{ inputs.item }}" }
+          inputs: {
+            item: "${{ inputs.item }}",
+            id: "${{ steps.next3.outputs[?'id'].orValue('') }}",
+          }
       - name: method3
         dependsOn:
           - { step: next3, condition: { type: succeeded } }
@@ -148,7 +157,10 @@ jobs:
         task:
           type: workflow
           workflowIdOrName: ${{ steps.next4.outputs.workflow }}
-          inputs: { item: "${{ inputs.item }}" }
+          inputs: {
+            item: "${{ inputs.item }}",
+            id: "${{ steps.next4.outputs[?'id'].orValue('') }}",
+          }
       - name: method4
         dependsOn:
           - { step: next4, condition: { type: succeeded } }
@@ -176,7 +188,10 @@ jobs:
         task:
           type: workflow
           workflowIdOrName: ${{ steps.next5.outputs.workflow }}
-          inputs: { item: "${{ inputs.item }}" }
+          inputs: {
+            item: "${{ inputs.item }}",
+            id: "${{ steps.next5.outputs[?'id'].orValue('') }}",
+          }
       - name: method5
         dependsOn:
           - { step: next5, condition: { type: succeeded } }
@@ -204,7 +219,10 @@ jobs:
         task:
           type: workflow
           workflowIdOrName: ${{ steps.next6.outputs.workflow }}
-          inputs: { item: "${{ inputs.item }}" }
+          inputs: {
+            item: "${{ inputs.item }}",
+            id: "${{ steps.next6.outputs[?'id'].orValue('') }}",
+          }
       - name: method6
         dependsOn:
           - { step: next6, condition: { type: succeeded } }
@@ -232,7 +250,10 @@ jobs:
         task:
           type: workflow
           workflowIdOrName: ${{ steps.next7.outputs.workflow }}
-          inputs: { item: "${{ inputs.item }}" }
+          inputs: {
+            item: "${{ inputs.item }}",
+            id: "${{ steps.next7.outputs[?'id'].orValue('') }}",
+          }
       - name: method7
         dependsOn:
           - { step: next7, condition: { type: succeeded } }
@@ -260,7 +281,10 @@ jobs:
         task:
           type: workflow
           workflowIdOrName: ${{ steps.next8.outputs.workflow }}
-          inputs: { item: "${{ inputs.item }}" }
+          inputs: {
+            item: "${{ inputs.item }}",
+            id: "${{ steps.next8.outputs[?'id'].orValue('') }}",
+          }
       - name: method8
         dependsOn:
           - { step: next8, condition: { type: succeeded } }

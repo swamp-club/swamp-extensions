@@ -68,7 +68,7 @@ ${end}`;
     .replaceAll("!= 'building'", `!= '${state}'`);
   return `trigger: { signal: { key: stage, scope: item } }
 inputs:
-  properties: { item: { type: string } }
+  properties: { item: { type: string }, id: { type: string, default: "" } }
   required: [item]
 jobs:
   - name: stage

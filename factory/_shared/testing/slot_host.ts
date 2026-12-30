@@ -16,7 +16,7 @@
 import { createModelTestContext } from "@swamp-club/swamp-testing";
 import type { CelContext, DataRecord, RunModelResult } from "../lib/context.ts";
 import { RealItem } from "../../ledgers/item/testing/suite_item.ts";
-import type { LedgerHost, LedgerModel } from "./ledger_host.ts";
+import { idOf, type LedgerHost, type LedgerModel } from "./ledger_host.ts";
 import { heldToKind } from "./held_to_kind.ts";
 import { assertKept } from "./kept.ts";
 import { masked } from "./masked.ts";
@@ -86,7 +86,7 @@ export class SlotHost {
       method.arguments.parse(args) as never,
       this.adapted(heldToKind(method, {
         globalArgs: model.globalArguments.parse(this.settings),
-        definition: { name: this.name },
+        definition: { id: idOf(this.name), name: this.name },
         createCelEnvironment: () =>
           (context as unknown as CelContext).createCelEnvironment(),
         repoDir,
@@ -116,7 +116,9 @@ export class SlotHost {
           findByNameGlobal: (name: string) => {
             const stored = this.existing.get(name);
             return Promise.resolve(
-              stored ? { definition: { toData: () => stored } } : null,
+              stored
+                ? { definition: { id: idOf(name), name, toData: () => stored } }
+                : null,
             );
           },
         },
@@ -209,6 +211,7 @@ export class SlotHost {
         if (!this.existing.has(definition)) this.existing.set(definition, {});
         const records = (await other(method, args)).map((record) => ({
           ...record,
+          modelId: idOf(definition),
           version: 1,
           createdAt: new Date(),
         }));

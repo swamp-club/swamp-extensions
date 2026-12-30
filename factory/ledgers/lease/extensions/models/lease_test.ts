@@ -19,9 +19,15 @@ import {
   codeOf,
   later,
 } from "../../../../_shared/testing/resource_conformance.ts";
-import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
+import {
+  ENTERED,
+  idOf,
+  inState,
+  LedgerHost,
+} from "../../../../_shared/testing/ledger_host.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
 import { type Holder, standing, startOf, thisProcess } from "./_lib/holder.ts";
+import type { DataRecord } from "./_lib/factory/context.ts";
 import { model } from "./lease.ts";
 
 const NAME = "lease-acme-42";
@@ -246,20 +252,12 @@ type Answer = {
   entered?: string;
 };
 
-const ENTERED = "2026-12-28T06:00:00.000Z";
-
 /** An item in a state, and the lease of its stages. */
 async function stages(settings: Record<string, unknown> = {}) {
   const { item, subject } = await setUp();
   const host = new LedgerHost(model, "lease-acme-42-stage", settings, item);
   const enter = (state: string, version: number) =>
-    host.records.set("wi-1", [{
-      name: "_lifecycle",
-      version,
-      modelType: "@swamp/factory/item",
-      createdAt: new Date().toISOString(),
-      attributes: { state, transitionedAt: ENTERED },
-    }]);
+    host.records.set("wi-1", [inState(state, version)]);
   enter("building", 2);
   const last = () => host.data.get("lease-main") as Record<string, unknown>;
   return {
@@ -483,9 +481,24 @@ Deno.test("acquire: a stage that was taken over gives up its workspace", async (
     await stage.claim();
     await asStage(1);
     assertEquals(await codeOf(asStage(1)), "lease_held", "its own is no other");
+    /** The claim of a stage's lease, when it may be another one's. */
+    const unsure = async (more: { modelId?: string; looksUp?: boolean }) => {
+      host.records.set(STAGE, [{
+        ...host.records.get(STAGE)![0],
+        ...{ version: 2, attributes: stage.last(), modelId: more.modelId },
+        ...(more.modelId ? {} : { modelId: idOf(STAGE) }),
+      }]);
+      host.looksUp = more.looksUp ?? true;
+      const code = await codeOf(acquire({ stage: { lease: STAGE, turn: 2 } }));
+      host.looksUp = true;
+      return code;
+    };
     stage.heldBy(ends);
     await later(6, async () => {
       assertEquals((await stage.claim()).turn, 2, name);
+      for (const other of [{ modelId: "the older one" }, { looksUp: false }]) {
+        assertEquals(await unsure(other), "lease_held", name);
+      }
       assertEquals(await codeOf(asStage(2)), code, name);
       assertEquals(await codeOf(asStage(9)), "lease_held", "not its turn");
     });
@@ -654,4 +667,149 @@ Deno.test("keep: where the system tells nothing, this process still knows itself
   host.data.set("lease-main", { ...rest, instance: "another" });
   assertEquals(await keep(), WAITS);
   await later(21, async () => assertEquals(await keep(), WAITS));
+});
+
+const refusedAs = (claim: Promise<unknown>) => codeOf(claim.then(() => {}));
+const intentOf = (more: Record<string, unknown> = {}): DataRecord => ({
+  ...inState("building", 1),
+  name: "_lifecycle_intent",
+  attributes: {
+    runId: "run-2",
+    method: "acme_ship",
+    from: "building",
+    to: "done",
+    startedAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+    settled: false,
+    ...more,
+  },
+});
+
+Deno.test("claim: another item that had the name before counts for nothing", async () => {
+  const { claim, host, heldBy } = await stages({ maxClaims: 2 });
+  const older = { modelId: "the older one" };
+  const old = [
+    { ...inState("approving", 9), ...older },
+    { ...intentOf(), ...older },
+  ];
+  // Swamp gives those of both, in any order.
+  host.records.set("wi-1", [...old, inState("building", 2)]);
+  assertEquals((await claim()).won, true);
+
+  // The new one has none yet, so all there is belongs to the older one.
+  host.records.set("wi-1", [{ ...inState("building", 2), ...older }]);
+  assertEquals(await refusedAs(claim()), "process_missing");
+
+  // It had used up its claims of an entry that the new one also comes to.
+  host.records.set("wi-1", [inState("building", 2)]);
+  heldBy(GONE);
+  await claim();
+  heldBy(GONE);
+  assertEquals((await claim()).exhausted, true);
+  host.itemId = "the new one";
+  assertEquals((await claim()).won, true);
+});
+
+Deno.test("claim: where the name cannot be looked up, it takes the item's id or refuses", async () => {
+  const { claim, host, release } = await stages();
+  const id = host.itemId;
+  host.looksUp = false;
+  const said = await claim().then(() => "", ({ message }) => message);
+  assertStringIncludes(said, 'Nobody can tell here which item "wi-1" is');
+  assertStringIncludes(said, 'giving claim its "id"');
+  assertStringIncludes(said, "a caller's rights");
+  assertEquals(await refusedAs(claim("building", { id: "" })), "not_allowed");
+  assertEquals((await claim("building", { id })).won, true);
+  await release();
+  // Records without an id are of nobody.
+  host.records.set("wi-1", [{ ...inState("building", 2), modelId: "" }]);
+  assertEquals(await refusedAs(claim("building", { id })), "not_allowed");
+
+  // The stage would then work by the name, on whichever has it now.
+  host.records.set("wi-1", [
+    inState("building", 2),
+    { ...inState("approving", 9), modelId: "the older one" },
+  ]);
+  assertEquals(await refusedAs(claim("building", { id })), "not_allowed");
+
+  host.looksUp = true;
+  assertEquals(
+    await refusedAs(claim("building", { id: "the older one" })),
+    "not_allowed",
+  );
+});
+
+Deno.test("claim: a record that swamp cannot read is refused with what to do", async () => {
+  const { claim, host } = await stages();
+  for (
+    const [record, name] of [
+      // It would count as settled, and swamp refuses the move after the work.
+      [intentOf({ settled: "false" }), "_lifecycle_intent"],
+      [intentOf({ runId: undefined }), "_lifecycle_intent"],
+      [intentOf({ method: "" }), "_lifecycle_intent"],
+      [inState("building", 2, { lifecycleOwner: 1 }), "_lifecycle"],
+      [inState("", 2), "_lifecycle"],
+    ] as const
+  ) {
+    host.records.set("wi-1", [
+      ...(name === "_lifecycle" ? [] : [inState("building", 2)]),
+      record,
+    ]);
+    const said = await claim().then(() => "", ({ message }) => message);
+    assertStringIncludes(said, `a ${name} record that swamp cannot read`);
+    assertStringIncludes(said, "swamp behavior lifecycle set wi-1 <state>");
+  }
+});
+
+Deno.test("claim: a move whose time is wrong is a lost one", async () => {
+  const { claim, host } = await stages();
+  const ahead = (minutes: number) =>
+    new Date(Date.now() + minutes * 60_000).toISOString();
+  for (const startedAt of ["", "yesterday", ahead(60), ahead(3)]) {
+    host.records.set("wi-1", [
+      inState("building", 2),
+      intentOf({ startedAt }),
+    ]);
+    assertStringIncludes(
+      await claim().then(() => "", ({ message }) => message),
+      "may have lost its move",
+      startedAt,
+    );
+  }
+  // Another computer's clock may be a little ahead.
+  host.records.set("wi-1", [
+    inState("building", 2),
+    intentOf({ startedAt: ahead(1) }),
+  ]);
+  assertStringIncludes((await claim()).why, "is being moved by");
+});
+
+Deno.test("keep: a continued run does not go on with a new item of the same name", async () => {
+  const { claim, host, heldBy, last } = await stages();
+  const keep = async () => {
+    await host.run({ method: "keep", arguments: { turn: last().turn } });
+    const { mayWork, lost } = host.data.get("keep-main")!;
+    return { mayWork, lost };
+  };
+  const id = host.itemId;
+  await claim();
+  heldBy(GONE);
+  host.itemId = "the new one";
+  assertEquals(await keep(), { mayWork: false, lost: true });
+
+  // It knows its item, also where nobody can look it up.
+  host.itemId = id;
+  host.looksUp = false;
+  assertEquals(await keep(), { mayWork: true, lost: false });
+
+  // Where nobody can tell, it ends rather than fails.
+  heldBy(GONE);
+  host.records.get("wi-1")!.push({
+    ...inState("approving", 9),
+    modelId: "the older one",
+  });
+  assertEquals(await keep(), { mayWork: false, lost: true });
+  assertStringIncludes(
+    host.data.get("keep-main")!.why as string,
+    "Nobody can tell",
+  );
 });

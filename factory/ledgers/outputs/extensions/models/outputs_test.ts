@@ -17,7 +17,7 @@ import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
 import type { LedgerModel } from "../../../../_shared/testing/ledger_host.ts";
 import { assertMakerConformance } from "../../../../_shared/testing/maker_conformance.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
-import type { CalledBy } from "./_lib/factory/context.ts";
+import type { CalledBy, DataRecord } from "./_lib/factory/context.ts";
 import { errorCodeOf } from "./_lib/factory/errors.ts";
 import { model } from "./outputs.ts";
 
@@ -335,6 +335,25 @@ Deno.test("outputs: a marker is one factory's, and every clone of it makes the s
   // As the released version made it, from the names alone.
   assertEquals([marker, unique], ["ac991b6640f6620ec5e7", false]);
   assertEquals(one.unique, true);
+});
+
+Deno.test("outputs: an item that had the name before is not in the marker", async () => {
+  const marker = async (records: DataRecord[], looksUp = true) => {
+    const { host, run, begin } = setUp();
+    Object.assign(host, { itemId: "one", looksUp });
+    host.records.set("wi-1", records);
+    await run("render");
+    return (await begin()).marker;
+  };
+  const alone = await marker([]);
+  const older = {
+    ...{ name: "item-main", version: 1, modelId: "the older one" },
+    ...{ modelType: "@swamp/factory/item", attributes: {} },
+    createdAt: new Date(),
+  };
+  assertEquals(await marker([older]), alone);
+  // Where nobody can tell, the marker stays as it was, or it is sent twice.
+  assertEquals(await marker([], false), alone);
 });
 
 Deno.test("outputs: a copy of a datastore is told apart by markerScope, and its objects keep their markers", async () => {

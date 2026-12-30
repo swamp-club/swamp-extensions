@@ -30,6 +30,7 @@ import type {
 import { FactoryError, withoutErrorCode } from "./_lib/factory/errors.ts";
 import { kept } from "./_lib/factory/ledger.ts";
 import { saveAndNote, writeNote } from "./_lib/factory/note.ts";
+import { ownRecords } from "./_lib/factory/own_records.ts";
 import { type RuleOutcome, RuleSet } from "./_lib/factory/rules.ts";
 import {
   effectiveSettings,
@@ -131,6 +132,8 @@ const TurnSchema = AttributionSchema.extend({
   }).optional(),
   /** Set by `claim`: which entry into a state it is for. */
   claim: z.object({
+    /** The item's own. Claims of older versions have none. */
+    id: z.string().optional(),
     state: z.string(),
     /** The version of the item's lifecycle record. */
     entry: z.number().int(),
@@ -358,7 +361,8 @@ async function takenOver(
     !stage || holder.stage?.lease !== stage.lease ||
     holder.stage.turn >= stage.turn || holder.workspace?.worker
   ) return false;
-  const records = await context.readModelData?.(stage.lease) ?? [];
+  const { id, records } = await ownRecords(context, stage.lease);
+  if (!id) return false;
   const claimed = TurnSchema.safeParse(
     records.find(({ name }) => name === LEASE)?.attributes,
   );
@@ -368,13 +372,39 @@ async function takenOver(
     claim?.overFrom !== undefined && claim.overFrom <= holder.stage.turn;
 }
 
-/** The state an item is in, and which entry into it this is. */
-async function entryOf(context: LedgerContext, item: string) {
+/**
+ * The state an item is in, which entry into it this is, and a move of it that
+ * was lost, all from one look at its own records. Undefined when another item
+ * than the given one has the name now.
+ */
+async function entryOf(
+  context: LedgerContext & RecordsContext,
+  item: string,
+  given?: string,
+) {
   if (!context.readModelData) {
     throw new Error("This swamp does not let a method read an item's state");
   }
-  const records = await context.readModelData(item);
+  const { id = given, records: found, unknown } = await ownRecords(
+    context,
+    item,
+  );
+  if (given && id !== given) return undefined;
+  // The stage does its work by the name, which may be another one's by now.
+  const isShared = unknown !== undefined &&
+    found.some(({ name, modelId }) => name === LIFECYCLE && modelId !== id);
+  if (isShared) {
+    throw new FactoryError(
+      "not_allowed",
+      `Nobody can tell here which item "${item}" is, as another one may have had that name: ${unknown}. Claim it in a checkout that knows it and without the rights of a caller. If no other one had the name, giving claim its "id", which your process's next answers, is enough`,
+    );
+  }
+  const records = found.filter(({ modelId }) => modelId === id);
   const record = records.find(({ name }) => name === LIFECYCLE);
+  const lost = lostMove(records);
+  if (lost && "unreadable" in lost) {
+    throw new FactoryError("not_allowed", repairOf(item, lost));
+  }
   const state = record?.attributes.state;
   if (!record || typeof state !== "string") {
     throw new FactoryError(
@@ -383,7 +413,13 @@ async function entryOf(context: LedgerContext, item: string) {
     );
   }
   const { transitionedAt } = record.attributes;
-  return { state, entry: record.version, entered: transitionedAt };
+  return {
+    id,
+    state,
+    entry: record.version,
+    entered: transitionedAt,
+    lost,
+  };
 }
 
 /** The last turn, when this is its holder. */
@@ -425,7 +461,7 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.30.1",
+  version: "2026.12.30.2",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
@@ -465,6 +501,11 @@ export const model = {
     description:
       "Settings with a value from a vault are refused before anything is saved; others stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.2",
+    description:
+      "claim uses only the records of the item that has the name now, takes its id, and refuses a record of it that swamp cannot read; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
@@ -494,6 +535,9 @@ export const model = {
         "Claim an item's stage, so that its work runs once however it was started. Answers won, and is not refused when somebody else has it",
       arguments: z.object({
         item: z.string().describe("The item's behavior name"),
+        id: z.string().optional().describe(
+          "The item's id, as your process's next answers it. Needed only where the name cannot be looked up; an empty one is none",
+        ),
         state: z.string().describe("The state whose stage this is"),
         minutes: Minutes.optional().describe(
           "Longer than this stage can take. The lease's term without it",
@@ -501,8 +545,14 @@ export const model = {
         by: BySchema.optional(),
       }),
       execute: async (
-        args: { item: string; state: string; minutes?: number; by?: By },
-        context: LedgerContext,
+        args: {
+          item: string;
+          id?: string;
+          state: string;
+          minutes?: number;
+          by?: By;
+        },
+        context: LedgerContext & RecordsContext,
       ) => {
         resourceOf(context);
         const say = async (won: boolean, why: string, more = {}) =>
@@ -516,7 +566,14 @@ export const model = {
               ...more,
             }),
           );
-        const { state, entry, entered } = await entryOf(context, args.item);
+        const found = await entryOf(context, args.item, args.id || undefined);
+        if (!found) {
+          throw new FactoryError(
+            "not_allowed",
+            `The item that this stage was started for is not "${args.item}" any more: another one has that name now`,
+          );
+        }
+        const { id, state, entry, entered, lost } = found;
         if (state !== args.state) {
           return await say(
             false,
@@ -537,10 +594,14 @@ export const model = {
         const { settings, settingsVersion } = await inUse(context);
         const { maxClaims = MAX_CLAIMS } = settings;
         const me = await thisProcess();
-        const same = last?.claim?.entry === entry ? last : undefined;
+        // A new item of the same name starts at the first entry again.
+        const same = last?.claim?.entry === entry &&
+            (last.claim.id ?? id) === id
+          ? last
+          : undefined;
         let count = 1;
         let tookOver: string | undefined;
-        const found = last && !last.ended
+        const holds = last && !last.ended
           ? await standing(last.process, me)
           : undefined;
         // Also one from before the item left this state and came back: its run
@@ -550,25 +611,24 @@ export const model = {
             Date.parse(last.since) + settings.maxHold * MINUTE,
             Date.parse(last.until),
           );
-          const held = found === "alive"
+          const held = holds === "alive"
             ? Date.now() < longest
-            : found === "unknown" && inForce(last) !== undefined;
+            : holds === "unknown" && inForce(last) !== undefined;
           if (held) {
             return await say(
               false,
               `Turn ${last.turn} has it since ${last.since}, until ${
-                found === "alive" ? iso(longest) : last.until
+                holds === "alive" ? iso(longest) : last.until
               }`,
             );
           }
           tookOver = `Turn ${last.turn}, held since ${last.since}: ${
-            found === "gone"
+            holds === "gone"
               ? `its process ${last.process!.pid} is gone`
               : "its time ran out"
           }`;
         }
         // Its stage would do all its work and then not be able to move it.
-        const lost = lostMove(await context.readModelData!(args.item));
         if (lost?.underWay) {
           return await say(
             false,
@@ -594,7 +654,7 @@ export const model = {
         if (last && !last.ended) await end(context, last, "expired");
         // Time that ran out does not say that the work has stopped.
         const over = last?.claim &&
-          (found === "gone" || last.ended?.cause === "released");
+          (holds === "gone" || last.ended?.cause === "released");
         const overFrom = over ? last.claim?.overFrom ?? last.turn : undefined;
         const now = Date.now();
         const turn: Turn = {
@@ -611,7 +671,7 @@ export const model = {
           until: iso(now + (args.minutes ?? settings.term) * MINUTE),
           settingsVersion,
           state: "held",
-          claim: { state, entry, count, ...(overFrom ? { overFrom } : {}) },
+          claim: { id, state, entry, count, ...(overFrom ? { overFrom } : {}) },
           ...(me ? { process: me } : {}),
           instance: thisInstance(),
         };
@@ -632,7 +692,10 @@ export const model = {
           "The turn that claim answered with. With 0 it has no claim",
         ),
       }),
-      execute: async (args: { turn: number }, context: LedgerContext) => {
+      execute: async (
+        args: { turn: number },
+        context: LedgerContext & RecordsContext,
+      ) => {
         const say = async (
           why: string,
           { mayWork = false, mine = mayWork, lost = false }: {
@@ -684,8 +747,16 @@ export const model = {
             { lost: found === "alive" },
           );
         }
-        const { state, entry } = await entryOf(context, last.item);
-        if (state !== last.claim.state || entry !== last.claim.entry) {
+        let item: Awaited<ReturnType<typeof entryOf>>;
+        try {
+          item = await entryOf(context, last.item, last.claim.id);
+        } catch (error) {
+          if (!(error instanceof FactoryError)) throw error;
+          return await say(withoutErrorCode(error.message), { lost: true });
+        }
+        if (
+          item?.state !== last.claim.state || item.entry !== last.claim.entry
+        ) {
           return await say(`"${last.item}" has left "${last.claim.state}"`, {
             lost: true,
           });

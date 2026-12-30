@@ -15,7 +15,10 @@
 
 import { assert } from "@std/assert";
 import fc from "fast-check";
-import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
+import {
+  inState,
+  LedgerHost,
+} from "../../../../_shared/testing/ledger_host.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
 import { withOneAnswer } from "../../testing/one_answer.ts";
 import { startOf } from "./_lib/holder.ts";
@@ -129,13 +132,7 @@ class Factory {
     const item = new RealItem("wi-1", { leases: [SPACE] });
     const subject = await item.advance("plan", "v1");
     const stage = new LedgerHost(model, STAGE, { maxClaims: 100 }, item);
-    stage.records.set("wi-1", [{
-      name: "_lifecycle",
-      version: 2,
-      modelType: "@swamp/factory/item",
-      createdAt: new Date().toISOString(),
-      attributes: { state: "building" },
-    }]);
+    stage.records.set("wi-1", [inState("building", 2)]);
     const space = new LedgerHost(
       model,
       SPACE,

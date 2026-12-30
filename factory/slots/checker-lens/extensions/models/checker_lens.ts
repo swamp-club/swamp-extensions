@@ -158,7 +158,13 @@ interface LensContext extends CheckerContext {
   /** Finds a behavior by its name, also one that has never run. */
   definitionRepository?: {
     findByNameGlobal(name: string): Promise<
-      { definition?: { toData?(): Record<string, unknown> } } | null
+      {
+        definition: {
+          id?: string;
+          name?: string;
+          toData?(): Record<string, unknown>;
+        };
+      } | null
     >;
   };
 }

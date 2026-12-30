@@ -26,6 +26,7 @@ import type {
 } from "../factory/context.ts";
 import { FactoryError } from "../factory/errors.ts";
 import { kept } from "../factory/ledger.ts";
+import { ownRecords } from "../factory/own_records.ts";
 
 /** The most events a payload can be allowed to have. */
 const MOST_EVENTS = 1000;
@@ -581,7 +582,7 @@ export async function findUndelivered(
     throw new Error("Other behaviors' records cannot be read here");
   }
   const now = new Date().toISOString();
-  const own = (await context.readModelData(context.definition.name))
+  const own = (await ownRecords(context, context.definition.name)).records
     .filter(({ name }) => name.startsWith("intake-"))
     .flatMap(({ name, version, attributes }) => {
       const intake = IntakeSchema.safeParse(attributes).data;
@@ -593,9 +594,19 @@ export async function findUndelivered(
   const items = [];
   for (const { version, intake } of own) {
     if (items.length === limit) break;
-    const reported = (await context.readModelData(`${intake.item}-${LEDGER}`))
-      .find(({ name }) => name === "reported-main");
-    const seq = ReportedSchema.safeParse(reported?.attributes).data?.seq ?? 0;
+    // When nobody can tell which ledger is this one, all of that name have to
+    // have reported it. One that this checkout does not know is still a ledger:
+    // to hand on what it has would never end.
+    const { records } = await ownRecords(context, `${intake.item}-${LEDGER}`);
+    const bySeq = [...new Set(records.map(({ modelId }) => modelId))].map((
+      ledger,
+    ) => {
+      const reported = records.find(({ name, modelId }) =>
+        name === "reported-main" && modelId === ledger
+      );
+      return ReportedSchema.safeParse(reported?.attributes).data?.seq ?? 0;
+    });
+    const seq = bySeq.length > 0 ? Math.min(...bySeq) : 0;
     if (seq >= intake.seq) continue;
     items.push(
       touched(

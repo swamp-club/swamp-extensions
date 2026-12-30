@@ -637,7 +637,7 @@ export const extension = {
         workflow: `acme-${state}`,
         key: "stage",
         scope: "${{ self.name }}",
-        payload: { item: "${{ self.name }}" },
+        payload: { item: "${{ self.name }}", id: "${{ self.id }}" },
       },
     })),
   },
@@ -703,11 +703,12 @@ interface Declared {
   }[];
 }
 interface NextContext {
-  definition: { name: string };
+  definition: { id: string; name: string };
   lifecycle?: { state: string };
   readModelData(behavior: string): Promise<
     {
       name: string;
+      modelId: string;
       version: number;
       attributes: { transitionedAt?: string };
     }[]
@@ -734,14 +735,16 @@ export const extension = {
       kind: "read" as const,
       arguments: z.object({ after: z.string().default("") }),
       execute: async ({ after }: { after: string }, context: NextContext) => {
-        const { name } = context.definition;
+        const { id, name } = context.definition;
         if (!context.lifecycle) {
           throw new Error(`No process applies to "${name}"`);
         }
         const { state } = context.lifecycle;
         const { final, timers, triggers }: Declared = process.lifecycle;
-        const entered = (await context.readModelData(name))
-          .find((record) => record.name === "_lifecycle");
+        // Another item may have had this name before.
+        const entered = (await context.readModelData(name)).find((record) =>
+          record.name === "_lifecycle" && record.modelId === id
+        );
         const entry = String(entered?.version ?? 0);
         const since = entered?.attributes.transitionedAt;
         const waited = since ? Date.now() - Date.parse(since) : 0;
@@ -782,7 +785,8 @@ export const extension = {
             : [];
         });
         const answer = {
-          ...{ state, entry, since: since ?? "", action, method, workflow },
+          ...{ id, state, entry, since: since ?? "" },
+          ...{ action, method, workflow },
           working,
         };
         return {

@@ -231,6 +231,23 @@ Deno.test("signals: a version swamp no longer keeps is read from a later one", a
   await refused(host.run(record(31)), "receipt_invalid");
 });
 
+Deno.test("signals: a source that had the name before counts for nothing", async () => {
+  const { host, summary } = setUp();
+  const older = { modelId: "the older one", createdAt: time(59) };
+  const lost = intake([["disk", "firing"], ["disk", "resolved"]]);
+  save(host, 1, lost, older);
+  save(host, 4, lost, older);
+  await refused(host.run(record(1)), "receipt_invalid");
+  save(host, 1, intake([["disk", "firing"]]));
+  await host.run(record(1));
+  assertEquals(summary().count, 1);
+
+  const { host: confined } = setUp();
+  save(confined, 1, intake([["disk", "firing"]]));
+  confined.looksUp = false;
+  await refused(confined.run(record(1)), "receipt_invalid");
+});
+
 Deno.test("signals: takes only its own source's records about this item", async () => {
   const good = intake([["disk", "firing"]]);
   for (

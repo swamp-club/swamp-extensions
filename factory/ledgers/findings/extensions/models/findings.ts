@@ -34,6 +34,7 @@ import {
   saveAndNote,
   saveAndNoteAll,
 } from "./_lib/factory/note.ts";
+import { ownRecords } from "./_lib/factory/own_records.ts";
 import {
   ProducedSchema,
   type Receipt,
@@ -189,6 +190,8 @@ const AnswerSchema = AttributionSchema.extend({
   findings: z.array(FindingSchema),
   /** The run it was read from. */
   receipt: ProducedSchema.optional(),
+  /** The id of the behavior whose run it is. Older answers have none. */
+  producedBy: z.string().optional(),
   settingsVersion: z.number().int(),
   at: z.string(),
 });
@@ -361,10 +364,12 @@ const lastOf = (answers: readonly Answer[], checker: string) =>
  */
 async function hasItsSettings(
   context: RecordsContext,
-  { receipt }: Answer,
+  { receipt, producedBy }: Answer,
 ): Promise<boolean> {
-  if (!receipt || !context.readModelData) return false;
-  const records = await context.readModelData(receipt.behavior);
+  if (!receipt || !producedBy) return false;
+  const { id, records } = await ownRecords(context, receipt.behavior);
+  // Another one had the name when it gave this answer.
+  if (id !== producedBy) return false;
   const run = records.find(({ name, version }) =>
     name === receipt.name && version === receipt.version
   );
@@ -383,20 +388,26 @@ async function hasItsSettings(
 async function isEvidence(
   context: RecordsContext,
   { id }: Subject,
-  { receipt }: Answer,
+  { receipt, producedBy }: Answer,
 ): Promise<boolean> {
-  if (!receipt || !context.readModelData) return false;
+  if (!receipt || !producedBy) return false;
   const saved = z.object({
-    entries: z.array(z.object({ receipt: ProducedSchema.optional() })),
+    entries: z.array(z.object({
+      receipt: ProducedSchema.optional(),
+      producedBy: z.string().optional(),
+    })),
   });
-  const records = await context.readModelData(
+  const { id: ledger, records } = await ownRecords(
+    context,
     ledgerInstanceName(id, "evidence"),
   );
+  if (!ledger) return false;
   const index = records.find(({ name }) => name === "subjects-main")
     ?.attributes.keys;
   return records.some(({ name, attributes }) =>
     Array.isArray(index) && index.includes(name) &&
     saved.safeParse(attributes).data?.entries.some((one) =>
+      one.producedBy === producedBy &&
       one.receipt?.behavior === receipt.behavior &&
       one.receipt.name === receipt.name &&
       one.receipt.version === receipt.version
@@ -706,7 +717,8 @@ async function answerFrom(
   if (!answer.success) {
     throw receiptRefused(receipt, "does not hold a verdict and findings");
   }
-  return { answer: answer.data, receipt: record.receipt };
+  const { receipt: from, producedBy } = record;
+  return { answer: answer.data, receipt: from, producedBy };
 }
 
 const done = () => ({ dataHandles: [] });
@@ -715,7 +727,7 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.30.1",
+  version: "2026.12.30.2",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
@@ -778,6 +790,11 @@ export const model = {
     toVersion: "2026.12.30.1",
     description:
       "Settings with a value from a vault are refused before anything is saved; others stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.2",
+    description:
+      "A receipt says which behavior saved the record, and answered counts only what the present checker said. An answer from before this version is checked once more; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -847,9 +864,9 @@ export const model = {
         const subject = own(about, context);
         const rules = await current(context);
         requiredFor(rules.settings, subject.kind);
-        const { answer, receipt } = given.receipt
+        const { answer, receipt, producedBy } = given.receipt
           ? await answerFrom(context, given.receipt, about, verifier)
-          : { answer: RecordedSchema.parse(given), receipt: undefined };
+          : { answer: RecordedSchema.parse(given) };
         const args: Report = { subject: about, verifier, ...answer };
         requireSound(args, rules.settings);
         const attribution = attributionFrom(context, args.by);
@@ -884,7 +901,7 @@ export const model = {
                 ...(args.reason ? { reason: args.reason } : {}),
                 findings,
                 ...attribution,
-                ...(receipt ? { receipt } : {}),
+                ...(receipt ? { receipt, producedBy } : {}),
                 settingsVersion: rules.settingsVersion,
                 at: new Date().toISOString(),
               }),

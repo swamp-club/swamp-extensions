@@ -19,7 +19,6 @@ import { valuesNamed } from "./_lib/factory/answer.ts";
 import type {
   CallerContext,
   CelContext,
-  DataRecord,
   LedgerContext,
   RecordsContext,
   ResourceHandle,
@@ -37,6 +36,7 @@ import {
   saveAndNoteAll,
   writeNote,
 } from "./_lib/factory/note.ts";
+import { ownRecords } from "./_lib/factory/own_records.ts";
 import { RuleSet } from "./_lib/factory/rules.ts";
 import {
   effectiveSettings,
@@ -240,13 +240,7 @@ const ItemViewSchema = z.object({
 type OutputsContext =
   & LedgerContext
   & CallerContext
-  & Omit<RecordsContext, "readModelData">
-  & {
-    /** With the id of the behavior itself. A record's own is new each time. */
-    readModelData?(
-      behavior: string,
-    ): Promise<(DataRecord & { modelId?: string })[]>;
-  };
+  & RecordsContext;
 
 const STATE = "state-main";
 const REPORTED = "reported-main";
@@ -539,8 +533,8 @@ async function uniqueOf(
   const kept = it.unique?.item;
   const records = kept
     ? []
-    : await context.readModelData?.(itemOf(context)) ?? [];
-  // After an item was deleted and made again, the last one is this one.
+    : (await ownRecords(context, itemOf(context))).records;
+  // When nobody can tell whose they are, the last one is most likely this one.
   const [last] = records.filter(({ name }) => name === ITEM_RECORD)
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
   const item = kept ?? last?.modelId;
@@ -693,7 +687,7 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.30.1",
+  version: "2026.12.30.2",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -732,6 +726,11 @@ export const model = {
     toVersion: "2026.12.30.1",
     description:
       "Settings with a value from a vault are refused before anything is saved; others stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.2",
+    description:
+      "An item that had the name before is not in a new object's marker; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
