@@ -185,10 +185,10 @@ since 2026.12.29 it writes `***` only for an argument that is marked as a
 secret, and settings are not. So a setting with a value from a vault is refused,
 by `open`, by `repin` and by a first run, before anything is saved. That is so
 for any vault value the run read, also one that is no secret: an ordinary
-setting that holds the same text, such as `443` or `dev`, is refused too. A
-value under 3 characters is not noticed, nor is a secret that came another way,
-such as from `env` or from a record. The message names the setting and what that
-slot can do with a secret:
+setting that holds the same text, such as `443` or `dev`, is refused too. If it
+isn't a secret, take that read out of the run. A value under 3 characters is not
+noticed, nor is a secret that came another way, such as from `env` or from a
+record. The message names the setting and what that slot can do with a secret:
 
 | Extension         | Where a secret goes                                                               |
 | ----------------- | --------------------------------------------------------------------------------- |

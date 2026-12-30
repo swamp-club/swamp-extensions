@@ -727,7 +727,7 @@ const SettingsArgument = z.record(z.string(), z.unknown());
 /** Problems found about a subject, by whom, and what was done about each. */
 export const model = {
   type: "@swamp/factory/findings",
-  version: "2026.12.30.2",
+  version: "2026.12.30.4",
   upgrades: [{
     toVersion: "2026.12.22.2",
     description:
@@ -795,6 +795,11 @@ export const model = {
     toVersion: "2026.12.30.2",
     description:
       "A receipt says which behavior saved the record, and answered counts only what the present checker said. An answer from before this version is checked once more; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.4",
+    description:
+      "The refusal of settings that hold the text of a vault value says what to do when it is no secret; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

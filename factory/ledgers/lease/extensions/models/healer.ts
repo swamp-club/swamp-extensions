@@ -202,6 +202,27 @@ async function dismissedBefore(context: HealContext): Promise<Dismissed> {
   return stored.success ? stored.data.items : {};
 }
 
+/** Those of these items of which swamp keeps no state, as after a delete. */
+async function deleted(
+  context: HealContext,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  try {
+    const left = await recordsNamed(
+      context,
+      LIFECYCLE,
+      "",
+      ` && modelId in ${JSON.stringify(ids)}`,
+    );
+    const there = new Set(left.map(({ modelId }) => modelId));
+    return new Set(ids.filter((id) => !there.has(id)));
+  } catch {
+    // It only tidies up, so a pass does not fail over it.
+    return new Set();
+  }
+}
+
 /** What tells whether an item is still as it was. */
 function asItIs(row: Row, intent: Row | undefined): Dismissed[string] {
   const run = intent?.attributes.runId;
@@ -332,7 +353,7 @@ const Turn = z.number().int().min(0).describe("The turn that look answered");
  */
 export const model = {
   type: "@swamp/factory/healer",
-  version: "2026.12.30.3",
+  version: "2026.12.30.4",
   upgrades: [{
     toVersion: "2026.12.30.1",
     description: "It has no settings, and nothing about it changes",
@@ -346,6 +367,11 @@ export const model = {
     toVersion: "2026.12.30.3",
     description:
       "dismiss has the passes leave items that no checkout knows; there are no settings",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.4",
+    description:
+      "The id of a dismissed item is dropped once the item and its records are deleted; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: z.object({}).strict(),
@@ -440,9 +466,15 @@ export const model = {
           unsettled(context, prefix),
         ]);
         const dismissed: Dismissed = {};
-        for (
-          const [modelId, was] of Object.entries(await dismissedBefore(context))
-        ) {
+        const leftAlone = await dismissedBefore(context);
+        // The pass sees none that moved a moment ago, so it asks for those.
+        const gone = await deleted(
+          context,
+          Object.keys(leftAlone)
+            .filter((id) => !found.some(({ modelId }) => modelId === id)),
+        );
+        for (const [modelId, was] of Object.entries(leftAlone)) {
+          if (gone.has(modelId)) continue;
           const row = found.find((one) => one.modelId === modelId);
           const is = row && asItIs(row, intentOf.get(modelId));
           const isSame = !is || is.entry === was.entry && is.run === was.run;

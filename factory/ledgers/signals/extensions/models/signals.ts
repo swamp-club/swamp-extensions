@@ -370,7 +370,7 @@ const done = () => ({ dataHandles: [] });
 /** What came in for an item: its events, and the signals they are about. */
 export const model = {
   type: "@swamp/factory/signals",
-  version: "2026.12.30.2",
+  version: "2026.12.30.4",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description: "record works on a remote worker; settings stay as they are",
@@ -398,6 +398,11 @@ export const model = {
     toVersion: "2026.12.30.2",
     description:
       "What a source saved that had the name before does not count; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.4",
+    description:
+      "The refusal of settings that hold the text of a vault value says what to do when it is no secret; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

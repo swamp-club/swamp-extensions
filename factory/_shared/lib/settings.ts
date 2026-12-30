@@ -142,7 +142,7 @@ function fromVault(
   value: unknown,
   path: readonly string[] = [],
 ): string[] {
-  if (!redactor) return [];
+  if (typeof redactor?.redact !== "function") return [];
   const holds = (text: string) => redactor.redact(text) !== text;
   // Whole, since the digits of one can sit in another.
   const isOne = (text: string) => redactor.redact(text) === MASK;
@@ -152,10 +152,17 @@ function fromVault(
     return isOne(String(value)) ? [here] : [];
   }
   if (typeof value !== "object" || value === null) return [];
+  // A position in a list is a name that nobody chose.
+  const isList = Array.isArray(value);
   return Object.entries(value).flatMap(([name, inner]) =>
-    holds(name) ? [here] : fromVault({ redactor }, inner, [...path, name])
+    !isList && holds(name)
+      ? [here]
+      : fromVault({ redactor }, inner, [...path, name])
   );
 }
+
+const NO_SECRET =
+  "If it isn't a secret, take that read out of the run: another part of it may read the same text";
 
 const hasText = (value: unknown): boolean =>
   typeof value === "string" ||
@@ -282,7 +289,7 @@ export async function requireSavable(
       "settings_invalid",
       `Settings are refused: ${
         named(secret)
-      } holds the text of a vault value this run read, which would be saved in the clear or as ***. ${way}`,
+      } holds the text of a vault value this run read, which would be saved in the clear or as ***. ${NO_SECRET}. If it is one: ${way}`,
     );
   }
   const trial = `${TRIAL}${crypto.randomUUID()}`;
@@ -358,7 +365,7 @@ function requireUnmasked<T>(
       "settings_invalid",
       `${named(clear)} of "${
         context.definition?.name ?? "this behavior"
-      }" was saved in the clear with the text of a vault value this run read. If it is a secret, replace it where it is used. Take it out of the settings, then repin and delete the old records. ${
+      }" was saved in the clear with the text of a vault value this run read. ${NO_SECRET}. If it is one, replace it where it is used. Take it out of the settings, then repin and delete the old records. ${
         wayOf(schema)
       }`,
     );

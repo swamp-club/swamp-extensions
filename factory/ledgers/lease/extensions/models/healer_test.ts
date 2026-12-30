@@ -64,6 +64,8 @@ function factory(working: unknown = WORKING) {
   const rows = new Map<string, Row[]>();
   const names = new Map<string, string>();
   const data = new Map<string, Fields>();
+  /** What swamp fails to answer. */
+  const failing = new Set<string>();
   let asked = 0;
   let looked = 0;
   const context = {
@@ -73,15 +75,18 @@ function factory(working: unknown = WORKING) {
       data.set(name, structuredClone(value));
       return Promise.resolve({ name });
     },
-    // As swamp answers these two queries.
+    // As swamp answers these queries.
     queryData: (query: string) => {
+      const ids = query.match(/ modelId in (\[.*?\])/)?.[1];
+      if (ids && failing.has("ids")) return Promise.reject(new Error("down"));
       const [, name] = query.match(/ name == "(\w+)"/)!;
-      const [, prefix] = query.match(/startsWith\("(.+?)"\)/)!;
+      const [, prefix] = query.match(/startsWith\("(.*?)"\)/)!;
       const until = query.match(/<= timestamp\("(.+?)"\)/)?.[1];
       return Promise.resolve(
         [...rows.values()].flat().filter((row) =>
           row.name === name && row.modelName.startsWith(prefix) &&
           (!until || row.createdAt <= until) &&
+          (!ids || JSON.parse(ids).includes(row.modelId)) &&
           (!query.includes("settled == false") || !row.attributes.settled)
         ),
       );
@@ -157,6 +162,7 @@ function factory(working: unknown = WORKING) {
     names.set(id, more.name ?? `acme-${id}`);
   };
   return {
+    failing,
     context,
     data,
     names,
@@ -565,6 +571,25 @@ Deno.test("dismiss: an item that moved comes back", async () => {
     unknown: ["acme-a"],
   });
   assertEquals(Object.keys(data.get("dismissed-main")!.items as Fields), ["b"]);
+});
+
+Deno.test("dismiss: the id of an item that was deleted is dropped", async () => {
+  const { add, names, rows, failing, dismiss, pass, data } = withStrangers();
+  await dismiss("a", "b");
+  const kept = () =>
+    Object.keys(data.get("dismissed-main")!.items as Fields).sort();
+  // One that moved a moment ago is there, also under another prefix.
+  add("b", 1, { version: 2, stored: "other-b" });
+  names.delete("b");
+  rows.delete("a");
+  failing.add("ids");
+  assertEquals((await pass()).ok, true);
+  assertEquals(kept(), ["a", "b"]);
+  failing.clear();
+  assertEquals((await pass()).ok, true);
+  assertEquals(kept(), ["b"]);
+  // Who dismissed it, and why, stays.
+  assertEquals(data.get("dismissal-a")!.item, "acme-a");
 });
 
 Deno.test("dismiss: an item whose move is lost after it comes back", async () => {

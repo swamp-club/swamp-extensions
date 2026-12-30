@@ -40,6 +40,8 @@ function ledger(globalArgs: Record<string, unknown> = {}) {
     clear: false,
     /** Whether it gives a run no way to ask. */
     cannotTell: false,
+    /** Whether what it gives a run to ask with has no such function. */
+    cannotAsk: false,
     cannotDelete: false,
     /** When each record was saved, if not now. */
     savedAt: new Map<string, Date>(),
@@ -67,6 +69,7 @@ function ledger(globalArgs: Record<string, unknown> = {}) {
     },
     get redactor() {
       if (swamp.cannotTell) return undefined;
+      if (swamp.cannotAsk) return {} as never;
       // One that knows nothing leaves it to the copy that is compared.
       const known = swamp.clear ? swamp.secret : undefined;
       return { redact: (text: string) => masked(text, known) };
@@ -378,4 +381,54 @@ Deno.test("reportsKept: names what is still there, once, and only after a compar
   assertEquals(await reported([trial, "a", "b"], ["b"]), ["b"]);
   // Nothing was removed, so swamp may take all of it.
   assertEquals(await reported(["a", "b"]), []);
+});
+
+Deno.test("a refusal over a vault's text says what to do when it is no secret", async () => {
+  const advice = "If it isn't a secret, take that read out of the run";
+  const names = ["dev-7731"];
+  const known = { secret: "dev-7731", clear: true };
+  const fresh = ledger();
+  Object.assign(fresh.swamp, known);
+  const pinned = ledger({ names });
+  await pinned({ names });
+  Object.assign(pinned.swamp, known);
+  for (
+    const run of [
+      () => fresh({ names }),
+      () => fresh.repin({ names }),
+      () => pinned.use(),
+    ]
+  ) {
+    const said = await why(run());
+    assert(said.includes(advice) && said.includes('"names.0"'), said);
+  }
+});
+
+Deno.test("a position in a list is not compared with a vault's values", async () => {
+  const names = Array.from({ length: 121 }, () => "a");
+  const known = { secret: "120", clear: true };
+  const open = ledger();
+  Object.assign(open.swamp, known);
+  await open({ names });
+  assertEquals((await open.use()).settings.names, names);
+  // One that somebody chose is, and so is what stands in a list.
+  for (const settings of [{ block: { 120: "a" } }, { names: ["a", "120"] }]) {
+    const other = ledger();
+    Object.assign(other.swamp, known);
+    const said = await why(other(settings));
+    assert(said.startsWith("Settings are refused"), said);
+  }
+});
+
+Deno.test("where swamp gives no way to ask, nothing fails with a TypeError", async () => {
+  const saved = ledger({ names: ["a"] });
+  await saved({ names: ["a"] });
+  saved.swamp.cannotAsk = true;
+  // A run that only reads what was saved goes on.
+  assertEquals((await saved.use()).settings.names, ["a"]);
+  const said = await why(saved.repin({ names: ["b"] }));
+  assert(said.includes("no way to tell"), said);
+  const open = ledger();
+  open.swamp.cannotAsk = true;
+  await open({ names: [], block: { port: 1 } });
 });

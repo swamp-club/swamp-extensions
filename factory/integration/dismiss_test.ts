@@ -78,6 +78,25 @@ Deno.test("the command of a failed heal dismisses what no checkout knows", () =>
     assertEquals([moved, dismissed], [[ITEM], []]);
   }));
 
+Deno.test("a pass drops the id of a dismissed item that was deleted", () =>
+  withStages(async (repo) => {
+    await open(repo, "acme-2");
+    const ids = [await forget(repo, ITEM), await forget(repo, "acme-2")];
+    await repo.swamp(...HEAL);
+    await repo.run(HEALER, "dismiss", { items: ids, reason: "Gone" });
+    const kept = async () =>
+      Object.keys((await repo.data(HEALER, "dismissed-main")).items as object)
+        .sort();
+    await repo.must(...HEAL);
+    assertEquals(await kept(), ids.toSorted());
+    // In the checkout that knows it.
+    await known(repo, ITEM);
+    await repo.must("behavior", "delete", ITEM, "--force");
+    await repo.must(...HEAL);
+    assertEquals(await kept(), [ids[1]]);
+    assertEquals((await repo.data(HEALER, `dismissal-${ids[0]}`)).item, ITEM);
+  }));
+
 Deno.test("dismissals at once, and beside passes, are all kept", () =>
   withStages(async (repo) => {
     const items = ["acme-2", "acme-3", "acme-4", "acme-5"];

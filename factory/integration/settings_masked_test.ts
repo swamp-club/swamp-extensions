@@ -136,7 +136,12 @@ async function withVault(repo: Repo): Promise<void> {
 
 function isRefused({ ok, output }: Result, what: string, names: string[]) {
   assert(!ok, `${what} was not refused`);
-  for (const name of [...names, "***", "[factory:settings_invalid]"]) {
+  const always = [
+    "***",
+    "[factory:settings_invalid]",
+    "If it isn't a secret, take that read out of the run",
+  ];
+  for (const name of [...names, ...always]) {
     assert(output.includes(name), `${what}: no "${name}" in:\n${output}`);
   }
   assert(!output.includes(SECRET), `${what}: it says the secret`);

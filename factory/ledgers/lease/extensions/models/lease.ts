@@ -461,7 +461,7 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.30.2",
+  version: "2026.12.30.4",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
@@ -505,6 +505,11 @@ export const model = {
     toVersion: "2026.12.30.2",
     description:
       "claim uses only the records of the item that has the name now, takes its id, and refuses a record of it that swamp cannot read; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.4",
+    description:
+      "maxClaims goes on counting where nobody can tell the id of the item, and the refusal of settings with a vault value says more; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -594,9 +599,10 @@ export const model = {
         const { settings, settingsVersion } = await inUse(context);
         const { maxClaims = MAX_CLAIMS } = settings;
         const me = await thisProcess();
-        // A new item of the same name starts at the first entry again.
+        // A new item of the same name starts at the first entry again. Where an
+        // id is not known, nothing says that it is another one.
         const same = last?.claim?.entry === entry &&
-            (last.claim.id ?? id) === id
+            (last.claim.id ?? id) === (id ?? last.claim.id)
           ? last
           : undefined;
         let count = 1;

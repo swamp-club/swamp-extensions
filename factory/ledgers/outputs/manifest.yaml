@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/outputs"
-version: "2026.12.30.2"
+version: "2026.12.30.4"
 license: "AGPL-3.0-or-later"
 description: |
   Keeps track of what an item shows outside, such as a chat message or a ticket, and whether it got there.

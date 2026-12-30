@@ -709,6 +709,25 @@ Deno.test("claim: another item that had the name before counts for nothing", asy
   assertEquals((await claim()).won, true);
 });
 
+Deno.test("claim: maxClaims goes on counting where nobody can tell the item's id", async () => {
+  const { claim, host, heldBy } = await stages({ maxClaims: 3 });
+  const id = host.itemId;
+  const known = [inState("building", 2)];
+  // As swamp gives it where a method can look nothing up.
+  const unknown = [{ ...inState("building", 2), modelId: undefined }];
+  for (const [n, records] of [known, unknown, known].entries()) {
+    host.records.set("wi-1", records);
+    host.looksUp = records === known;
+    assertEquals((await claim()).won, true, `claim ${n + 1}`);
+    heldBy(GONE);
+  }
+  assertEquals((await claim()).exhausted, true);
+  // Another item that has the name now has claims of its own.
+  assertEquals(host.itemId, id);
+  host.itemId = "the new one";
+  assertEquals((await claim()).won, true);
+});
+
 Deno.test("claim: where the name cannot be looked up, it takes the item's id or refuses", async () => {
   const { claim, host, release } = await stages();
   const id = host.itemId;
