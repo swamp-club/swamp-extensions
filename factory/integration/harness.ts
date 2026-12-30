@@ -422,6 +422,16 @@ export class Repo {
     if (!ok) throw new Error(`${behavior} ${method} failed:\n${output}`);
   }
 
+  /** Gives a behavior another name, as a person does. */
+  async rename(name: string, to: string): Promise<void> {
+    await this.sh(
+      `f=$(grep -rl '^name: ${name}$' .swamp/auto-definitions models 2>/dev/null | head -1)
+[ -n "$f" ] || { echo "nothing defines ${name}"; exit 1; }
+sed 's/^name: ${name}$/name: ${to}/' "$f" > renamed.yaml
+swamp behavior edit ${name} --allow-rename < renamed.yaml`,
+    );
+  }
+
   /** Changes some of the settings a ledger or slot goes by. */
   async repin(
     behavior: string,

@@ -26,14 +26,16 @@ import type {
   RecordsContext,
 } from "./_lib/factory/context.ts";
 import { FactoryError } from "./_lib/factory/errors.ts";
-import { type Judged, kept, SubjectStore } from "./_lib/factory/ledger.ts";
+import { kept, SubjectStore } from "./_lib/factory/ledger.ts";
 import {
   type Judgement,
   oldestOf,
   saveAndNote,
   saveAndNoteAll,
 } from "./_lib/factory/note.ts";
+import { onlyOwn, type OwnRecords } from "./_lib/factory/own_records.ts";
 import {
+  type Produced,
   ProducedSchema,
   type Receipt,
   receiptRefused,
@@ -203,6 +205,8 @@ const EntrySchema = AttributionSchema.extend({
   outcome: z.string(),
   ...PassedSchema.shape,
   receipt: RunReceiptSchema.optional(),
+  /** The id of the decider that ran, which a new one of its name has not. */
+  producedBy: z.string().optional(),
   /** How many runs it stands for: see `supersedes`. One without it. */
   times: z.number().int().min(1).optional(),
   /** What an override took the place of. */
@@ -303,7 +307,10 @@ type Weighed = Pick<Outcome, "outcome" | "why" | "blockers">;
 interface Standing {
   /** Missing until everybody who was asked has answered, or somebody overrides. */
   readonly decided?: Outcome;
-  /** The same, by those who answered so far. An override must see it. */
+  /**
+   * What those who answered so far come to, whoever has their names now. An
+   * override must see it.
+   */
   readonly soFar?: Outcome;
   /** Who answered, or who overrode them. */
   readonly by: readonly By[];
@@ -313,11 +320,121 @@ interface Standing {
   readonly unanswered: readonly Entry[];
   /** With precedence, the deciders it waits for that nobody asked. */
   readonly unasked: readonly string[];
+  /** Why the answer of a decider that is not there to ask holds it back. */
+  readonly held: readonly string[];
+}
+
+/** An entry, and whether the decider that ran is the one with its name now. */
+interface Placed {
+  readonly entry: Entry;
+  readonly whose: "present" | "replaced" | "unknown";
+  /** Why nobody can tell who has the name it ran under. */
+  readonly unknown?: string;
+}
+
+/**
+ * Tells whose name a decider's name is now. It asks swamp once for each name,
+ * however many answers there are.
+ */
+class Names {
+  readonly #context: RecordsContext;
+  readonly #known = new Map<string, Promise<OwnRecords>>();
+
+  constructor(context: RecordsContext) {
+    const { definitionRepository } = context;
+    type Found = ReturnType<
+      NonNullable<typeof definitionRepository>["findByNameGlobal"]
+    >;
+    const found = new Map<string, Found>();
+    this.#context = {
+      queryData: context.queryData?.bind(context),
+      dataRepository: context.dataRepository,
+      ...(definitionRepository && {
+        definitionRepository: {
+          findByNameGlobal: async (name) => {
+            if (!found.has(name)) {
+              found.set(name, definitionRepository.findByNameGlobal(name));
+            }
+            return await found.get(name)!;
+          },
+        },
+      }),
+    };
+  }
+
+  #holder(name: string): Promise<OwnRecords> {
+    const known = this.#known.get(name) ?? onlyOwn(this.#context, name, []);
+    this.#known.set(name, known);
+    return known;
+  }
+
+  /**
+   * The entries about one subject, and whose they are. One from before they
+   * said so is the present decider's only when that very run is among its own:
+   * every behavior counts its versions from 1, so time tells two apart.
+   */
+  async place(subject: string, entries: readonly Entry[]): Promise<Placed[]> {
+    const placed = await Promise.all(entries.map(async (entry) => {
+      const { receipt, producedBy } = entry;
+      if (!receipt) return { entry, whose: "present" as const };
+      const { id, unknown } = await this.#holder(receipt.behavior);
+      if (id === undefined) {
+        return { entry, whose: "unknown" as const, unknown };
+      }
+      if (producedBy !== undefined) {
+        const whose = producedBy === id ? "present" : "replaced";
+        return { entry, whose } as const;
+      }
+      try {
+        return await this.#saved(subject, entry, receipt)
+          ? { entry: { ...entry, producedBy: id }, whose: "present" as const }
+          : { entry, whose: "replaced" as const };
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error);
+        return { entry, whose: "unknown" as const, unknown: why };
+      }
+    }));
+    // One that was renamed is there under its new name, but has no say any more
+    // under an old name that somebody else has now.
+    const present = new Set(
+      placed.filter(({ whose }) => whose === "present")
+        .flatMap(({ entry }) => entry.producedBy ?? []),
+    );
+    return placed.map((one) =>
+      one.whose === "unknown" && present.has(one.entry.producedBy ?? "")
+        ? { ...one, whose: "present" }
+        : one
+    );
+  }
+
+  /** Whether the decider that has the name now saved the run of this entry. */
+  async #saved(
+    subject: string,
+    { question }: Entry,
+    { behavior, name, version, createdAt }: Produced,
+  ): Promise<boolean> {
+    if (!this.#context.queryData) throw new Error("records cannot be read");
+    try {
+      const { receipt } = await recordFrom(
+        this.#context,
+        { behavior, name, version },
+        { subject, evidence: { kind: "decision", name: question } },
+      );
+      return receipt.createdAt === createdAt;
+    } catch (error) {
+      if (error instanceof FactoryError) return false;
+      throw error;
+    }
+  }
 }
 
 /** One decider's runs about a version, oldest first. */
 interface Runs {
+  readonly type: string;
+  /** The name it has now, or had last. */
   readonly behavior: string;
+  /** Why nobody can tell who has that name. */
+  readonly unknown?: string;
   readonly last: Entry;
   readonly answers: readonly Entry[];
 }
@@ -395,7 +512,7 @@ function supersedes(a: Entry, b: Entry): boolean {
   const [one, other] = [a.receipt, b.receipt];
   return one !== undefined && other !== undefined &&
     a.question === b.question && one.type === other.type &&
-    one.behavior === other.behavior &&
+    one.behavior === other.behavior && a.producedBy === b.producedBy &&
     a.answered !== undefined && a.answered === b.answered &&
     (!a.answered || a.by.kind === "rule" && b.by.kind === "rule" &&
         canonical(one.inputs) === canonical(other.inputs));
@@ -404,8 +521,9 @@ function supersedes(a: Entry, b: Entry): boolean {
 /** The entries with one more run, unless that very run is there already. */
 function withRun(entries: readonly Entry[], next: Entry): Entry[] {
   const { behavior, type, name, version, createdAt } = next.receipt!;
-  const recorded = entries.some(({ question, receipt }) =>
+  const recorded = entries.some(({ question, receipt, producedBy }) =>
     question === next.question && receipt?.behavior === behavior &&
+    producedBy === next.producedBy &&
     receipt.type === type && receipt.name === name &&
     receipt.version === version && receipt.createdAt === createdAt
   );
@@ -451,15 +569,20 @@ function differs(question: Question, answers: readonly Entry[]): boolean {
  * count and the least sure one stands: asking again never makes it surer. A
  * rule gives the same answer to the same facts, so its latest one stands,
  * unless what callers told it made the difference.
+ *
+ * What an AI said that had its name `before` counts like its own, or replacing
+ * an AI would be a way to ask until it agrees.
  */
 function combined(
   question: Question,
-  answers: readonly Entry[],
+  own: readonly Entry[],
+  before: readonly Entry[] = [],
 ): Weighed & {
   readonly from: readonly Entry[];
   /** It leaves the question to those below, with these caps. */
   readonly passed?: readonly z.infer<typeof CapSchema>[];
 } {
+  const answers = [...before, ...own];
   const latest = answers.at(-1)!;
   const { id } = latest.by;
   const disagreeing = (from: readonly Entry[], when: string) => ({
@@ -471,13 +594,19 @@ function combined(
     from,
   });
   if (answers.some(({ by }) => by.kind === "agent")) {
+    if (differs(question, own)) return disagreeing(own, "when asked again");
     if (differs(question, answers)) {
-      return disagreeing(answers, "when asked again");
+      return disagreeing(answers, "than were given before");
     }
     const leastSure = answers.reduce((least, answer) =>
       (answer.confidence ?? -1) <= (least.confidence ?? -1) ? answer : least
     );
-    return { ...weighed(question, leastSure), from: [leastSure] };
+    const { why, ...rest } = weighed(question, leastSure);
+    return {
+      ...rest,
+      why: before.includes(leastSure) ? `${why} (an earlier answer)` : why,
+      from: [leastSure],
+    };
   }
   const byInputs = new Map(
     answers.map((answer) => [canonical(answer.receipt?.inputs), answer]),
@@ -525,33 +654,90 @@ function answeredAt(deciders: readonly Runs[]): string {
   return oldestOf(deciders.map(({ answers }) => decidedWhen(answers.at(-1)!)))!;
 }
 
+/** The runs of each decider, given in the order they were made. */
+function byDecider(
+  placed: readonly Placed[],
+  key: (entry: Entry) => string,
+): Runs[] {
+  return [...Map.groupBy(placed, ({ entry }) => key(entry)).values()]
+    .map((all) => {
+      const { entry: { receipt }, unknown } = all.findLast((run) =>
+        run.unknown === undefined
+      ) ?? all.at(-1)!;
+      return {
+        type: receipt!.type,
+        behavior: receipt!.behavior,
+        unknown,
+        last: all.at(-1)!.entry,
+        answers: all.map(({ entry }) => entry)
+          .filter(({ answered }) => answered),
+      };
+    });
+}
+
+const agents = (answers: readonly Entry[]) =>
+  answers.filter(({ by }) => by.kind === "agent");
+
+/** Those who were asked, by whether they are there to ask again. */
+interface Deciders {
+  readonly present: readonly Runs[];
+  /** Somebody else has their name now. */
+  readonly replaced: readonly Runs[];
+  /** Nobody can tell which of the two it is. */
+  readonly unknown: readonly Runs[];
+}
+
+const replacedBy = ({ behavior, last }: Runs) =>
+  (last.producedBy === undefined
+    ? `the run that ${behavior} answered in before 2026.12.30.3 is not ` +
+      "among its records, so it does not count. Ask it again"
+    : `another behavior has the name ${behavior} now, and has not answered. ` +
+      "Ask it") +
+  " or, if it is no decider here, start a new round or override";
+const cannotTell = ({ behavior, unknown }: Runs) =>
+  `it cannot be told here whether ${behavior} is still the decider that ` +
+  `answered: ${unknown}. If it was deleted or renamed, ask the one there is ` +
+  "now, start a new round or override; if not, run this where it can be seen";
+
+type Verdict = Pick<Standing, "decided" | "unasked" | "held">;
+
 /**
  * The first decider with an answer decides. One that nobody asked, or that did
- * not answer, keeps the question open, since its word would come first. Only a
- * rule decider that found no rule to hold leaves it to the next one.
+ * not answer, keeps the question open, since its word would come first. So does
+ * one that was replaced, until the one with its name has answered. Only a rule
+ * decider that found no rule to hold leaves it to the next one.
  */
 function byPrecedence(
   question: Question,
-  deciders: readonly Runs[],
+  { present, replaced, unknown }: Deciders,
   item: string,
-): Pick<Standing, "decided" | "soFar" | "unasked"> {
+): Verdict & Pick<Standing, "soFar"> {
   const order = question.deciders.flatMap((allowed) =>
     typeof allowed === "string" ? [] : [`${item}-${allowed.name}`]
   );
   const unasked: string[] = [];
+  const held: string[] = [];
   const heard: Runs[] = [];
   const caps: (z.infer<typeof CapSchema> & { by: string })[] = [];
   const passes: string[] = [];
   let silent = false;
   for (const [index, behavior] of order.entries()) {
-    const runs = deciders.find((decider) => decider.behavior === behavior);
-    if (!runs || runs.answers.length === 0) {
-      silent = true;
-      if (!runs) unasked.push(behavior);
-      continue;
-    }
+    const named = (decider: Runs) => decider.behavior === behavior;
+    const runs = present.find(named);
+    const earlier = replaced.find(named);
+    const unsure = unknown.find(named);
+    const answered = runs && runs.answers.length > 0;
+    if (unsure) held.push(cannotTell(unsure));
+    else if (earlier && !answered) held.push(replacedBy(earlier));
+    else if (!runs) unasked.push(behavior);
+    if (unsure || !answered) silent = true;
+    if (!answered) continue;
     heard.push(runs);
-    const { passed, from, ...result } = combined(question, runs.answers);
+    const { passed, from, ...result } = combined(
+      question,
+      runs.answers,
+      agents(earlier?.answers ?? []),
+    );
     if (passed) {
       // It had nothing to say, but might have when it was asked again.
       if (!runs.last.answered) silent = true;
@@ -560,7 +746,7 @@ function byPrecedence(
       continue;
     }
     const stands = limited(question, result, caps);
-    const below = deciders.filter((decider) =>
+    const below = [...present, ...unknown].filter((decider) =>
       order.indexOf(decider.behavior) > index &&
       !decider.answers.at(-1)?.noRule
     );
@@ -575,10 +761,10 @@ function byPrecedence(
           .map((outcome) => ({ by, outcome }))
       ),
     };
-    return { soFar, unasked, ...(silent ? {} : { decided: soFar }) };
+    return { soFar, unasked, held, ...(silent ? {} : { decided: soFar }) };
   }
   // Everybody left it to the next one, and there is none.
-  if (silent) return { unasked };
+  if (silent) return { unasked, held };
   const decided: Outcome = {
     outcome: NEEDS_PERSON,
     why: passes.join("; "),
@@ -587,43 +773,112 @@ function byPrecedence(
     from: heard.map(({ answers }) => answers.at(-1)!),
     blockers: heard.flatMap(({ answers }) => answers.at(-1)!.blockers ?? []),
   };
-  return { soFar: decided, decided, unasked };
+  return { soFar: decided, decided, unasked, held };
+}
+
+const isNamed = (
+  { deciders }: Question,
+  { type, behavior }: Runs,
+  item: string,
+) =>
+  deciders.some((allowed) =>
+    typeof allowed !== "string" && allowed.type === type &&
+    `${item}-${allowed.name}` === behavior
+  );
+
+/**
+ * All who were asked must agree. The answer of one that was replaced only holds
+ * the question back: until the one with its name has answered or, for an AI
+ * whose type alone is allowed, any other of that type.
+ */
+function byAgreement(
+  question: Question,
+  { present, replaced, unknown }: Deciders,
+  item: string,
+): Verdict & Pick<Standing, "soFar"> {
+  const answered = present.filter(({ answers }) => answers.length > 0);
+  const follows = (earlier: Runs, one: Runs) =>
+    one.type === earlier.type &&
+    (one.behavior === earlier.behavior ||
+      !isNamed(question, earlier, item) &&
+        agents(earlier.answers).length === earlier.answers.length);
+  const waiting = replaced.filter((earlier) =>
+    (earlier.answers.length > 0 || isNamed(question, earlier, item)) &&
+    !answered.some((one) => follows(earlier, one))
+  );
+  const held = [
+    ...waiting.map(replacedBy),
+    ...unknown.map(cannotTell),
+  ];
+  if (answered.length === 0) return { unasked: [], held };
+  const all = answered.map((one) =>
+    combined(
+      question,
+      one.answers,
+      replaced.filter((earlier) => follows(earlier, one))
+        .flatMap(({ answers }) => agents(answers)),
+    )
+  );
+  const agreed = new Set(all.map(({ outcome }) => outcome)).size === 1;
+  const soFar: Outcome = {
+    outcome: agreed ? all[0].outcome : NEEDS_PERSON,
+    why: (agreed ? "" : "The deciders do not agree: ") +
+      all.map(({ why }) => why).join("; "),
+    source: "decider",
+    at: answeredAt(answered),
+    from: all.flatMap(({ from }) => from),
+    blockers: all.flatMap(({ blockers }) => blockers),
+  };
+  // One that was asked and never answered might have disagreed.
+  const complete = answered.length === present.length && held.length === 0;
+  return { soFar, unasked: [], held, ...(complete ? { decided: soFar } : {}) };
 }
 
 /** Where a question stands, by what everybody whose word counts said. */
 function standing(
   name: string,
   question: Question,
-  entries: readonly Entry[],
+  entries: readonly Placed[],
   item: string,
 ): Standing {
-  const about = entries.filter((entry) => entry.question === name);
+  const about = entries.filter(({ entry }) => entry.question === name);
   // An entry from before 2026.12.23.4 does not say whether it is an answer.
-  const runs = about.filter(({ receipt, answered }) =>
+  const runs = about.filter(({ entry: { receipt, answered } }) =>
     receipt && answered !== undefined && counts(question, receipt, item)
   ).toSorted((a, b) => {
-    const [first, second] = [decidedWhen(a), decidedWhen(b)];
+    const [first, second] = [decidedWhen(a.entry), decidedWhen(b.entry)];
     return first < second ? -1 : first > second ? 1 : 0;
   });
-  const deciders = [
-    ...Map.groupBy(
-      runs,
-      ({ receipt }) => `${receipt!.type} ${receipt!.behavior}`,
-    ).values(),
-  ].map((all): Runs => ({
-    behavior: all[0].receipt!.behavior,
-    last: all.at(-1)!,
-    answers: all.filter(({ answered }) => answered),
-  }));
-  const answered = deciders.filter(({ answers }) => answers.length > 0);
-  const asked = {
-    attempts: runs.reduce((sum, { times = 1 }) => sum + times, 0),
-    unanswered: deciders.filter(({ last }) => !last.answered)
+  const ofThose = (whose: Placed["whose"], key: (entry: Entry) => string) =>
+    byDecider(runs.filter((run) => run.whose === whose), key);
+  const byName = ({ receipt }: Entry) =>
+    `${receipt!.type} ${receipt!.behavior}`;
+  const there = ofThose("present", ({ producedBy }) => producedBy!);
+  // One that is listed by a name it no longer has does not answer for it.
+  const nameless = there.filter((runs) =>
+    runs.unknown !== undefined && isNamed(question, runs, item)
+  );
+  const deciders: Deciders = {
+    present: there.filter((runs) => !nameless.includes(runs)),
+    replaced: ofThose("replaced", byName),
+    unknown: [...ofThose("unknown", byName), ...nameless],
+  };
+  const asked = [...deciders.present, ...deciders.unknown];
+  const answered = asked.filter(({ answers }) => answers.length > 0);
+  const counted = {
+    attempts: runs.reduce(
+      (sum, { entry: { times = 1 }, whose }) =>
+        whose === "replaced" ? sum : sum + times,
+      0,
+    ),
+    unanswered: asked.filter(({ last }) => !last.answered)
       .map(({ last }) => last),
     unasked: [],
+    held: [],
   };
 
-  const override = about.findLast(({ kind }) => kind === "override");
+  const override = about.findLast(({ entry }) => entry.kind === "override")
+    ?.entry;
   if (override) {
     const { outcome, reason, by } = override;
     const known = [NEEDS_PERSON, ...question.outcomes].includes(outcome);
@@ -637,36 +892,28 @@ function standing(
       from: [override],
       blockers: [],
     };
-    return { ...asked, by: [by], decided, soFar: decided };
+    return { ...counted, by: [by], decided, soFar: decided };
   }
   const by = answered.map(({ answers }) => answers.at(-1)!.by);
-  if (question.precedence) {
-    return { ...asked, by, ...byPrecedence(question, deciders, item) };
-  }
-  if (answered.length === 0) return { ...asked, by };
-  const all = answered.map(({ answers }) => combined(question, answers));
-  const agreed = new Set(all.map(({ outcome }) => outcome)).size === 1;
-  const soFar: Outcome = {
-    outcome: agreed ? all[0].outcome : NEEDS_PERSON,
-    why: (agreed ? "" : "The deciders do not agree: ") +
-      all.map(({ why }) => why).join("; "),
-    source: "decider",
-    at: answeredAt(answered),
-    from: all.flatMap(({ from }) => from),
-    blockers: all.flatMap(({ blockers }) => blockers),
-  };
-  // One that was asked and never answered might have disagreed.
-  const complete = answered.length === deciders.length;
-  return { ...asked, by, soFar, ...(complete ? { decided: soFar } : {}) };
+  const judge = question.precedence ? byPrecedence : byAgreement;
+  const { decided, unasked, held } = judge(question, deciders, item);
+  // By name alone, so that replacing a decider unlocks no overrideWhen.
+  const { soFar } = judge(
+    question,
+    { present: byDecider(runs, byName), replaced: [], unknown: [] },
+    item,
+  );
+  return { ...counted, by, decided, soFar, unasked, held };
 }
 
 /** Why a question is still open. */
-function openBecause({ unanswered, unasked }: Standing): string {
+function openBecause({ unanswered, unasked, held }: Standing): string {
   const waiting = [
     ...unanswered.map(({ by, reason }) =>
       `${by.id} did not answer: ${reason ?? "it gave no reason"}`
     ),
     ...unasked.map((behavior) => `${behavior} has not been asked`),
+    ...held,
   ];
   return waiting.join("; ") || "nobody whose answer counts was asked";
 }
@@ -674,11 +921,9 @@ function openBecause({ unanswered, unasked }: Standing): string {
 /** What has been decided about a subject, for a gate to read. */
 function judge(
   settings: Settings,
-  all: readonly Judged<Entry>[],
+  entries: readonly Placed[],
   subject: Subject,
-): Judgement {
-  const text = formatSubject(subject);
-  const entries = all.find((j) => j.subject === text)?.entries ?? [];
+): Judgement & { open: Record<string, string> } {
   const stands = Object.entries(questionsAbout(settings, subject.kind))
     .map(([name, question]) =>
       [name, standing(name, question, entries, subject.id)] as const
@@ -687,6 +932,11 @@ function judge(
     decided ? [[name, decided] as const] : []
   );
   return {
+    open: Object.fromEntries(
+      stands.flatMap(([name, stands]) =>
+        stands.decided ? [] : [[name, openBecause(stands)]]
+      ),
+    ),
     summary: {
       outcomes: Object.fromEntries(
         decided.map(([name, { outcome }]) => [name, outcome]),
@@ -718,13 +968,31 @@ function report(
   context: LedgerContext,
   settings: Settings,
   subject: Subject,
-  save: () => Promise<void> = () => Promise.resolve(),
+  names: Names,
+  change?: (entries: Entry[]) => Entry[],
 ): Promise<void> {
   return saveAndNote(context, LEDGER, subject, async () => {
     await keepSettings(context, SettingsSchema, attributionFrom(context));
-    await save();
-    return judge(settings, await store.all(context), subject);
+    const before = await names.place(
+      formatSubject(subject),
+      await store.entries(context, subject),
+    );
+    const entries = before.map(({ entry }) => entry);
+    if (!change) return judged(settings, before, subject);
+    const next = change(entries);
+    await store.save(context, subject, next);
+    return judged(
+      settings,
+      await names.place(formatSubject(subject), next),
+      subject,
+    );
   });
+}
+
+/** What a gate reads of it. */
+function judged(...of: Parameters<typeof judge>): Judgement {
+  const { summary, judgedAt } = judge(...of);
+  return { summary, judgedAt };
 }
 
 function own(text: string, context: LedgerContext): Subject {
@@ -766,6 +1034,7 @@ async function answerFrom(
   return {
     ...rest,
     ...passedFrom(receipt, answer.data, record.attributes.details, question),
+    producedBy: record.producedBy,
     receipt: { ...record.receipt, inputs },
   };
 }
@@ -843,7 +1112,7 @@ const done = () => ({ dataHandles: [] });
 /** What was decided about a subject, by which rule, AI or person, and why. */
 export const model = {
   type: "@swamp/factory/decision",
-  version: "2026.12.30.2",
+  version: "2026.12.30.3",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -892,6 +1161,11 @@ export const model = {
     toVersion: "2026.12.30.2",
     description:
       "A receipt says which behavior saved the record, and one that had the name before does not count; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.3",
+    description:
+      "The answer of a decider that was replaced or cannot be looked up holds its question back and does not decide it; a renamed one counts once. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -954,12 +1228,12 @@ export const model = {
           settingsVersion,
           at: new Date().toISOString(),
         };
-        const entries = await store.entries(context, subject);
         await report(
           context,
           settings,
           subject,
-          () => store.save(context, subject, withRun(entries, next)),
+          new Names(context),
+          (entries) => withRun(entries, next),
         );
         return done();
       }),
@@ -997,8 +1271,12 @@ export const model = {
             }`,
           );
         }
-        const entries = await store.entries(context, subject);
-        const { soFar } = standing(
+        const names = new Names(context);
+        const entries = await names.place(
+          args.subject,
+          await store.entries(context, subject),
+        );
+        const { decided, soFar } = standing(
           args.question,
           question,
           entries,
@@ -1011,6 +1289,8 @@ export const model = {
           current: soFar?.outcome ?? null,
           subject,
         });
+        // What a gate read, or else what those who answered had said.
+        const stood = decided ?? soFar;
         const next: Entry = {
           kind: "override",
           question: args.question,
@@ -1018,14 +1298,14 @@ export const model = {
           reason,
           ...attribution,
           // Its own copy: a decider asked again may change what stands.
-          replaced: (soFar?.from ?? []).map((entry) => ({
+          replaced: (stood?.from ?? []).map((entry) => ({
             outcome: entry.outcome,
             by: entry.by,
             ...(entry.confidence === undefined
               ? {}
               : { confidence: entry.confidence }),
             ...(entry.receipt ? { receipt: entry.receipt } : {}),
-            ...(soFar?.capped ? { capped: soFar.capped } : {}),
+            ...(stood?.capped ? { capped: stood.capped } : {}),
             at: decidedWhen(entry),
           })),
           settingsVersion,
@@ -1035,7 +1315,8 @@ export const model = {
           context,
           settings,
           subject,
-          () => store.save(context, subject, [...entries, next]),
+          names,
+          (entries) => [...entries, next],
         );
         return done();
       }),
@@ -1054,7 +1335,10 @@ export const model = {
         const stands = standing(
           args.question,
           questionNamed(settings, subject.kind, args.question),
-          await store.entries(context, subject),
+          await new Names(context).place(
+            args.subject,
+            await store.entries(context, subject),
+          ),
           subject.id,
         );
         const { decided, by, attempts, unanswered } = stands;
@@ -1085,7 +1369,7 @@ export const model = {
           const subject = own(args.subject, context);
           const { settings } = await current(context);
           questionsAbout(settings, subject.kind);
-          await report(context, settings, subject);
+          await report(context, settings, subject, new Names(context));
           return done();
         },
       ),
@@ -1104,6 +1388,14 @@ export const model = {
         const all = await store.all(context);
         const subjects = all.map((j) => own(j.subject, context));
         for (const { kind } of subjects) questionsAbout(settings, kind);
+        const names = new Names(context);
+        const placed = new Map(
+          await Promise.all(
+            all.map(async ({ subject, entries }) =>
+              [subject, await names.place(subject, entries)] as const
+            ),
+          ),
+        );
         const attribution = attributionFrom(context);
         await requireSavableSettings(
           context,
@@ -1119,7 +1411,14 @@ export const model = {
             args.settings,
             attribution,
           );
-          return (subject) => Promise.resolve(judge(settings, all, subject));
+          return (subject) =>
+            Promise.resolve(
+              judged(
+                settings,
+                placed.get(formatSubject(subject)) ?? [],
+                subject,
+              ),
+            );
         });
         return done();
       }),
@@ -1131,13 +1430,18 @@ export const model = {
       execute: async (_args: unknown, context: LedgerContext) => {
         const { settings, settingsVersion } = await current(context);
         const all = await store.all(context);
+        const names = new Names(context);
         const handle = await context.writeResource("view", "view-main", {
           ledger: LEDGER,
           item: context.definition.name.slice(0, -`-${LEDGER}`.length),
           settingsVersion,
-          subjects: all.map((judged) => ({
-            ...judged,
-            summary: judge(settings, all, parseSubject(judged.subject)).summary,
+          subjects: await Promise.all(all.map(async (one) => {
+            const { summary, open } = judge(
+              settings,
+              await names.place(one.subject, one.entries),
+              parseSubject(one.subject),
+            );
+            return { ...one, summary, open };
           })),
         });
         return { dataHandles: [handle] };

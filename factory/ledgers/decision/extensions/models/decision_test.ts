@@ -12,7 +12,7 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assertEquals, assertRejects } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { assertLedgerConformance } from "../../../../_shared/testing/ledger_conformance.ts";
 import { LedgerHost } from "../../../../_shared/testing/ledger_host.ts";
 import { RealItem } from "../../../item/testing/suite_item.ts";
@@ -40,10 +40,22 @@ async function setUp(settings: Record<string, unknown> = {}) {
   );
   const subject = await item.advance("plan", "v1");
   let clock = 0;
-  /** Records what the run of a decider of that type saved. */
+  /**
+   * Records what the run of a decider of that type saved. With an `id` it is
+   * the one that has the name from now on.
+   */
   const answer = async (
     outcome: string,
-    { type = AI, by = type === RULES ? rule : agent, at = ++clock, ...more }: {
+    {
+      id,
+      question = "safe",
+      type = AI,
+      by = type === RULES ? rule : agent,
+      at = ++clock,
+      ...more
+    }: {
+      id?: string;
+      question?: string;
       type?: string;
       by?: Record<string, unknown>;
       at?: number;
@@ -51,6 +63,7 @@ async function setUp(settings: Record<string, unknown> = {}) {
     } = {},
   ) => {
     const behavior = String(by.id);
+    if (id) host.holders.set(behavior, id);
     host.records.set(behavior, [{
       name: "run-1",
       version: 1,
@@ -59,7 +72,7 @@ async function setUp(settings: Record<string, unknown> = {}) {
       createdAt: new Date(Date.UTC(2026, 11, 22, 10, at)),
       attributes: {
         subject,
-        evidence: { kind: "decision", name: "safe" },
+        evidence: { kind: "decision", name: question },
         outcome,
         answered: true,
         inputs: {},
@@ -71,7 +84,7 @@ async function setUp(settings: Record<string, unknown> = {}) {
       method: "record",
       arguments: {
         subject,
-        question: "safe",
+        question,
         receipt: { behavior, name: "run-1", version: 1 },
       },
     });
@@ -978,4 +991,488 @@ Deno.test("decision: new settings that lose a cap leave the question shut", asyn
     await repin(question);
     assertEquals(summary().outcomes, { safe: "needs_person" });
   }
+});
+
+const DECIDER = { rule: RULES, agent: AI };
+const sure = { confidence: 0.99 };
+const named = (more: Record<string, unknown>) => ({
+  questions: {
+    plan: {
+      safe: {
+        outcomes: ["yes", "no"],
+        minConfidence: 0.9,
+        deciders: [{ type: RULES, name: "rules" }, { type: AI, name: "ai" }],
+        ...more,
+      },
+    },
+  },
+});
+const BY_NAME = named({});
+const IN_ORDER = named({ precedence: true, ranked: true });
+/** Its outcomes are `yes`, the higher, and `no`. */
+const WAYS: Record<string, unknown>[] = [{}, BY_NAME, IN_ORDER];
+type SetUp = Awaited<ReturnType<typeof setUp>>;
+/** Has the ledger look at its questions again. */
+const again = async ({ host, subject, summary }: SetUp) => {
+  await host.run({ method: "summary", arguments: { subject } });
+  return summary();
+};
+/** The ways in which nobody can tell who has the AI's name now. */
+const UNSEEN: Record<string, (host: LedgerHost) => void> = {
+  "a caller's rights": (host) => host.looksUp = false,
+  "a look-up that throws": (host) => host.looksUp = "fails",
+  "a name not found": (host) => host.holders.set("wi-1-ai", undefined),
+};
+
+Deno.test("decision: the yes of one that was replaced decides nothing", async () => {
+  for (const [kind, by] of Object.entries({ rule, agent })) {
+    const type = DECIDER[kind as keyof typeof DECIDER];
+    for (const settings of WAYS) {
+      const t = await setUp(settings);
+      if (settings === IN_ORDER && kind === "agent") {
+        await t.answer("needs_person", pass());
+      }
+      await t.answer("yes", { type, by, id: "one", ...sure });
+      assertEquals((await again(t)).outcomes, { safe: "yes" }, kind);
+      t.host.holders.set(by.id, "two");
+      assertEquals([(await again(t)).outcomes, t.summary().missing], [
+        {},
+        ["safe"],
+      ]);
+      const { source, why, by: heard } = await t.stands();
+      assertEquals([source, heard.some(({ id }) => id === by.id)], [
+        "none",
+        false,
+      ]);
+      const taken = `another behavior has the name ${by.id} now, and has not ` +
+        "answered. Ask it or, if it is no decider here, start a new round";
+      assert(why.includes(taken), why);
+      await t.answer("yes", { type, by, id: "two", ...sure });
+      assertEquals(t.summary().outcomes, { safe: "yes" });
+    }
+  }
+});
+
+Deno.test("decision: replacing an AI is no way to ask until it agrees", async () => {
+  for (const settings of [{}, BY_NAME]) {
+    const no = await setUp(settings);
+    await no.answer("no", { id: "one", ...sure });
+    await no.answer("yes", { id: "two", ...sure });
+    assertEquals(no.summary().outcomes, { safe: "needs_person" });
+    assertEquals(
+      (await no.stands()).why,
+      "wi-1-ai gave different answers than were given before: no, yes",
+    );
+    const unsure = await setUp(settings);
+    await unsure.answer("yes", { id: "one", confidence: 0.7 });
+    await unsure.answer("yes", { id: "two", ...sure });
+    assertEquals(unsure.summary().outcomes, { safe: "needs_person" });
+    assertEquals(
+      (await unsure.stands()).why,
+      "wi-1-ai says yes with confidence 0.7, below 0.9 (an earlier answer)",
+    );
+  }
+  const first = await setUp(IN_ORDER);
+  await first.answer("needs_person", pass());
+  await first.answer("no", { id: "one", ...sure });
+  await first.answer("yes", { id: "two", ...sure });
+  assertEquals(first.summary().outcomes, { safe: "needs_person" });
+});
+
+Deno.test("decision: an AI of an allowed type counts under any name", async () => {
+  const other = { ...agent, id: "wi-1-other" };
+  const { answer, host, summary, stands } = await setUp();
+  await answer("no", { id: "one", ...sure });
+  // Its name went to something that is no decider here.
+  host.holders.set("wi-1-ai", "a shell");
+  await answer("yes", { by: other, ...sure });
+  assertEquals(summary().outcomes, { safe: "needs_person" });
+  assertEquals((await stands()).by, [other]);
+  // Rules must be asked under the name that they had.
+  const rules = await setUp();
+  await rules.answer("no", { type: RULES, id: "one" });
+  rules.host.holders.set("wi-1-rules", "a shell");
+  await rules.answer("yes", {
+    type: RULES,
+    by: { ...rule, id: "wi-1-other" },
+  });
+  assertEquals(rules.summary().missing, ["safe"]);
+});
+
+Deno.test("decision: new rules take the place of the old ones", async () => {
+  for (const [was, is] of [["yes", "no"], ["no", "yes"]]) {
+    for (const settings of [{}, BY_NAME]) {
+      const { answer, summary, stands } = await setUp(settings);
+      await answer(was, { type: RULES, id: "one", inputs: { a: 1 } });
+      await answer(is, { type: RULES, id: "two", inputs: { a: 2 } });
+      assertEquals(summary().outcomes, { safe: is });
+      assertEquals((await stands()).attempts, 1);
+    }
+  }
+});
+
+Deno.test("decision: a cap of rules that were replaced limits nothing", async () => {
+  const { answer, host, summary, stands } = await setUp(IN_ORDER);
+  await answer("needs_person", { ...pass(["label", "no"]), id: "one" });
+  await answer("yes", sure);
+  assertEquals(summary().outcomes, { safe: "no" });
+  host.holders.set("wi-1-rules", "two");
+  assertEquals((await stands()).capped, null);
+  await answer("needs_person", { ...pass(), id: "two" });
+  assertEquals([summary().outcomes, summary().capped], [{ safe: "yes" }, {}]);
+});
+
+Deno.test("decision: one that was renamed is one voice", async () => {
+  const renamed = (host: LedgerHost, from: string, to: string) => {
+    host.holders.set(from, undefined);
+    host.holders.set(to, "one");
+  };
+  const ai = await setUp();
+  await ai.answer("needs_person", { id: "one", answered: false });
+  renamed(ai.host, "wi-1-ai", "wi-1-ai2");
+  await ai.answer("yes", {
+    id: "one",
+    by: { ...agent, id: "wi-1-ai2" },
+    ...sure,
+  });
+  assertEquals(ai.summary().outcomes, { safe: "yes" });
+  await ai.answer("no", {
+    id: "one",
+    by: { ...agent, id: "wi-1-ai2" },
+    ...sure,
+  });
+  assertEquals(ai.summary().outcomes, { safe: "needs_person" });
+
+  const rules = await setUp();
+  await rules.answer("yes", { type: RULES, id: "one" });
+  renamed(rules.host, "wi-1-rules", "wi-1-rules2");
+  const by = { ...rule, id: "wi-1-rules2" };
+  await rules.answer("no", { type: RULES, id: "one", by });
+  assertEquals(rules.summary().outcomes, { safe: "no" });
+});
+
+Deno.test("decision: the run of a new one never takes the place of an old one's", async () => {
+  const { answer, entries, stands } = await setUp();
+  for (const id of ["one", "two"]) {
+    // The same record, version and time, as every behavior counts from 1.
+    await answer("yes", { id, type: RULES, at: 1 });
+    await answer("needs_person", { id, answered: false, at: 1 });
+  }
+  assertEquals((await entries()).map((entry) => entry.producedBy), [
+    ...["one", "one", "two", "two"],
+  ]);
+  const { attempts, unanswered } = await stands();
+  assertEquals([attempts, unanswered.length], [2, 1]);
+});
+
+Deno.test("decision: a run that did not answer holds back only a decider that is named", async () => {
+  for (const [settings, missing] of [[{}, []], [BY_NAME, ["safe"]]]) {
+    const t = await setUp(settings as Record<string, unknown>);
+    await t.answer("needs_person", { id: "one", answered: false });
+    t.host.holders.set("wi-1-ai", "two");
+    await t.answer("yes", { type: RULES });
+    assertEquals(t.summary().missing, missing);
+    // It is the present one's turn, so nothing is said about the old one.
+    assertEquals((await t.stands()).unanswered, []);
+  }
+});
+
+for (const [how, hide] of Object.entries(UNSEEN)) {
+  Deno.test(`decision: nobody can tell who answered, by ${how}`, async () => {
+    for (const settings of WAYS) {
+      const t = await setUp({ ...settings, overrideWhen: "current == null" });
+      const passes = settings === IN_ORDER ? 1 : 0;
+      if (passes) await t.answer("needs_person", pass());
+      await t.answer("yes", { id: "one", ...sure });
+      assertEquals(t.summary().outcomes, { safe: "yes" });
+      const { looksUp } = t.host;
+      hide(t.host);
+      assertEquals((await again(t)).missing, ["safe"]);
+      const { outcome, source, why, by, attempts } = await t.stands();
+      assertEquals([outcome, source, attempts], [
+        "needs_person",
+        "none",
+        1 + passes,
+      ]);
+      // So that a stage does not pay for the AI again.
+      assert(by.some(({ id }) => id === "wi-1-ai"));
+      for (
+        const part of [
+          "it cannot be told here whether wi-1-ai is still the decider",
+          "If it was deleted or renamed",
+          "run this where it can be seen",
+        ]
+      ) assert(why.includes(part), why);
+      await t.host.run({ method: "show", arguments: {} });
+      const { open } = (t.host.data.get("view-main") as {
+        subjects: { open: Record<string, string> }[];
+      }).subjects[0];
+      assertEquals(open, { safe: why });
+      // What was said is still there for whoever may override.
+      await refused(t.override("no"), "not_allowed");
+      const repinned = {
+        ...t.host.settings,
+        overrideWhen: "current == null && true",
+      };
+      await t.host.run({ method: "repin", arguments: { settings: repinned } });
+      assertEquals(t.summary().missing, ["safe"]);
+      await refused(t.override("no"), "not_allowed");
+      Object.assign(t.host, { looksUp });
+      t.host.holders.set("wi-1-ai", "one");
+      assertEquals((await again(t)).outcomes, { safe: "yes" });
+    }
+  });
+
+  Deno.test(`decision: an override leaves other questions shut, by ${how}`, async () => {
+    const t = await setUp({
+      questions: { plan: { safe: SAFE, lane: SAFE } },
+    });
+    await t.answer("yes", { id: "one", ...sure });
+    const { looksUp } = t.host;
+    hide(t.host);
+    await t.host.run({
+      method: "override",
+      arguments: {
+        subject: t.subject,
+        question: "lane",
+        outcome: "no",
+        reason: "I looked",
+      },
+    });
+    assertEquals([t.summary().outcomes, t.summary().missing], [
+      { lane: "no" },
+      ["safe"],
+    ]);
+    Object.assign(t.host, { looksUp });
+    t.host.holders.set("wi-1-ai", "one");
+    assertEquals((await again(t)).outcomes, { safe: "yes", lane: "no" });
+  });
+}
+
+Deno.test("decision: overrideWhen reads what one said that was replaced", async () => {
+  const overrideWhen = "current == null";
+  for (const settings of WAYS) {
+    const t = await setUp({ ...settings, overrideWhen });
+    await t.answer("no", { id: "one", ...sure });
+    t.host.holders.set("wi-1-ai", "two");
+    await refused(t.override("yes"), "not_allowed");
+  }
+});
+
+Deno.test("decision: an override stands whoever has the names now", async () => {
+  const { answer, host, override, summary, entries, ...t } = await setUp();
+  await answer("no", { id: "one", ...sure });
+  await override("yes");
+  for (
+    const change of [
+      () => host.holders.set("wi-1-ai", "two"),
+      () => host.looksUp = false,
+    ]
+  ) {
+    change();
+    await again({ host, summary, ...t } as SetUp);
+    assertEquals([summary().outcomes, summary().overridden], [
+      { safe: "yes" },
+      ["safe"],
+    ]);
+  }
+  assertEquals((await entries()).length, 2);
+});
+
+Deno.test("decision: an answer outlives a repin of its decider", async () => {
+  const { answer, host, summary, ...t } = await setUp();
+  await answer("yes", { id: "one", ...sure });
+  // A repin saves another version of its settings, and it keeps its id.
+  host.records.get("wi-1-ai")!.push({
+    ...host.records.get("wi-1-ai")![0],
+    ...{ name: "settings-main", version: 2, attributes: {} },
+  });
+  await again({ host, summary, ...t } as SetUp);
+  assertEquals(summary().outcomes, { safe: "yes" });
+});
+
+/** Leaves the entries as a ledger from before `producedBy` saved them. */
+const asBefore = ({ host }: SetUp) => {
+  for (const [name, data] of host.data) {
+    if (!name.startsWith("judged-")) continue;
+    const { entries } = data as { entries: Record<string, unknown>[] };
+    for (const entry of entries) delete entry.producedBy;
+  }
+};
+
+Deno.test("decision: an older entry counts for the decider that saved its run", async () => {
+  const t = await setUp();
+  await t.answer("yes", { id: "one", ...sure });
+  asBefore(t);
+  assertEquals((await again(t)).outcomes, { safe: "yes" });
+  assertEquals((await t.entries())[0].producedBy, undefined);
+
+  // Another one's run has the same name and version, but not the same time.
+  const [run] = t.host.records.get("wi-1-ai")!;
+  t.host.holders.set("wi-1-ai", "two");
+  t.host.records.set("wi-1-ai", [run, {
+    ...run,
+    modelId: "two",
+    createdAt: new Date(),
+  }]);
+  assertEquals((await again(t)).missing, ["safe"]);
+  // Nor is it the new one's own when only the name tells them apart.
+  t.host.records.set("wi-1-ai", [{ ...run, modelId: "one" }]);
+  assertEquals((await again(t)).missing, ["safe"]);
+});
+
+Deno.test("decision: an older no counts when its run is gone", async () => {
+  const t = await setUp();
+  await t.answer("no", { id: "one", ...sure });
+  asBefore(t);
+  t.host.records.delete("wi-1-ai");
+  assertEquals((await again(t)).missing, ["safe"]);
+  const { by, why } = await t.stands();
+  assertEquals(by, []);
+  // It may well be the same one, so nothing says that it was replaced.
+  assert(why.startsWith("the run that wi-1-ai answered in before"), why);
+  await t.answer("yes", { id: "two", ...sure });
+  assertEquals(t.summary().outcomes, { safe: "needs_person" });
+});
+
+Deno.test("decision: an older entry whose run cannot be read is nobody's", async () => {
+  const t = await setUp();
+  await t.answer("yes", { id: "one", ...sure });
+  asBefore(t);
+  t.host.queryFails = true;
+  const { source, why, by } = await t.stands();
+  assertEquals([source, by.length], ["none", 1]);
+  assert(why.includes("cannot be told"), why);
+});
+
+Deno.test("decision: each name is looked up once, however many answers", async () => {
+  const t = await setUp();
+  for (let run = 0; run < 3; run++) await t.answer("yes", { id: "one" });
+  asBefore(t);
+  t.host.lookedUp.length = 0;
+  await t.stands();
+  assertEquals(t.host.lookedUp, ["wi-1-ai"]);
+});
+
+Deno.test("decision: current is the same whoever has the names now", async () => {
+  type Ask = (t: SetUp) => Promise<void>;
+  const told: Ask[] = [
+    (t) => t.answer("no", { id: "one", ...sure }),
+    (t) => t.answer("yes", { id: "one", confidence: 0.5 }),
+    async (t) => {
+      await t.answer("needs_person", { ...pass(["label", "no"]), id: "r" });
+      await t.answer("needs_person", { id: "one", answered: false });
+    },
+    async (t) => {
+      await t.answer("needs_person", { ...pass(["label", "no"]), id: "r" });
+      await t.answer("yes", { id: "one", ...sure });
+    },
+  ];
+  const replace = ({ host }: SetUp) => {
+    host.holders.set("wi-1-ai", "two").set("wi-1-rules", "s");
+  };
+  for (const settings of WAYS) {
+    for (const [index, tell] of told.entries()) {
+      // The caps of the last ones are for a question with precedence.
+      if (index > 1 && settings !== IN_ORDER) continue;
+      const allows = async (current: string, change?: (t: SetUp) => void) => {
+        const t = await setUp({
+          ...settings,
+          overrideWhen: `current == ${current}`,
+        });
+        await tell(t);
+        change?.(t);
+        try {
+          await t.override("yes");
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      for (const current of ["null", '"yes"', '"no"', '"needs_person"']) {
+        const was = await allows(current);
+        for (
+          const change of [replace, ({ host }: SetUp) => host.looksUp = false]
+        ) {
+          assertEquals(
+            await allows(current, change),
+            was,
+            `${index} ${current}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+Deno.test("decision: an older no that cannot be read holds back a present yes", async () => {
+  for (const settings of WAYS) {
+    const t = await setUp(settings);
+    if (settings === IN_ORDER) await t.answer("needs_person", pass());
+    await t.answer("no", { id: "one", ...sure });
+    asBefore(t);
+    await t.answer("yes", { id: "one", ...sure });
+    assertEquals(t.summary().outcomes, { safe: "needs_person" });
+    t.host.queryFails = true;
+    assertEquals((await again(t)).missing, ["safe"]);
+  }
+});
+
+Deno.test("decision: one that lost its name does not answer for it", async () => {
+  const other = { by: { ...agent, id: "wi-1-ai2" }, id: "one", ...sure };
+  for (const settings of WAYS) {
+    for (const holder of ["two", undefined]) {
+      const t = await setUp(settings);
+      if (settings === IN_ORDER) await t.answer("needs_person", pass());
+      await t.answer("yes", { id: "one", ...sure });
+      t.host.holders.set("wi-1-ai", holder);
+      await t.answer("yes", other);
+      // By its type alone it may answer under any name.
+      const open = settings === IN_ORDER || settings === BY_NAME;
+      assertEquals((await again(t)).missing, open ? ["safe"] : []);
+      await t.answer("no", { id: "two", ...sure });
+      assertEquals(t.summary().outcomes, { safe: "needs_person" });
+    }
+  }
+});
+
+Deno.test("decision: what an unknown one below said against it is shown", async () => {
+  const t = await setUp(IN_ORDER);
+  await t.answer("yes", { type: RULES });
+  await t.answer("no", { id: "one", ...sure });
+  t.host.holders.set("wi-1-ai", undefined);
+  assertEquals((await again(t)).overruled, {
+    safe: [{ by: "wi-1-ai", outcome: "no" }],
+  });
+  // One that was replaced is not there to say anything.
+  t.host.holders.set("wi-1-ai", "two");
+  assertEquals((await again(t)).overruled, {});
+});
+
+Deno.test("decision: a renamed one allowed by its type keeps all it said", async () => {
+  const t = await setUp({ questions: { plan: { safe: SAFE, lane: SAFE } } });
+  await t.answer("yes", { id: "one", ...sure });
+  t.host.holders.set("wi-1-ai", undefined);
+  assertEquals((await again(t)).missing, ["safe", "lane"]);
+  // Its answer to another question shows that it is still there.
+  const by = { ...agent, id: "wi-1-ai2" };
+  await t.answer("no", { id: "one", question: "lane", by, ...sure });
+  assertEquals(t.summary().outcomes, { safe: "yes", lane: "no" });
+});
+
+Deno.test("decision: an override keeps what the gate had read", async () => {
+  const { answer, override, summary, entries } = await setUp(IN_ORDER);
+  await answer("needs_person", { ...pass(["label", "no"]), id: "r" });
+  await answer("yes", { id: "one", ...sure });
+  await answer("yes", { type: RULES, id: "s", inputs: { a: 1 } });
+  assertEquals(summary().outcomes, { safe: "yes" });
+  await override("no");
+  const { replaced } = (await entries()).at(-1) as {
+    replaced: { outcome: string; by: { id: string }; capped?: unknown }[];
+  };
+  // By name alone these rules gave two answers, for different inputs.
+  assertEquals(
+    replaced.map(({ outcome, by, capped }) => [outcome, by.id, capped]),
+    [["yes", "wi-1-rules", undefined]],
+  );
 });

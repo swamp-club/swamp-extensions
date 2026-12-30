@@ -120,8 +120,14 @@ export class LedgerHost {
   remote = false;
   /** The id that swamp gave the item, unless it can't be read. */
   itemId: string | undefined = crypto.randomUUID();
+  /** Who has a name now, when it is not who a test began with. */
+  readonly holders = new Map<string, string | undefined>();
   /** Whether a method may look up behaviors: not with a caller's rights. */
-  looksUp = true;
+  looksUp: boolean | "fails" = true;
+  /** The names it looked up. */
+  readonly lookedUp: string[] = [];
+  /** Whether a query for records throws. */
+  queryFails = false;
   readonly #answers = new RemoteAnswers();
 
   constructor(
@@ -135,7 +141,10 @@ export class LedgerHost {
   ) {}
 
   #idOf(behavior: string): string | undefined {
-    return behavior === this.item.name ? this.itemId : idOf(behavior);
+    if (behavior === this.item.name) return this.itemId;
+    return this.holders.has(behavior)
+      ? this.holders.get(behavior)
+      : idOf(behavior);
   }
 
   #context(method: string) {
@@ -215,6 +224,10 @@ export class LedgerHost {
           definitionRepository: this.looksUp
             ? {
               findByNameGlobal: (name: string) => {
+                this.lookedUp.push(name);
+                if (this.looksUp === "fails") {
+                  return Promise.reject(new Error("swamp is down"));
+                }
                 const id = this.#idOf(name);
                 return Promise.resolve(
                   id ? { definition: { id, name } } : null,
@@ -228,6 +241,7 @@ export class LedgerHost {
               },
             }),
           queryData: (query: string) => {
+            if (this.queryFails) return Promise.reject(new Error("down"));
             const answered = this.#answers.read(query);
             return Promise.resolve(
               answered.length > 0

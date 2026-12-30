@@ -131,6 +131,43 @@ A `repin` of a decider does not clear what it said before. To decide again, move
 to a new version, or start a new round on the same one with
 `advance --input newRound:json=true`.
 
+### When a decider is replaced or renamed
+
+A decider is the behavior itself, not its name. When you delete or rename one
+and create another with its name, what the old one said can still hold a
+question back, but no longer decides it:
+
+- **The question is open until the new one with that name has answered.** For an
+  AI whose type alone is listed, any other AI of that type can answer instead.
+- **What the old AI said still counts.** If the new one answers differently, or
+  the old one was not sure enough, the outcome is `needs_person`. So replacing
+  an AI is no way to ask until it agrees.
+- **What old rules said no longer counts** once the new ones have answered, nor
+  do their caps. With only the type listed, anybody who can delete and create
+  rules can change the answer like this, so
+  [name your deciders](#name-the-decider-not-only-its-type).
+- **A decider that you rename is still the same one.** Ask it again under its
+  new name, and list that name if the question names its deciders.
+
+The gate reads the note, so it changes when the ledger next runs. Run `summary`
+after you replace a decider, or start a new round.
+
+**When the ledger cannot tell** whether a decider is still the one that
+answered, its questions are open, and `why` says so. That is when the decider
+was deleted or renamed and nobody has its name, when this checkout does not know
+it, or when the method runs with the rights of whoever asked. There:
+
+- `override` and `repin` judge every question about the version again, so those
+  that a decider had settled become open too. Overrides stand.
+- Nothing is lost. Run `summary` where the decider can be looked up, and what it
+  said counts again.
+- If the decider is gone for good, ask the one there is now in a new round, or
+  override.
+
+An answer from before 2026.12.30.3 does not say which behavior gave it. If swamp
+no longer keeps that run, it counts like one of a replaced decider, so ask
+again.
+
 Everything an AI answered is kept. Of a rule's answers to the same `inputs`, and
 of the runs that did not answer, the last one is, with `times` for how many
 there were. The `inputs` a caller gave are under `receipt`. They are saved in
@@ -307,7 +344,9 @@ a question that is not `ranked`.
 
 `overrideWhen` can read `actor`, `question`, `outcome` (the new one), `current`
 (what those who answered so far come to, or null when nobody did) and `subject`.
-It is to decisions what `acceptWhen` is to findings, and factories often set the
+`current` goes by the deciders' names: it stays the same when one is
+[replaced](#when-a-decider-is-replaced-or-renamed), until somebody answers. It
+is to decisions what `acceptWhen` is to findings, and factories often set the
 two alike:
 
 ```yaml
@@ -361,7 +400,9 @@ jobs:
           - step: asked
             condition: { type: succeeded }
         # Skipped when somebody answered already.
-        guard: ${{ steps.asked.outputs.source != 'none' }}
+        guard: >-
+          ${{ steps.asked.outputs.source != 'none' ||
+          steps.asked.outputs.by.exists(b, b.id == inputs.item + '-rules') }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}-rules
@@ -385,9 +426,10 @@ jobs:
             subject: ${{ inputs.subject }}
 ```
 
-With several deciders, skip each one that is in `by` already, or an AI is asked
-again because another decider was away. Use `attempts` to stop asking one that
-never answers.
+Skip each decider that is in `by` already, or an AI is asked again because
+another decider was away, or because nobody can tell here
+[who answered](#when-a-decider-is-replaced-or-renamed). Use `attempts` to stop
+asking one that never answers.
 
 `outcome` gives:
 
@@ -395,7 +437,7 @@ never answers.
 | ---------------- | -------------------------------------------------------------------- |
 | `outcome`, `why` | What it comes to. `needs_person` while the question is open.         |
 | `source`         | `decider`, `override`, or `none` while the question is open.         |
-| `by`             | Who answered so far, or who overrode them.                           |
+| `by`             | Who answered so far, or who overrode them. Not who was replaced.     |
 | `blockers`       | What stood in the way of another outcome.                            |
 | `attempts`       | How often the deciders that count were asked.                        |
 | `unanswered`     | Each decider whose last run did not answer: `by`, `reason` and `at`. |
@@ -407,8 +449,8 @@ process's gate as well: the gate is what holds, however the item is moved.
 
 ## What it writes
 
-Each subject's answers and overrides are kept, and `show` lists them. `outcome`
-saves what it answered as `outcome-main`.
+Each subject's answers and overrides are kept, and `show` lists them, with why a
+question is still `open`. `outcome` saves what it answered as `outcome-main`.
 
 ### What a gate reads
 
@@ -417,7 +459,7 @@ saves what it answered as `outcome-main`.
 | Field        | Means                                                                                                |
 | ------------ | ---------------------------------------------------------------------------------------------------- |
 | `outcomes`   | The outcome of each question somebody answered: `{ safe_to_automate: "yes" }`.                       |
-| `missing`    | The questions still open: nobody was asked, or somebody who was asked did not answer.                |
+| `missing`    | The questions still open: nobody was asked, somebody who was asked did not answer, or was replaced.  |
 | `decidedAt`  | When each was decided, for people to read: when the decider last answered, or the override was made. |
 | `overridden` | The questions an override decided.                                                                   |
 | `attempts`   | How often the deciders that count were asked, by question.                                           |

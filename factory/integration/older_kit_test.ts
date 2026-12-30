@@ -26,6 +26,7 @@ import {
   withStages,
 } from "./drive/set_up.ts";
 import { filesOf, Repo, until } from "./harness.ts";
+import { openForDecision, question, SHUT } from "./process/decision_set_up.ts";
 
 /**
  * A folder with an older `factory`, such as what `git archive` makes of a
@@ -274,4 +275,58 @@ Deno.test({
       await repo.refused(lease, "acquire", { subject }, "[factory:lease_held]");
       await repo.run(lease, "release", { subject, turn: 2 });
     }, await filesOf("lease", "process.ts", "coder.ts")),
+});
+
+Deno.test({
+  name:
+    "an older kit: its decision ledger and this one read each other's answers",
+  ignore: !OLDER,
+  fn: () =>
+    Repo.with(async (repo) => {
+      const item = "demo-1";
+      const [ledger, rules] = [`${item}-decision`, `${item}-rules`];
+      await change(repo, FACTORY, older());
+      const subject = await openForDecision(repo, item);
+      const about = { question, subject };
+      const judged = async () => {
+        await repo.run(ledger, "summary", { subject });
+        return (await repo.summary(item, "decision", "plan")).outcomes;
+      };
+      const answers = async () => {
+        await repo.run(ledger, "show");
+        const { subjects } = await repo.data(ledger, "view-main") as {
+          subjects: { entries: { producedBy?: string }[] }[];
+        };
+        return subjects[0].entries.map(({ producedBy }) => !!producedBy);
+      };
+      const inputs = { lines: 5 };
+      await repo.run(rules, "decide", { ...about, inputs });
+      assertEquals(await answers(), [false]);
+
+      await change(repo, older(), FACTORY);
+      assertEquals(await judged(), { [question]: "yes" });
+      await repo.run(rules, "decide", { ...about, inputs: { lines: 6 } });
+      assertEquals(await answers(), [true, true]);
+
+      // The older one drops what it does not know, as in a clone behind.
+      await change(repo, FACTORY, older());
+      await repo.run(rules, "decide", { ...about, inputs: { lines: 7 } });
+      assertEquals(await answers(), [false, false, false]);
+      await change(repo, older(), FACTORY);
+      assertEquals(await judged(), { [question]: "yes" });
+
+      // Without its id, an answer is not the new decider's either.
+      await repo.rename(rules, `${item}-old`);
+      await repo.create("@swamp/factory/decider-rules", rules, {
+        questions: {
+          [question]: [{
+            name: "none",
+            outcome: "no",
+            when: { never: { check: "false" } },
+          }],
+        },
+      });
+      assertEquals(await judged(), {});
+      await repo.refused(item, "demo_automate", {}, SHUT);
+    }),
 });

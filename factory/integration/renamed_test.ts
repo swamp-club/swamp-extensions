@@ -26,14 +26,6 @@ import {
 } from "./drive/set_up.ts";
 import { type Repo, until } from "./harness.ts";
 
-/** Gives a behavior another name, as a person does. */
-async function rename(repo: Repo, name: string, to: string): Promise<void> {
-  await repo.sh(
-    `f=$(grep -rl '^name: ${name}$' .swamp/auto-definitions | head -1)
-sed 's/^name: ${name}$/name: ${to}/' "$f" > renamed.yaml
-swamp behavior edit ${name} --allow-rename < renamed.yaml`,
-  );
-}
 const open = (repo: Repo) =>
   repo.runType("@swamp/factory/item", "open", ITEM, { title: "New" });
 const claim = (repo: Repo, more: Record<string, unknown> = {}) =>
@@ -63,7 +55,7 @@ Deno.test("a new checker does not pass by what an older one of its name said", (
     assertEquals(await verify(), { tests: "pass" });
     assertEquals(await reviews(), 1);
 
-    await rename(repo, checker, "old-tests");
+    await repo.rename(checker, "old-tests");
     await repo.runType("@swamp/factory/checker-command", "open", checker, {
       ...settings,
       command: ["sh", "-c", "exit 1"],
@@ -76,7 +68,7 @@ Deno.test("a new item is driven, whatever an older one of its name was in", () =
     await repo.must(...DRIVE);
     const older = await next(repo);
     assertEquals(older.state, "approving");
-    await rename(repo, ITEM, "acme-old");
+    await repo.rename(ITEM, "acme-old");
     await open(repo);
     await repo.run(ITEM, "acme_next");
     const newer = await next(repo);
@@ -110,7 +102,7 @@ Deno.test("a new item has not lost the move that an older one of its name lost",
       await Deno.remove(`${repo.dir}/hold-move`);
       const lost = await claim(repo);
       assertStringIncludes(lost.output, "is being moved by");
-      await rename(repo, ITEM, "acme-old");
+      await repo.rename(ITEM, "acme-old");
       await open(repo);
       await repo.must(...DRIVE);
       assertEquals((await next(repo)).state, "approving");
