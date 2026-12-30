@@ -99,9 +99,9 @@ globalArguments:
 
 Gates believe what notes say, so the item takes them only from its ledgers. The
 kit's `@swamp/factory/findings`, `@swamp/factory/evidence`,
-`@swamp/factory/decision`, `@swamp/factory/plan`, `@swamp/factory/signals` and
-`@swamp/factory/outputs` always count. List your own ledger types in
-`noteSources`, in lowercase, as swamp shows them:
+`@swamp/factory/decision`, `@swamp/factory/plan`, `@swamp/factory/signals`,
+`@swamp/factory/outputs` and `@swamp/factory/outcome` always count. List your
+own ledger types in `noteSources`, in lowercase, as swamp shows them:
 
 ```yaml
 globalArguments:
@@ -124,11 +124,12 @@ globalArguments:
 It takes their notes only from `@swamp/factory/lease`, and from no other lease.
 
 The names `findings`, `evidence`, `decision`, `plan`, `signals`, `outputs`,
-`lease` and any that start with `lease-` belong to the kit, so another type
-cannot write under them even if you list it. To use a ledger of your own in
-place of one of them, give it another name and have your gates read that note.
-`signals` and `outputs` became the kit's in 2026.12.24.1: from then on, a ledger
-of your own with either name is refused until you rename it.
+`outcome`, `lease` and any that start with `lease-` belong to the kit, so
+another type cannot write under them even if you list it. To use a ledger of
+your own in place of one of them, give it another name and have your gates read
+that note. `signals` and `outputs` became the kit's in 2026.12.24.1, and
+`outcome` in 2026.12.30.5: from then on, a ledger of your own with such a name
+is refused until you rename it.
 
 **A note stops counting once the item no longer takes notes from its ledger,**
 because `repin` dropped the type or lease, a new version of the item reserves

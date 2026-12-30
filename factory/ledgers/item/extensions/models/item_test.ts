@@ -284,6 +284,7 @@ Deno.test("item: only its own ledgers may write a note", async () => {
     from("@local/approval", "wi-1-plan", "plan"),
     from("@local/approval", "wi-1-signals", "signals"),
     from("@local/approval", "wi-1-outputs", "outputs"),
+    from("@local/approval", "wi-1-outcome", "outcome"),
     from("@swamp/factory/signals", "wi-2-signals", "signals"),
     from("@swamp/factory/outputs", "wi-1-signals", "signals"),
   ];
@@ -295,6 +296,7 @@ Deno.test("item: only its own ledgers may write a note", async () => {
   await from("@swamp/factory/plan", "wi-1-plan", "plan");
   await from("@swamp/factory/signals", "wi-1-signals", "signals");
   await from("@swamp/factory/outputs", "wi-1-outputs", "outputs");
+  await from("@swamp/factory/outcome", "wi-1-outcome", "outcome");
   await from("@local/approval", "wi-1-approval", "approval");
 });
 
@@ -325,6 +327,7 @@ Deno.test("item: a run cannot bring its own note sources", async () => {
     "@swamp/factory/plan",
     "@swamp/factory/signals",
     "@swamp/factory/outputs",
+    "@swamp/factory/outcome",
     "@local/mine",
   ]);
 
@@ -354,6 +357,7 @@ Deno.test("item: one opened before the kit had a ledger takes its notes too", as
     const [type, source] of [
       [signals, "signals"],
       ["@swamp/factory/outputs", "outputs"],
+      ["@swamp/factory/outcome", "outcome"],
       ["@local/approval", "approval"],
     ]
   ) {

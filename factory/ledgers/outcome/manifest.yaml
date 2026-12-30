@@ -1,0 +1,42 @@
+manifestVersion: 1
+name: "@swamp/factory/outcome"
+version: "2026.12.30.5"
+license: "AGPL-3.0-or-later"
+description: |
+  Records what became of finished work: it was reverted, reopened, came back, was rated, or nothing was reported.
+
+  A ledger for a swamp factory. A report can come weeks after an item is
+  done. Beside the first one the ledger keeps which checks and decisions had
+  let the work through, so you can see later whose yes was wrong.
+
+  What it needs: an open `@swamp/factory/item` of version 2026.12.30.5 or
+  later. Name the ledger after it, `acme-42-outcome`, and run `open` with its
+  settings before anything records.
+
+  Main settings:
+  - `requiredOutcomes`: what each kind of subject needs, such as `settled` for
+    a commit. Required. An empty list asks for nothing, and `record` refuses a
+    kind you leave out.
+
+  What it writes: the note `note-outcome-<kind>` on the item, with `missing`,
+  `settled`, `nothingReported` and `kinds`.
+
+  Limits: it knows only what it is told. That nothing was reported does not
+  say that the work held up. The README has a process that watches an item
+  for two weeks before it is done.
+
+  After a pull, `swamp behavior type describe @swamp/factory/outcome` lists
+  every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - outcome.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - ledger
+  - outcome
+platforms: []
+dependencies: []

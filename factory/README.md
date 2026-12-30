@@ -84,14 +84,15 @@ and takes **your rules** and **your data** on top.
 | **attestation** | `@swamp/factory/attestation` | Signed proof of what was verified, by whom, under which version of your process.                              |
 | **lease**       | `@swamp/factory/lease`       | Exclusive use of something shared: a workspace, an environment, a deploy slot.                                |
 | **outputs**     | `@swamp/factory/outputs`     | What an item should show outside, such as a chat message or a ticket, and whether it does.                    |
-| **outcome**     | `@swamp/factory/outcome`     | What happened after the work finished: it held up, was reverted, or came back.                                |
+| **outcome**     | `@swamp/factory/outcome`     | What became of finished work: reverted, reopened, came back, or nothing reported.                             |
 
 Those that are ready have their own pages: [item](ledgers/item/README.md),
 [plan](ledgers/plan/README.md), with a process to copy,
 [signals](ledgers/signals/README.md), [findings](ledgers/findings/README.md),
 [evidence](ledgers/evidence/README.md), [decision](ledgers/decision/README.md),
-[lease](ledgers/lease/README.md), with a stage to copy, and
-[outputs](ledgers/outputs/README.md).
+[lease](ledgers/lease/README.md), with a stage to copy,
+[outputs](ledgers/outputs/README.md), and [outcome](ledgers/outcome/README.md),
+with a watch period to copy.
 
 Every ledger:
 
@@ -921,9 +922,9 @@ these conditions for you are planned.
   kit's, and the types in the `noteSources` you create it with, such as
   `["@local/approval"]`. A ledger writes only its own note, so it must be named
   `<item>-<ledger>`. Only the kit's own ledgers can use the names `findings`,
-  `evidence`, `decision`, `plan`, `signals`, `outputs`, `lease` and any that
-  start with `lease-`. A note from a person, an agent or a workflow step is
-  refused.
+  `evidence`, `decision`, `plan`, `signals`, `outputs`, `outcome`, `lease` and
+  any that start with `lease-`. A note from a person, an agent or a workflow
+  step is refused.
 - **Limit who can run the parts directly.** Anyone who can run a ledger's
   `record` can make a claim there, under any checker's name. Under
   `swamp serve`, grant people `run` on your workflows and not on the item or its
@@ -1198,11 +1199,12 @@ person.
 
 ## Learning from results
 
-The finish isn't the end. After an item finishes, outcomes come back: reverted,
-reopened, recurred, or a person overrode an AI decision. They're linked to the
-findings, decisions and approvals that led there. The **learner** reads them and
-proposes improvements (a sharper review lens, a better threshold, a new rule) as
-items in a factory of their own, so a person approves every change.
+The finish isn't the end. After an item finishes, reports come back: reverted,
+reopened or recurred. The [outcome ledger](ledgers/outcome/README.md) keeps them
+beside the checks and decisions that had let the work through, and says which of
+those a person had overridden. The **learner** will read them and propose
+improvements (a sharper review lens, a better threshold, a new rule) as items in
+a factory of their own, so a person approves every change.
 
 ## Reference factories
 

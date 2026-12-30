@@ -59,6 +59,7 @@ const KIT_LEDGERS = [
   "@swamp/factory/plan",
   "@swamp/factory/signals",
   "@swamp/factory/outputs",
+  "@swamp/factory/outcome",
 ];
 
 /** The kit's one ledger per resource, not per item: named `lease-<resource>`. */
@@ -472,7 +473,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.30.4",
+  version: "2026.12.30.5",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -534,6 +535,11 @@ export const model = {
     toVersion: "2026.12.30.4",
     description:
       "The refusal of settings that hold the text of a vault value says what to do when it is no secret; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.5",
+    description:
+      "Takes notes from @swamp/factory/outcome, which reserves the name outcome: a ledger of your own with that name is refused until you rename it. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

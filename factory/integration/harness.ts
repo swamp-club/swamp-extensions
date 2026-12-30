@@ -219,6 +219,7 @@ export class Repo {
         "ledgers/lease",
         "ledgers/signals",
         "ledgers/outputs",
+        "ledgers/outcome",
         "slots/checker-command",
         "slots/checker-lens",
         "slots/decider-rules",
