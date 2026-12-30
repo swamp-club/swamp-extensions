@@ -16,18 +16,26 @@
 import { z } from "npm:zod@4.6.7";
 import type {
   DataRecord,
+  InitiatorContext,
   ItemContext,
   ReadContext,
   RecordsContext,
   WriteContext,
 } from "./_lib/factory/context.ts";
 import { FactoryError, withoutErrorCode } from "./_lib/factory/errors.ts";
+import {
+  attributionFrom,
+  AttributionSchema,
+  type By,
+  BySchema,
+} from "./_lib/factory/by.ts";
 import { HolderSchema, standing, thisProcess } from "./_lib/holder.ts";
 import { INTENT, LIFECYCLE, lostMove, repairOf } from "./_lib/moves.ts";
 
 const ITEM = "@swamp/factory/item";
 const PASS = "pass-main";
 const TRIED = "tried-main";
+const DISMISSED = "dismissed-main";
 const MINUTE = 60_000;
 
 /** An item to drive: under its present name, in this entry into its state. */
@@ -55,6 +63,10 @@ const PassSchema = z.object({
   moving: z.array(z.string()),
   /** Due ones that this checkout does not know, by the name they had. */
   unknown: z.array(z.string()),
+  unknownIds: z.array(z.string()).default([]),
+  /** Ones that `dismiss` was told to leave, as long as they stay as they were. */
+  dismissed: z.array(z.object({ id: z.string(), item: z.string() }))
+    .default([]),
   /** How many more were due. */
   left: z.number().int(),
   ended: z.string().optional(),
@@ -66,6 +78,28 @@ const TriedSchema = z.object({
   items: z.record(z.string(), z.object({ entry: z.number(), at: z.string() })),
 });
 type Tried = z.infer<typeof TriedSchema>["items"];
+
+/** How each dismissed item was, by its id. It comes back once that changes. */
+const DismissedSchema = z.object({
+  items: z.record(
+    z.string(),
+    /** `run` is that of a move that is not recorded. */
+    z.object({ entry: z.number(), run: z.string().optional() }),
+  ),
+});
+type Dismissed = z.infer<typeof DismissedSchema>["items"];
+
+const DismissalSchema = z.object({
+  id: z.string(),
+  /** The name it had. */
+  item: z.string(),
+  state: z.string(),
+  reason: z.string(),
+  at: z.string(),
+}).extend(AttributionSchema.shape);
+
+/** Goes into a command that a person runs, so nothing else gets there. */
+const ItemId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);
 
 /** What the process's `next` says of each state that something moves on. */
 const WorkingSchema = z.array(z.object({
@@ -82,7 +116,13 @@ interface Row extends DataRecord {
   modelId: string;
 }
 interface HealContext
-  extends ItemContext, ReadContext, RecordsContext, WriteContext {
+  extends
+    InitiatorContext,
+    ItemContext,
+    ReadContext,
+    RecordsContext,
+    WriteContext {
+  definition: { name: string };
   definitionRepository?: RecordsContext["definitionRepository"] & {
     findById(type: string, id: string): Promise<{ name: string } | null>;
   };
@@ -106,6 +146,24 @@ function milliseconds(time: string): number {
 
 const WHERE =
   `Run heal where they were opened, or run "swamp datastore config migrate" there, so that every checkout knows them`;
+
+/** How many can be dismissed at once, and are named in one command. */
+const AT_ONCE = 50;
+
+/** As `heal` names it after the prefix. This goes into that command too. */
+const HEALER = /^healer-[a-z][a-z0-9-]*$/;
+
+/** The command that a person runs to have the passes leave these items. */
+function dismissal({ definition }: HealContext, ids: string[]): string {
+  const valid = ids.filter((id) => ItemId.safeParse(id).success);
+  if (valid.length === 0 || !HEALER.test(definition.name)) return "";
+  const rest = valid.length - AT_ONCE;
+  return `. If nobody needs them any more, dismiss them: swamp behavior run ${definition.name} dismiss --input 'items:json=${
+    JSON.stringify(valid.slice(0, AT_ONCE))
+  }' --input reason="<why>"${
+    rest > 0 ? ` (without the other ${rest}, which a later pass names)` : ""
+  }`;
+}
 
 const iso = (time: number) => new Date(time).toISOString();
 const began = ({ createdAt }: DataRecord) => +new Date(createdAt);
@@ -136,13 +194,60 @@ async function triedBefore(context: HealContext): Promise<Tried> {
   return stored.success ? stored.data.items : {};
 }
 
+async function dismissedBefore(context: HealContext): Promise<Dismissed> {
+  const stored = DismissedSchema.safeParse(
+    await context.readResource(DISMISSED),
+  );
+  // With a damaged one they all come back, and a person hears of them again.
+  return stored.success ? stored.data.items : {};
+}
+
+/** What tells whether an item is still as it was. */
+function asItIs(row: Row, intent: Row | undefined): Dismissed[string] {
+  const run = intent?.attributes.runId;
+  return {
+    entry: row.version,
+    // Swamp may leave the intent of a recorded move unsettled.
+    ...(intent && run !== row.attributes.runId ? { run: String(run) } : {}),
+  };
+}
+
+/** Items' records of this name, among those that begin with the prefix. */
+async function recordsNamed(
+  context: HealContext,
+  name: string,
+  prefix: string,
+  more = "",
+): Promise<Row[]> {
+  // Other repositories may keep items of such a name in one datastore.
+  const own = context.dataRepository?.namespace ?? "";
+  const rows = await context.queryData!(
+    `ns == ${
+      JSON.stringify(own)
+    } && modelType == "${ITEM}" && name == "${name}" && modelName.startsWith(${
+      JSON.stringify(prefix)
+    })${more}`,
+  ) as Row[];
+  return rows.filter(({ namespace }) => (namespace ?? "") === own);
+}
+
+const unsettled = async (context: HealContext, prefix: string) =>
+  new Map(
+    (await recordsNamed(
+      context,
+      INTENT,
+      prefix,
+      " && attributes.settled == false",
+    )).map((intent) => [intent.modelId, intent]),
+  );
+
 /**
  * The present name of the behavior that a record is of. Undefined for one that
  * this checkout does not know: it was opened in another, or is gone.
  */
 async function nameOf(
   context: HealContext,
-  { modelId }: Row,
+  { modelId }: { modelId: string },
 ): Promise<string | undefined> {
   try {
     const found = await context.definitionRepository!.findById(ITEM, modelId);
@@ -200,6 +305,9 @@ async function recordsOf(
   return records.filter((record) => record.modelId === modelId);
 }
 
+/** The name it had when it was recorded. */
+const nameThen = ({ modelName, modelId }: Row) => modelName ?? modelId;
+
 /** Whether something should have moved the item on by now. */
 function isDue(row: Row, working: Working, now: number): boolean {
   const found = working.find(({ state }) => state === row.attributes.state);
@@ -224,7 +332,7 @@ const Turn = z.number().int().min(0).describe("The turn that look answered");
  */
 export const model = {
   type: "@swamp/factory/healer",
-  version: "2026.12.30.2",
+  version: "2026.12.30.3",
   upgrades: [{
     toVersion: "2026.12.30.1",
     description: "It has no settings, and nothing about it changes",
@@ -233,6 +341,11 @@ export const model = {
     toVersion: "2026.12.30.2",
     description:
       "look also tells of a state that swamp cannot read; there are no settings",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.3",
+    description:
+      "dismiss has the passes leave items that no checkout knows; there are no settings",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: z.object({}).strict(),
@@ -248,6 +361,18 @@ export const model = {
       schema: TriedSchema,
       lifetime: "infinite" as const,
       garbageCollection: 2,
+    },
+    dismissed: {
+      description: "The items that a pass leaves, and how each of them was",
+      schema: DismissedSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 2,
+    },
+    dismissal: {
+      description: "Who had an item dismissed, and why",
+      schema: DismissalSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
     },
     answer: {
       description: "What a method answers",
@@ -303,33 +428,38 @@ export const model = {
           throw new Error("This swamp does not let a method look for items");
         }
         const now = Date.now();
-        // Other repositories may keep items of such a name in one datastore.
-        const own = context.dataRepository?.namespace ?? "";
-        const query = async (name: string, more = "") =>
-          (await context.queryData!(
-            `ns == ${
-              JSON.stringify(own)
-            } && modelType == "${ITEM}" && name == "${name}" && modelName.startsWith("${prefix}")${more}`,
-          ) as Row[]).filter(({ namespace }) => (namespace ?? "") === own);
-        const [rows, intents] = await Promise.all([
-          query(
+        const [found, intentOf] = await Promise.all([
+          recordsNamed(
+            context,
             LIFECYCLE,
+            prefix,
             ` && timestamp(createdAt) <= timestamp("${
               iso(now - quiet * MINUTE)
             }")`,
           ),
-          query(INTENT, " && attributes.settled == false"),
+          unsettled(context, prefix),
         ]);
-        const intentOf = new Map(intents.map((it) => [it.modelId, it]));
-        const named = async (row: Row) => {
-          const name = await nameOf(context, row);
-          return name?.startsWith(prefix) ? name : undefined;
-        };
+        const dismissed: Dismissed = {};
+        for (
+          const [modelId, was] of Object.entries(await dismissedBefore(context))
+        ) {
+          const row = found.find((one) => one.modelId === modelId);
+          const is = row && asItIs(row, intentOf.get(modelId));
+          const isSame = !is || is.entry === was.entry && is.run === was.run;
+          // One that moved a moment ago is not among them yet, and stays.
+          if (isSame && !await nameOf(context, { modelId })) {
+            dismissed[modelId] = was;
+          }
+        }
+        const rows = found.filter(({ modelId }) => !dismissed[modelId]);
         let working: Working | undefined;
         let refusal: string | undefined;
+        const strangers: string[] = [];
         for (const row of rows) {
-          const name = await named(row);
-          if (!name) continue;
+          const name = await nameOf(context, row);
+          if (!name) strangers.push(row.modelId);
+          // One that was renamed to another prefix is not this factory's.
+          if (!name?.startsWith(prefix)) continue;
           const answer = await workingStates(context, name, next);
           if (typeof answer !== "string") {
             working = answer;
@@ -337,17 +467,19 @@ export const model = {
           }
           refusal ??= answer;
         }
-        if (rows.length > 0 && !working) {
+        if (!working && (refusal || strangers.length > 0)) {
           throw new FactoryError(
             "item_call_failed",
             refusal ??
-              `This checkout knows none of the ${rows.length} items that begin with "${prefix}". ${WHERE}`,
+              `This checkout knows none of the ${strangers.length} items that begin with "${prefix}". ${WHERE}${
+                dismissal(context, strangers)
+              }`,
           );
         }
 
         const lost: Pass["lost"] = [];
         const moving: string[] = [];
-        const unknown: string[] = [];
+        const unknown: Row[] = [];
         const due: Row[] = [];
         for (const row of working ? rows : []) {
           const intent = intentOf.get(row.modelId);
@@ -357,7 +489,7 @@ export const model = {
           );
           if (move) {
             const item = await nameOf(context, row);
-            if (!item) unknown.push(row.modelName ?? row.modelId);
+            if (!item) unknown.push(row);
             if (!item?.startsWith(prefix)) continue;
             // Read together this time, as it may have been recorded just now.
             const still = lostMove(await recordsOf(context, item, row), now);
@@ -381,7 +513,7 @@ export const model = {
           if (items.length === most) break;
           seen++;
           const item = await nameOf(context, row);
-          if (!item) unknown.push(row.modelName ?? row.modelId);
+          if (!item) unknown.push(row);
           if (!item?.startsWith(prefix)) continue;
           items.push({
             id: row.modelId,
@@ -397,6 +529,9 @@ export const model = {
         await context.writeResource("tried", TRIED, {
           items: Object.fromEntries(kept),
         });
+        await context.writeResource("dismissed", DISMISSED, {
+          items: dismissed,
+        });
         const turn = (last?.turn ?? 0) + 1;
         await save(context, {
           turn,
@@ -409,7 +544,10 @@ export const model = {
           failed: [],
           lost,
           moving,
-          unknown,
+          unknown: unknown.map(nameThen),
+          unknownIds: unknown.map(({ modelId }) => modelId),
+          dismissed: found.filter(({ modelId }) => dismissed[modelId])
+            .map((row) => ({ id: row.modelId, item: nameThen(row) })),
           left: due.length - seen,
         });
         return done(await say(turn, items, `${items.length} items are due`));
@@ -496,7 +634,7 @@ export const model = {
           else still.push(item);
         }
         await save(context, { ...pass, ended: iso(Date.now()) });
-        const { tried, lost, moving, unknown, left } = pass;
+        const { tried, lost, moving, unknown, dismissed, left } = pass;
         const why = [
           ...failed.map(({ item, run }) =>
             `The drive of "${item}" failed: swamp workflow history get ${run}`
@@ -510,7 +648,7 @@ export const model = {
             ? [
               `This checkout knows none of the items that are due: ${
                 unknown.join(", ")
-              }. ${WHERE}`,
+              }. ${WHERE}${dismissal(context, pass.unknownIds)}`,
             ]
             : []),
         ].join("\n");
@@ -518,7 +656,84 @@ export const model = {
         return done(
           await context.writeResource("answer", "report-main", {
             ...{ ok, why, tried, moved, still, failed, missed, lost },
-            ...{ moving, unknown, left },
+            ...{ moving, unknown, dismissed, left },
+          }),
+        );
+      },
+    },
+    dismiss: {
+      description:
+        "Have the passes leave items that this checkout does not know, until they move or it knows them",
+      arguments: z.object({
+        items: z.array(ItemId).min(1).max(AT_ONCE).describe(
+          "The ids of the items, as the failed pass said them",
+        ),
+        reason: z.string().trim().min(1),
+        by: BySchema.optional(),
+      }),
+      execute: async (
+        { items, reason, by }: { items: string[]; reason: string; by?: By },
+        context: HealContext,
+      ) => {
+        if (!context.queryData || !context.definitionRepository) {
+          throw new Error("This swamp does not let a method look for items");
+        }
+        const healer = context.definition.name;
+        if (!HEALER.test(healer)) {
+          throw new FactoryError(
+            "not_allowed",
+            `"${healer}" is not named as heal names a healer, such as healer-acme, so nobody can tell whose items it is for`,
+          );
+        }
+        const attribution = attributionFrom(context, by);
+        const known: string[] = [];
+        for (const modelId of items) {
+          const name = await nameOf(context, { modelId });
+          if (name) known.push(`"${name}" (${modelId})`);
+        }
+        if (known.length > 0) {
+          throw new FactoryError(
+            "not_allowed",
+            `This checkout knows ${
+              known.join(", ")
+            }, so a pass can drive it. Only items that it does not know can be dismissed`,
+          );
+        }
+        // As `heal` names it, so that nothing is dismissed that it never sees.
+        const prefix = `${healer.slice("healer-".length)}-`;
+        const [rows, intentOf] = await Promise.all([
+          recordsNamed(context, LIFECYCLE, prefix),
+          unsettled(context, prefix),
+        ]);
+        const rowOf = new Map(rows.map((row) => [row.modelId, row]));
+        const none = items.filter((id) => !rowOf.has(id));
+        if (none.length > 0) {
+          throw new FactoryError(
+            "not_allowed",
+            `There is no item that begins with "${prefix}" and has the id ${
+              none.join(", ")
+            }`,
+          );
+        }
+        const dismissed = await dismissedBefore(context);
+        const at = iso(Date.now());
+        const handles = [];
+        // Before it counts, so that none is ever left without a reason.
+        for (const id of new Set(items)) {
+          const row = rowOf.get(id)!;
+          dismissed[id] = asItIs(row, intentOf.get(id));
+          handles.push(
+            await context.writeResource("dismissal", `dismissal-${id}`, {
+              ...{ id, item: nameThen(row) },
+              ...{ state: String(row.attributes.state), reason, at },
+              ...attribution,
+            }),
+          );
+        }
+        return done(
+          ...handles,
+          await context.writeResource("dismissed", DISMISSED, {
+            items: dismissed,
           }),
         );
       },

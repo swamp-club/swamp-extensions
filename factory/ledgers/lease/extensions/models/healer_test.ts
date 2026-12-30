@@ -49,6 +49,7 @@ interface Answers {
   try: { go: boolean; why: string };
   failed: undefined;
   report: Report;
+  dismiss: undefined;
   alarm: undefined;
 }
 interface Method {
@@ -66,6 +67,7 @@ function factory(working: unknown = WORKING) {
   let asked = 0;
   let looked = 0;
   const context = {
+    definition: { name: "healer-acme" },
     readResource: (name: string) => Promise.resolve(data.get(name) ?? null),
     writeResource: (_spec: string, name: string, value: Fields) => {
       data.set(name, structuredClone(value));
@@ -407,6 +409,7 @@ Deno.test("healer: says what moved, what did not and what failed", async () => {
     lost: [],
     moving: [],
     unknown: [],
+    dismissed: [],
     left: 0,
   });
   // One that a killed pass did not get to was not tried, so it comes first.
@@ -434,4 +437,246 @@ Deno.test("healer: with nothing old enough it asks nobody", async () => {
   add("new", 1);
   assertEquals((await drive(await look())).ok, true);
   assertEquals(counts(), { asked: 0, looked: 0 });
+});
+
+/** Two that this checkout does not know, and one that it knows and is done. */
+function withStrangers() {
+  const its = factory();
+  its.add("a", 90);
+  its.add("b", 80);
+  its.add("old", 9_000, { state: "done" });
+  for (const id of ["a", "b"]) its.names.delete(id);
+  return dismissing(its);
+}
+
+/** So many that it does not know, and no other. */
+function factoryOf(count: number) {
+  const its = factory();
+  for (let n = 0; n < count; n++) its.add(`s${n}`, 90);
+  its.names.clear();
+  return dismissing(its);
+}
+
+function dismissing(its: ReturnType<typeof factory>) {
+  const pass = async () => await its.drive(await its.look());
+  return {
+    ...its,
+    pass,
+    dismiss: (...items: string[]) =>
+      its.call("dismiss", { items, reason: "Their clone is gone" }),
+    dismissed: async () => {
+      const { ok, dismissed, unknown } = await pass();
+      return { ok, dismissed, unknown };
+    },
+  };
+}
+const A = { id: "a", item: "acme-a" };
+const B = { id: "b", item: "acme-b" };
+
+Deno.test("dismiss: a dismissed item fails no pass, and is still said", async () => {
+  const { dismiss, dismissed, data } = withStrangers();
+  assertEquals((await dismissed()).ok, false);
+  await dismiss("a");
+  assertEquals(await dismissed(), {
+    ok: false,
+    dismissed: [A],
+    unknown: ["acme-b"],
+  });
+  await dismiss("b");
+  for (let n = 0; n < 2; n++) {
+    assertEquals(await dismissed(), {
+      ok: true,
+      dismissed: [A, B],
+      unknown: [],
+    });
+  }
+  const { at, ...kept } = data.get("dismissal-a")!;
+  assertEquals(Number.isNaN(Date.parse(at as string)), false);
+  assertEquals(kept, {
+    ...A,
+    state: "planning",
+    reason: "Their clone is gone",
+    by: { kind: "person", id: "unknown" },
+    verified: false,
+  });
+});
+
+Deno.test("dismiss: also where the checkout knows none of the items", async () => {
+  const { add, names, look, dismiss, dismissed, pass } = withStrangers();
+  names.clear();
+  const error = await assertRejects(() => look(), Error);
+  assertStringIncludes(
+    error.message,
+    `swamp behavior run healer-acme dismiss --input 'items:json=["a","b","old"]' --input reason=`,
+  );
+  await dismiss("a", "old");
+  const left = await assertRejects(() => look(), Error, "none of the 1 items");
+  assertStringIncludes(left.message, `'items:json=["b"]' --input reason=`);
+  await dismiss("b");
+  assertEquals((await dismissed()).ok, true);
+  // The rest is not looked over.
+  add("c", 70);
+  names.delete("c");
+  await assertRejects(() => look(), Error, "knows none of the 1 items");
+  add("c", 70);
+  assertEquals((await pass()).still, ["acme-c"]);
+});
+
+Deno.test("dismiss: the failed pass says the command, by ids alone", async () => {
+  const { rows, pass } = withStrangers();
+  rows.get("a")![0].modelName = "acme-'; echo hi; '";
+  const { why } = await pass();
+  const command = why.slice(why.indexOf("swamp behavior run"));
+  assertEquals(
+    command,
+    `swamp behavior run healer-acme dismiss --input 'items:json=["a","b"]' --input reason="<why>"`,
+  );
+});
+
+Deno.test("dismiss: an id that is none is not put into the command", async () => {
+  const { add, names, pass } = withStrangers();
+  const bad = "x'; echo hi; '";
+  add(bad, 95, { stored: "acme-bad" });
+  names.delete(bad);
+  const { why } = await pass();
+  assertEquals(why.includes("echo"), false);
+  // Nor counted: no pass could ever name it.
+  assertStringIncludes(why, `["a","b"]' --input reason="<why>"`);
+  assertEquals(why.includes("without the other"), false);
+});
+
+Deno.test("dismiss: an item that moved comes back", async () => {
+  const { add, names, dismiss, dismissed, data } = withStrangers();
+  await dismiss("a", "b");
+  assertEquals((await dismissed()).ok, true);
+  // A moment ago, so the pass does not see it yet, and must not forget it.
+  add("a", 1, { version: 2 });
+  names.delete("a");
+  assertEquals(await dismissed(), { ok: true, dismissed: [B], unknown: [] });
+  assertEquals(Object.keys(data.get("dismissed-main")!.items as Fields), [
+    "a",
+    "b",
+  ]);
+  add("a", 90, { version: 2 });
+  names.delete("a");
+  assertEquals(await dismissed(), {
+    ok: false,
+    dismissed: [B],
+    unknown: ["acme-a"],
+  });
+  assertEquals(Object.keys(data.get("dismissed-main")!.items as Fields), ["b"]);
+});
+
+Deno.test("dismiss: an item whose move is lost after it comes back", async () => {
+  const { add, names, dismiss, dismissed } = withStrangers();
+  await dismiss("a", "b");
+  assertEquals((await dismissed()).ok, true);
+  add("a", 90, { lost: 60 });
+  names.delete("a");
+  assertEquals(await dismissed(), {
+    ok: false,
+    dismissed: [B],
+    unknown: ["acme-a"],
+  });
+  // It can be dismissed as it is now, and another lost move brings it back.
+  await dismiss("a");
+  assertEquals((await dismissed()).dismissed, [A, B]);
+});
+
+Deno.test("dismiss: swamp settling a recorded move brings nothing back", async () => {
+  const { add, names, rows, dismiss, dismissed } = withStrangers();
+  add("a", 90, { lost: 90 });
+  names.delete("a");
+  const [record, intent] = rows.get("a")!;
+  record.attributes.runId = intent.attributes.runId;
+  await dismiss("a", "b");
+  assertEquals((await dismissed()).ok, true);
+  intent.attributes.settled = true;
+  assertEquals((await dismissed()).dismissed, [A, B]);
+});
+
+Deno.test("dismiss: an item that the checkout knows again is driven", async () => {
+  const { names, dismiss, pass, data } = withStrangers();
+  await dismiss("a", "b");
+  names.set("a", "acme-a");
+  const { tried, dismissed } = await pass();
+  assertEquals([tried, dismissed], [["acme-a"], [B]]);
+  // Not known once more, it is not left again without anybody saying so.
+  names.delete("a");
+  assertEquals((await pass()).ok, false);
+  assertEquals(data.has("dismissal-a"), true);
+});
+
+Deno.test("dismiss: refuses all when one is known, none or another factory's", async () => {
+  const { add, names, dismiss, data, call, context } = withStrangers();
+  add("known", 90);
+  await assertRejects(() => dismiss("a", "known"), Error, '"acme-known"');
+  await assertRejects(() => dismiss("a", "nowhere"), Error, "the id nowhere");
+  add("theirs", 90, { stored: "other-1" });
+  names.delete("theirs");
+  await assertRejects(() => dismiss("a", "theirs"), Error, "the id theirs");
+  await assertRejects(() => dismiss());
+  // Also when there is such an item.
+  for (const bad of ["a b", "a'b", 'a"b']) {
+    add(bad, 90, { stored: "acme-bad" });
+    names.delete(bad);
+    await assertRejects(() => dismiss(bad), Error, "invalid_format");
+  }
+  await assertRejects(() => call("dismiss", { items: ["a"], reason: " " }));
+  // As swamp withholds it where a method has the rights of whoever asked.
+  Object.assign(context, {
+    definitionRepository: new Proxy({}, {
+      get: () => {
+        throw new Error("definitionRepository is not allowed here");
+      },
+    }),
+  });
+  await assertRejects(() => dismiss("a"), Error, "rights of a caller");
+  assertEquals([...data.keys()].filter((it) => it.startsWith("dismiss")), []);
+});
+
+Deno.test("dismiss: a pass from before it was there goes on", async () => {
+  const { data, look, call } = withStrangers();
+  const { turn } = await look();
+  const { unknownIds: _, dismissed: __, ...older } = data.get("pass-main")!;
+  data.set("pass-main", older);
+  const { ok, why, dismissed } = await call("report", { turn });
+  assertEquals([ok, dismissed], [false, []]);
+  assertEquals(why.includes("dismiss them"), false);
+});
+
+Deno.test("dismiss: one renamed to another prefix is neither named nor in the way", async () => {
+  const { names, look, dismiss, dismissed } = withStrangers();
+  names.clear();
+  names.set("old", "other-old");
+  const { message } = await assertRejects(() => look(), Error);
+  assertStringIncludes(message, `'items:json=["a","b"]' `);
+  await dismiss("a", "b");
+  assertEquals((await dismissed()).ok, true);
+});
+
+Deno.test("dismiss: takes as many at once as the command names", async () => {
+  const { add, names, look, dismiss, dismissed } = factoryOf(51);
+  const { message } = await assertRejects(() => look(), Error);
+  const ids: string[] = JSON.parse(message.match(/json=(\[.*?\])'/)![1]);
+  assertEquals(ids.length, 50);
+  assertStringIncludes(message, "(without the other 1, which a later pass");
+  await assertRejects(() => dismiss(...ids, "s50"), Error, "too_big");
+  await dismiss(...ids);
+  await dismiss("s50");
+  assertEquals((await dismissed()).ok, true);
+  add("more", 90);
+  names.delete("more");
+  await assertRejects(() => look(), Error, `["more"]`);
+});
+
+Deno.test("dismiss: only a healer that heal named has it, and says its command", async () => {
+  for (const name of ["healer-acme; echo hi", "Healer-acme", "acme"]) {
+    const { context, pass, dismiss, data } = withStrangers();
+    context.definition.name = name;
+    const { ok, why } = await pass();
+    assertEquals([ok, why.includes("dismiss")], [false, false]);
+    await assertRejects(() => dismiss("a"), Error, "is not named as heal");
+    assertEquals(data.has("dismissal-a"), false);
+  }
 });

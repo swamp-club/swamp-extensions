@@ -136,16 +136,17 @@ again. `heal` says so before it drives anything.
 **The run fails when a person should look,** so cron can tell you. The end of
 its output says what to do. `swamp data get healer-acme report-main` has it all:
 
-| Output    | Means                                                                                             |
-| --------- | ------------------------------------------------------------------------------------------------- |
-| `moved`   | They left their state                                                                             |
-| `still`   | They are where they were: another run has the stage, or it waits for something                    |
-| `failed`  | Their drive failed, with the `run` to look at. The next pass tries again, up to `maxClaims` times |
-| `missed`  | They could not be tried at all, as when the pass itself had trouble. The next pass does it        |
-| `lost`    | Their last move was cut off, and only a person can say where they are. They are not driven        |
-| `moving`  | Their move began less than two minutes ago and is not recorded yet                                |
-| `unknown` | This checkout does not know them. See the datastore below                                         |
-| `left`    | How many more were due than `most`                                                                |
+| Output      | Means                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| `moved`     | They left their state                                                                             |
+| `still`     | They are where they were: another run has the stage, or it waits for something                    |
+| `failed`    | Their drive failed, with the `run` to look at. The next pass tries again, up to `maxClaims` times |
+| `missed`    | They could not be tried at all, as when the pass itself had trouble. The next pass does it        |
+| `lost`      | Their last move was cut off, and only a person can say where they are. They are not driven        |
+| `moving`    | Their move began less than two minutes ago and is not recorded yet                                |
+| `unknown`   | This checkout does not know them. See the datastore below                                         |
+| `dismissed` | A person [dismissed](#items-that-no-checkout-knows) them. They are not driven                     |
+| `left`      | How many more were due than `most`                                                                |
 
 - **It never works beside another run.** The stage's
   [`claim`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/lease/README.md#one-run-per-stage)
@@ -178,6 +179,37 @@ its output says what to do. `swamp data get healer-acme report-main` has it all:
   [recovers by itself](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#choose-how-it-runs).
   With `--server <url>` a pass works there too, and the server's own start of a
   stage and that of `heal` still do its work once.
+
+### Items that no checkout knows
+
+When the clone that opened an item was deleted, no checkout can drive it. While
+others are due, a pass only lists it in `unknown`. When none of the due items is
+known, the pass fails. If somebody still has the clone, run
+`swamp datastore config migrate` there. If nobody needs the items any more,
+dismiss them. The failed pass ends with the command:
+
+```sh
+swamp behavior run healer-acme dismiss \
+  --input 'items:json=["4f1c…"]' --input reason="Opened in a clone that is gone"
+```
+
+It needs `@swamp/factory/lease` 2026.12.30.3 or later.
+
+- **The passes leave them and still list them** in `dismissed`.
+- **An item comes back by itself** when it moves, when it loses a move, or when
+  this checkout knows it again.
+- **To take them all back yourself,** run
+  `swamp data delete healer-acme dismissed-main --force`. The next pass names
+  them again.
+- **An item is dismissed as it is when you run the command.** If it moved after
+  the pass named it, it is dismissed in its new state.
+- **Finished items may be in the command too.** When this checkout knows none of
+  the items, nothing tells it which states are the last ones.
+- **It takes 50 items at once.** With more, run `heal` again for the others.
+- **It refuses an item that this checkout knows,** and a method that runs with
+  the rights of whoever asked, as nobody can look items up there.
+- **Who, when and why is kept.** `swamp data get healer-acme dismissal-<id>`
+  shows it.
 
 ## verify
 

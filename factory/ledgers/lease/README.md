@@ -469,7 +469,9 @@ the work itself recorded.
 This extension also has `@swamp/factory/healer`. It finds the items that nothing
 moves on, and keeps a pass from running twice. You do not use it yourself:
 [`@swamp/factory/heal`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/workflows/README.md#heal)
-creates one for each prefix, such as `healer-acme`.
+creates one for each prefix, such as `healer-acme`. Its one method for a person
+is `dismiss`, for
+[items that no checkout knows](https://github.com/swamp-club/swamp-extensions/blob/main/factory/workflows/README.md#items-that-no-checkout-knows).
 
 ## Limits
 
