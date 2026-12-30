@@ -284,7 +284,14 @@ export async function withReadyAgent<T>(
         }),
       });
     } finally {
-      me.close();
+      try {
+        me.close();
+      } catch (error) {
+        // what `use` gave is paid for, and the end of the run closes it too
+        context.logger.warn("The agent's access could not be closed: {error}", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   } catch (error) {
     throw new NotReadyError(part, error);

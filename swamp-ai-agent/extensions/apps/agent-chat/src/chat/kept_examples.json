@@ -1,0 +1,68 @@
+[
+  {
+    "answers": "30d",
+    "results": "7d"
+  },
+  {
+    "answers": "infinite",
+    "results": "7d"
+  },
+  {
+    "answers": "12h",
+    "results": "12h"
+  },
+  {
+    "answers": "30m",
+    "results": "30m"
+  },
+  {
+    "keepFor": "1h",
+    "answers": "30d",
+    "results": "1h"
+  },
+  {
+    "keepFor": "1y",
+    "answers": "30d",
+    "results": "30d"
+  },
+  {
+    "keepFor": "1y",
+    "answers": "infinite",
+    "results": "1y"
+  },
+  {
+    "keepFor": "4w",
+    "answers": "1mo",
+    "results": "4w"
+  },
+  {
+    "keepFor": "31d",
+    "answers": "1mo",
+    "results": "1mo"
+  },
+  {
+    "keepFor": "30d",
+    "answers": "1mo",
+    "results": "30d"
+  },
+  {
+    "keepFor": "365d",
+    "answers": "1y",
+    "results": "365d"
+  },
+  {
+    "keepFor": "13mo",
+    "answers": "1y",
+    "results": "1y"
+  },
+  {
+    "keepFor": "60m",
+    "answers": "1h",
+    "results": "60m"
+  },
+  {
+    "keepFor": "61m",
+    "answers": "1h",
+    "results": "1h"
+  }
+]

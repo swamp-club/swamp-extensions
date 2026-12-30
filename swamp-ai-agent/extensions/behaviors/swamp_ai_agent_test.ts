@@ -1195,12 +1195,14 @@ function kept(
   const logged: string[] = [];
   let left = Infinity;
   let onQuery: (nth: number) => void = () => {};
+  let onDelete: (name: string) => void = () => {};
   let queries = 0;
   const as = (initiatedBy?: string): DeleteContext => ({
     definition: { name: "helper" },
     initiatedBy,
     logger: {
       info: (message, values) => logged.push(message + JSON.stringify(values)),
+      warn: (message, values) => logged.push(message + JSON.stringify(values)),
     },
     queryData: (predicate) => {
       const specOf = (name: string) =>
@@ -1221,6 +1223,7 @@ function kept(
     },
     deleteResource: (name) => {
       if (left-- <= 0) return Promise.reject(new Error("the disk is full"));
+      onDelete(name);
       assert(store.delete(name), "deleted twice");
       return Promise.resolve();
     },
@@ -1237,6 +1240,7 @@ function kept(
     logged,
     failAfter: (count: number) => void (left = count),
     onQuery: (hook: typeof onQuery) => void (onQuery = hook),
+    onDelete: (hook: typeof onDelete) => void (onDelete = hook),
   };
 }
 
@@ -1666,7 +1670,7 @@ test("eval: arguments for a mocked tool of swamp's own are checked too", async (
   );
 });
 
-test("ask and eval: an error nobody foresaw is told only in the log", async () => {
+test("ask and eval: what was paid for is kept when the access can't be closed", async () => {
   const cases = [{ name: "one", question: "Q", assert: ["true"] }];
   const caller = web({
     close: () => {
@@ -1675,14 +1679,11 @@ test("ask and eval: an error nobody foresaw is told only in the log", async () =
   });
   await withAgent(evalsWith(cases), caller, async (agent) => {
     agent.script(says("A"));
-    const { message } = await assertRejects(
-      () => agent.ask({ question: "Q" }),
-      Error,
-      "The agent failed after it started. The run's log says why",
-    );
-    assert(!message.includes("SECRETWHY"), message);
+    await agent.ask({ question: "Q" });
+    const [one] = answers(agent.saved);
+    assertEquals([one.status, one.answer], ["answered", "A"]);
+    assert(one.costUsd > 0);
     assertStringIncludes(agent.logged.join(), "SECRETWHY");
-    // an eval's cases are paid for by then, so their report is kept
     agent.logged.length = 0;
     await agent.evaluate();
     assertEquals(statuses(reports(agent.saved)[0]), ["passed"]);
@@ -2256,9 +2257,48 @@ test("trace: is taken back when swamp keeps it or the answer otherwise than aske
           agent.logged.join("\n"),
           "is not kept: a workflow's",
         );
+        // nor does the answer say so, which everything else of it is still in
+        const [one] = answers(agent.saved);
+        assertEquals([one.answer, one.trace], ["DONE", undefined]);
+        assertEquals(one.steps?.length, 3);
       });
     }
   }
+});
+
+test("trace: an answer is not lost when it can't be saved a second time", async () => {
+  await withAgent(KEEPS, web(), async (agent) => {
+    agent.script(WHY, says("DONE"));
+    const over = changing(agent.saved, "answer", { lifetime: "1y" });
+    let writes = 0;
+    await agent.ask({ question: "Q" }, {
+      ...over,
+      writeResource: (spec, ...rest) =>
+        spec === "answer" && ++writes === 2
+          ? Promise.reject(new Error("DISKFULL"))
+          : over.writeResource!(spec, ...rest),
+    });
+    assertEquals(writes, 2);
+    assertEquals(answers(agent.saved).map(({ answer }) => answer), ["DONE"]);
+    assertStringIncludes(agent.logged.join("\n"), "still says that");
+  });
+});
+
+test("trace: an answer that is kept as asked is saved once", async () => {
+  await withAgent(KEEPS, web(), async (agent) => {
+    agent.script(WHY, says("DONE"));
+    const over = changing(agent.saved, "answer", {});
+    const writes: string[] = [];
+    await agent.ask({ question: "Q" }, {
+      ...over,
+      writeResource: (spec, ...rest) => {
+        writes.push(spec);
+        return over.writeResource!(spec, ...rest);
+      },
+    });
+    assertEquals(writes.filter((spec) => spec === "answer").length, 1);
+    assertEquals(answers(agent.saved)[0].trace, "7d");
+  });
 });
 
 test("trace: one that can't be saved or deleted never costs the answer", async () => {
@@ -2420,4 +2460,63 @@ Deno.test("delete: also traces that were left without an answer, once old", asyn
     traceNameOf(bobs),
     "trace-new",
   ]);
+});
+
+Deno.test("delete: goes on when swamp's cleanup was first, and stops when a trace is still there", async () => {
+  const id = newAnswerId();
+  const trace = traceNameOf(id);
+  const failing = (isGone: boolean) => {
+    const all = kept({ [id]: saved("user:ann"), [trace]: kepts(id) });
+    all.onDelete((name) => {
+      if (name !== trace) return;
+      if (isGone) all.store.delete(name);
+      throw new Error("NOTHERE");
+    });
+    const run = () =>
+      behavior.methods.delete_conversation.execute({ id }, all.as("user:ann"));
+    return { all, run };
+  };
+  const gone = failing(true);
+  await gone.run();
+  assertEquals([...gone.all.store.keys()], []);
+  const there = failing(false);
+  await assertRejects(there.run, Error, "NOTHERE");
+  // so the same id finishes it
+  assertEquals([...there.all.store.keys()], [id, trace]);
+});
+
+Deno.test("delete: is done although what another question left can't be deleted", async () => {
+  const id = newAnswerId();
+  const all = kept({
+    [id]: saved("user:ann"),
+    "trace-left": kepts(newAnswerId()),
+    "trace-more": kepts(newAnswerId()),
+  }, (name) => name.startsWith("trace"));
+  all.onDelete((name) => {
+    if (name === "trace-left") throw new Error("NOTNOW");
+  });
+  await behavior.methods.delete_conversation.execute(
+    { id },
+    all.as("user:ann"),
+  );
+  assertEquals([...all.store.keys()], ["trace-left"]);
+  assertEquals(all.written.map(([, data]) => data), [{ answers: 1 }]);
+  assertStringIncludes(all.logged.join("\n"), "NOTNOW");
+});
+
+test("eval: a method's canned nothing is told as a real one", async () => {
+  for (const nothing of [{}, [], "", " ", null, "null", "{}"]) {
+    const one = { name: "one", question: "Q", mocks: { look: nothing } };
+    await withAgent(evalsWith([one]), web(), async (agent) => {
+      agent.script(uses({ host: "a" }), says("done"));
+      await agent.evaluate();
+      assertStringIncludes(agent.asked[1].text, "Nothing came back");
+    });
+  }
+  const some = { name: "one", question: "Q", mocks: { look: { a: 0 } } };
+  await withAgent(evalsWith([some]), web(), async (agent) => {
+    agent.script(uses({ host: "a" }), says("done"));
+    await agent.evaluate();
+    assert(!agent.asked[1].text.includes("Nothing came back"));
+  });
 });

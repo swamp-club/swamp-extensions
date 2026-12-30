@@ -34,12 +34,13 @@ const REFUSED: readonly Range[] = [
   ["168.63.129.16", 32],
   ["192.0.0.192", 32],
   ["0.0.0.0", 32],
-  ["fe80::", 10],
   ["fd00:ec2::254", 128],
   ["::", 128],
   // IPv4 addresses in a form of the network's own, so which can't be told
   ["64:ff9b:1::", 48],
 ];
+
+const LINK_LOCAL: readonly Range[] = [["fe80::", 10]];
 
 const PRIVATE: readonly Range[] = [
   ["127.0.0.0", 8],
@@ -106,6 +107,9 @@ export function addressProblem(url: string, reach: Reach): string | undefined {
 function problemOf(address: string, reach: Reach): string | undefined {
   const bits = addressBits(address);
   if (bits === undefined) return undefined;
+  if (isIn(LINK_LOCAL, bits)) {
+    return "is a link-local one, which can't be used. Give another address of that machine";
+  }
   if (
     isIn(REFUSED, bits) ||
     bits.startsWith(TRANSLATED) && isIn(REFUSED, bits.slice(96))

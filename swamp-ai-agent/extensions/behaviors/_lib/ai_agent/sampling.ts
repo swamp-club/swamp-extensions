@@ -36,9 +36,65 @@ export const SAMPLING = Object.keys(WRITTEN) as SamplingName[];
 export const samplingNamed = (text: string): SamplingName[] =>
   SAMPLING.filter((name) => WRITTEN[name].test(text));
 
-/** as `samplingNamed`, where a line break may be written as \n */
-export const samplingNamedIn = (json: string): SamplingName[] =>
-  samplingNamed(json.replaceAll(/\\[nrt]/g, " "));
+/** what of a repeated request can hold the question's or a tool's own words */
+const WORDS = new Set(["messages", "tools", "response_format"]);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isMessage = (value: unknown) =>
+  isRecord(value) && "role" in value && "content" in value;
+
+/** what a server's error says, without the request it may repeat */
+function saidIn(value: unknown, depth = 0): string {
+  if (typeof value === "string") {
+    const inner = depth < 8 ? objectIn(value) : undefined;
+    return inner === undefined
+      // a line break may be written as \n
+      ? withoutRequest(value).replaceAll(/\\[nrt]/g, " ")
+      : saidIn(inner, depth + 1);
+  }
+  if (Array.isArray(value) && depth < 8) {
+    return value.map((one) => saidIn(one, depth + 1)).join(" ");
+  }
+  if (!isRecord(value) || depth >= 8 || isMessage(value)) return "";
+  const { messages } = value;
+  const isRequest = Array.isArray(messages) && messages.some(isMessage);
+  return Object.entries(value).filter(([name, one]) =>
+    isRequest
+      ? typeof one !== "number" && !WORDS.has(name)
+      // some say beside what is wrong which part of the request it is in
+      : !(name === "input" && "loc" in value)
+  ).map(([name, one]) => `${name} ${saidIn(one, depth + 1)}`).join(" ");
+}
+
+/** a text without the request in it, which is the object that has `messages` */
+function withoutRequest(text: string): string {
+  const at = text.search(/["']messages\\*["']\s*:/);
+  let start = at;
+  for (let open = 0; start >= 0; start--) {
+    if (text[start] === "}") open++;
+    if (text[start] === "{" && open-- === 0) break;
+  }
+  if (start < 0) return text;
+  const end = text.lastIndexOf("}");
+  return `${text.slice(0, start)} ${end < at ? "" : text.slice(end + 1)}`;
+}
+
+function objectIn(text: string): object | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** the settings that a server's error is about; its body may be any text */
+export const samplingRefusedIn = (
+  message: string,
+  body: string,
+): SamplingName[] => samplingNamed(`${saidIn(message)} ${saidIn(body)}`);
 
 export function samplingOf(
   from: Sampling,

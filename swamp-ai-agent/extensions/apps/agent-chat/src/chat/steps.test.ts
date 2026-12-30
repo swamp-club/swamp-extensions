@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test } from "bun:test";
+import examples from "./kept_examples.json" with { type: "json" };
 import { summaryOf, turnFrom } from "./model.ts";
 import {
   barOf,
@@ -140,7 +141,22 @@ test("what was kept: by step, and why there is none", () => {
   expect(traceIn({ dataArtifacts: [] }).size).toBe(0);
 });
 
-test("before asking: says for how long results are kept, as the agent does it", () => {
+test("before asking: works out the time as the agent does", () => {
+  // the agent's own tests run the same examples
+  for (const { keepFor, answers, results } of examples) {
+    const { toolResultsFor } = summaryOf({
+      trace: { toolResults: true, ...(keepFor && { keepFor }) },
+      keepAnswersFor: answers,
+    });
+    expect([keepFor, answers, toolResultsFor]).toEqual([
+      keepFor,
+      answers,
+      results,
+    ]);
+  }
+});
+
+test("before asking: says for how long results are kept", () => {
   const says = (trace: unknown, keepAnswersFor?: string) =>
     keepsResults(summaryOf({ trace, keepAnswersFor }));
   const on = { toolResults: true };

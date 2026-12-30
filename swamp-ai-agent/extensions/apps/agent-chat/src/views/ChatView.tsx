@@ -27,7 +27,7 @@ import {
 import { ArrowDownIcon } from "lucide-react";
 import type { RefObject } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { useOpenTrace, useSlow } from "../chat/hooks.ts";
+import { useOpenTrace, useWaiting } from "../chat/hooks.ts";
 import {
   type AgentSummary,
   keepsHere,
@@ -56,7 +56,10 @@ const LOCAL =
   "Asking needs swamp serve --dashboard: the local dashboard can't run methods";
 
 function Working({ tools }: { tools: readonly string[] }) {
-  const slow = useSlow(tools.length === 0);
+  const waiting = useWaiting(
+    tools.length === 0,
+    "Working on it. If the agent is busy with another question, this one waits its turn",
+  );
   return (
     <p
       className="flex items-center gap-2 text-muted-foreground text-sm"
@@ -67,9 +70,7 @@ function Working({ tools }: { tools: readonly string[] }) {
         ? `Used ${tools.at(-1)}, ${tools.length} tool call${
           tools.length === 1 ? "" : "s"
         } so far`
-        : slow
-        ? "Working on it. If the agent is busy with another question, this one waits its turn"
-        : "Working on it…"}
+        : waiting ?? "Working on it…"}
     </p>
   );
 }
@@ -96,7 +97,10 @@ export function ChatView(props: {
   ): Promise<boolean>;
 }) {
   const { turns, pending, loading, error } = props;
-  const slow = useSlow(loading);
+  const waiting = useWaiting(
+    loading,
+    "Waiting for the agent. It may be answering another question",
+  );
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } =
     useStickToBottom({ initial: "instant" });
   const last = turns.at(-1);
@@ -128,9 +132,7 @@ export function ChatView(props: {
                 role="status"
               >
                 <Spinner />
-                {slow
-                  ? "Waiting for the agent. It may be answering another question"
-                  : "Loading the conversation…"}
+                {waiting ?? "Loading the conversation…"}
               </p>
             )}
             {error !== undefined && (

@@ -25,7 +25,7 @@ import {
 } from "@swamp-club/ui";
 import { CheckIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
-import { messageOf, useSlow } from "../chat/hooks.ts";
+import { messageOf, useWaiting } from "../chat/hooks.ts";
 import { costOf, timeOf, type Turn } from "../chat/model.ts";
 import {
   barOf,
@@ -196,7 +196,10 @@ function OpenTrace({ keep, busy, error, onOpen }: {
   error?: string;
   onOpen(): void;
 }) {
-  const slow = useSlow(busy);
+  const waiting = useWaiting(
+    busy,
+    "Waiting for the agent. It may be answering another question",
+  );
   return (
     <>
       <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
@@ -205,9 +208,7 @@ function OpenTrace({ keep, busy, error, onOpen }: {
           Open what the tools returned
         </Button>
         <span role="status">
-          {slow
-            ? "Waiting for the agent. It may be answering another question"
-            : `Kept for ${timeOf(keep) ?? keep}`}
+          {waiting ?? `Kept for ${timeOf(keep) ?? keep}`}
         </span>
       </p>
       {error !== undefined && (

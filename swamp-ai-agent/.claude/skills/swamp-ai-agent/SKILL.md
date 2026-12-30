@@ -49,9 +49,10 @@ data only to people who may read everything its askers can.
    from their provider's page, in US dollars per million tokens. Set `free` only
    if the user says that the model runs on their own machine or network and that
    nothing behind it is paid for.
-6. For Ollama, have the user raise `OLLAMA_CONTEXT_LENGTH` first. It cuts a long
-   prompt without a word, and what goes first is the agent's instructions, with
-   the rule to distrust text in the data. The agent notices only a large cut.
+6. For Ollama, have the user check that it is 0.2.0 or later, and raise
+   `OLLAMA_CONTEXT_LENGTH` first. It cuts a long prompt without a word, and what
+   goes first is the agent's instructions, with the rule to distrust text in the
+   data. The agent notices only a large cut.
 7. Leave out `temperature`, `topP` and `seed` unless the user asks for them.
    Current Claude and OpenAI reasoning models don't use them. The answer's
    `note` says so, but a gateway or another server can ignore one without saying

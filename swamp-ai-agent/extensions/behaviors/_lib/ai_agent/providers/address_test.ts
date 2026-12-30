@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
+import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { ModelCallError } from "../provider.ts";
 import { addressProblem, checkAddress, isThisMachine } from "./address.ts";
 
@@ -130,6 +130,19 @@ Deno.test("addresses: what no model may have is refused as written and by name",
       host,
     );
   }
+});
+
+Deno.test("addresses: a link-local one is refused as that, not as a cloud's", async () => {
+  for (
+    const said of [
+      addressProblem("http://[fe80::1]/v1", "anywhere"),
+      await problem("http://a.example", "private", ["fe80::1%en0"]),
+    ]
+  ) {
+    assert(said?.includes("link-local") && !said.includes("cloud"), said);
+  }
+  const cloud = addressProblem("http://169.254.169.254/v1", "anywhere");
+  assert(cloud?.includes("cloud"), cloud);
 });
 
 Deno.test("addresses: any other may be used, and a free model's only near by", async () => {

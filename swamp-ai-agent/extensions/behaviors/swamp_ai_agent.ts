@@ -147,7 +147,7 @@ export interface OwnContext {
 
 /** the parts of swamp's method context that deleting one's own answers uses */
 export interface DeleteContext extends OwnContext {
-  readonly logger: Pick<AskContext["logger"], "info">;
+  readonly logger: AskContext["logger"];
   /** removes every version of one saved record */
   deleteResource(name: string): Promise<void>;
 }
@@ -360,14 +360,23 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
     costUsd: spend.costMicros / 1_000_000,
     seconds,
   };
-  const handle = await context.writeResource("answer", id, record, {
-    lifetime: kept.lifetime,
-  }).catch(async (error) => {
+  const save = (record: Answer) =>
+    context.writeResource("answer", id, record, { lifetime: kept.lifetime });
+  let handle = await save(record).catch(async (error) => {
     if (trace.kept) await trace.undo("the answer could not be saved");
     throw error;
   });
   if (trace.kept && !isAsAsked(handle, id, kept.lifetime)) {
     await trace.undo(OTHER_RULES);
+    // it says that a trace is kept
+    const { trace: _, ...without } = record;
+    handle = await save(without).catch((error) => {
+      logger.warn(
+        "The answer {id} is saved, but still says that what the tools returned is kept: {error}",
+        { id, error: error instanceof Error ? error.message : String(error) },
+      );
+      return handle;
+    });
   }
   const other = overruled(kept, handle);
   if (other !== undefined) logger.warn("{other}", { other });
@@ -448,11 +457,19 @@ async function deleteConversation(
   const notes = async () =>
     await queryData(notesQuery(definition.name), NOTE) as readonly Note[];
   let kept = await notes();
+  const deleteTrace = async (trace: string) => {
+    try {
+      await deleteResource(trace);
+    } catch (error) {
+      // swamp's own cleanup may have been first
+      if ((await notes()).some(({ name }) => name === trace)) throw error;
+    }
+  };
   let next = deletionOrder(id, records, askedBy);
   while (next.length > 0) {
     for (const name of next) {
       const trace = traceNameOf(name);
-      if (kept.some((note) => note.name === trace)) await deleteResource(trace);
+      if (kept.some((note) => note.name === trace)) await deleteTrace(trace);
       await deleteResource(name);
       deleted.add(name);
     }
@@ -460,7 +477,15 @@ async function deleteConversation(
     next = followersOf(deleted, (await own(context)).records, askedBy);
     kept = await notes();
   }
-  for (const name of leftBehind(kept)) await deleteResource(name);
+  for (const name of leftBehind(kept)) {
+    // none of this conversation's, which is gone by now
+    await deleteTrace(name).catch((error) =>
+      context.logger.warn(
+        "{name}, which is left from another question, could not be deleted: {error}",
+        { name, error: error instanceof Error ? error.message : String(error) },
+      )
+    );
+  }
   context.logger.info("Deleted {count} of your saved answers", {
     count: deleted.size,
   });
@@ -471,7 +496,7 @@ async function deleteConversation(
 }
 
 async function trace(
-  { id }: z.infer<typeof ConversationArgsSchema>,
+  { id }: z.infer<typeof TraceArgsSchema>,
   context: OwnContext,
 ) {
   const { records, askedBy } = await own(
@@ -589,7 +614,7 @@ async function deleteEvalReport(
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.30.4",
+  version: "2026.12.30.5",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -626,6 +651,10 @@ export const behavior = {
     toVersion: "2026.12.30.4",
     description:
       "Answers have their steps, and a new setting keeps what tools returned; the settings you have still work",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.5",
+    description: "Fixes; the settings you have still work",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,

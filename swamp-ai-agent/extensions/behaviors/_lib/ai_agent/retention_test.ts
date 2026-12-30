@@ -14,6 +14,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "jsr:@std/assert@1.0.19";
+import EXAMPLES from "../../../apps/agent-chat/src/chat/kept_examples.json" with {
+  type: "json",
+};
 import { settingsProblems, SettingsSchema } from "./config.ts";
 import { isExpired, keptFor, traceTime, unexpired } from "./retention.ts";
 
@@ -110,25 +113,16 @@ Deno.test("keepAnswersFor: takes a time or one of swamp's words, and no time of 
 });
 
 Deno.test("traceTime: its own time, and never longer than the answer's", () => {
-  for (
-    const [keepFor, answers, time] of [
-      [undefined, "30d", "7d"],
-      [undefined, "infinite", "7d"],
-      [undefined, "12h", "12h"],
-      ["1h", "30d", "1h"],
-      ["1y", "30d", "30d"],
-      ["1y", "infinite", "1y"],
-      ["4w", "1mo", "4w"],
-      ["31d", "1mo", "1mo"],
-      [undefined, "job", "job"],
-      [undefined, "workflow", "workflow"],
-    ] as const
-  ) {
+  // the app tells the time before anybody asks, and has the same examples
+  for (const { keepFor, answers, results } of EXAMPLES) {
     assertEquals(
       traceTime(keepFor, { lifetime: answers, stored: true }),
-      time,
+      results,
       `${keepFor} with ${answers}`,
     );
+  }
+  for (const lifetime of ["job", "workflow"] as const) {
+    assertEquals(traceTime(undefined, { lifetime, stored: true }), lifetime);
   }
 });
 

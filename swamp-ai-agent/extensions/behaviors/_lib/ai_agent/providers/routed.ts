@@ -152,7 +152,7 @@ export function stopIfCut(input: unknown, sent: string): void {
   if (input * BYTES_PER_TOKEN >= length) return;
   throw new ModelCallError(
     "rejected",
-    `The server cut the agent's prompt: it counted ${input} tokens in ${length} bytes, so the instructions may be missing. Raise its context length, which is OLLAMA_CONTEXT_LENGTH for Ollama`,
+    `The server cut the agent's prompt: it counted ${input} tokens in ${length} bytes, so the instructions may be missing. Raise its context length, which is OLLAMA_CONTEXT_LENGTH for Ollama. Ollama before 0.2.0 counts too few, so update it`,
     { free: false },
   );
 }

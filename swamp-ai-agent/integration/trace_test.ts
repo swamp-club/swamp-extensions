@@ -126,6 +126,21 @@ const stored = async (boss: Access, agent: string, spec: string) => {
   return JSON.parse(output.match(/\{[^]*\}/)![0]).results as string[];
 };
 
+const answersOf = async (boss: Access, agent: string) => {
+  const { output } = must(
+    await boss.swamp(
+      ...["data", "query", "--json", "--select"],
+      '{"name": name, "version": version, "attributes": attributes}',
+      `modelName == "${agent}" && specName == "answer"`,
+    ),
+  );
+  return JSON.parse(output.match(/\{[^]*\}/)![0]).results as {
+    name: string;
+    version: number;
+    attributes: Record<string, unknown>;
+  }[];
+};
+
 /** a step's own rules for what it saves: another lifetime, or another name */
 const OVERRIDES = ["trace", "answer"].flatMap((spec) =>
   [
@@ -292,7 +307,9 @@ Deno.test({
           "a workflow's step with another lifetime or name ends it",
           async () => {
             const before = await stored(boss, "keeps", "trace");
-            for (const [name] of OVERRIDES) {
+            // serve takes few connections a minute, so each list is used twice
+            let had = await answersOf(boss, "keeps");
+            for (const [name, spec] of OVERRIDES) {
               const { output } = must(
                 await boss.swamp("workflow", "run", name),
               );
@@ -301,6 +318,22 @@ Deno.test({
                 "What the tools returned is not kept",
               );
               assertEquals(await stored(boss, "keeps", "trace"), before);
+              // one answer more, under one name, that says nothing is kept
+              const now = await answersOf(boss, "keeps");
+              const [latest, ...more] = now.filter((one) =>
+                !had.some(({ name }) => name === one.name)
+              );
+              had = now;
+              assertEquals(more, [], name);
+              assertEquals(
+                [
+                  latest.version,
+                  latest.attributes.status,
+                  latest.attributes.trace,
+                ],
+                [spec === "answer" ? 2 : 1, "answered", undefined],
+                name,
+              );
             }
           },
         );

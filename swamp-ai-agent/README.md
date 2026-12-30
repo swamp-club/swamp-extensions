@@ -152,6 +152,8 @@ model:
 - `free` is only for this machine and private networks, and without a key or
   headers. **It can't tell a paid model behind a server of your own.** A LiteLLM
   on this machine that holds a paid key spends money that no limit here sees.
+- **Ollama has to be 0.2.0 or later.** Older ones count too few tokens when they
+  have part of a prompt cached, so the agent stops good questions.
 - **Give Ollama enough context.** It cuts a prompt that is too long and says
   nothing. **What it cuts first is the agent's instructions, with the rule to
   distrust text in the data**, and the answer can still look normal. In a test

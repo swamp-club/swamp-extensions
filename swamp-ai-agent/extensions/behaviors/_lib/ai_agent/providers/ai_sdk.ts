@@ -36,7 +36,7 @@ import {
   SAMPLING,
   type SamplingName,
   samplingNamed,
-  samplingNamedIn,
+  samplingRefusedIn,
   samplingSent,
 } from "../sampling.ts";
 import { FREE_REFUSALS, type Routed, valueAt } from "./routed.ts";
@@ -375,7 +375,7 @@ function samplingIn(warning: SharedV4Warning): SamplingName[] {
 /** its words can quote the question, so they are only searched */
 const refusedOver = (error: APICallError): SamplingName[] =>
   error.statusCode === 400 || error.statusCode === 422
-    ? samplingNamedIn(`${error.message} ${error.responseBody ?? ""}`)
+    ? samplingRefusedIn(error.message, error.responseBody ?? "")
     : [];
 
 const GATEWAY_ERROR = Symbol.for("vercel.ai.gateway.error");

@@ -28,7 +28,11 @@ import { createOpenAIProvider } from "./providers/openai.ts";
 import { createCompatibleProvider } from "./providers/openai_compatible.ts";
 import { answerQuestion, type Ended, type Question } from "./question.ts";
 import { noteOf } from "./ready.ts";
-import type { Sampling, SamplingName } from "./sampling.ts";
+import {
+  type Sampling,
+  type SamplingName,
+  samplingRefusedIn,
+} from "./sampling.ts";
 
 const ALL: Sampling = { temperature: 0.25, topP: 0.75, seed: 7 };
 const SECRET = "made-up-secret-Zq8";
@@ -387,6 +391,89 @@ Deno.test("sampling: every way a refusal may write a name, in whatever form it c
         : Response.json({ detail: "Unsupported:\nseed" }, { status: 422 }),
   );
   assertEquals(ended.samplingUnused, ["seed"]);
+});
+
+Deno.test("sampling: a request that an error repeats is not a refusal of its settings", () => {
+  const sent = {
+    model: "m",
+    temperature: 0.2,
+    top_p: 0.9,
+    seed: 7,
+    response_format: { type: "json_schema", json_schema: { name: "seed" } },
+    messages: [{ role: "user", content: "What temperature is it? A {seed}?" }],
+    tools: [{ function: { name: "look", description: "A temperature" } }],
+  };
+  const text = JSON.stringify(sent);
+  const python = text.replaceAll('"', "'");
+  const [message] = sent.messages;
+  for (
+    const body of [
+      { detail: [{ loc: ["body", "model"], msg: "No such", input: sent }] },
+      { detail: [{ loc: ["body", "messages", 0], input: message }] },
+      { detail: [{ loc: ["body", 0, "content"], input: message.content }] },
+      { error: { message: "Too long", at: message } },
+      { error: { message: "Too long", request: sent } },
+      { error: { message: "Too long" }, body: text },
+      { error: { message: "Too long", ...sent } },
+      { error: { message: `No such model: ${text}. Try another` } },
+      { error: { message: `No such model: ${python}` } },
+      {
+        error: {
+          metadata: {
+            raw: '{"detail":[{"loc":["content"],"input":"What temperature?"}]}',
+          },
+        },
+      },
+      // cut off by the server
+      { error: { message: `Failed: ${text.slice(0, -90)}` } },
+      { error: { message: "Failed", metadata: { raw: `{"sent":${text}}` } } },
+    ]
+  ) {
+    assertEquals(
+      samplingRefusedIn("Too long", JSON.stringify(body)),
+      [],
+      JSON.stringify(body),
+    );
+  }
+  // the same errors, when they are about a setting
+  for (
+    const body of [
+      { detail: [{ loc: ["body", "seed"], msg: "Extra", input: sent }] },
+      { detail: "seed: not permitted" },
+      { error: { message: "Bad value", param: "seed" } },
+      { error: { message: "Unsupported value: 'seed' does not support 7" } },
+      { error: { message: "No support for parameters: {'seed': 7}, for m" } },
+      { error: { message: `No {"seed": 7} in ${text}` } },
+      { error: { message: "No", metadata: { raw: '{"detail":"no seed"}' } } },
+      { error: { unsupported: { seed: 7 } } },
+      { errors: { seed: ["not supported"] } },
+      { messages: ["seed is not supported"] },
+      { message: `seed is not supported: ${text}` },
+      { message: `In ${text}: seed is not supported` },
+      { message: "seed is not supported", ...sent },
+      { validation: { body: { keys: ["seed"], message: "not allowed" } } },
+      { request: "seed is not allowed" },
+      { input: { seed: "not allowed" } },
+    ]
+  ) {
+    assertEquals(
+      samplingRefusedIn("Bad Request", JSON.stringify(body)),
+      ["seed"],
+      JSON.stringify(body),
+    );
+  }
+  assertEquals(samplingRefusedIn("no seed", ""), ["seed"]);
+  assertEquals(samplingRefusedIn("", "<p>no seed</p>"), ["seed"]);
+  assertEquals(samplingRefusedIn("", String.raw`Unsupported:\nseed`), ["seed"]);
+});
+
+Deno.test("sampling: a very long or deep error is read in no time", () => {
+  const started = performance.now();
+  samplingRefusedIn("", "\\".repeat(1_000_000));
+  samplingRefusedIn("", `'messages'${" ".repeat(1_000_000)}`);
+  samplingRefusedIn("", "{".repeat(1_000_000) + "'messages':");
+  samplingRefusedIn("", "[".repeat(100_000) + "]".repeat(100_000));
+  assert(performance.now() - started < 2000);
 });
 
 Deno.test("sampling: a question that fails still says what its requests went without", async () => {

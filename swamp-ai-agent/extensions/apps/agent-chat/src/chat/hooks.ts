@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { useMethodRun, useRequest } from "@swamp-club/app-sdk/react";
+import { useMethodRun, useRequest, useSwamp } from "@swamp-club/app-sdk/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   casesSoFar,
@@ -76,10 +76,14 @@ interface Loaded<T> {
 
 /**
  * Loads by running a method. swamp runs one method of an agent at a time, so
- * this can wait for as long as the agent takes to answer somebody.
+ * this can wait for as long as the agent takes to answer somebody. What fails
+ * because the connection is lost is loaded again once it is back.
  */
 function useLoaded<T>(key: string | undefined, load: () => Promise<T>) {
+  const { connected } = useSwamp();
   const [state, setState] = useState<Loaded<T>>();
+  const failed = useRef(false);
+  failed.current = state?.key === key && state?.error !== undefined;
   const latest = useRef({ key, load, turn: 0 });
   latest.current.key = key;
   latest.current.load = load;
@@ -90,6 +94,8 @@ function useLoaded<T>(key: string | undefined, load: () => Promise<T>) {
     if (key === undefined) return;
     const turn = ++latest.current.turn;
     held.current = key;
+    // what went wrong before is no news while it is tried again
+    setState((now) => now?.error === undefined ? now : undefined);
     const next = await load().then(
       (value): Loaded<T> => ({ key, value }),
       (error): Loaded<T> => ({ key, error: messageOf(error) }),
@@ -109,21 +115,24 @@ function useLoaded<T>(key: string | undefined, load: () => Promise<T>) {
       latest.current.turn++;
       held.current = undefined;
       setState(undefined);
-    } else if (held.current !== key) void reload();
-  }, [key, reload]);
+    } else if (connected && (held.current !== key || failed.current)) {
+      void reload();
+    }
+  }, [key, connected, reload]);
 
   const current = state?.key === key ? state : undefined;
+  const lost = !connected && current?.error !== undefined;
   return {
     value: current?.value,
-    error: current?.error,
-    loading: key !== undefined && current === undefined,
+    error: lost ? undefined : current?.error,
+    loading: key !== undefined && (current === undefined || lost),
     reload,
     put,
   };
 }
 
 /** True once something has taken long enough to need explaining. */
-export function useSlow(loading: boolean): boolean {
+function useSlow(loading: boolean): boolean {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);
@@ -132,6 +141,14 @@ export function useSlow(loading: boolean): boolean {
     return () => clearTimeout(timer);
   }, [loading]);
   return slow;
+}
+
+/** What to say once something takes long: `why`, unless swamp is out of reach. */
+export function useWaiting(loading: boolean, why: string): string | undefined {
+  const { connected } = useSwamp();
+  const slow = useSlow(loading);
+  if (!slow) return undefined;
+  return connected ? why : "Reconnecting to swamp…";
 }
 
 /** The viewer's own conversations with an agent, the last used first. */

@@ -256,6 +256,7 @@ test("openai-compatible: a prompt that the server cut ends the question", async 
     const said = await answered(long, 2050, cached);
     assertStringIncludes(said, "cut the agent's prompt");
     assertStringIncludes(said, "OLLAMA_CONTEXT_LENGTH");
+    assertStringIncludes(said, "before 0.2.0 counts too few");
   }
   // what it counted when it had room, also for a question asked again
   const short = "filler words here. ".repeat(500);

@@ -43,7 +43,7 @@ import {
   type ReportSummary,
   runsOf,
 } from "../chat/evals.ts";
-import { type Running, useSlow } from "../chat/hooks.ts";
+import { type Running, useWaiting } from "../chat/hooks.ts";
 import { costOf, factsOf, pricedBy } from "../chat/model.ts";
 import { Answer } from "./Answer.tsx";
 import { ConfirmDelete } from "./ConfirmDelete.tsx";
@@ -285,7 +285,10 @@ export function EvalsView(props: {
 }) {
   const { settings, running, one } = props;
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const slow = useSlow(props.loading || one.loading);
+  const waiting = useWaiting(
+    props.loading || one.loading,
+    "Waiting for the agent. It may be answering a question",
+  );
   const cases = settings?.cases ?? [];
   const report = one.value;
   const results = new Map(report?.cases.map((one) => [one.name, one]) ?? []);
@@ -381,9 +384,7 @@ export function EvalsView(props: {
         {(props.loading || one.loading) && (
           <p className="flex items-center gap-2 text-muted-foreground text-sm">
             <Spinner />
-            {slow
-              ? "Waiting for the agent. It may be answering a question"
-              : "Loading…"}
+            {waiting ?? "Loading…"}
           </p>
         )}
         <div className="flex flex-col gap-4 md:flex-row">

@@ -156,6 +156,9 @@ const argumentProblems = (schema: JsonSchema, args: unknown) =>
     : ["The arguments must be an object."];
 
 /** as the model gets it: text as it is, and anything else as JSON */
+/** what a test case may write for a method that saved nothing */
+const NOTHING = new Set(["", "[]", "{}", "null"]);
+
 const mocked = (value: unknown) =>
   typeof value === "string" ? value : JSON.stringify(value) ?? "null";
 
@@ -252,7 +255,7 @@ async function run(
     const text = mocked(mocks[tool.name]);
     return reply(
       true,
-      text === "[]" ? noted(text) : text,
+      NOTHING.has(text.trim()) ? noted(text) : text,
       tool.maxResultChars,
     );
   }

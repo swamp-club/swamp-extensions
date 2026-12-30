@@ -73,7 +73,6 @@ export async function evaluate(
   const endsAt = started + caseMs;
   let toolRuns = 0;
   let toolsSpent = false;
-  let ran: CaseResult[] | undefined;
   let priceFrom: PriceFrom | undefined;
   const servers = new Set<string>();
   const unused = new Set<SamplingName>();
@@ -95,7 +94,7 @@ export async function evaluate(
       );
       // given back, as anything thrown in here is told only in the log
       if (problems.length > 0) return new EvalSettingsError(problems);
-      ran = await runCases<EvalCase, CaseResult>({
+      return await runCases<EvalCase, CaseResult>({
         cases,
         costMicros: microsOf(costUsd),
         caseMicros: microsOf(limits.costUsd),
@@ -115,17 +114,9 @@ export async function evaluate(
           return { ...asked(one), status: "not_run", reason: NOT_RUN[why] };
         },
       });
-      return ran;
     },
   ).catch((error) => {
     if (!(error instanceof NotReadyError)) throw error;
-    // the cases are paid for, so what is known of them is kept
-    if (ran !== undefined) {
-      context.logger.warn("The eval ended with an error: {error}", {
-        error: error.why,
-      });
-      return ran;
-    }
     if (outOfTime.aborted && !error.started) {
       throw new Error("The eval ran out of time before any case could start");
     }

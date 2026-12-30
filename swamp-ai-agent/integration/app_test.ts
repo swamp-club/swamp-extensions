@@ -25,10 +25,12 @@ import {
 } from "jsr:@std/assert@1.0.19";
 import {
   type Browser,
+  type BrowserContext,
   chromium,
   type FrameLocator,
   type Locator,
   type Page,
+  type WebSocketRoute,
 } from "npm:playwright-core@1.66.1";
 import {
   HOST_ANSWER,
@@ -111,6 +113,33 @@ function logRefusals(page: Page) {
   });
 }
 
+/** the connections of a page, where the app has one apart from the dashboard's */
+class Line {
+  readonly #open = new Set<WebSocketRoute>();
+  #isCut = false;
+
+  async watch(context: BrowserContext): Promise<void> {
+    await context.routeWebSocket(/./, (socket) => {
+      if (this.#isCut) return void socket.close({ code: 1013 });
+      socket.connectToServer();
+      this.#open.add(socket);
+    });
+  }
+
+  /** ends the app's, which came last, and refuses each new one */
+  async cut(): Promise<void> {
+    this.#isCut = true;
+    const last = [...this.#open].at(-1);
+    assert(this.#open.size >= 2 && last !== undefined, "no line of its own");
+    this.#open.delete(last);
+    await last.close({ code: 1013 });
+  }
+
+  mend(): void {
+    this.#isCut = false;
+  }
+}
+
 /** someone signed in to the dashboard, with a browser of their own */
 class Viewer {
   private constructor(
@@ -124,8 +153,10 @@ class Viewer {
     browser: Browser,
     origin: string,
     token: string,
+    line?: Line,
   ): Promise<Viewer> {
     const context = await browser.newContext();
+    if (line !== undefined) await line.watch(context);
     const far: string[] = [];
     await context.route(
       (url) => url.origin !== origin,
@@ -1012,6 +1043,85 @@ Deno.test({
             await press("Open what the tools returned");
             await viewer.sees("It could not be opened");
             await viewer.sees(/Nothing is kept of what the tools returned/);
+          });
+        }, { dashboard: true });
+      });
+    } finally {
+      await browser.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "the chat app, while its connection is refused",
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async (t) => {
+    await using model = new Model(script);
+    const executablePath = Deno.env.get("AI_AGENT_TEST_BROWSER");
+    const browser = await chromium.launch(
+      executablePath === undefined ? { channel: "chrome" } : { executablePath },
+    );
+    try {
+      await withRepo(async (repo) => {
+        const tokens = await tokensFor(repo, ["boss"]);
+        await withApp(repo);
+        await withServe(repo, tokens, async (serve) => {
+          const boss = serve.as("boss");
+          for (const name of ["first", "second"]) {
+            await boss.create(
+              "@swamp/swamp-ai-agent",
+              name,
+              model.settings({}),
+            );
+          }
+          const line = new Line();
+          const viewer = await Viewer.signIn(
+            browser,
+            serve.url,
+            tokens.get("boss")!,
+            line,
+          );
+          const open = (agent: string) =>
+            viewer.app.getByRole("button", { name: agent, exact: true })
+              .click();
+          const isReconnecting = async () => {
+            await viewer.sees("Reconnecting to swamp");
+            assert(!(await viewer.text()).includes("Waiting for the agent"));
+          };
+
+          await t.step("a list opened meanwhile loads afterwards", async () => {
+            await open("first");
+            await viewer.ask("first", "EARLIER question");
+            await viewer.sees("ANSWER 1");
+            await open("second");
+            await viewer.sees("None yet.");
+            await line.cut();
+            await open("first");
+            await isReconnecting();
+            line.mend();
+            await viewer.sees("EARLIER question");
+            assert(!(await viewer.text()).includes("Reconnecting"));
+          });
+
+          await t.step("so does one that was being loaded", async () => {
+            await open("second");
+            await viewer.sees("None yet.");
+            const slow = boss.ask("first", "SLOW question");
+            await until(
+              "the agent is busy",
+              () => model.asked.some(({ text }) => text.includes("SLOW")),
+            );
+            await open("first");
+            await viewer.sees("Waiting for the agent");
+            await line.cut();
+            await isReconnecting();
+            line.mend();
+            // the agent is still busy, and what was lost is no longer shown
+            await viewer.sees("Waiting for the agent");
+            assert(!(await viewer.text()).includes("Try again"));
+            await slow;
+            await viewer.sees("EARLIER question");
           });
         }, { dashboard: true });
       });

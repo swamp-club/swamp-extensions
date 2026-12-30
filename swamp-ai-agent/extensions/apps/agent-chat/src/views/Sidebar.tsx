@@ -23,7 +23,7 @@ import {
 } from "@swamp-club/ui";
 import { BotIcon, MessageSquarePlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { useSlow } from "../chat/hooks.ts";
+import { useWaiting } from "../chat/hooks.ts";
 import type { Agent, Conversation } from "../chat/model.ts";
 import { ConfirmDelete } from "./ConfirmDelete.tsx";
 import { relativeTime } from "./format.ts";
@@ -59,8 +59,14 @@ export function Sidebar(props: {
 }) {
   const { list } = props;
   const [confirming, setConfirming] = useState<Conversation>();
-  const deletingSlow = useSlow(props.deleting !== undefined);
-  const slow = useSlow(list.loading);
+  const deleting = useWaiting(
+    props.deleting !== undefined,
+    "Waiting for the agent to delete this. It may be answering a question",
+  );
+  const waiting = useWaiting(
+    list.loading,
+    "Waiting for the agent. It may be answering another question",
+  );
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r bg-muted/20">
       <h2 className={cn(HEADING, "px-4 pt-4 pb-2")}>Agents</h2>
@@ -117,9 +123,7 @@ export function Sidebar(props: {
               {list.loading && (
                 <p className="flex items-center gap-2" role="status">
                   <Spinner className="shrink-0" />
-                  {slow
-                    ? "Waiting for the agent. It may be answering another question"
-                    : "Loading…"}
+                  {waiting ?? "Loading…"}
                 </p>
               )}
               {list.error !== undefined && (
@@ -157,9 +161,7 @@ export function Sidebar(props: {
                       </span>
                       <span className="text-muted-foreground text-xs">
                         {going
-                          ? deletingSlow
-                            ? "Waiting for the agent to delete this. It may be answering a question"
-                            : "Deleting…"
+                          ? deleting ?? "Deleting…"
                           : `${relativeTime(updatedAt)} · ${turns} question${
                             turns === 1 ? "" : "s"
                           }`}
