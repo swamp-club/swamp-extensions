@@ -24,6 +24,7 @@ import {
   keptFor,
   parsePath,
   pathFor,
+  pricedBy,
   savedAs,
   type Sent,
   sentIn,
@@ -211,5 +212,19 @@ describe("what is shown", () => {
     const turn = turnFrom(ID, TURN)!;
     expect(costOf(turn)).toBe("$0.0018");
     expect(costOf({ ...turn, estimated: true })).toBe("at most $0.0018");
+  });
+
+  test("a cost says which price it is from, and who answered", () => {
+    const from = (priceFrom?: unknown) =>
+      pricedBy(turnFrom(ID, { ...TURN, priceFrom })!);
+    // an answer from before it was saved, and a value from a later version
+    for (const old of [undefined, 7, "list", "something"]) {
+      expect(from(old)).toBe("at the public list price");
+    }
+    expect(from("setting")).toBe("at the price set for this agent");
+    expect(from("both")).toContain("the higher of");
+    expect(from("free")).toContain("set as free");
+    expect(turnFrom(ID, { ...TURN, servedBy: "a.example (x)" })!.servedBy)
+      .toBe("a.example (x)");
   });
 });

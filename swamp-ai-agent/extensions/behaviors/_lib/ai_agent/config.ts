@@ -16,36 +16,123 @@
 import { z } from "npm:zod@4.6.7";
 import type { CeilingEntry } from "./caller.ts";
 import { EFFORTS } from "./provider.ts";
+import { addressProblem, isThisMachine } from "./providers/address.ts";
 import { KEEP_FOR } from "./retention.ts";
 
 const JsonSchemaObject = z.record(z.string(), z.unknown());
 
+function isWebAddress(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const { protocol, username, password } = new URL(value);
+  return ["https:", "http:"].includes(protocol) && username === "" &&
+    password === "";
+}
+
+const isInTheClear = (url: string) =>
+  new URL(url).protocol === "http:" && !isThisMachine(url);
+
+const ADDRESS =
+  "must be an https address, or http on this machine, with no user or password";
+
 /** the key and the prompt go here, so it is never sent in the clear */
 const Address = z.string().refine(
-  (value) => {
-    if (!URL.canParse(value)) return false;
-    const { protocol, hostname, username, password } = new URL(value);
-    if (username !== "" || password !== "") return false;
-    return protocol === "https:" ||
-      protocol === "http:" &&
-        ["127.0.0.1", "[::1]", "localhost"].includes(hostname);
-  },
-  "must be an https address, or http on this machine, with no user or password",
+  (value) => isWebAddress(value) && !isInTheClear(value),
+  ADDRESS,
+);
+
+/** dollars for one token are far below these, so that mistake is refused */
+const usdPerMillion = (least: number, missing?: string) => {
+  const message =
+    `is in US dollars per million tokens, from ${least} to 1000. For a model that costs nothing, set price: free`;
+  return z.number({ error: missing ?? message }).min(least, message).max(
+    1000,
+    message,
+  );
+};
+
+const PriceSchema = z.union([
+  z.literal("free"),
+  z.strictObject({
+    inputUsdPerMillion: usdPerMillion(0.01),
+    outputUsdPerMillion: usdPerMillion(0.01),
+    cacheWriteUsdPerMillion: usdPerMillion(
+      0.01,
+      "is needed, in US dollars per million tokens. If your provider charges nothing extra to write to its cache, give the input price",
+    ),
+    cacheReadUsdPerMillion: usdPerMillion(0.001).optional().describe(
+      "The input price if left out",
+    ),
+  }),
+], {
+  // or all that is said of a wrong price is "Invalid input"
+  error: ({ errors }) =>
+    (errors as z.core.$ZodIssue[][]).at(-1)
+      ?.map(({ path, message }) => [...path, message].join(" ")).join("; "),
+});
+
+export type SetPrice = z.infer<typeof PriceSchema>;
+
+/** what a request already has, says who sends it, or a cloud's metadata service asks for */
+const REFUSED_HEADERS: ReadonlySet<string> = new Set([
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "authorization",
+  "connection",
+  "content-length",
+  "content-type",
+  "cookie",
+  "host",
+  "metadata",
+  "metadata-flavor",
+  "transfer-encoding",
+  "user-agent",
+  "x-aws-ec2-metadata-token",
+]);
+
+const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
+
+const HeadersSchema = z.record(
+  z.string(),
+  z.string().regex(
+    /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/,
+    "has a value that a header can't have",
+  ),
 );
 
 const ModelSchema = z.strictObject({
-  provider: z.enum(["anthropic", "openai"]),
+  provider: z.enum(["anthropic", "openai", "gateway", "openai-compatible"])
+    .describe(
+      "gateway is Vercel's AI Gateway. openai-compatible is any other server that speaks OpenAI's chat completions, such as OpenRouter, LiteLLM, Ollama or vLLM",
+    ),
   id: z.string().min(1).max(200).describe(
-    "The model as its provider names it, such as claude-opus-5-6. It must be on the public price list and able to use tools",
+    "The model as its provider names it, such as claude-opus-5-6. It must be able to use tools, and be on the public price list unless you set `price`",
   ),
-  apiKey: z.string().min(1).meta({ sensitive: true }).describe(
-    "The provider's key. Name it with ${{ vault.get(<vault>, <key>) }}",
+  apiKey: z.string().min(1).optional().meta({ sensitive: true }).describe(
+    "The provider's key. Name it with ${{ vault.get(<vault>, <key>) }}. Only openai-compatible can go without",
   ),
   effort: z.enum(EFFORTS).optional().describe(
     "How much the model thinks, which is most of what an answer costs. The provider's own default if left out",
   ),
-  baseURL: Address.optional().describe(
-    "A regional address or company proxy to use in place of the provider's own",
+  baseURL: z.string().refine(isWebAddress, ADDRESS).optional().describe(
+    "A regional address or company proxy to use in place of the provider's own. openai-compatible has none of its own, so it needs this",
+  ),
+  allowHttp: z.boolean().optional().describe(
+    "Lets openai-compatible use http to another machine, where others on the network can read the questions and answers. Never with `apiKey` or `headers`",
+  ),
+  headers: HeadersSchema.optional().meta({ sensitive: true }).describe(
+    "More headers for each request of openai-compatible. They are secret, like the key",
+  ),
+  price: PriceSchema.optional().describe(
+    "What the model costs, for gateway and openai-compatible, or free for one on your own machine or network. A price on the public list still counts where it is higher",
+  ),
+  maxOutputTokens: z.number().int().min(1).max(1_000_000).optional().describe(
+    "The most one reply may be. Needed for a model that is not on the public price list",
+  ),
+  gatewayProviders: z.array(
+    z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "is not a provider's name"),
+  ).min(1).max(20).optional().describe(
+    "The only providers the gateway may use. The model's own maker if left out. Needs `price`, as theirs may differ",
   ),
   priceList: Address.optional().describe(
     "A copy of the public price list, for a server that can't reach it",
@@ -102,7 +189,7 @@ const ReadsSchema = z.strictObject({
 
 const LimitsSchema = z.strictObject({
   costUsd: z.number().positive().max(100).default(0.5).describe(
-    "The most one question may cost, at the public list price",
+    "The most one question may cost, at the agent's price for the model",
   ),
   modelCalls: z.number().int().min(1).max(100).default(10),
   toolCalls: z.number().int().min(1).max(100).default(20),
@@ -148,7 +235,107 @@ export const SettingsSchema = z.strictObject({
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;
+export type ModelSettings = Settings["model"];
 export type MethodTool = Settings["tools"][number];
+
+/**
+ * What is wrong with settings that are each right by themselves, without the
+ * value of any. The schema can't say it: swamp words every problem of a schema
+ * as "Invalid input" when code in it sees a secret
+ */
+export function settingsProblems({ model }: Settings): string[] {
+  const { provider, apiKey, baseURL, headers, price } = model;
+  const gateway = provider === "gateway";
+  const compatible = provider === "openai-compatible";
+  const problems: string[] = [];
+  const unless = (
+    right: boolean,
+    field: keyof ModelSettings,
+    message: string,
+  ) => {
+    if (!right) problems.push(`model.${field} ${message}`);
+  };
+
+  unless(
+    apiKey === undefined ? compatible : apiKey.trim() !== "",
+    "apiKey",
+    apiKey === undefined ? `is needed for ${provider}` : "is blank",
+  );
+  for (const field of ["headers", "allowHttp"] as const) {
+    unless(
+      model[field] === undefined || compatible,
+      field,
+      "is only for openai-compatible",
+    );
+  }
+  for (const name of Object.keys(headers ?? {})) {
+    unless(HEADER_NAME.test(name), "headers", "has a name that is not one");
+    unless(
+      !REFUSED_HEADERS.has(name.toLowerCase()),
+      "headers",
+      `can't set ${name}`,
+    );
+  }
+  unless(
+    price === undefined || gateway || compatible,
+    "price",
+    `is not for ${provider}, whose prices are on the public list`,
+  );
+  if (gateway) {
+    unless(
+      model.effort === undefined || model.id.startsWith("openai/"),
+      "effort",
+      "works through the gateway only with OpenAI's models. For Claude with effort, use provider: anthropic",
+    );
+  }
+  unless(
+    model.gatewayProviders === undefined || gateway,
+    "gatewayProviders",
+    "is only for gateway",
+  );
+  unless(
+    model.gatewayProviders === undefined || typeof price === "object",
+    "price",
+    "is needed with gatewayProviders, as each provider has its own price",
+  );
+  unless(baseURL !== undefined || !compatible, "baseURL", "is needed");
+  unless(
+    price !== "free" || model.maxOutputTokens !== undefined,
+    "maxOutputTokens",
+    "is needed with price: free",
+  );
+  unless(
+    price !== "free" ||
+      compatible && apiKey === undefined && headers === undefined,
+    "price",
+    "can be free only for openai-compatible, and without apiKey or headers",
+  );
+  // one that is no address at all has been told of already
+  if (baseURL === undefined || !isWebAddress(baseURL)) return problems;
+
+  if (isInTheClear(baseURL)) {
+    unless(
+      compatible && model.allowHttp === true,
+      "baseURL",
+      compatible
+        ? "must be https, or http on this machine. For http to another machine on a network you trust, set allowHttp: true"
+        : ADDRESS,
+    );
+    unless(
+      apiKey === undefined && headers === undefined,
+      "allowHttp",
+      "can't be used with apiKey or headers, as others on the network could read them",
+    );
+  }
+  if (gateway || compatible) {
+    const problem = addressProblem(
+      baseURL,
+      price === "free" ? "private" : "anywhere",
+    );
+    unless(problem === undefined, "baseURL", problem ?? "");
+  }
+  return problems;
+}
 
 /** the most the agent may do, from its settings and nothing else */
 export function ceilingOf({ tools, reads }: Settings): CeilingEntry[] {

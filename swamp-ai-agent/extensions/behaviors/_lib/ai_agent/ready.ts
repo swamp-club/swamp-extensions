@@ -13,20 +13,31 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import type { OpenAsCaller } from "./caller.ts";
-import { ceilingOf, type Settings } from "./config.ts";
-import type { Conversation } from "./conversation.ts";
+import {
+  ceilingOf,
+  type ModelSettings,
+  type SetPrice,
+  type Settings,
+  settingsProblems,
+} from "./config.ts";
+import type { Conversation, PriceFrom } from "./conversation.ts";
 import { OMITTED } from "./conversation.ts";
 import { answerCheck } from "./json_schema.ts";
 import { termsOf } from "./kept_price.ts";
 import { fetchPriceCatalog } from "./price_catalog.ts";
 import type { PricedModel } from "./price_list.ts";
-import type { ModelProvider } from "./provider.ts";
+import { atDearestRegion, dearerOf, type ModelPrice } from "./pricing.ts";
+import type { ModelProvider, ModelTerms } from "./provider.ts";
 import { createAnthropicProvider } from "./providers/anthropic.ts";
+import { createGatewayProvider } from "./providers/gateway.ts";
 import { createOpenAIProvider } from "./providers/openai.ts";
+import { createCompatibleProvider } from "./providers/openai_compatible.ts";
 import type { Question } from "./question.ts";
 import { type CelEnvironment, type OpenedTools, openTools } from "./tools.ts";
 
 const PRICE = "price";
+/** a server without the internet has a price of its own, and should not wait long */
+const OPTIONAL_LIST_TIMEOUT_MS = 3000;
 
 /** the parts of swamp's method context that getting an agent ready uses */
 export interface ReadyContext {
@@ -47,10 +58,29 @@ export interface ReadyContext {
   ): Promise<unknown>;
 }
 
-const PROVIDERS = {
-  anthropic: createAnthropicProvider,
-  openai: createOpenAIProvider,
-};
+function providerFor(model: ModelSettings): ModelProvider {
+  const { provider, apiKey = "", baseURL: baseUrl } = model;
+  switch (provider) {
+    case "anthropic":
+      return createAnthropicProvider({ apiKey, baseUrl });
+    case "openai":
+      return createOpenAIProvider({ apiKey, baseUrl });
+    case "gateway":
+      return createGatewayProvider({
+        apiKey,
+        baseUrl,
+        providers: model.gatewayProviders,
+      });
+    case "openai-compatible":
+      if (baseUrl === undefined) throw new Error("It has no baseURL");
+      return createCompatibleProvider({
+        baseUrl,
+        apiKey: model.apiKey,
+        headers: model.headers,
+        reach: model.price === "free" ? "private" : "anywhere",
+      });
+  }
+}
 
 const UNPRICED: Record<
   Exclude<PricedModel, { ok: true }>["problem"],
@@ -113,24 +143,72 @@ export function askerOf(
   return { asCaller, askedBy: initiatedBy };
 }
 
+const pricingOf = (price: Exclude<SetPrice, "free">): ModelPrice => ({
+  input: price.inputUsdPerMillion,
+  output: price.outputUsdPerMillion,
+  cacheRead: price.cacheReadUsdPerMillion ?? price.inputUsdPerMillion,
+  cacheWrite: price.cacheWriteUsdPerMillion,
+});
+
 async function priceOf(
   { model }: Settings,
   provider: ModelProvider,
   context: ReadyContext,
   signal: AbortSignal,
-) {
+): Promise<{ readonly terms: ModelTerms; readonly from: PriceFrom }> {
+  const { price, maxOutputTokens: most = Infinity } = model;
+  if (price === "free") {
+    return {
+      terms: { pricing: price, maxOutputTokens: most },
+      from: "free",
+    };
+  }
+  const gateway = model.provider === "gateway";
+  const mayBeSet = gateway || model.provider === "openai-compatible";
   const priced = await termsOf(provider, model.id, {
     load: () => context.readResource(PRICE),
     save: (record) => context.writeResource(PRICE, PRICE, record),
     warn: (message) => context.logger.warn("{message}", { message }),
     signal,
+    optional: price !== undefined,
     fetchCatalog: (signal) =>
-      fetchPriceCatalog(signal, { url: model.priceList }),
+      fetchPriceCatalog(signal, {
+        url: model.priceList,
+        ...(price === undefined || gateway
+          ? {}
+          : { timeoutMs: OPTIONAL_LIST_TIMEOUT_MS }),
+      }),
   });
-  if (priced.ok) return priced.terms;
-  throw new Error(
-    `The model ${model.id} can't be used: ${UNPRICED[priced.problem]}`,
-  );
+  const set = price && pricingOf(price);
+  if (priced.ok) {
+    const { pricing, maxOutputTokens } = priced.terms;
+    // only OpenAI and Anthropic say which region a call was kept in
+    const listed = mayBeSet ? atDearestRegion(pricing) : pricing;
+    return {
+      terms: {
+        pricing: set === undefined ? listed : dearerOf(listed, set),
+        maxOutputTokens: Math.min(maxOutputTokens, most),
+      },
+      from: set === undefined ? "list" : "both",
+    };
+  }
+  // most of the gateway's models are listed, perhaps at more than was set
+  const unknown = gateway && priced.problem === "expired";
+  if (set === undefined || unknown) {
+    throw new Error(
+      `The model ${model.id} can't be used: ${UNPRICED[priced.problem]}${
+        mayBeSet && !unknown
+          ? ". Set `price` to what your provider charges"
+          : ""
+      }`,
+    );
+  }
+  if (most === Infinity) {
+    throw new Error(
+      `The model ${model.id} needs \`maxOutputTokens\`, as the public price list does not say how long its replies can be`,
+    );
+  }
+  return { terms: { pricing: set, maxOutputTokens: most }, from: "setting" };
 }
 
 /** what each question brings; the rest comes from the agent's settings */
@@ -142,6 +220,7 @@ export type Asked =
 
 export interface ReadyAgent {
   readonly opened: OpenedTools;
+  readonly priceFrom: PriceFrom;
   question(asked: Asked): Question;
 }
 
@@ -154,12 +233,13 @@ export async function withReadyAgent<T>(
 ): Promise<T> {
   const { model, limits, instructions, outputSchema } = settings;
   const { asCaller } = askerOf(context);
+  const problems = settingsProblems(settings);
+  if (problems.length > 0) {
+    throw new Error(`This agent's settings can't work: ${problems.join("; ")}`);
+  }
   let part: keyof typeof NOT_READY = "provider";
   try {
-    const provider = PROVIDERS[model.provider]({
-      apiKey: model.apiKey,
-      baseUrl: model.baseURL,
-    });
+    const provider = providerFor(model);
     part = "access";
     const me = await asCaller({ ceiling: ceilingOf(settings), signal });
     try {
@@ -172,10 +252,16 @@ export async function withReadyAgent<T>(
       // a tool refused only because time ran out is not a missing one
       signal.throwIfAborted();
       part = "price";
-      const terms = await priceOf(settings, provider, context, signal);
+      const { terms, from } = await priceOf(
+        settings,
+        provider,
+        context,
+        signal,
+      );
       part = "run";
       return await use({
         opened,
+        priceFrom: from,
         question: (asked) => ({
           limits,
           tools: opened.tools,

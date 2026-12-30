@@ -863,6 +863,267 @@ test("ask: the key goes to the provider in its header, and nowhere else", async 
   });
 });
 
+const PRICE = {
+  inputUsdPerMillion: 1,
+  outputUsdPerMillion: 100,
+  cacheWriteUsdPerMillion: 1,
+};
+const gatewayReply = (over: Record<string, unknown> = {}) => () =>
+  Response.json({
+    content: [{ type: "text", text: "A" }],
+    finishReason: { unified: "stop" },
+    usage: {
+      inputTokens: { total: 100, cacheWrite: 0 },
+      outputTokens: { total: 10 },
+    },
+    providerMetadata: { gateway: { routing: { finalProvider: "anthropic" } } },
+    ...over,
+  });
+const compatibleReply = (usage: unknown) => () =>
+  Response.json({
+    choices: [{
+      message: { role: "assistant", content: "A" },
+      finish_reason: "stop",
+    }],
+    usage,
+  });
+const COUNTED = {
+  prompt_tokens: 1000,
+  completion_tokens: 10,
+  prompt_tokens_details: { cache_write_tokens: 0 },
+};
+
+/** the record of one question to such an agent, and what its log said */
+async function asked(
+  model: Record<string, unknown>,
+  reply: Reply,
+  over: Record<string, unknown> = {},
+) {
+  let result: [ReturnType<typeof answers>[number], string, number] | undefined;
+  await withAgent({ ...LOOK, ...over, model }, web(), async (agent) => {
+    agent.script(reply);
+    await agent.ask({ question: "Q" }).catch(() => {});
+    result = [
+      answers(agent.saved)[0],
+      agent.logged.join("\n"),
+      agent.asked.length,
+    ];
+  });
+  return result!;
+}
+
+const GATEWAY = { provider: "gateway", id: "anthropic/claude-test-1" };
+const ROUTER = { provider: "openai-compatible", id: "some/model" };
+
+test("price: the list's, the agent's own, the dearer of both, or free, and the answer says which", async () => {
+  for (
+    const [model, reply, costUsd, priceFrom] of [
+      [GATEWAY, gatewayReply(), 0.00045, "list"],
+      // the list's input is dearer, the agent's output is
+      [{ ...GATEWAY, price: PRICE }, gatewayReply(), 0.0013, "both"],
+      [
+        { ...ROUTER, price: PRICE, maxOutputTokens: 4000 },
+        compatibleReply(COUNTED),
+        0.002,
+        "setting",
+      ],
+      [
+        { ...ROUTER, id: GATEWAY.id, price: PRICE },
+        compatibleReply(COUNTED),
+        0.004,
+        "both",
+      ],
+      [
+        { ...ROUTER, apiKey: undefined, price: "free", maxOutputTokens: 4000 },
+        compatibleReply(COUNTED),
+        0,
+        "free",
+      ],
+    ] as const
+  ) {
+    const [answer] = await asked(model, reply);
+    assertEquals(
+      [answer.status, answer.costUsd, answer.priceFrom, answer.estimated],
+      ["answered", costUsd, priceFrom, false],
+    );
+    assertEquals(
+      answer.servedBy,
+      model.provider === "gateway" ? "127.0.0.1 (anthropic)" : "127.0.0.1",
+    );
+  }
+});
+
+test("price: a model without one is not asked, and the log says what to set", async () => {
+  for (
+    const [model, says] of [
+      [ROUTER, "not on the public price list"],
+      [ROUTER, "Set `price` to what your provider charges"],
+      [{ ...ROUTER, price: PRICE }, "needs `maxOutputTokens`"],
+    ] as const
+  ) {
+    const [answer, log, calls] = await asked(model, compatibleReply(COUNTED));
+    assertEquals([answer.status, calls], ["failed", 0]);
+    assertStringIncludes(log, says);
+  }
+});
+
+test("settings that can't work together stop a question and an eval before anything is sent", async () => {
+  const model = { ...GATEWAY, effort: "low" };
+  await withAgent(
+    { ...evalsWith([{ name: "one", question: "Q" }]), model },
+    web(),
+    async (agent) => {
+      agent.script(gatewayReply());
+      for (const run of [() => agent.ask({ question: "Q" }), agent.evaluate]) {
+        await assertRejects(() => run(), Error, "provider: anthropic");
+      }
+      assertEquals([agent.asked.length, agent.saved.size], [0, 0]);
+      const settings = SettingsSchema.parse({
+        model: { ...model, apiKey: KEY },
+        instructions: "I",
+      });
+      const { pass, errors } = await behavior.checks["model-settings"].execute({
+        globalArgs: settings,
+      });
+      assertEquals([pass, errors.length], [false, 1]);
+    },
+  );
+});
+
+test("price: a price of the agent's own holds while the list is out of reach", async () => {
+  const nowhere = { priceList: "http://127.0.0.1:1/list", price: PRICE };
+  const [answer] = await asked(
+    { ...ROUTER, ...nowhere, maxOutputTokens: 4000 },
+    compatibleReply(COUNTED),
+  );
+  assertEquals([answer.priceFrom, answer.costUsd], ["setting", 0.002]);
+  // the gateway's may be listed at more, and nothing says that it isn't
+  const [refused, why, calls] = await asked(
+    { ...GATEWAY, ...nowhere, maxOutputTokens: 4000 },
+    gatewayReply(),
+  );
+  assertEquals([refused.status, calls], ["failed", 0]);
+  assertStringIncludes(why, "price list could not be read, and no price");
+  assertEquals(why.includes("Set `price`"), false);
+  // and a free model never asks for it
+  const [free, log] = await asked({
+    ...ROUTER,
+    ...nowhere,
+    apiKey: undefined,
+    price: "free",
+    maxOutputTokens: 4000,
+  }, compatibleReply(COUNTED));
+  assertEquals([free.priceFrom, log.includes("price list")], ["free", false]);
+});
+
+test("price: a list that has no such model is read once an hour, not for each question", async () => {
+  const model = { ...ROUTER, price: PRICE, maxOutputTokens: 4000 };
+  await withAgent({ ...LOOK, model }, web(), async (agent) => {
+    agent.script(compatibleReply(COUNTED));
+    await agent.ask({ question: "One" });
+    const kept = agent.saved.get("price");
+    await agent.ask({ question: "Two" });
+    assertEquals(agent.saved.get("price"), kept);
+    assertEquals(agent.asked.length, 2);
+  });
+});
+
+test("maxOutputTokens: a small one is used as it is, and one above the list's is not", async () => {
+  for (const [most, sent] of [[50, 50], [100_000, 8000]]) {
+    await withAgent(
+      { ...LOOK, model: { ...GATEWAY, maxOutputTokens: most } },
+      web(),
+      async (agent) => {
+        agent.script(gatewayReply());
+        await agent.ask({ question: "Q" });
+        assertEquals(JSON.parse(agent.asked[0].text).maxOutputTokens, sent);
+      },
+    );
+  }
+});
+
+test("price: a call that cost more than was held for it ends the question", async () => {
+  for (
+    const over of [
+      // more output than was allowed, as thinking beyond the limit would be
+      {
+        usage: { inputTokens: { total: 100 }, outputTokens: { total: 90_000 } },
+      },
+      { providerMetadata: { gateway: { cost: "2.5" } } },
+    ]
+  ) {
+    const [{ status, reason, costUsd, modelCalls }] = await asked(
+      GATEWAY,
+      gatewayReply(over),
+    );
+    assertEquals([status, modelCalls, costUsd > 0.5], ["failed", 1, true]);
+    assertStringIncludes(reason!, "more than the");
+  }
+});
+
+test("price: a region the gateway may use counts at the dearest one's price", async () => {
+  const [entry] = LIST.data;
+  const { input, output } = entry.pricing;
+  Object.assign(entry.pricing, {
+    regional: {
+      us: {
+        input: String(Number(input) * 2),
+        output: String(Number(output) * 2),
+      },
+      eu: { input, output },
+    },
+  });
+  try {
+    const [{ costUsd }] = await asked(GATEWAY, gatewayReply());
+    assertEquals(costUsd, 0.0009);
+  } finally {
+    delete (entry.pricing as Record<string, unknown>).regional;
+  }
+});
+
+test("free: the limits on calls still hold, and an eval of it costs nothing", async () => {
+  const model = {
+    ...ROUTER,
+    apiKey: undefined,
+    price: "free",
+    maxOutputTokens: 4000,
+  };
+  const wants = () =>
+    Response.json({
+      choices: [{
+        message: {
+          role: "assistant",
+          tool_calls: [{
+            id: "t1",
+            function: { name: "look", arguments: '{"host":"a"}' },
+          }],
+        },
+        finish_reason: "tool_calls",
+      }],
+      // no usage at all
+    });
+  const [answer] = await asked(model, wants, { limits: { modelCalls: 3 } });
+  assertEquals(
+    [answer.status, answer.modelCalls, answer.costUsd],
+    ["limit", 3, 0],
+  );
+  await withAgent(
+    { ...evalsWith([{ name: "one", question: "Q" }]), model },
+    web(),
+    async (agent) => {
+      agent.script(compatibleReply(null));
+      await agent.evaluate();
+      const [report] = [...agent.saved].filter(([name]) =>
+        name.startsWith("eval-")
+      ).map(([, data]) => EvalReportSchema.parse(data));
+      assertEquals(
+        [report.passed, report.costUsd, report.priceFrom, report.servedBy],
+        [1, 0, "free", "127.0.0.1"],
+      );
+    },
+  );
+});
+
 Deno.test("conversations: only for the person swamp names, and never kept", async () => {
   const id = newAnswerId();
   const answer = (askedBy: string, question: string) => ({
@@ -1625,8 +1886,12 @@ Deno.test("source: one way to read, one place that runs a method, and the key st
     having(
       /readModelData|findResource|dataRepository|definitionRepository|vaultService|dataQueryService|repoDir|Deno\.|node:/,
     ),
-    ["swamp_ai_agent.ts"],
+    ["address.ts", "swamp_ai_agent.ts"],
   );
+  // only to look a model's address up
+  assertEquals(sources.get("address.ts")!.match(/Deno\.|node:[\w/]+/g), [
+    "node:dns/promises",
+  ]);
   // only for what an eval's cases say before swamp puts values in
   assertEquals(
     sources.get("swamp_ai_agent.ts")!.match(
@@ -1662,7 +1927,9 @@ Deno.test("source: one way to read, one place that runs a method, and the key st
     "ai_sdk.ts",
     "anthropic.ts",
     "config.ts",
+    "gateway.ts",
     "openai.ts",
+    "openai_compatible.ts",
     "ready.ts",
   ]);
 });

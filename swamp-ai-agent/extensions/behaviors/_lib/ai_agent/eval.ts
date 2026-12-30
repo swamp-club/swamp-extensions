@@ -12,6 +12,7 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
+import type { PriceFrom } from "./conversation.ts";
 import type { Settings } from "./config.ts";
 import {
   type EvalCase,
@@ -68,6 +69,8 @@ export async function evaluate(
   let toolRuns = 0;
   let toolsSpent = false;
   let ran: CaseResult[] | undefined;
+  let priceFrom: PriceFrom | undefined;
+  const servers = new Set<string>();
   const checkTime = new CheckTime();
 
   const outOfTime = AbortSignal.timeout(caseMs);
@@ -77,6 +80,7 @@ export async function evaluate(
     context,
     AbortSignal.any([context.signal, outOfTime]),
     async (agent) => {
+      priceFrom = agent.priceFrom;
       const problems = mockProblems(
         cases,
         settings,
@@ -131,6 +135,8 @@ export async function evaluate(
     provider: model.provider,
     model: model.id,
     ...(model.effort === undefined ? {} : { effort: model.effort }),
+    ...(priceFrom === undefined ? {} : { priceFrom }),
+    ...(servers.size === 0 ? {} : { servedBy: [...servers].join(", ") }),
     passed: having("passed"),
     failed: having("failed"),
     notRun: having("not_run"),
@@ -153,14 +159,15 @@ export async function evaluate(
       name: one.name,
       error: error instanceof Error ? error.message : String(error),
     });
+    const most = priceFrom === "free" ? 0 : limits.costUsd;
     const result: CaseResult = {
       ...asked(one),
       status: "failed",
       reason: "This case ended with an error. The run's log says why",
-      costUsd: limits.costUsd,
+      costUsd: most,
       estimated: true,
     };
-    return { result, costMicros: microsOf(limits.costUsd) };
+    return { result, costMicros: microsOf(most) };
   }
 
   async function runCase(agent: ReadyAgent, one: EvalCase, late: boolean) {
@@ -194,7 +201,8 @@ export async function evaluate(
         }),
       onToolCall: (tool) => logger.info("{name}: tool {tool}", { name, tool }),
     }));
-    const { spend, modelCalls, estimated } = ended;
+    const { spend, modelCalls, estimated, servedBy } = ended;
+    if (servedBy !== undefined) servers.add(servedBy);
     const used = {
       toolCalls: ended.toolCalls.map((call) => ({
         ...call,

@@ -41,6 +41,9 @@ export interface ModelPricing extends ModelPrice {
   readonly regions?: Readonly<Record<string, number>>;
 }
 
+/** a model that costs nothing; never a price of zero, which can't be divided by */
+export type Free = "free";
+
 const RATES = ["input", "output", "cacheRead", "cacheWrite"] as const;
 
 export function priceFor(
@@ -68,8 +71,8 @@ export function maxFactorOf({ regions = {} }: ModelPricing): number {
 }
 
 /** no region listed says nothing of what a regional call costs */
-export function hasRegionalPrice({ regions = {} }: ModelPricing): boolean {
-  return Object.keys(regions).length > 0;
+export function hasRegionalPrice(pricing: ModelPricing | Free): boolean {
+  return pricing !== "free" && Object.keys(pricing.regions ?? {}).length > 0;
 }
 
 /** a region without a price of its own counts as the dearest */
@@ -152,4 +155,10 @@ export function raised(pricing: ModelPricing, by: number): ModelPricing {
     }),
     ...(regions === undefined ? {} : { regions }),
   };
+}
+
+/** for a provider that does not say where a call was kept */
+export function atDearestRegion(pricing: ModelPricing): ModelPricing {
+  const { regions: _, ...usual } = raised(pricing, maxFactorOf(pricing));
+  return usual;
 }

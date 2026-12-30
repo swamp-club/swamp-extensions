@@ -15,12 +15,13 @@
 
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1.0.19";
 import fc from "npm:fast-check@3.23.2";
-import type { ModelPrice } from "./pricing.ts";
+import type { Free, ModelPrice, ModelPricing } from "./pricing.ts";
 import {
   costMicros,
   microsOf,
   type QuestionLimits,
   RunBudget,
+  type TokenUsage,
 } from "./budget.ts";
 
 const START = new Date("2026-12-27T10:00:00.000Z");
@@ -42,8 +43,17 @@ const CALL = {
   minOutputTokens: 10,
 };
 
-const budget = (overrides: Partial<QuestionLimits> = {}, price = PRICE) =>
-  new RunBudget({ ...LIMITS, ...overrides }, price, START);
+const NOTHING: TokenUsage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+};
+
+const budget = (
+  overrides: Partial<QuestionLimits> = {},
+  price: ModelPricing | Free = PRICE,
+) => new RunBudget({ ...LIMITS, ...overrides }, price, START);
 
 Deno.test("RunBudget: never spends past its cost limit, lost and unreadable replies included", () => {
   const rate = fc.double({ min: 0, max: 100, noNaN: true });
@@ -333,4 +343,54 @@ Deno.test("RunBudget: a long prompt that costs less does not shrink what is held
     cacheWriteTokens: 0,
   });
   assertEquals(spend.costMicros, 3000);
+});
+
+Deno.test("RunBudget: a free model costs nothing, however little is left", () => {
+  for (const costUsd of [0, 0.0000001, 0.5]) {
+    const run = budget({ costUsd, modelCalls: 3 }, "free");
+    for (const usage of [NOTHING, undefined, { ...NOTHING, outputTokens: 9 }]) {
+      const held = run.admitModelCall(CALL, START);
+      assert(held.ok);
+      assertEquals(held.value.maxOutputTokens, CALL.maxOutputTokens);
+      assertEquals(held.value.worstCase.costMicros, 0);
+      const { spend, overHeldMicros } = run.settleModelCall(usage);
+      assertEquals([spend.costMicros, overHeldMicros], [0, undefined]);
+    }
+    assertEquals(run.spentMicros, 0);
+    // the other limits hold as ever
+    assertEquals(run.admitModelCall(CALL, START), {
+      ok: false,
+      limit: "model_calls",
+    });
+  }
+});
+
+Deno.test("RunBudget: of our count and what the provider says it charged, the higher counts", () => {
+  const pricing = { input: 1, output: 1, cacheRead: 1, cacheWrite: 3 };
+  const usage = { ...NOTHING, inputTokens: 100, outputTokens: 50 };
+  const settled = (
+    given: TokenUsage | undefined,
+    reported?: number,
+  ) => {
+    const run = budget({ costUsd: 1 }, pricing);
+    assert(run.admitModelCall(CALL, START).ok);
+    const { spend, ...rest } = run.settleModelCall(given, reported);
+    assertEquals(run.spentMicros, spend.costMicros);
+    return { cost: spend.costMicros, ...rest };
+  };
+  const held = 1000 * 3 + 1000;
+  assertEquals(settled(usage), { cost: 150, estimated: false });
+  assertEquals(settled(usage, 149.5), { cost: 150, estimated: false });
+  assertEquals(settled(usage, 150.5), { cost: 151, estimated: false });
+  assertEquals(settled(undefined, 10), { cost: held, estimated: true });
+  assertEquals(settled(undefined, held + 1), {
+    cost: held + 1,
+    estimated: true,
+    overHeldMicros: held,
+  });
+  // all of the input may have been written to the cache
+  assertEquals(
+    settled({ ...usage, cacheWritesUnstated: true }),
+    { cost: 350, estimated: false },
+  );
 });

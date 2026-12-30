@@ -22,6 +22,15 @@ export const ANSWER_ID =
 
 const count = z.number().int().nonnegative();
 
+/** where an agent's price came from */
+export type PriceFrom = "list" | "setting" | "both" | "free";
+
+/** any text, as a later version may have others; before 2026.12.30.2 none was saved */
+export const PriceFromSchema = z.string()
+  .describe(
+    "Where the price came from: the public price list, the agent's settings, the higher of both, or a model that costs nothing",
+  );
+
 /** one question and how it ended; it never changes once saved */
 export const AnswerSchema = z.object({
   question: z.string(),
@@ -46,10 +55,14 @@ export const AnswerSchema = z.object({
   inputTokens: count,
   outputTokens: count,
   costUsd: z.number().nonnegative().describe(
-    "At the public list price; the provider's bill may differ",
+    "At the agent's price for the model; the provider's bill may differ",
   ),
   estimated: z.boolean().describe(
     "A call's use is not known, so the most it could have cost was counted",
+  ),
+  priceFrom: PriceFromSchema.optional(),
+  servedBy: z.string().optional().describe(
+    "Which server answered, for gateway and openai-compatible",
   ),
   // records saved before 2026.12.29.4 have none, and one that doesn't match
   // this schema is left out of every list

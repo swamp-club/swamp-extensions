@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { ModelPricing } from "./pricing.ts";
+import type { Free, ModelPricing } from "./pricing.ts";
 import type { TokenUsage } from "./budget.ts";
 
 export const EFFORTS = ["low", "medium", "high"] as const;
@@ -50,6 +50,10 @@ export interface ModelTurn {
   readonly usage: TokenUsage | undefined;
   /** the provider's own form of this turn, which it is sent back unchanged */
   readonly native: unknown;
+  /** what the provider says it charged, in millionths of a dollar */
+  readonly reportedMicros?: number;
+  /** who gave the answer, where the agent's settings don't already say it */
+  readonly servedBy?: string;
 }
 
 export interface ModelToolResult {
@@ -78,7 +82,7 @@ export interface ModelCall {
 }
 
 export interface ModelTerms {
-  readonly pricing: ModelPricing;
+  readonly pricing: ModelPricing | Free;
   readonly maxOutputTokens: number;
 }
 
@@ -124,6 +128,8 @@ export interface ModelProvider {
   readonly name: string;
   /** the provider's own name for a model, from its name on the price list */
   modelName(listed: string): string;
+  /** what the price list puts before that name, when it is not the provider's */
+  readonly listPrefix?: string;
   /** a call may be charged at a regional price, even if only its reply says so */
   readonly mayBeRegional: boolean;
   call(call: ModelCall): Promise<ModelTurn>;

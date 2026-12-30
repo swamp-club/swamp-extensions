@@ -69,7 +69,7 @@ const TOOL = {
     additionalProperties: false,
   },
 };
-const USAGE = { input: 11, output: 7, cacheRead: 5, cacheWrite: 3 };
+const USAGE = { input: 70, output: 7, cacheRead: 5, cacheWrite: 3 };
 
 const LISTED = parsePriceCatalog(
   JSON.parse(
@@ -97,6 +97,8 @@ export async function assertModelProviderConformance(
     script: readonly ScriptedReply[],
     use: (service: ScriptedService) => Promise<void>,
   ) => Promise<void>,
+  /** a router's "busy" may come after a call it had to pay for */
+  { busyIsFree = true }: { readonly busyIsFree?: boolean } = {},
 ): Promise<void> {
   const callOf = (
     { model }: ScriptedService,
@@ -132,7 +134,7 @@ export async function assertModelProviderConformance(
       ]);
       const { region: _, ...usage } = turn.usage!;
       assertEquals(usage, {
-        inputTokens: 11,
+        inputTokens: 70,
         outputTokens: 7,
         cacheReadTokens: 5,
         cacheWriteTokens: 3,
@@ -231,7 +233,7 @@ export async function assertModelProviderConformance(
       "billing",
       true,
     ],
-    [{ status: 529 }, "overloaded", true],
+    [{ status: 529 }, "overloaded", busyIsFree],
     [{ status: 500 }, "overloaded", false],
     [
       { status: 400, error: { type: "bad", message: "QUOTED" } },

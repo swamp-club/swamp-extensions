@@ -14,13 +14,18 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
-import { type Settings, SettingsSchema } from "./_lib/ai_agent/config.ts";
+import {
+  type Settings,
+  settingsProblems,
+  SettingsSchema,
+} from "./_lib/ai_agent/config.ts";
 import {
   type Answer,
   AnswerSchema,
   type Conversation,
   conversationTo,
   newAnswerId,
+  type PriceFrom,
 } from "./_lib/ai_agent/conversation.ts";
 import { evaluate, shortfallOf } from "./_lib/ai_agent/eval.ts";
 import { evalsOf } from "./_lib/ai_agent/eval_cases.ts";
@@ -188,6 +193,7 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
 
   const { model } = settings;
   let missing = 0;
+  let priceFrom: PriceFrom | undefined;
   let ended: Ended;
   try {
     ended = await withReadyAgent(
@@ -196,6 +202,7 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
       AbortSignal.any([context.signal, outOfTime]),
       (agent) => {
         missing = agent.opened.missing;
+        priceFrom = agent.priceFrom;
         return answerQuestion(agent.question({
           text,
           earlier,
@@ -252,6 +259,7 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
     provider: model.provider,
     model: model.id,
     ...used,
+    ...(priceFrom === undefined ? {} : { priceFrom }),
     toolCalls: [...used.toolCalls],
     inputTokens: spend.inputTokens + spend.cacheReadTokens +
       spend.cacheWriteTokens,
@@ -453,7 +461,7 @@ async function deleteEvalReport(
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2026.12.30.1",
+  version: "2026.12.30.2",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -476,9 +484,26 @@ export const behavior = {
     description:
       "More ways to say how long answers are kept; the settings you have still work",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.2",
+    description:
+      "More model providers, and prices of your own; the settings you have still work",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,
   globalArguments: SettingsSchema,
+  checks: {
+    "model-settings": {
+      description:
+        "The model's settings work together. `swamp behavior validate` says so before anybody asks",
+      // a question makes sure by itself, and what was saved can always be deleted
+      appliesTo: ["eval"],
+      execute: ({ globalArgs }: { readonly globalArgs: Settings }) => {
+        const errors = settingsProblems(globalArgs);
+        return Promise.resolve({ pass: errors.length === 0, errors });
+      },
+    },
+  },
   resources: {
     answer: {
       description:

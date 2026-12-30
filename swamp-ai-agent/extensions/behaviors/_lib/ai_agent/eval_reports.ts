@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { z } from "npm:zod@4.6.7";
 import type { Checked } from "./eval_checks.ts";
+import { PriceFromSchema } from "./conversation.ts";
 import type { StoredRecord } from "./own_answers.ts";
 
 const PAGE = 50;
@@ -22,7 +23,7 @@ const REPORT_ID =
 
 const count = z.number().int().nonnegative();
 const cost = z.number().nonnegative().describe(
-  "At the public list price; the provider's bill may differ",
+  "At the agent's price for the model; the provider's bill may differ",
 );
 const estimated = z.boolean().describe(
   "A call's use is not known, so the most it could have cost was counted",
@@ -68,6 +69,10 @@ export const EvalReportSchema = z.object({
   provider: z.string(),
   model: z.string(),
   effort: z.string().optional(),
+  priceFrom: PriceFromSchema.optional(),
+  servedBy: z.string().optional().describe(
+    "Which server answered, for gateway and openai-compatible",
+  ),
   passed: count,
   failed: count,
   notRun: count,

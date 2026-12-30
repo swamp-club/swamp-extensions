@@ -116,6 +116,8 @@ export interface Ended {
   readonly estimated: boolean;
   /** a call went without the thinking that the agent's settings ask for */
   readonly effortDropped: boolean;
+  /** who answered, for a provider that passes calls on */
+  readonly servedBy?: string;
 }
 
 export const failed = (code: string, reason: string): Outcome => ({
@@ -198,6 +200,7 @@ class Loop {
   #spend: Spend = { ...NOTHING_USED, costMicros: 0 };
   #estimated = false;
   #effortDropped = false;
+  readonly #servedBy = new Set<string>();
   #lastCallMicros = 0;
   #retries = 0;
   #repairs = 0;
@@ -228,6 +231,9 @@ class Loop {
       spend: this.#spend,
       estimated: this.#estimated,
       effortDropped: this.#effortDropped,
+      ...(this.#servedBy.size === 0
+        ? {}
+        : { servedBy: [...this.#servedBy].join(", ") }),
     };
   }
 
@@ -331,7 +337,11 @@ class Loop {
         await (this.#q.wait ?? wait)(retry, this.#signal);
         continue;
       }
-      const { estimated, overHeldMicros } = this.#settle(turn.usage);
+      if (turn.servedBy !== undefined) this.#servedBy.add(turn.servedBy);
+      const { estimated, overHeldMicros } = this.#settle(
+        turn.usage,
+        turn.reportedMicros,
+      );
       if (overHeldMicros !== undefined) return this.#overran(overHeldMicros);
       this.#bound.counted(estimated ? undefined : turn.usage, worstCase);
       this.#retries = 0;
@@ -406,8 +416,8 @@ class Loop {
     );
   }
 
-  #settle(usage: TokenUsage | undefined) {
-    const settled = this.#budget.settleModelCall(usage);
+  #settle(usage: TokenUsage | undefined, reportedMicros?: number) {
+    const settled = this.#budget.settleModelCall(usage, reportedMicros);
     const { spend, estimated } = settled;
     this.#lastCallMicros = spend.costMicros;
     this.#spend = {

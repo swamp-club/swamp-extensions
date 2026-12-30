@@ -15,6 +15,7 @@
 
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import type { LanguageModelV4 } from "npm:@ai-sdk/provider@4.0.43";
+import { callOf } from "../../../../../testing/routed.ts";
 import { ModelCallError } from "../provider.ts";
 import { AiSdkProvider } from "./ai_sdk.ts";
 
@@ -57,4 +58,40 @@ Deno.test("AiSdkProvider: a request for more output than was held is never sent"
   }
   await callWith({ limit: 2000 });
   assertEquals(arrived, 1);
+});
+
+Deno.test("AiSdkProvider: what fails before a request leaves is free only where that is known", async () => {
+  const failing = (routed: boolean, sends: boolean) => {
+    const provider = new AiSdkProvider({
+      name: "test",
+      outputLimitOf: () => 1,
+      model: (_, fetch) => ({
+        doGenerate: async () => {
+          if (sends) {
+            await fetch("http://127.0.0.1:1", { body: "{}" }).catch(() => {});
+          }
+          throw new Error("the SDK's own");
+        },
+      } as unknown as LanguageModelV4),
+      ...(routed
+        ? {
+          routed: {
+            prepare: () => Promise.resolve(),
+            readReply: () => ({ usage: undefined, servedBy: "" }),
+          },
+        }
+        : {}),
+    });
+    return assertRejects(() => provider.call(callOf("m")), ModelCallError);
+  };
+  for (
+    const [routed, sends, free] of [
+      [true, false, true],
+      [true, true, false],
+      [false, false, false],
+    ]
+  ) {
+    const error = await failing(routed, sends);
+    assertEquals([error.failure, error.free], ["unreachable", free]);
+  }
 });

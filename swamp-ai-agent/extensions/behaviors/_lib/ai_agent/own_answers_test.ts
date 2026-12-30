@@ -139,6 +139,16 @@ Deno.test("own answers: each person gets all of their own turns and none of anyo
   }));
 });
 
+Deno.test("own answers: one with a kind of price that only a later version knows is still shown", () => {
+  const id = newAnswerId();
+  const { turns } = conversationWith(
+    id,
+    [{ name: id, attributes: answerOf({ priceFrom: "contract" }) }],
+    "user:ann",
+  );
+  assertEquals(turns.length, 1);
+});
+
 Deno.test("own answers: someone else's, a missing one and one of another kind are refused the same way", () => {
   const theirs = newAnswerId();
   const records = [

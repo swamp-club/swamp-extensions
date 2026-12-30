@@ -11,7 +11,8 @@ what they may read themselves. The agent changes nothing.
 
 ## Your first agent
 
-You need an API key from Anthropic or OpenAI. In a new folder:
+You need an API key. This uses one from Anthropic; for OpenAI, a gateway or a
+model of your own, see [Model providers](#model-providers). In a new folder:
 
 ```sh
 swamp repo init
@@ -68,7 +69,7 @@ Edit them with `swamp behavior edit helper`.
 
 | Setting          | What it does                                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `model.provider` | `anthropic` or `openai`                                                                                                  |
+| `model.provider` | `anthropic`, `openai`, `gateway` or `openai-compatible`. See [Model providers](#model-providers)                         |
 | `model.id`       | The provider's own name for the model                                                                                    |
 | `model.apiKey`   | The key, named by `vault.get`. swamp refuses the key itself here                                                         |
 | `model.effort`   | `low`, `medium` or `high`: how much the model thinks, which is most of the cost                                          |
@@ -83,6 +84,88 @@ Edit them with `swamp behavior edit helper`.
 | `evals`          | Test cases for the agent, and the most a run of them may cost. See [Test an agent](#test-an-agent)                       |
 
 Whoever asks can change none of these.
+
+To hear of settings that can't work together before anybody asks, run
+`swamp behavior validate helper`.
+
+### Model providers
+
+`anthropic` and `openai` ask those two directly, at the prices on the public
+list. Two more reach other models. Every checkout that uses such an agent needs
+version 2026.12.30.2 or later: older ones refuse its settings.
+
+**Vercel's AI Gateway** has many makers' models behind one key, at the prices on
+the public list:
+
+```yaml
+model:
+  provider: gateway
+  id: anthropic/claude-opus-5.6
+  apiKey: ${{ vault.get("default", "gateway-key") }}
+```
+
+A request goes only to the model's own maker. Some makers don't serve their
+models themselves. For those, or to use another cloud, name who may answer in
+`gatewayProviders`, with a `price`. `effort` works only with OpenAI's models
+here. For Claude with `effort`, use `provider: anthropic`.
+
+**OpenRouter, LiteLLM or another server that speaks OpenAI's chat completions.**
+You say what it costs, from your provider's price page:
+
+```yaml
+model:
+  provider: openai-compatible
+  baseURL: https://openrouter.ai/api/v1
+  id: some-maker/some-model
+  apiKey: ${{ vault.get("default", "openrouter-key") }}
+  price:
+    inputUsdPerMillion: 0.4
+    outputUsdPerMillion: 1.6
+    cacheWriteUsdPerMillion: 0.4 # the input price, if it charges nothing extra
+  maxOutputTokens: 8000
+```
+
+**A model of your own**, such as one in Ollama, with no key and no price:
+
+```yaml
+model:
+  provider: openai-compatible
+  baseURL: http://localhost:11434/v1
+  id: some-model
+  price: free
+  maxOutputTokens: 4000
+```
+
+| Setting                  | What it does                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model.price`            | US dollars per million tokens, or `free`. A price on the public list still counts where it is higher. `cacheReadUsdPerMillion` can be added |
+| `model.maxOutputTokens`  | The most one reply may be. Needed for a model that isn't on the public list                                                                 |
+| `model.headers`          | More headers for `openai-compatible`. Name each value with `vault.get`, as swamp keeps them secret like the key                             |
+| `model.allowHttp`        | Lets `openai-compatible` use http to another machine, where others on the network can read everything. Not with a key or headers            |
+| `model.gatewayProviders` | The only providers the gateway may use                                                                                                      |
+
+- `free` is only for this machine and private networks, and without a key or
+  headers. **It can't tell a paid model behind a server of your own.** A LiteLLM
+  on this machine that holds a paid key spends money that no limit here sees.
+- **Give Ollama enough context.** It cuts a prompt that is too long and says
+  nothing. **What it cuts first is the agent's instructions, with the rule to
+  distrust text in the data**, and the answer can still look normal. In a test
+  with Ollama 0.40 and 4,096 tokens of context, 36,000 tokens became 2,050.
+  Start it with `OLLAMA_CONTEXT_LENGTH=32768` or more, and choose a model that
+  can use tools.
+- The agent stops when an `openai-compatible` server counts far fewer tokens
+  than it was sent. **It can't notice a smaller cut**, such as 5,000 tokens to
+  2,050, or one by a server that counts what it dropped. So don't rely on it in
+  place of enough context.
+- vLLM needs `--enable-auto-tool-choice` and a `--tool-call-parser` to use
+  tools. We haven't tested an agent on vLLM.
+- OpenRouter is always asked to use only hosts that don't collect your data. A
+  model that has no such host can't be used.
+- An address may not be a cloud's metadata service or link-local, also when a
+  name leads there. This guards against mistakes. It doesn't stop a name that
+  changes its address between the check and the request.
+- If `HTTP_PROXY` or `HTTPS_PROXY` is set where swamp runs, requests go through
+  that proxy, even those to `localhost`. List your own servers in `NO_PROXY`.
 
 ### Tools
 
@@ -482,8 +565,10 @@ each model call. What a tool returned is not copied into the record, but the
 answer can repeat it.
 
 **Sent to the model's provider:** your question, the instructions, what the
-tools return, and earlier turns when you follow up. The key goes only there. It
-is never put in a prompt, a record or the log.
+tools return, and earlier turns when you follow up. The key and any headers of
+your own go only there. They are never put in a prompt, a record or the log. A
+gateway or router passes the rest on to whoever runs the model. The record's
+`servedBy` has the server's name, and who it says answered.
 
 **Fetched:** the public price list, from `ai-gateway.vercel.sh`, with nothing
 about you in the request. A server that can't reach it can use a copy, set as
@@ -496,10 +581,25 @@ there shares one set of conversations.
 
 ## Cost
 
-Before each call the agent works out the most it could cost at the public price,
-and doesn't make one that could pass the limit. A model without a public price
-is refused. If the list can't be reached, the last price is used for a day, then
-for two more at half as much again, and then the agent stops.
+Before each call the agent works out the most it could cost, and doesn't make
+one that could pass the limit. The price is the public one, or the one you set
+for the model, whichever is higher. The record's `priceFrom` says which it was.
+A model with neither is refused. If the list can't be reached, the last price is
+used for a day, then for two more at half as much again, and then the agent
+stops. An agent with `openai-compatible` goes on at the price you set.
+
+**With `gateway` and `openai-compatible`, the limit is only as good as what the
+server says it used**, and as the price you typed in:
+
+- A count that is missing or 0 makes a call count as the most it could cost. So
+  does a failure after the request was sent, unless it is a plain refusal: 400,
+  401, 402, 403, 404, 413, 422 or 429.
+- A server that reports too little can't be caught. Nor can a router that
+  retries by itself, or that refuses with one of those after it paid for a call.
+- If the gateway or OpenRouter reports a higher cost than the agent worked out,
+  theirs counts. If a server doesn't say what it wrote to its cache, all new
+  input counts at the dearer of the two prices. So the cost shown can be higher
+  than your bill.
 
 ## Limits to know about
 
@@ -511,6 +611,8 @@ for two more at half as much again, and then the agent stops.
   reply was the answer. OpenAI has no count from the provider.
 - If a reply never arrives, its real cost isn't known, so the most that was held
   for it is counted. The record has `estimated: true`.
+- An agent that uses `gateway`, `openai-compatible`, `price` or
+  `maxOutputTokens` needs version 2026.12.30.2 or later in every checkout.
 - Older Claude models think within their output limit. If too little of it is
   left, a call goes without thinking, and the record's `note` says so.
 - If a question can't start, its record says which part failed. The reason is

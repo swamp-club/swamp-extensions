@@ -100,6 +100,8 @@ test("a report reads the same from the run that wrote it and later", () => {
     notRun: 0,
     costUsd: 0.001,
     estimated: false,
+    priceFrom: "setting",
+    servedBy: "a.example",
     seconds: 2,
     cases: [{
       name: "one",
@@ -116,6 +118,7 @@ test("a report reads the same from the run that wrote it and later", () => {
   };
   const made = reportIn(wrote("evalReport", report, ID))!;
   expect(made.id).toBe(ID);
+  expect([made.priceFrom, made.servedBy]).toEqual(["setting", "a.example"]);
   expect(made.cases[0].toolCalls[0].mocked).toBe(true);
   expect(reportIn(wrote("ownEvalReport", { id: ID, ...report }))).toEqual(made);
   expect(reportIn(wrote("answer", report))).toBeUndefined();

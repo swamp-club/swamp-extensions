@@ -17,6 +17,7 @@ import { z } from "npm:zod@4.6.7";
 import {
   dearestUpTo,
   factorIn,
+  type Free,
   hasRegionalPrice,
   maxFactorOf,
   type ModelPricing,
@@ -49,6 +50,8 @@ export type LimitName = "cost" | "seconds" | "model_calls" | "tool_calls";
 export type TokenUsage = Omit<Spend, "costMicros"> & {
   /** where the provider kept this call, if that has a price of its own */
   readonly region?: string;
+  /** input that was not read from the cache may have been written to it */
+  readonly cacheWritesUnstated?: boolean;
 };
 
 export function microsOf(usd: number): number {
@@ -60,14 +63,21 @@ function wholeMicros(micros: number): number {
   return Math.ceil(micros - 1e-6);
 }
 
-export function costMicros(usage: TokenUsage, pricing: ModelPricing): number {
+export function costMicros(
+  usage: TokenUsage,
+  pricing: ModelPricing | Free,
+): number {
+  if (pricing === "free") return 0;
   const price = priceFor(
     pricing,
     usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens,
   );
+  const input = usage.cacheWritesUnstated
+    ? Math.max(price.input, price.cacheWrite)
+    : price.input;
   return wholeMicros(
     factorIn(pricing, usage.region) *
-      (usage.inputTokens * price.input + usage.outputTokens * price.output +
+      (usage.inputTokens * input + usage.outputTokens * price.output +
         usage.cacheReadTokens * price.cacheRead +
         usage.cacheWriteTokens * price.cacheWrite),
   );
@@ -94,14 +104,18 @@ export type Admission<T> =
 /** what one question may still use; anything it admits is counted before it happens */
 export class RunBudget {
   readonly #limits: QuestionLimits;
-  readonly #pricing: ModelPricing;
+  readonly #pricing: ModelPricing | Free;
   readonly #endsAt: number;
   #spentMicros = 0;
   #reserved: ModelCallReservation | undefined;
   #modelCalls = 0;
   #toolCalls = 0;
 
-  constructor(limits: QuestionLimits, pricing: ModelPricing, startedAt: Date) {
+  constructor(
+    limits: QuestionLimits,
+    pricing: ModelPricing | Free,
+    startedAt: Date,
+  ) {
     this.#limits = limits;
     this.#pricing = pricing;
     this.#endsAt = startedAt.getTime() + limits.seconds * 1000;
@@ -135,6 +149,28 @@ export class RunBudget {
     if (this.#modelCalls >= this.#limits.modelCalls) {
       return { ok: false, limit: "model_calls" };
     }
+    const held = this.#holdFor(request);
+    if (held === undefined) return { ok: false, limit: "cost" };
+    this.#modelCalls++;
+    this.#reserved = {
+      maxOutputTokens: held.outputTokens,
+      worstCase: {
+        inputTokens: inputTokenBound,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        ...held,
+      },
+    };
+    return { ok: true, value: this.#reserved };
+  }
+
+  /** the most output that the money left allows, and what the call then costs at most */
+  #holdFor(
+    { inputTokenBound, maxOutputTokens, minOutputTokens }: ModelCallRequest,
+  ): Pick<Spend, "outputTokens" | "costMicros"> | undefined {
+    if (this.#pricing === "free") {
+      return { outputTokens: maxOutputTokens, costMicros: 0 };
+    }
     // a prompt can be charged as new, read from the cache or written to it
     const { input, cacheRead, cacheWrite, output: outputRate } = dearestUpTo(
       this.#pricing,
@@ -148,24 +184,17 @@ export class RunBudget {
     const left = microsOf(this.#limits.costUsd) - this.#spentMicros -
       inputMicros;
     const affordable = Math.min(maxOutputTokens, Math.floor(left / output));
-    if (affordable < minOutputTokens) return { ok: false, limit: "cost" };
-    this.#modelCalls++;
-    this.#reserved = {
-      maxOutputTokens: affordable,
-      worstCase: {
-        inputTokens: inputTokenBound,
-        outputTokens: affordable,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        costMicros: inputMicros + wholeMicros(affordable * output),
-      },
+    return affordable < minOutputTokens ? undefined : {
+      outputTokens: affordable,
+      costMicros: inputMicros + wholeMicros(affordable * output),
     };
-    return { ok: true, value: this.#reserved };
   }
 
   /** without a usage that can be read, the call counts as its worst case */
   settleModelCall(
     usage: TokenUsage | undefined,
+    /** what the provider says it charged; it counts when it is more */
+    reportedMicros = 0,
   ): {
     readonly spend: Spend;
     readonly estimated: boolean;
@@ -184,7 +213,11 @@ export class RunBudget {
         ...usage,
         costMicros: costMicros(usage, this.#pricing),
       });
-    const spend = read?.success ? read.data : reserved.worstCase;
+    const counted = read?.success ? read.data : reserved.worstCase;
+    const spend = {
+      ...counted,
+      costMicros: Math.max(counted.costMicros, wholeMicros(reportedMicros)),
+    };
     this.#spentMicros += spend.costMicros;
     const held = reserved.worstCase.costMicros;
     return {

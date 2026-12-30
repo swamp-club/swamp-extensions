@@ -53,7 +53,12 @@ const ProblemSchema = z.enum([
 /** why a model on the list can't be used */
 export type PriceProblem = z.infer<typeof ProblemSchema>;
 
-export type ListedModel = ModelTerms | { readonly problem: PriceProblem };
+/** the list never says that a model is free */
+export interface ListedTerms extends ModelTerms {
+  readonly pricing: ModelPricing;
+}
+
+export type ListedModel = ListedTerms | { readonly problem: PriceProblem };
 
 const EntrySchema = z.object({
   listed: z.union([
@@ -83,7 +88,7 @@ export type PriceListRecord = z.infer<typeof PriceListRecordSchema>;
 export type PricedModel =
   | {
     readonly ok: true;
-    readonly terms: ModelTerms;
+    readonly terms: ListedTerms;
     readonly fetchedAt: Date;
     readonly ageMs: number;
     /** the prices were raised, since the list could not be read for a day */

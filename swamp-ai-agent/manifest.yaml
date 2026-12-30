@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2026.12.30.1"
+version: "2026.12.30.2"
 minSwampVersion: "20261229.145711.0"
 license: "AGPL-3.0-or-later"
 description: |
@@ -13,8 +13,10 @@ description: |
   them. Give that only to people who may read everything its askers can. An
   agent can be set to keep none.
 
-  What it needs: an API key for Anthropic or OpenAI, kept in a swamp vault,
-  and a model on the public price list that can use tools.
+  What it needs: a model that can use tools, from Anthropic, OpenAI, Vercel's AI
+  Gateway or any server that speaks OpenAI's chat completions, such as
+  OpenRouter, LiteLLM or Ollama. The key is kept in a swamp vault. A model on
+  your own machine needs none.
 
   The methods:
   - `ask`: takes a question, and the id of your earlier answer in `after` to
@@ -37,6 +39,9 @@ description: |
 
   Main settings:
   - `model`: the provider, the model's id and the key, named by `vault.get`.
+    Prices come from a public list, or you set them. For a gateway or router,
+    the cost limit relies on what that server says it used. Older versions
+    refuse an agent that uses the new providers or a price of its own.
   - `instructions`: what the agent is for.
   - `tools`: behavior methods it may run. Each must be declared `read` or
     `list`. You can fix arguments and add a guard.
@@ -79,3 +84,5 @@ labels:
   - llm
   - anthropic
   - openai
+  - openrouter
+  - ollama

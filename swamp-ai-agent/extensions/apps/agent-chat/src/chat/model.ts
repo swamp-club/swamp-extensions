@@ -70,6 +70,9 @@ export interface Turn {
   outputTokens: number;
   costUsd: number;
   estimated: boolean;
+  priceFrom?: string;
+  /** For an agent whose model provider passes questions on. */
+  servedBy?: string;
   /** Unset on answers from before it was saved. */
   seconds?: number;
   /** Nothing is known of it but its reason. */
@@ -225,6 +228,8 @@ export function turnFrom(id: unknown, v: unknown): Turn | undefined {
     outputTokens: num(v.outputTokens) ?? 0,
     costUsd: num(v.costUsd) ?? 0,
     estimated: v.estimated === true,
+    priceFrom: str(v.priceFrom),
+    servedBy: str(v.servedBy),
     seconds: num(v.seconds),
   };
 }
@@ -393,4 +398,18 @@ export function costOf(
   { costUsd, estimated }: Pick<Turn, "costUsd" | "estimated">,
 ): string {
   return `${estimated ? "at most " : ""}$${costUsd.toFixed(4)}`;
+}
+
+const PRICED: Record<string, string> = {
+  setting: "at the price set for this agent",
+  both:
+    "at the higher of the public list price and the price set for this agent",
+  free: "as this agent's model is set as free",
+};
+
+/** What the cost was worked out from; older answers all used the public list. */
+export function pricedBy(
+  { priceFrom }: { readonly priceFrom?: string },
+): string {
+  return PRICED[priceFrom ?? ""] ?? "at the public list price";
 }

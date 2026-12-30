@@ -31,6 +31,7 @@ import {
   type ModelTurn,
 } from "../provider.ts";
 import type { TokenUsage } from "../budget.ts";
+import { FREE_REFUSALS, type Routed } from "./routed.ts";
 
 export interface ProviderAccess {
   readonly apiKey: string;
@@ -48,12 +49,15 @@ export interface AiSdkProviderOptions {
   readonly name: string;
   /** when it differs from the price list's name */
   readonly modelName?: (listed: string) => string;
+  readonly listPrefix?: string;
   /** made for each call; its requests must go through the fetch it is given */
   readonly model: (
     name: string,
     fetch: typeof globalThis.fetch,
   ) => LanguageModelV4;
-  readonly providerOptions?: SharedV4ProviderOptions;
+  readonly providerOptions?:
+    | SharedV4ProviderOptions
+    | ((model: string) => SharedV4ProviderOptions);
   /** the most output, thinking included, that a request body allows */
   readonly outputLimitOf: (body: Record<string, unknown>) => unknown;
   /** what to ask of the SDK instead, when the body it made for a call won't do */
@@ -70,16 +74,20 @@ export interface AiSdkProviderOptions {
   readonly region?: string;
   /** where one call was kept, if not anywhere, read from its own usage */
   readonly regionOf?: (raw: Record<string, unknown>) => string | undefined;
+  /** for a server that an admin chose */
+  readonly routed?: Routed;
 }
 
 /** a model behind the AI SDK, one step and one attempt at a time */
 export class AiSdkProvider implements ModelProvider {
   readonly name: string;
   readonly mayBeRegional: boolean;
+  readonly listPrefix?: string;
   readonly #options: AiSdkProviderOptions;
 
   constructor(options: AiSdkProviderOptions) {
     this.name = options.name;
+    this.listPrefix = options.listPrefix;
     this.mayBeRegional = options.region !== undefined ||
       options.regionOf !== undefined;
     this.#options = options;
@@ -90,20 +98,43 @@ export class AiSdkProvider implements ModelProvider {
   }
 
   async call(call: ModelCall): Promise<ModelTurn> {
+    const { routed } = this.#options;
     let accepted = false;
+    let left = false;
+    let sent = "";
+    let stopped: ModelCallError | undefined;
+    // an SDK may wrap what its fetch throws
+    const stop = (error: unknown) => {
+      if (error instanceof ModelCallError) stopped = error;
+      throw error;
+    };
     try {
       const model = this.#options.model(call.model, async (url, init) => {
         // no more is held for the call than this, whatever the SDK made of it
         const limit = this.#options.outputLimitOf(bodyOf(init));
         if (typeof limit !== "number" || limit > call.maxOutputTokens) {
-          throw new ModelCallError(
-            "rejected",
-            "The request asked for more output than was held for it, so it was not sent",
-            { free: true },
+          return stop(
+            new ModelCallError(
+              "rejected",
+              "The request asked for more output than was held for it, so it was not sent",
+              { free: true },
+            ),
           );
         }
+        let headers = init?.headers;
+        if (routed !== undefined) {
+          headers = new Headers(headers);
+          await routed.prepare(String(url), headers as Headers).catch(stop);
+          call.signal.throwIfAborted();
+        }
+        left = true;
+        sent = String(init?.body);
         // a redirect would take the key and the prompt to another address
-        const response = await fetch(url, { ...init, redirect: "error" });
+        const response = await fetch(url, {
+          ...init,
+          headers,
+          redirect: "error",
+        });
         accepted = response.ok;
         return response;
       });
@@ -124,16 +155,19 @@ export class AiSdkProvider implements ModelProvider {
             : []
         ),
         finish: FINISH[result.finishReason.unified] ?? "other",
-        usage: this.#usageOf(result.usage),
+        ...(routed?.readReply(result, sent) ??
+          { usage: this.#usageOf(result.usage) }),
         native,
       };
     } catch (error) {
       if (call.signal.aborted) throw call.signal.reason;
+      if (stopped !== undefined) throw stopped;
       if (error instanceof ModelCallError) throw error;
-      if (APICallError.isInstance(error)) {
-        throw callErrorOf(this.name, error, accepted);
-      }
-      throw noAnswerFrom(this.name);
+      const said = apiErrorIn(error);
+      const isRouted = routed !== undefined;
+      throw said === undefined || isRouted && !left
+        ? noAnswerFrom(this.name, isRouted && !left)
+        : callErrorOf(this.name, said, accepted, isRouted);
     }
   }
 
@@ -176,6 +210,7 @@ export class AiSdkProvider implements ModelProvider {
   }
 
   #optionsOf(call: ModelCall): LanguageModelV4CallOptions {
+    const { providerOptions } = this.#options;
     return {
       prompt: [
         { role: "system", content: call.instructions },
@@ -190,7 +225,9 @@ export class AiSdkProvider implements ModelProvider {
       maxOutputTokens: call.maxOutputTokens,
       abortSignal: call.signal,
       reasoning: call.effort,
-      providerOptions: this.#options.providerOptions,
+      providerOptions: typeof providerOptions === "function"
+        ? providerOptions(call.model)
+        : providerOptions,
     };
   }
 
@@ -290,12 +327,22 @@ function promptMessage(message: ModelMessage): LanguageModelV4Message {
   }
 }
 
-/** it may still have been charged for */
-function noAnswerFrom(provider: string): ModelCallError {
+const GATEWAY_ERROR = Symbol.for("vercel.ai.gateway.error");
+
+/** the reply that a failure is about; the gateway's own errors wrap it */
+function apiErrorIn(error: unknown): APICallError | undefined {
+  const inner = error instanceof Error && GATEWAY_ERROR in error
+    ? error.cause
+    : error;
+  return APICallError.isInstance(inner) ? inner : undefined;
+}
+
+/** unless nothing was sent, it may still have been charged for */
+function noAnswerFrom(provider: string, free = false): ModelCallError {
   return new ModelCallError(
     "unreachable",
     `No whole answer came from the model provider ${provider}`,
-    { free: false },
+    { free },
   );
 }
 
@@ -306,6 +353,7 @@ function callErrorOf(
   provider: string,
   error: APICallError,
   accepted: boolean,
+  isRouted: boolean,
 ): ModelCallError {
   const { responseHeaders } = error;
   // the SDK gives a failure inside an accepted reply a status of its own
@@ -314,6 +362,7 @@ function callErrorOf(
   if (status === undefined || status < 400) {
     return noAnswerFrom(provider);
   }
+  const free = !isRouted || FREE_REFUSALS.has(status);
   if (status === 401 || status === 403) {
     return new ModelCallError(
       "credentials",
@@ -329,7 +378,7 @@ function callErrorOf(
     return new ModelCallError(
       "billing",
       `The model provider ${provider} refused the agent's account over billing: it may be out of credit or at its spending limit`,
-      { free: true },
+      { free },
     );
   }
   if (status === 429 || status >= 500) {
@@ -340,8 +389,11 @@ function callErrorOf(
         ? `The model provider ${provider} is limiting how fast the agent may ask`
         : `The model provider ${provider} is busy or failing`,
       {
-        // 529 and 503 turn a request away; any other 5xx may have done the work
-        free: status === 429 || status === 529 || status === 503,
+        // 529 and 503 turn a request away; any other 5xx may have done the
+        // work, and a router may say either after someone else did it
+        free: isRouted
+          ? free
+          : status === 429 || status === 529 || status === 503,
         ...(Number.isFinite(seconds) && seconds > 0
           ? { retryAfterMs: seconds * 1000 }
           : {}),
@@ -351,6 +403,6 @@ function callErrorOf(
   return new ModelCallError(
     "rejected",
     `The model provider ${provider} did not accept the request`,
-    { free: true },
+    { free },
   );
 }

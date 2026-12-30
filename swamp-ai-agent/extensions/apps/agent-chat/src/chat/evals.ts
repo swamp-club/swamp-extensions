@@ -80,6 +80,8 @@ export interface ReportSummary {
   notRun: number;
   costUsd: number;
   estimated: boolean;
+  priceFrom?: string;
+  servedBy?: string;
   seconds: number;
 }
 
@@ -135,6 +137,8 @@ function summaryFrom(id: unknown, v: Obj): ReportSummary | undefined {
     notRun: num(v.notRun) ?? 0,
     costUsd: num(v.costUsd) ?? 0,
     estimated: v.estimated === true,
+    priceFrom: str(v.priceFrom),
+    servedBy: str(v.servedBy),
     seconds: num(v.seconds) ?? 0,
   };
 }

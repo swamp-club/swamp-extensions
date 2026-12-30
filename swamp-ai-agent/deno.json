@@ -4,7 +4,7 @@
     "lint": "deno lint extensions/behaviors/ testing/ integration/ extensions/apps/agent-chat/src/ isolated_test.ts",
     "fmt": "deno fmt extensions/behaviors/ testing/ integration/ extensions/apps/agent-chat/src/ isolated_test.ts .claude/skills/ README.md",
     "test": "deno test --parallel --allow-read=. --allow-env --allow-net=127.0.0.1 extensions/behaviors/",
-    "test:integration": "deno test --allow-read --allow-write --allow-env --allow-run=swamp,sh,grep --allow-net=127.0.0.1 integration/local_test.ts integration/serve_test.ts integration/delete_test.ts integration/eval_test.ts integration/retention_test.ts",
+    "test:integration": "deno test --allow-read --allow-write --allow-env --allow-run=swamp,sh,grep --allow-net=127.0.0.1 integration/local_test.ts integration/serve_test.ts integration/delete_test.ts integration/eval_test.ts integration/retention_test.ts integration/providers_test.ts",
     "app:install": "cd extensions/apps/agent-chat && MISE_TRUSTED_CONFIG_PATHS=$(pwd) mise exec -- bun install --frozen-lockfile",
     "app:build": "cd extensions/apps/agent-chat && MISE_TRUSTED_CONFIG_PATHS=$(pwd) swamp app build",
     "app:check": "deno task app:install && deno task app:build && git diff --exit-code -- extensions/apps/agent-chat/dist/ && test -z \"$(git status --porcelain -- extensions/apps/agent-chat/dist/)\" && cd extensions/apps/agent-chat && MISE_TRUSTED_CONFIG_PATHS=$(pwd) mise exec -- bunx tsc --noEmit",

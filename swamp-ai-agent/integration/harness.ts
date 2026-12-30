@@ -44,7 +44,7 @@ type Env = Record<string, string>;
 function environment(): Env {
   const kept = Object.entries(Deno.env.toObject()).filter(([name]) =>
     (!name.startsWith("SWAMP_") || name === "SWAMP_HOME") &&
-    !/^(ANTHROPIC|OPENAI)_/.test(name)
+    !/^(ANTHROPIC|OPENAI|VERCEL|AI_GATEWAY)(_|$)|_PROXY$/i.test(name)
   );
   return {
     ...Object.fromEntries(kept),
@@ -113,14 +113,20 @@ export class Access {
     readonly dir: string,
     readonly through: readonly string[] = [],
     readonly turn: () => Promise<void> = () => Promise.resolve(),
+    readonly env: Env = {},
   ) {}
+
+  /** the same, on a machine that also has these variables */
+  having(env: Env): Access {
+    return new Access(this.dir, this.through, this.turn, env);
+  }
 
   async start(...args: string[]): Promise<Deno.ChildProcess> {
     await this.turn();
     return new Deno.Command("swamp", {
       args: [...args, ...this.through],
       cwd: this.dir,
-      env: environment(),
+      env: { ...environment(), ...this.env },
       clearEnv: true,
       stdin: "null",
       stdout: "piped",
@@ -168,7 +174,7 @@ export const idIn = ({ output }: Result): string => {
 };
 
 /** runs swamp with this as its input */
-async function feed(
+export async function feed(
   dir: string,
   text: string,
   ...args: string[]

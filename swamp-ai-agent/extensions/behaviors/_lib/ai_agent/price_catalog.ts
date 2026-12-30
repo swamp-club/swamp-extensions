@@ -210,10 +210,10 @@ export function parsePriceCatalog(value: unknown): Map<string, ListedModel> {
 /** the entry for a model as its provider names it */
 export function listedModel(
   catalog: ReadonlyMap<string, ListedModel>,
-  provider: Pick<ModelProvider, "name" | "modelName">,
+  provider: Pick<ModelProvider, "name" | "modelName" | "listPrefix">,
   model: string,
 ): ListedModel {
-  const prefix = `${provider.name}/`;
+  const prefix = provider.listPrefix ?? `${provider.name}/`;
   const found = [...catalog].filter(([id]) =>
     id.startsWith(prefix) &&
     provider.modelName(id.slice(prefix.length)) === model
@@ -236,15 +236,20 @@ async function textOf(response: Response): Promise<string> {
 /** tells the list's host nothing but this machine's address */
 export async function fetchPriceCatalog(
   signal: AbortSignal,
-  { url = PRICE_CATALOG_URL, fetch = globalThis.fetch }: {
+  {
+    url = PRICE_CATALOG_URL,
+    fetch = globalThis.fetch,
+    timeoutMs = FETCH_TIMEOUT_MS,
+  }: {
     /** another copy of the list */
     readonly url?: string;
     readonly fetch?: typeof globalThis.fetch;
+    readonly timeoutMs?: number;
   } = {},
 ): Promise<Map<string, ListedModel>> {
   const response = await fetch(url, {
     headers: { "accept": "application/json", "user-agent": "swamp" },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
   });
   if (!response.ok) {
     await response.body?.cancel();

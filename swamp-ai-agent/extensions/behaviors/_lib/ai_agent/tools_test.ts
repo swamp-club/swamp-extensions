@@ -25,7 +25,7 @@ import {
   type FakeMethod,
   LOOK_UP,
 } from "../../../../testing/fake_caller.ts";
-import { ceilingOf, SettingsSchema } from "./config.ts";
+import { ceilingOf, settingsProblems, SettingsSchema } from "./config.ts";
 import { type CelEnvironment, openTools } from "./tools.ts";
 
 /** guards here are "ok", "no" or "breaks" */
@@ -354,11 +354,13 @@ Deno.test("ceilingOf: holds what the settings name, and one behavior for each to
 });
 
 Deno.test("SettingsSchema: the key is never sent in the clear", () => {
-  const takes = (baseURL: string) =>
-    SettingsSchema.safeParse({
+  const takes = (baseURL: string) => {
+    const { success, data } = SettingsSchema.safeParse({
       model: { provider: "openai", id: "m", apiKey: "KEY", baseURL },
       instructions: "I",
-    }).success;
+    });
+    return success && settingsProblems(data).length === 0;
+  };
   for (
     const [address, taken] of [
       ["https://eu.api.openai.com/v1", true],

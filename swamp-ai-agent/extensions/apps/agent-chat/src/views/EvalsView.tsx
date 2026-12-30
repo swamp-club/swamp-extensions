@@ -44,7 +44,7 @@ import {
   runsOf,
 } from "../chat/evals.ts";
 import { type Running, useSlow } from "../chat/hooks.ts";
-import { costOf, factsOf } from "../chat/model.ts";
+import { costOf, factsOf, pricedBy } from "../chat/model.ts";
 import { Answer } from "./Answer.tsx";
 import { ConfirmDelete } from "./ConfirmDelete.tsx";
 import { copyButton } from "./CopyButton.tsx";
@@ -418,6 +418,10 @@ export function EvalsView(props: {
                   fullTime(report.startedAt)
                 } · ${report.model} · ${report.passed} passed, ${report.failed} failed, ${report.notRun} not run · ${
                   costOf(report)
+                } ${pricedBy(report)}${
+                  report.servedBy === undefined
+                    ? ""
+                    : ` · answered by ${report.servedBy}`
                 }`}
               </p>
             )}

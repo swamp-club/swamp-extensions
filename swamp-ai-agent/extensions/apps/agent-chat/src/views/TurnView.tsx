@@ -27,6 +27,7 @@ import { Fragment, type ReactNode } from "react";
 import {
   costOf,
   factsOf,
+  pricedBy,
   sentIn,
   tookFor,
   type ToolCall,
@@ -126,7 +127,8 @@ function Details({ turn }: { turn: Turn }) {
         turn.outputTokens.toLocaleString("en")
       } out`,
     ],
-    ["Cost", `${costOf(turn)} at the public list price`],
+    ["Cost", `${costOf(turn)} ${pricedBy(turn)}`],
+    ...(turn.servedBy === undefined ? [] : [["Answered by", turn.servedBy]]),
     ["Id", turn.id],
   ];
   return (

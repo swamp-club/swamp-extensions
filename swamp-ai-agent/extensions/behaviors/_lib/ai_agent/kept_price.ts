@@ -31,6 +31,8 @@ export interface KeptPriceDeps {
   readonly warn: (message: string) => void;
   readonly signal: AbortSignal;
   readonly now?: () => Date;
+  /** the agent has a price without the list, so it need not be read each time */
+  readonly optional?: boolean;
   readonly fetchCatalog?: (
     signal: AbortSignal,
   ) => Promise<Map<string, ListedModel>>;
@@ -41,18 +43,18 @@ export interface KeptPriceDeps {
  * model's prices, so a day without the public list does not stop it
  */
 export async function termsOf(
-  provider: Pick<ModelProvider, "name" | "modelName">,
+  provider: Pick<ModelProvider, "name" | "modelName" | "listPrefix">,
   model: string,
   deps: KeptPriceDeps,
 ): Promise<PricedModel> {
   const now = deps.now?.() ?? new Date();
-  const id = `${provider.name}/${model}`;
+  const id = `${provider.listPrefix ?? `${provider.name}/`}${model}`;
   const kept = keptList(await deps.load(), deps.warn);
   const age = kept === undefined ? Infinity : ageOf(kept, now);
   const price = kept?.priceOf(id, age, now) ??
     { ok: false as const, problem: "expired" as const };
   // one that can't be used may have been listed since
-  if (price.ok && age <= REFETCH_AFTER_MS) return price;
+  if ((price.ok || deps.optional) && age <= REFETCH_AFTER_MS) return price;
 
   let list: PriceList;
   try {
