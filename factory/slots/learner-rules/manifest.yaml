@@ -1,0 +1,46 @@
+manifestVersion: 1
+name: "@swamp/factory/learner-rules"
+version: "2026.12.31.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Counts how often work that a checker or decider let through went bad later, and proposes what a person should look at.
+
+  Fills the learner slot (`learner@1`) of a swamp factory. It adds up what
+  `@swamp/factory/outcome` kept about finished items. Above limits that you
+  set, it saves a proposal with the numbers and the items behind it. It asks
+  no AI, and it changes no rule, setting or prompt.
+
+  What it needs: `@swamp/factory/outcome` on your items, and a process that
+  ends their watch with `settle`. Create one learner, such as `acme-learner`,
+  run `open`, then `learn` once a week. The README has a workflow that opens
+  an item for each proposal, and the process for those items.
+
+  Main settings:
+  - `items`: the start of your items' names, such as `acme`. Required.
+  - `minItems`, `minBad` and `minShare`: from when on it proposes something.
+    20 items, 3 bad ones and a share of 0.1 without them.
+  - `most`: how many proposals one run hands on. 3 without it.
+
+  What it writes: `proposal-<item>` for each proposal, and `learned-<run>`
+  for each run, which lists the items to open.
+
+  Limits: it says what stood beside a bad result, not why it was bad. It
+  counts only items whose watch has ended.
+
+  After a pull, `swamp behavior type describe @swamp/factory/learner-rules`
+  lists every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - learner_rules.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - slot
+  - learner
+  - outcome
+platforms: []
+dependencies:
+  - "@swamp/factory/outcome"

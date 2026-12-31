@@ -193,6 +193,17 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
+      - dir: factory/slots/learner-rules
+        triggers: [
+          factory/slots/learner-rules/,
+          factory/_shared/,
+          factory/ledgers/item/,
+          factory/ledgers/outcome/,
+        ]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
       - dir: factory/slots/decider-rules
         triggers: [
           factory/slots/decider-rules/,

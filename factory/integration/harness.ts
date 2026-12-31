@@ -226,6 +226,7 @@ export class Repo {
         "slots/decider-rules",
         "slots/decider-method",
         "slots/source-payload",
+        "slots/learner-rules",
         "slots/output-http",
         "slots/worker-agent",
         "slots/workspace-git",

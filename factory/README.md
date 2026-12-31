@@ -254,7 +254,7 @@ the method and passes the slot's conformance suite can fill it.
 | **messenger** | `messenger@1` | Slack, CLI and dashboard                 | Telegram, email, paging                          |
 | **output**    | `output@1`    | any HTTP API, such as Discord messages   | GitHub, GitLab, deploys, ticket updates          |
 | **signer**    | `signer@1`    | swamp-club attestation                   | in-toto, cosign                                  |
-| **learner**   | `learner@1`   | rule and threshold tuner                 | your own                                         |
+| **learner**   | `learner@1`   | counts what went bad, by checker         | an AI that reads the outcomes, your own          |
 
 Every filler:
 
@@ -488,6 +488,33 @@ and a `purpose`. `deliver` must:
 `assertOutputConformance` in `_shared/testing/` (`output@1`) checks all of it,
 also with the output killed after each of its steps. In this folder,
 `runDeliver` in `_shared/slot_lib/` does everything but talk to the target.
+
+### Learners
+
+One is ready: [`learner-rules`](slots/learner-rules/README.md) counts how often
+work that a checker or decider let through went bad later. It asks no AI. Its
+README has a workflow that opens an item for each proposal.
+
+To write your own, give a behavior an `open` method that saves its settings, a
+`repin` method that changes them, a `show` method, and a `learn` method that
+takes a `run` to save its result under. `learn` must:
+
+1. Learn only from its own factory's items whose watch has ended. Before that
+   the bad ones are in and the good ones are not.
+2. Call nothing and change nothing of anybody else. It saves each proposal as
+   `proposal-<item>`, with the `title`, the `details` and the ids of all items
+   it `counted`.
+3. Save `learned-<run>` after that, with every proposal that no item was opened
+   for, also those of earlier runs. A run that was killed may have told nobody.
+4. Never use an item twice for a proposal about the same thing, and never give
+   two proposals one name.
+5. Repeat no stranger's text, such as the reason of a revert: people and agents
+   act on a proposal.
+
+`assertLearnerConformance` in `_shared/testing/` (`learner@1`) checks this, also
+with the learner killed before each of its writes. That `counted` leaves no item
+out is for your own tests. In this folder, `readOutcomes` and `propose` in
+`_shared/slot_lib/` do everything but find what to propose.
 
 ## Workflows
 
@@ -1263,9 +1290,10 @@ person.
 The finish isn't the end. After an item finishes, reports come back: reverted,
 reopened or recurred. The [outcome ledger](ledgers/outcome/README.md) keeps them
 beside the checks and decisions that had let the work through, and says which of
-those a person had overridden. The **learner** will read them and propose
-improvements (a sharper review lens, a better threshold, a new rule) as items in
-a factory of their own, so a person approves every change.
+those a person had overridden. The [learner](slots/learner-rules/README.md)
+counts which checkers and deciders had let bad work through, and proposes which
+to look at. Each proposal is an item in a factory of its own, so a person
+decides on every change.
 
 ## Reference factories
 

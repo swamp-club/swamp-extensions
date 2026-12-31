@@ -74,6 +74,7 @@ const SLOT_FILES: Readonly<Record<string, readonly string[]>> = {
     "own_folder.ts",
   ],
   decider: ["decider.ts"],
+  learner: ["learner.ts"],
   output: ["expressions.ts", "output.ts"],
   source: ["expressions.ts", "source.ts"],
   worker: ["git_view.ts", "own_folder.ts", "worker.ts"],
