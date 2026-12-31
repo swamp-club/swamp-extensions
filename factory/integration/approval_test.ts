@@ -16,6 +16,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { datastores, nameOf, onItsOwn } from "./drive/set_up.ts";
 import { filesInReadme, Repo, type Result, type Shared } from "./harness.ts";
+import { APP, PERSON, withLinkedApp } from "./linked_app.ts";
 
 const ITEM = "acme-1";
 const LEDGER = `${ITEM}-approval`;
@@ -278,6 +279,75 @@ async function shown(repo: Repo) {
     entries: unknown[];
   }[];
 }
+
+const THROUGH_APP = {
+  people: { ann: [`user:${PERSON}`], bob: ["user:bob"] },
+  approvals: {
+    plan: { owner: { from: ["ann", "bob"], need: 2, apps: { [APP]: 1 } } },
+  },
+};
+
+Deno.test("an app that a person linked counts once, cannot change the settings, and somebody else signs in", () =>
+  waiting(async (repo, subject) => {
+    const settings = JSON.stringify({
+      ...THROUGH_APP,
+      approvals: { plan: { owner: { from: ["ann"], apps: { [APP]: 1 } } } },
+    });
+    const only = (task: string) =>
+      `jobs:
+  - name: only
+    steps:
+      - name: only
+        task: ${task}
+`;
+    await repo.workflow(
+      "repin",
+      only(
+        `{ type: behavior, behavior: ${LEDGER}, methodName: repin, inputs: { settings: ${settings} } }`,
+      ),
+    );
+    await repo.workflow(
+      "nested",
+      only("{ type: workflow, workflowIdOrName: repin }"),
+    );
+    const before = await repo.data(LEDGER, "settings-main");
+    const workflows = ["acme-answer", "repin", "nested"];
+    await withLinkedApp(repo, workflows, "bob", async (byApp, direct) => {
+      for (
+        const [workflow, why] of [
+          ["repin", "cannot give a ledger its settings"],
+          ["nested", "only a person can change the settings"],
+        ]
+      ) {
+        const { status, said } = await byApp(workflow);
+        assertEquals(status, "failed", said);
+        assertStringIncludes(said, why);
+      }
+      assertEquals(await repo.data(LEDGER, "settings-main"), before);
+
+      const { status, said } = await byApp("acme-answer", {
+        ...{ item: ITEM, subject, approval: "owner", answer: "approved" },
+      });
+      assertEquals(status, "succeeded", said);
+      const { state, approvals } = await asked(repo);
+      assertEquals(state, "waiting");
+      assertEquals(
+        (approvals as { owner: { approvedBy: string[] } }).owner.approvedBy,
+        ["ann"],
+      );
+      assertEquals(await stateOf(repo), "approving");
+
+      const { ok, output } = await direct(...answer(subject));
+      assert(ok, output);
+    });
+    const { state, viaApps, clients } = await asked(repo);
+    assertEquals([state, viaApps], ["approved", { [APP]: 1 }]);
+    assertEquals(
+      (clients as string[]).toSorted(),
+      ["direct:token", `integration:${APP}`],
+    );
+    assertEquals(await stateOf(repo), "building");
+  }, THROUGH_APP));
 
 const HERE = fromFileUrl(new URL("../ledgers/item", import.meta.url));
 

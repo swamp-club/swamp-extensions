@@ -64,17 +64,18 @@ author: item.createdBy.initiatedBy
 refuseWhen: answer == "rejected" && reason == ""
 ```
 
-| Setting      | Means                                                                                                                          | Without it               |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
-| `people`     | Each person, with every principal they sign in as. Only `user:`, and each under one person.                                    | Refused                  |
-| `approvals`  | For each kind of subject the approvals it needs. Each has `from`, who may give it, and `need`, how many different people must. | Refused. `need` is 1     |
-| `author`     | CEL over `item` and `notes` that gives the author's principal. [Their approval does not count](#the-author).                   | Anybody in `from` counts |
-| `refuseWhen` | CEL over `actor`, `item`, `subject`, `approval`, `answer` and `reason`. An answer is refused when it is true, or fails.        | No other rule            |
-| `signIn`     | `required`, or `not_checked` for a factory [without a server](#without-a-server).                                              | `required`               |
+| Setting      | Means                                                                                                                                                                                                      | Without it                        |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `people`     | Each person, with every principal they sign in as. Only `user:`, and each under one person.                                                                                                                | Refused                           |
+| `approvals`  | For each kind of subject the approvals it needs. Each has `from`, who may give it, `need`, how many different people must, and `apps`, the [apps it takes answers through](#through-an-app-people-linked). | Refused. `need` is 1, and no apps |
+| `author`     | CEL over `item` and `notes` that gives the author's principal. [Their approval does not count](#the-author).                                                                                               | Anybody in `from` counts          |
+| `refuseWhen` | CEL over `actor`, `item`, `subject`, `approval`, `answer` and `reason`. An answer is refused when it is true, or fails.                                                                                    | No other rule                     |
+| `signIn`     | `required`, or `not_checked` for a factory [without a server](#without-a-server).                                                                                                                          | `required`                        |
 
-`actor` has `person`, their name in `people`, and `id`, `initiatedBy` and
-`verified`. In `refuseWhen`, `item` has what the item keeps, without its state.
-`subject` has `kind`, `id`, `digest` and `round`.
+`actor` has `person`, their name in `people`, and `id`, `initiatedBy`,
+`verified`, and `app`, which is empty for somebody who signed in themselves. In
+`refuseWhen`, `item` has what the item keeps, without its state. `subject` has
+`kind`, `id`, `digest` and `round`.
 
 A vault reference in a setting
 [is refused](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#secrets-in-settings).
@@ -100,7 +101,8 @@ from an input or a webhook. Whoever sends that could name themselves.
 
 An answer counts only if
 
-- `swamp serve` with sign-in checked who started this very run,
+- `swamp serve` with sign-in checked who started this very run, or that
+  [an app the approval lists](#through-an-app-people-linked) did it for them,
 - it is a person, so the principal is a `user:`, and
 - no other behavior called `answer`.
 
@@ -122,13 +124,63 @@ called.
   `direct:dashboard` are a person who signed in, and `direct:token` is a token
   that somebody made. `direct:` alone is one from before swamp kept this.
 
+### Through an app people linked
+
+People can answer from Slack, Discord or anything else through an app that
+[acts for them](https://swamp-club.com/manual/explanation/linking-an-app-to-swamp-serve)
+on `swamp serve`, such as
+[Slackwater](https://github.com/swamp-club/slackwater). Each person links it
+once. Then list the app in the approval, by its integration's id:
+
+```yaml
+owner: { from: [ann, bob, sam], need: 2, apps: { slackwater: 1 } }
+```
+
+The number is how many people can count through that app. One app answers for
+everybody who linked it, so whoever controls it could approve for all of them.
+Here at least one of the two has to sign in directly.
+
+- **An approval without `apps` takes no answer from any app,** also no
+  rejection. An app takes a run of its own too, and every other rule holds.
+- **When the app has no room left,** the next person is told to sign in. Whoever
+  answered through the app and then signs in as well gives their place back.
+- **One rejection through a listed app rejects it.** The number does not hold
+  rejections back.
+- **The app can approve alone** where its number is as high as `need`, so also
+  with a `need` of 1. Two apps with 1 each can do that together, and an app that
+  two approvals list can give both.
+- **An app cannot change this.** `open` and `repin` refuse it. While an approval
+  names an app, `repin` has to be a run of its own by a person who signed in,
+  and not one by a schedule or on a computer without `--server`.
+
+Before you list an app:
+
+- **Give it only the workflow that answers.** Every workflow that the app may
+  run and that runs `answer` can answer. One that runs `open` for a new item
+  could give that item its settings, and the ledger cannot tell when that is a
+  workflow that another one called.
+- **Register the app with `--require-email-match`,** so that nobody links
+  another person's account by mistake.
+- **Update swamp on every serve** to 20261231.121002.0 or later. An older one
+  refuses the app's answers, and does not protect the records of who linked
+  what. With `apps`, whoever can write those can answer for somebody else.
+- **The app says what people see.** It could show one version and send the
+  answer for another. The ledger only makes sure that it is the newest one, so
+  list an app that you trust with that.
+- **An AI tool that is registered as an ordinary app counts like any app.** One
+  that signs in over MCP never counts.
+
+An answer keeps its `app` and the `link` it came by. Ending a link stops new
+answers, and takes none back: `repin` without the app does that, and keeps the
+rejections. Do that too before you go back to an older version of this ledger.
+
 ### Without a server
 
 Nobody checks who sits at a computer, so approvals do not work there unless you
 choose `signIn: not_checked`. Then the user of the computer counts, as in
 `user:sam` for a login `sam`, or for the name signed in to swamp-club. The note
 then says `unchecked: true`. The gate below stays shut for those, so leave out
-its last line if you mean it, and set `uncheckedApprovals` for
+its last line if you mean it. It takes no `apps`. Set `uncheckedApprovals` for
 [`assertProcessConformance`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#know-the-rules).
 
 ## What counts
@@ -180,7 +232,8 @@ The note is `note-approval-<kind>`, and its `summary` has:
 | `rejectedBy` | Who rejected it, with their `reason`.                                                                   |
 | `author`     | The author's `principal`, and `person` when they are in `people`. `authorRule` is false without a rule. |
 | `unchecked`  | Whether it was decided by answers that no server checked.                                               |
-| `clients`    | How the tokens behind the approvals were issued.                                                        |
+| `clients`    | How the tokens behind the approvals were issued. An app's is `integration:` and its id.                 |
+| `viaApps`    | How many of those came through each app, by its id. Like `clients`, it is empty while it waits.         |
 | `why`        | What to do when it waits for something else than an answer.                                             |
 
 `judgedAt` is when the oldest approval was given that counts, or when it was

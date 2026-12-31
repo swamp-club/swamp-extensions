@@ -47,6 +47,7 @@ import {
   repinSettings,
   reportsKept,
   requireSavableSettings,
+  SETTINGS_NAME,
   settingsCheck,
 } from "./_lib/factory/settings.ts";
 import {
@@ -59,6 +60,8 @@ import {
 const LEDGER = "approval";
 /** The first swamp whose serve tells a method that it checked who started it. */
 const NEEDS_SWAMP = "20261230.210914.0";
+/** The first swamp whose serve tells a method that a linked app started it. */
+const APPS_NEED_SWAMP = "20261231.121002.0";
 
 const Name = z.string().regex(
   /^[a-z][a-z0-9_]*$/,
@@ -71,11 +74,33 @@ const NeedSchema = z.object({
     .refine((all) => new Set(all).size === all.length, "lists one twice"),
   /** How many different people must approve. */
   need: z.number().int().min(1).default(1),
+  /** The apps it takes answers through, each with how many people can count. */
+  apps: z.record(z.string(), z.number().int().min(1)).default({}).refine(
+    (apps) =>
+      Object.keys(apps).every((id) => /^[a-z0-9][a-z0-9-]{0,62}$/.test(id)),
+    "names each app by its integration's id, such as slackwater",
+  ),
 }).strict().refine(({ from, need }) => need <= from.length, {
   path: ["need"],
   message: "asks for more people than from lists",
-});
+}).refine(
+  ({ need, apps }) => Object.values(apps).every((most) => most <= need),
+  {
+    path: ["apps"],
+    message: "lets more people count through an app than need asks for",
+  },
+);
 type Need = z.infer<typeof NeedSchema>;
+
+/** Whether any approval takes answers through an app, also in what is damaged. */
+function namesApps(settings: unknown): boolean {
+  const inside = (value: unknown): unknown[] =>
+    typeof value === "object" && value !== null ? Object.values(value) : [];
+  const { approvals } = (settings ?? {}) as { approvals?: unknown };
+  return inside(approvals).flatMap(inside).some((need) =>
+    inside((need as { apps?: unknown } | null)?.apps).length > 0
+  );
+}
 
 const SettingsSchema = z.object({
   /** Each person, with every principal they sign in as. */
@@ -98,7 +123,15 @@ const SettingsSchema = z.object({
   refuseWhen: z.string().optional(),
   /** Whether serve must have checked who answers. */
   signIn: z.enum(["required", "not_checked"]).default("required"),
-}).strict().superRefine(({ people = {}, approvals = {} }, context) => {
+}).strict().superRefine(({ people = {}, approvals = {}, signIn }, context) => {
+  if (signIn === "not_checked" && namesApps({ approvals })) {
+    context.addIssue({
+      code: "custom",
+      path: ["signIn"],
+      message:
+        "not_checked takes an answer from anybody, so the numbers in apps would hold nobody back",
+    });
+  }
   const seen = new Map<string, string>();
   for (const [person, principals] of Object.entries(people)) {
     for (const principal of principals) {
@@ -145,6 +178,12 @@ const AnswerSchema = AttributionSchema.extend({
   principal: z.string(),
   /** How the token was issued, when serve checked it. */
   client: z.string().optional(),
+  /**
+   * The app that answered for them, and the link it did so under. Such an
+   * answer is never `verified`, so a ledger that knows no apps takes none.
+   */
+  app: z.string().optional(),
+  link: z.string().optional(),
   settingsVersion: z.number().int(),
   at: z.string(),
 });
@@ -176,6 +215,8 @@ interface ApprovalContext extends LedgerContext, RecordsContext {
   readonly calledBy?: CalledBy;
   /** Set by serve when a user's own token started exactly this run. */
   readonly initiatorChecked?: { readonly client: string };
+  /** Set by serve when an app started exactly this run for who linked it. */
+  readonly initiatorLinked?: { readonly app: string; readonly link: string };
 }
 
 interface Rules {
@@ -215,7 +256,11 @@ function approvalsOf(
   );
 }
 
-async function current(context: LedgerContext) {
+async function current(context: ApprovalContext) {
+  // The first run saves the settings it brings, and an app may bring none.
+  if (context.initiatorLinked && !await context.readResource(SETTINGS_NAME)) {
+    throw refused("An app cannot be the first to use a ledger: run open first");
+  }
   const { settings, settingsVersion } = await effectiveSettings(
     context,
     SettingsSchema,
@@ -282,31 +327,60 @@ interface Standing {
   readonly canAnswer: readonly string[];
   /** The answers the state rests on, one for each person. */
   readonly from: readonly Answer[];
+  /** Whether it takes some that no server checked. */
+  readonly unchecked: boolean;
+}
+
+/**
+ * One answer for each person that counts: their own sign-in before an app, and
+ * the earliest first while an app has room.
+ */
+function counted(
+  { signIn }: Settings,
+  { need, apps }: Need,
+  valid: readonly (readonly [person: string, answer: Answer])[],
+) {
+  const checked = new Map<string, Answer>();
+  for (const [person, answer] of valid) {
+    if (answer.verified && !checked.has(person)) checked.set(person, answer);
+  }
+  const through = new Map<string, number>();
+  for (const [person, answer] of valid) {
+    const { app } = answer;
+    if (app === undefined || !Object.hasOwn(apps, app)) continue;
+    const already = through.get(app) ?? 0;
+    if (checked.has(person) || already >= apps[app]) continue;
+    checked.set(person, answer);
+    through.set(app, already + 1);
+  }
+  const answers = new Map<string, Answer>();
+  for (const [person, answer] of valid) {
+    const best = checked.get(person) ??
+      (signIn === "not_checked" ? answer : undefined);
+    if (best && !answers.has(person)) answers.set(person, best);
+  }
+  return { answers, unchecked: checked.size < need };
 }
 
 /** Where one approval stands, by the people the settings name now. */
 function standing(
   settings: Settings,
   name: string,
-  { from, need }: Need,
+  required: Need,
   all: readonly Answer[],
   author?: string,
 ): Standing {
+  const { from, need } = required;
   const answers = all.filter(({ approval }) => approval === name);
   const rejections = answers.filter(({ answer }) => answer === "rejected");
-  const approvals = new Map<string, Answer>();
-  for (const answer of answers) {
+  const valid = answers.flatMap((answer) => {
     const person = personOf(settings, answer.principal);
-    if (
-      answer.answer !== "approved" || person === undefined ||
-      !from.includes(person) || person === author ||
-      settings.signIn === "required" && !answer.verified
-    ) continue;
-    const known = approvals.get(person);
-    if (!known || !known.verified && answer.verified) {
-      approvals.set(person, answer);
-    }
-  }
+    return answer.answer === "approved" && person !== undefined &&
+        from.includes(person) && person !== author
+      ? [[person, answer] as const]
+      : [];
+  });
+  const { answers: approvals, unchecked } = counted(settings, required, valid);
   const state = rejections.length > 0
     ? "rejected"
     : approvals.size >= need
@@ -320,6 +394,7 @@ function standing(
       ? from.filter((name) => name !== author && !approvals.has(name))
       : [],
     from: state === "rejected" ? [rejections[0]] : [...approvals.values()],
+    unchecked,
   };
 }
 
@@ -371,17 +446,23 @@ function judge(
     ? all.flatMap(({ from }) => from)
     : [];
   // More people than needed can have approved, some of them unchecked.
-  const unchecked = rejection ? !rejection.verified : state === "approved" &&
-    all.some(({ from, need }) =>
-      from.filter(({ verified }) => verified).length < need
-    );
+  const unchecked = rejection
+    ? !rejection.verified && rejection.app === undefined
+    : state === "approved" && all.some(({ unchecked }) => unchecked);
+  const viaApps: Record<string, number> = {};
+  for (const { app } of from) {
+    if (app !== undefined) viaApps[app] = (viaApps[app] ?? 0) + 1;
+  }
   return {
     ...{ state, unchecked },
     summary: {
       state,
       subject: formatSubject(subject),
       approvals: Object.fromEntries(
-        stands.map(([name, { from: _, ...stand }]) => [name, stand]),
+        stands.map(([name, { from: _, unchecked: __, ...stand }]) => [
+          name,
+          stand,
+        ]),
       ),
       author: settings.author !== undefined && asked?.author
         ? { principal: asked.author.principal, person: author ?? null }
@@ -389,6 +470,7 @@ function judge(
       authorRule: settings.author !== undefined,
       unchecked,
       clients: [...new Set(from.flatMap(({ client }) => client ?? []))],
+      viaApps,
       rejectedBy: rejection
         ? personOf(settings, rejection.principal) ?? rejection.principal
         : null,
@@ -502,9 +584,18 @@ function requirePossible(
   }
 }
 
-/** The person who started this very run, or why nobody can say who that is. */
-function requirePerson(context: ApprovalContext, { signIn }: Settings): string {
-  const { calledBy, initiatedBy = "", initiatorChecked } = context;
+/**
+ * The person who started this very run, and the app that did it for them if
+ * one did, or why nobody can say who that is.
+ */
+function requirePerson(
+  context: ApprovalContext,
+  { signIn }: Settings,
+  approval: string,
+  { apps }: Need,
+): { principal: string; app?: string } {
+  const { calledBy, initiatedBy = "", initiatorChecked, initiatorLinked } =
+    context;
   if (calledBy) {
     throw refused(
       `Only a person can answer, and "${calledBy.modelName}" called this. Run answer itself`,
@@ -517,14 +608,37 @@ function requirePerson(context: ApprovalContext, { signIn }: Settings): string {
       }" started this run`,
     );
   }
+  if (initiatorLinked) {
+    const { app } = initiatorLinked;
+    if (initiatorChecked) {
+      throw refused(
+        `Swamp says that you started this run yourself and that the app "${app}" did, and only one can be true`,
+      );
+    }
+    if (signIn === "required" && !Object.hasOwn(apps, app)) {
+      throw refused(
+        `"${approval}" takes no answer through the app "${app}". Run this yourself with --server. The factory's owner can list the app in the approval's apps`,
+      );
+    }
+    return { principal: initiatedBy, app };
+  }
   if (signIn === "required" && !initiatorChecked) {
     throw refused(
       "swamp serve has not checked who answers. Run this yourself with --server, on a serve with sign-in that runs swamp " +
-        `${NEEDS_SWAMP} or later. It must be a run of its own: not a nested workflow, not after a wait or a gate, and not from an app or an agent. ` +
+        `${NEEDS_SWAMP} or later. It must be a run of its own: not a nested workflow, not after a wait or a gate, and not from an agent. ` +
+        `An app that the approval lists needs swamp ${APPS_NEED_SWAMP} or later on every serve. ` +
         "Without a server, a team can choose signIn: not_checked",
     );
   }
-  return initiatedBy;
+  return { principal: initiatedBy };
+}
+
+/** Whoever could change the settings through an app could lift its limit. */
+function requireNoApp({ initiatorLinked }: ApprovalContext): void {
+  if (!initiatorLinked) return;
+  throw refused(
+    `The app "${initiatorLinked.app}" cannot give a ledger its settings. Run this yourself`,
+  );
 }
 
 const SettingsArgument = z.record(z.string(), z.unknown());
@@ -533,7 +647,13 @@ const done = () => ({ dataHandles: [] });
 /** Who approved or rejected exactly which version, and whether it is enough. */
 export const model = {
   type: "@swamp/factory/approval",
-  version: "2026.12.30.1",
+  version: "2026.12.31.1",
+  upgrades: [{
+    toVersion: "2026.12.31.1",
+    description:
+      "An approval can name the apps it takes answers from, none by default; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }],
   globalArguments: SettingsSchema,
   resources: {
     requests: kept(
@@ -557,6 +677,7 @@ export const model = {
         args: { settings: Record<string, unknown> },
         context: ApprovalContext,
       ) => {
+        requireNoApp(context);
         await openSettings(
           context,
           SettingsSchema,
@@ -647,9 +768,22 @@ export const model = {
       ) => {
         const subject = own(args.subject, context);
         const { settings, rules, settingsVersion } = await current(context);
-        const principal = requirePerson(context, settings);
         const { kind } = subject;
         const approvals = approvalsOf(settings, kind);
+        const { approval, answer, reason } = args;
+        if (!Object.hasOwn(approvals, approval)) {
+          throw refused(
+            `There is no approval "${approval}" for "${kind}". There is ${
+              Object.keys(approvals).join(", ")
+            }`,
+          );
+        }
+        const { principal, app } = requirePerson(
+          context,
+          settings,
+          approval,
+          approvals[approval],
+        );
         const { records, requests } = await ownRequests(context);
         const before = askedAbout(requests, kind);
         const last = before.at(-1);
@@ -659,14 +793,6 @@ export const model = {
               `"${args.subject}" is not the version to approve any more. That is "${last?.subject}": look at it first`,
             )
             : refused(`Nobody asked for approval of "${args.subject}"`);
-        }
-        const { approval, answer, reason } = args;
-        if (!Object.hasOwn(approvals, approval)) {
-          throw refused(
-            `There is no approval "${approval}" for "${kind}". There is ${
-              Object.keys(approvals).join(", ")
-            }`,
-          );
         }
         const { from } = approvals[approval];
         const person = personOf(settings, principal);
@@ -693,7 +819,7 @@ export const model = {
           const { by, ...rest } = attribution;
           const { item } = itemOf(subject.id, records);
           const outcome = rules.evaluate("refuseWhen", {
-            actor: { ...by, ...rest, person },
+            actor: { ...by, ...rest, person, app: app ?? "" },
             ...{ item, subject, approval, answer, reason },
           });
           if (outcome?.value) {
@@ -712,13 +838,36 @@ export const model = {
           );
         }
         const same = mine.filter((one) => one.answer === answer);
-        // One that serve checked still counts for more than one it did not.
-        if (same.some(({ verified }) => verified || !attribution.verified)) {
+        // One that serve checked still counts for more than one it did not, and
+        // an app can lose its place where another one keeps it.
+        const isKnown = same.some((one) =>
+          one.verified ||
+          !attribution.verified && (app === undefined || one.app === app)
+        );
+        /** Its place can be taken, also by a repin that left fewer. */
+        const requirePlace = (all: readonly Answer[]) => {
+          if (app === undefined || answer === "rejected") return;
+          const { approvedBy } = standing(
+            settings,
+            approval,
+            approvals[approval],
+            all,
+            authorOf(settings, last),
+          );
+          if (approvedBy.includes(person)) return;
+          throw refused(
+            `No more than ${
+              approvals[approval].apps[app]
+            } can approve "${approval}" through the app "${app}". Run this yourself with --server`,
+          );
+        };
+        // What no server checked does not keep out an answer that one did.
+        const { state, unchecked } = judge(settings, subject, last);
+        if (isKnown) {
+          if (state === "waiting") requirePlace(last.answers);
           await report(context, settings, subject, requests);
           return done();
         }
-        // What no server checked does not keep out an answer that one did.
-        const { state, unchecked } = judge(settings, subject, last);
         const isOpen = state === "waiting" ||
           state === "approved" && unchecked && attribution.verified;
         if (!isOpen && same.length === 0) {
@@ -730,15 +879,21 @@ export const model = {
           ...(context.initiatorChecked
             ? { client: context.initiatorChecked.client }
             : {}),
+          ...(context.initiatorLinked
+            ? {
+              client: `integration:${context.initiatorLinked.app}`,
+              app: context.initiatorLinked.app,
+              link: context.initiatorLinked.link,
+            }
+            : {}),
           settingsVersion,
           at: new Date().toISOString(),
         };
+        const answered = { ...last, answers: [...last.answers, next] };
+        requirePlace(answered.answers);
         const kinds = {
           ...requests.kinds,
-          [kind]: [
-            ...before.slice(0, -1),
-            { ...last, answers: [...last.answers, next] },
-          ],
+          [kind]: [...before.slice(0, -1), answered],
         };
         await report(context, settings, subject, { kinds }, true);
         return done();
@@ -765,10 +920,23 @@ export const model = {
         args: { settings: Record<string, unknown> },
         context: ApprovalContext,
       ) => {
+        requireNoApp(context);
         const { settings } = compileComplete(
           context,
           parseSettings(SettingsSchema, args.settings),
         );
+        const stored = await context.readResource(SETTINGS_NAME);
+        // An app can start a workflow that starts this one, and nothing here
+        // would show it. So only a sign-in of one's own will do.
+        if (
+          !context.initiatorChecked &&
+          (namesApps(settings) ||
+            namesApps(stored ? stored.settings : context.globalArgs))
+        ) {
+          throw refused(
+            "An approval names apps, so only a person can change the settings: run repin yourself with --server, as a run of its own",
+          );
+        }
         const attribution = attributionFrom(context);
         await requireSavableSettings(
           context,

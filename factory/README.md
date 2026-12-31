@@ -12,15 +12,16 @@ one your team actually runs.
 **Slots do the work. Ledgers keep the score.** Your process ties them together.
 
 > **Status.** Ready: the **item**, **signals**, **plan**, **findings**,
-> **evidence**, **decision**, **lease** and **outputs** ledgers; the **source**
-> slot for any webhook; the **workspace** slot with git clones on any machine;
-> the **worker** slot with a coding agent; the **checker** slot with a command
-> and an AI reviewer; the **decider** slot with your own rules or any behavior
-> you have; the **output** slot for any HTTP API; and the **verify** workflow.
-> So are the `ledger@1`, `source@1`, `workspace@1`, `worker@1`, `repair@1`,
-> `checker@1`, `decider@1`, `output@1` and `process@1` suites. Every other
-> `@swamp/factory/...` named below is planned, and this page changes as each one
-> lands.
+> **evidence**, **decision**, **approval**, **lease**, **outputs**, **outcome**
+> and **attestation** ledgers; the **source** slot for any webhook; the
+> **workspace** slot with git clones on any machine; the **worker** slot with a
+> coding agent; the **checker** slot with a command and an AI reviewer; the
+> **decider** slot with your own rules or any behavior you have; the **output**
+> slot for any HTTP API; the **learner** slot that counts what went bad; and the
+> **verify** workflow. So are the `ledger@1`, `source@1`, `workspace@1`,
+> `worker@1`, `repair@1`, `checker@1`, `decider@1`, `output@1`, `learner@1` and
+> `process@1` suites. Every other `@swamp/factory/...` named below is planned,
+> and this page changes as each one lands.
 
 ## Contents
 
@@ -252,7 +253,7 @@ the method and passes the slot's conformance suite can fill it.
 | **worker**    | `worker@1`    | coding agent (Claude Code, Codex)        | scripts, HTTP calls, runbooks                    |
 | **checker**   | `checker@1`   | command (tests, lint), LLM lens reviewer | scanners, policy checks, community review lenses |
 | **decider**   | `decider@1`   | CEL rules, any behavior's method         | Jev, any classifier, both through a method       |
-| **messenger** | `messenger@1` | Slack, CLI and dashboard                 | Telegram, email, paging                          |
+| **messenger** | none yet      | none: see [below](#asking-people)        | Slackwater for Slack, your own app               |
 | **output**    | `output@1`    | any HTTP API, such as Discord messages   | GitHub, GitLab, deploys, ticket updates          |
 | **signer**    | `signer@1`    | swamp-club attestation                   | in-toto, cosign                                  |
 | **learner**   | `learner@1`   | counts what went bad, by checker         | an AI that reads the outcomes, your own          |
@@ -272,6 +273,14 @@ Every filler:
 
 Anything else a step needs to do, such as deploying, granting access or paging,
 is just a behavior method. It doesn't need a slot.
+
+### Asking people
+
+Nothing in this folder sends a message to a person yet. The note on the item
+says who can still answer, and an output can post to a chat that something
+waits. People answer from the command line or the dashboard, or through
+[an app that they linked](ledgers/approval/README.md#through-an-app-people-linked)
+to `swamp serve`.
 
 ### Sources
 
