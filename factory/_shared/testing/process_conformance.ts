@@ -140,12 +140,9 @@ const FRESH_DECISION = (() => {
   return new RegExp(`${time}${compared}${since}|${since}${compared}${time}`);
 })();
 
-/**
- * Whether a condition that reads a note also requires that it is current. Asked
- * only of gates that read a decision's outcomes or what a plan comes to.
- */
-function requiresCurrent(when: string, note: string): boolean {
-  const read = `self.data["${note}"].attributes.current`
+/** Whether a condition requires that this field of the note is true. */
+function requiresTrue(when: string, note: string, field: string): boolean {
+  const read = `self.data["${note}"].attributes.${field}`
     .replaceAll(/[^\w]/g, "\\$&");
   return new RegExp(`(?<!!\\(*)${read}(?!==false|!=true)\\b`)
     .test(when.replaceAll(/\s+/g, "").replaceAll("'", '"'));
@@ -395,6 +392,39 @@ function waitingForApproval({
 }
 
 /**
+ * Whether it has a comment, or writes text in another way than "so". Then
+ * `demands` cannot tell where a text ends, and could take an || for a part of
+ * one.
+ */
+function hasOtherQuotes(when: string): boolean {
+  return /['\\]|"""/.test(when) ||
+    /\b[rb]{1,2}""|\/\//i.test(when.replaceAll(/"[^"]*"/g, '""'));
+}
+
+/**
+ * Whether the condition can only hold when this value is true: it is one of the
+ * parts that a plain chain of && joins.
+ */
+function demands(when: string, value: string): boolean {
+  const text = when.replace(/^\s*\$\{\{([\s\S]*)\}\}\s*$/, "$1")
+    .replaceAll(/\s+/g, "")
+    .replaceAll(/\["(attributes|current|summary|complete)"\]/g, ".$1");
+  const parts = [""];
+  let depth = 0;
+  for (const [token] of text.matchAll(/"[^"]*"|&&|\|\||[^]/g)) {
+    if (/^[([{]$/.test(token)) depth++;
+    if (/^[)\]}]$/.test(token)) depth--;
+    if (depth === 0 && (token === "||" || token === "?")) return false;
+    if (depth === 0 && token === "&&") parts.push("");
+    else parts[parts.length - 1] += token;
+  }
+  return parts.some((part) =>
+    [value, `${value}==true`, `true==${value}`].includes(part) ||
+    /^\(.*\)$/.test(part) && demands(part.slice(1, -1), value)
+  );
+}
+
+/**
  * Runs `process@1` on a factory's process. `prefix` is the factory's own: stage
  * methods are `<prefix>_<transition>`, since two factories in one repository
  * cannot both add a method of the same name.
@@ -437,7 +467,7 @@ export function assertProcessConformance(
     'open: the process has no "open" transition to its first state',
   );
 
-  for (const [method, { requires }] of Object.entries(transitions)) {
+  for (const [method, { requires, to }] of Object.entries(transitions)) {
     if (!ITEM_METHODS.includes(method)) {
       assert(
         method.startsWith(`${prefix}_`),
@@ -476,14 +506,26 @@ export function assertProcessConformance(
       );
       assert(
         !note.startsWith("note-decision-") || !/\boutcomes\b/.test(when) ||
-          requiresCurrent(when, note),
+          requiresTrue(when, note, "current"),
         `gates: "${method}" reads a decision in "${note}" without its current, so one about an earlier version would count`,
       );
       assert(
         !note.startsWith("note-plan-") || !/\bsummary\b/.test(when) ||
-          requiresCurrent(when, note),
+          requiresTrue(when, note, "current"),
         `gates: "${method}" reads a plan in "${note}" without its current, so an earlier version would count`,
       );
+      assert(
+        !note.startsWith("note-attestation-") || !hasOtherQuotes(when),
+        `gates: "${method}" reads an attestation in "${note}", so its condition must write every text in plain double quotes, without ', \\, """, a prefix such as r" or a // comment`,
+      );
+      // It is current too while it is written, and when something was missing.
+      for (const field of ["current", "summary.complete"]) {
+        assert(
+          !note.startsWith("note-attestation-") || to === NEEDS_ATTENTION ||
+            demands(when, `self.data["${note}"].attributes.${field}`),
+          `gates: "${method}" reads an attestation in "${note}" and does not demand its ${field} in a plain "... && ${field} == true", so an earlier or unfinished one could count; only a way to ${NEEDS_ATTENTION} may do without`,
+        );
+      }
       if (
         !note.startsWith("note-findings-") ||
         !requiresZero(when, note, "blocking")

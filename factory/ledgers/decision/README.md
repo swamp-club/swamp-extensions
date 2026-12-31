@@ -456,15 +456,16 @@ question is still `open`. `outcome` saves what it answered as `outcome-main`.
 
 `note-decision-<kind>` on the item has this `summary`:
 
-| Field        | Means                                                                                                |
-| ------------ | ---------------------------------------------------------------------------------------------------- |
-| `outcomes`   | The outcome of each question somebody answered: `{ safe_to_automate: "yes" }`.                       |
-| `missing`    | The questions still open: nobody was asked, somebody who was asked did not answer, or was replaced.  |
-| `decidedAt`  | When each was decided, for people to read: when the decider last answered, or the override was made. |
-| `overridden` | The questions an override decided.                                                                   |
-| `attempts`   | How often the deciders that count were asked, by question.                                           |
-| `capped`     | The answers a cap lowered, by question: `from`, `to`, the `rule`, and `by`, its decider.             |
-| `overruled`  | What deciders lower in precedence said instead, by question: a list of `by` and `outcome`.           |
+| Field        | Means                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------- |
+| `outcomes`   | The outcome of each question somebody answered: `{ safe_to_automate: "yes" }`.                        |
+| `missing`    | The questions still open: nobody was asked, somebody who was asked did not answer, or was replaced.   |
+| `decidedAt`  | When each was decided, for people to read: when the decider last answered, or the override was made.  |
+| `overridden` | The questions an override decided.                                                                    |
+| `attempts`   | How often the deciders that count were asked, by question.                                            |
+| `capped`     | The answers a cap lowered, by question: `from`, `to`, the `rule`, and `by`, its decider.              |
+| `overruled`  | What deciders lower in precedence said instead, by question: a list of `by` and `outcome`.            |
+| `restsOn`    | The answers or the override behind each outcome, by question: when each was recorded, and its record. |
 
 Always name the outcome you need. `D` is `self.data["note-decision-plan"]`:
 

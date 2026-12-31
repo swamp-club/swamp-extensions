@@ -109,6 +109,7 @@ async function setUp(settings: Record<string, unknown> = {}) {
       attempts: Record<string, number>;
       capped: Record<string, Record<string, string>>;
       overruled: Record<string, { by: string; outcome: string }[]>;
+      restsOn: Record<string, { at: string; receipt?: object }[]>;
     };
   const stands = async () => {
     await host.run({
@@ -212,8 +213,12 @@ Deno.test("decision: a rule and an AI leave the same note", async () => {
   await byRule.answer("yes", { type: RULES, rule: "small" });
   const byAi = await setUp();
   await byAi.answer("yes", { confidence: 0.9 });
-  assertEquals(byRule.summary(), byAi.summary());
-  assertEquals(byAi.summary(), {
+  const { restsOn, ...said } = byAi.summary();
+  assertEquals({ ...byRule.summary(), restsOn }, byAi.summary());
+  assertEquals(restsOn.safe.map(({ receipt }) => receipt), [
+    { behavior: "wi-1-ai", name: "run-1", version: 1 },
+  ]);
+  assertEquals(said, {
     outcomes: { safe: "yes" },
     missing: [],
     decidedAt: { safe: "2026-12-22T10:01:00.000Z" },

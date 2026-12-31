@@ -81,7 +81,7 @@ and takes **your rules** and **your data** on top.
 | **evidence**    | `@swamp/factory/evidence`    | Facts about what happened: a check ran and passed, a PR was opened, a deploy succeeded.                       |
 | **decision**    | `@swamp/factory/decision`    | Choices made automatically: triage, which lane, safe to automate. Which model decided, and how sure it was.   |
 | **approval**    | `@swamp/factory/approval`    | Who said yes or no, to exactly what. Goes stale when what was approved changes.                               |
-| **attestation** | `@swamp/factory/attestation` | Signed proof of what was verified, by whom, under which version of your process.                              |
+| **attestation** | `@swamp/factory/attestation` | A record of what let one version of an item through: checks, evidence and decisions, and who gave them.       |
 | **lease**       | `@swamp/factory/lease`       | Exclusive use of something shared: a workspace, an environment, a deploy slot.                                |
 | **outputs**     | `@swamp/factory/outputs`     | What an item should show outside, such as a chat message or a ticket, and whether it does.                    |
 | **outcome**     | `@swamp/factory/outcome`     | What became of finished work: reverted, reopened, came back, or nothing reported.                             |
@@ -92,8 +92,9 @@ Those that are ready have their own pages: [item](ledgers/item/README.md),
 [evidence](ledgers/evidence/README.md), [decision](ledgers/decision/README.md),
 [approval](ledgers/approval/README.md), with the workflow people answer with,
 [lease](ledgers/lease/README.md), with a stage to copy,
-[outputs](ledgers/outputs/README.md), and [outcome](ledgers/outcome/README.md),
-with a watch period to copy.
+[outputs](ledgers/outputs/README.md), [outcome](ledgers/outcome/README.md), with
+a watch period to copy, and [attestation](ledgers/attestation/README.md), with a
+stage to copy.
 
 Every ledger:
 
@@ -1011,8 +1012,8 @@ Helpers that write these conditions for you are planned.
   `["@local/review"]`. A ledger writes only its own note, so it must be named
   `<item>-<ledger>`. Only the kit's own ledgers can use the names `findings`,
   `evidence`, `decision`, `plan`, `signals`, `outputs`, `outcome`, `approval`,
-  `lease` and any that start with `lease-`. A note from a person, an agent or a
-  workflow step is refused.
+  `attestation`, `lease` and any that start with `lease-`. A note from a person,
+  an agent or a workflow step is refused.
 - **Limit who can run the parts directly.** Anyone who can run a ledger's
   `record` can make a claim there, under any checker's name. Under
   `swamp serve`, grant people `run` on your workflows and not on the item or its

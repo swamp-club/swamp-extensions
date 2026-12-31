@@ -286,6 +286,7 @@ Deno.test("item: only its own ledgers may write a note", async () => {
     from("@local/review", "wi-1-outputs", "outputs"),
     from("@local/review", "wi-1-outcome", "outcome"),
     from("@local/review", "wi-1-approval", "approval"),
+    from("@local/review", "wi-1-attestation", "attestation"),
     from("@swamp/factory/signals", "wi-2-signals", "signals"),
     from("@swamp/factory/outputs", "wi-1-signals", "signals"),
   ];
@@ -300,6 +301,7 @@ Deno.test("item: only its own ledgers may write a note", async () => {
   await from("@swamp/factory/outcome", "wi-1-outcome", "outcome");
   await from("@swamp/factory/approval", "wi-1-approval", "approval");
   await from("@local/review", "wi-1-review", "review");
+  await from("@swamp/factory/attestation", "wi-1-attestation", "attestation");
 });
 
 Deno.test("item: a run cannot bring its own note sources", async () => {
@@ -331,6 +333,7 @@ Deno.test("item: a run cannot bring its own note sources", async () => {
     "@swamp/factory/outputs",
     "@swamp/factory/outcome",
     "@swamp/factory/approval",
+    "@swamp/factory/attestation",
     "@local/mine",
   ]);
 
@@ -362,6 +365,7 @@ Deno.test("item: one opened before the kit had a ledger takes its notes too", as
       ["@swamp/factory/outputs", "outputs"],
       ["@swamp/factory/outcome", "outcome"],
       ["@local/review", "review"],
+      ["@swamp/factory/attestation", "attestation"],
     ]
   ) {
     await leave(item, { source, subject }, type);
@@ -521,4 +525,36 @@ Deno.test("item: an older note counts only when its ledger is one the item takes
     item.behaviors.clear();
     assertEquals(await item.check("ship"), [], name);
   }
+});
+
+Deno.test("item: an attestation is void once anything it covers moves on", async () => {
+  const item = new RealItem("wi-1");
+  const plan = await item.advance("plan", "v1");
+  const commit = await item.advance("commit", "abc");
+  const attest = (subjects: Record<string, string>) =>
+    item.run("note", {
+      ...{ source: "attestation", subject: commit },
+      summary: { complete: true, subjects },
+    }, {
+      modelType: "@swamp/factory/attestation",
+      modelName: "wi-1-attestation",
+    });
+  const stands = () => item.noteOf("attestation", "commit")?.current;
+  await attest({ commit, plan });
+  assertEquals(stands(), true);
+  // The ledger refuses an item that does not say it does this.
+  assertEquals(item.data.get("note-attestation-commit")?.voidsCovered, true);
+  // The same version again changes nothing, and neither does another kind.
+  await item.advance("plan", "v1");
+  await item.advance("release", "r1");
+  assertEquals(stands(), true);
+  await item.advance("plan", "v2");
+  assertEquals(stands(), false);
+  assertEquals(item.noteOf("attestation", "commit")?.summary, undefined);
+  // It was still being written when the plan moved on.
+  await refused(attest({ commit, plan }), "subject_not_current");
+  assertEquals(stands(), false);
+  await attest({ commit });
+  await item.advance("plan", "v3");
+  assertEquals(stands(), true);
 });

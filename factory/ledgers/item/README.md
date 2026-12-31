@@ -101,9 +101,9 @@ globalArguments:
 Gates believe what notes say, so the item takes them only from its ledgers. The
 kit's `@swamp/factory/findings`, `@swamp/factory/evidence`,
 `@swamp/factory/decision`, `@swamp/factory/plan`, `@swamp/factory/signals`,
-`@swamp/factory/outputs`, `@swamp/factory/outcome` and `@swamp/factory/approval`
-always count. List your own ledger types in `noteSources`, in lowercase, as
-swamp shows them:
+`@swamp/factory/outputs`, `@swamp/factory/outcome`, `@swamp/factory/approval`
+and `@swamp/factory/attestation` always count. List your own ledger types in
+`noteSources`, in lowercase, as swamp shows them:
 
 ```yaml
 globalArguments:
@@ -126,12 +126,16 @@ globalArguments:
 It takes their notes only from `@swamp/factory/lease`, and from no other lease.
 
 The names `findings`, `evidence`, `decision`, `plan`, `signals`, `outputs`,
-`outcome`, `approval`, `lease` and any that start with `lease-` belong to the
-kit, so another type cannot write under them even if you list it. To use a
-ledger of your own in place of one of them, give it another name and have your
-gates read that note. `signals` and `outputs` became the kit's in 2026.12.24.1,
-`outcome` in 2026.12.30.5 and `approval` in 2026.12.30.6: from then on, a ledger
-of your own with such a name is refused until you rename it.
+`outcome`, `approval`, `attestation`, `lease` and any that start with `lease-`
+belong to the kit, so another type cannot write under them even if you list it.
+To use a ledger of your own in place of one of them, give it another name and
+have your gates read that note. `signals` and `outputs` became the kit's in
+2026.12.24.1, `outcome` in 2026.12.30.5, `approval` in 2026.12.30.6 and
+`attestation` in 2026.12.31.1: from then on, a ledger of your own with such a
+name is refused until you rename it.
+
+**An attestation covers more than its own subject,** so `advance` also voids it
+when anything it covers gets a new version.
 
 **A note stops counting once the item no longer takes notes from its ledger,**
 because `repin` dropped the type or lease, a new version of the item reserves

@@ -19,7 +19,16 @@ import {
   assertNextConformance,
   assertProcessConformance,
 } from "../_shared/testing/process_conformance.ts";
-import { DRIVE, files, ITEM, stage, WORK } from "./drive/set_up.ts";
+import {
+  approve,
+  DRIVE,
+  files,
+  ITEM,
+  openApproval,
+  stage,
+  withoutServer,
+  WORK,
+} from "./drive/set_up.ts";
 import { HEAL } from "./drive/heal.ts";
 import { filesInReadme, Repo, until } from "./harness.ts";
 
@@ -45,11 +54,7 @@ async function watchedFiles(): Promise<Record<string, string>> {
     );
     own[name[0]] = own[name[0]].replace(before, () => after);
   }
-  // There is no server here, so the word of whoever runs this counts.
-  const checked = "  `!${answered}.unchecked`,\n";
-  const process = own["acme_process.ts"];
-  assertEquals(process.split(checked).length, 2);
-  return { ...own, "acme_process.ts": process.replace(checked, "") };
+  return withoutServer(own);
 }
 
 /** The nth task in the README that names this method. */
@@ -97,31 +102,8 @@ ${indent(taskOf("record"), "        ")}`,
     subject: await repo.advance(ITEM, "plan", "v1"),
     ...{ verifier: "security", verdict: "pass", findings: [] },
   });
-  await approved(repo);
-}
-
-/** The plan has its approval, so its stage lets the item go on by itself. */
-async function approved(repo: Repo) {
-  const text = await Deno.readTextFile(
-    new URL("approval/README.md", LEDGERS),
-  );
-  const approving = text.split("```yaml\n# workflow: acme-approving\n")[1]
-    ?.split("\n```")[0];
-  assert(approving, "the approval README has no stage");
-  await repo.workflow("acme-approving", `${approving}\n`);
-  const { createdBy } = await repo.data(ITEM, "item-main") as {
-    createdBy: { initiatedBy: string };
-  };
-  const [ledger, subject] = [`${ITEM}-approval`, `plan:${ITEM}@v1#1`];
-  await repo.create("@swamp/factory/approval", ledger, {
-    people: { me: [createdBy.initiatedBy] },
-    approvals: { plan: { owner: { from: ["me"] } } },
-    signIn: "not_checked",
-  });
-  await repo.run(ledger, "ask", { subject });
-  await repo.run(ledger, "answer", {
-    ...{ subject, approval: "owner", answer: "approved" },
-  });
+  await openApproval(repo);
+  await approve(repo, `plan:${ITEM}@v1#1`);
 }
 
 async function openOutcome(repo: Repo): Promise<string> {

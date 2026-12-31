@@ -959,6 +959,24 @@ function judge(
           overruled.length > 0 ? [[name, overruled]] : []
         ),
       ),
+      // For a ledger that copies the answers, to tell which of them count.
+      restsOn: Object.fromEntries(
+        decided.map(([name, { from }]) => [
+          name,
+          from.map(({ at, receipt }) => ({
+            at,
+            ...(receipt
+              ? {
+                receipt: {
+                  behavior: receipt.behavior,
+                  name: receipt.name,
+                  version: receipt.version,
+                },
+              }
+              : {}),
+          })),
+        ]),
+      ),
     },
     judgedAt: oldestOf(stands.map(([, { decided }]) => decided?.at)),
   };
@@ -1112,7 +1130,7 @@ const done = () => ({ dataHandles: [] });
 /** What was decided about a subject, by which rule, AI or person, and why. */
 export const model = {
   type: "@swamp/factory/decision",
-  version: "2026.12.30.4",
+  version: "2026.12.31.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description:
@@ -1171,6 +1189,11 @@ export const model = {
     toVersion: "2026.12.30.4",
     description:
       "The refusal of settings that hold the text of a vault value says what to do when it is no secret; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.31.1",
+    description:
+      "The note says which answers each outcome rests on. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

@@ -147,6 +147,36 @@ const named = `${decisionNote}.current && "safe" in ${decisions}.outcomes && ` +
 const freshDecision = `"safe" in ${decisions}.decidedAt && ` +
   `(lifecycle.since == null || ${decisions}.decidedAt["safe"] > lifecycle.since)`;
 
+const attested = 'self.data["note-attestation-commit"].attributes';
+
+Deno.test("process@1: a gate on a complete, current attestation passes", () => {
+  for (
+    const complete of [
+      `${attested}.summary.complete`,
+      `${attested}.summary.complete == true`,
+      `true == ${attested}.summary["complete"]`,
+      `(${clean} && ${attested}.summary.complete)`,
+      `(1 == 2 || 1 == 1) && ${attested}.summary.complete`,
+      `"b" != "https://a" && "||" != "?" && ${attested}.summary.complete`,
+    ]
+  ) {
+    assertProcessConformance(
+      gate(`${attested}.current && ${complete}`),
+      "demo",
+    );
+  }
+  // One that is not complete may send the item to a person.
+  assertProcessConformance(
+    process({
+      demo_unattested: {
+        ...{ from: ["building"], to: "needs_attention" },
+        requires: when(`!${attested}.summary.complete`),
+      },
+    }),
+    "demo",
+  );
+});
+
 Deno.test("process@1: a gate that names the decision it needs passes", () => {
   assertProcessConformance(
     gate(
@@ -297,6 +327,80 @@ const BROKEN: Record<string, [Process, string]> = {
   "takes any version of a plan": [
     gate('size(self.data["note-plan-plan"].attributes.summary.missing) == 0'),
     "reads a plan in",
+  ],
+  "takes an attestation of any version": [
+    gate(`${attested}.summary.complete == true`),
+    "does not demand its current",
+  ],
+  "takes an attestation because it is there": [
+    gate(`${attested} != null && ${attested}.current`),
+    "does not demand its summary.complete",
+  ],
+  "takes an attestation that is not complete": [
+    gate(`${attested}.current && ${attested}.summary.complete == false`),
+    "does not demand its summary.complete",
+  ],
+  "hides an || behind a quote in quotes": [
+    gate(
+      `'"' != "" || '"' == '"' && "" == "" && '"' != "" && ${attested}.current && ${attested}.summary.complete`,
+    ),
+    "must write every text in plain double quotes",
+  ],
+  "hides an || behind a quote in single quotes": [
+    gate(
+      `"'" == "'" || '"' == '"' && ${attested}.current && ${attested}.summary.complete`,
+    ),
+    "must write every text in plain double quotes",
+  ],
+  "hides an || behind an escaped quote": [
+    gate(
+      `"\\"" != "" || "\\"" != "" && ${attested}.current && ${attested}.summary.complete`,
+    ),
+    "must write every text in plain double quotes",
+  ],
+  "hides an || behind three quotes": [
+    gate(
+      `"""a"c""" != "" || """a"c""" != "" && ${attested}.current && ${attested}.summary.complete`,
+    ),
+    "must write every text in plain double quotes",
+  ],
+  "hides an || behind a comment": [
+    gate(
+      `"" == "" // "\n || true // "\n && ${attested}.current && ${attested}.summary.complete`,
+    ),
+    "must write every text in plain double quotes",
+  ],
+  "writes a raw text beside an attestation": [
+    gate(
+      `r"a" == "a" && ${attested}.current && ${attested}.summary.complete`,
+    ),
+    "must write every text in plain double quotes",
+  ],
+  "turns a complete attestation round": [
+    gate(`${attested}.current && false == ${attested}.summary.complete`),
+    "does not demand its summary.complete",
+  ],
+  "turns it round outside its brackets": [
+    gate(`${attested}.current && (${attested}.summary.complete) == false`),
+    "does not demand its summary.complete",
+  ],
+  "chooses by a complete attestation": [
+    gate(
+      `${attested}.current && (${attested}.summary.complete ? false : true)`,
+    ),
+    "does not demand its summary.complete",
+  ],
+  "chooses by the whole condition": [
+    gate(`${attested}.current && ${attested}.summary.complete ? false : true`),
+    "does not demand its current",
+  ],
+  "has a way round the attestation": [
+    gate(`(${attested}.current && ${attested}.summary.complete) || true`),
+    "does not demand its current",
+  ],
+  "negates a complete attestation": [
+    gate(`${attested}.current && !(${attested}.summary.complete == true)`),
+    "does not demand its summary.complete",
   ],
   "ignores missing verifiers": [
     gate(`${summary}.blocking == 0 && ${summary}.errored == 0`),

@@ -1,0 +1,43 @@
+manifestVersion: 1
+name: "@swamp/factory/attestation"
+version: "2026.12.31.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Keeps a record of what let one exact version of an item through: which checks, evidence and decisions stood behind it, who gave them, and where each came from.
+
+  A ledger for a swamp factory. `assemble` writes one document per version, such
+  as a commit. A process can ask for it before the item ships, and you can give
+  it to somebody who does not have your swamp repository. It is a record, not a
+  signature.
+
+  What it needs: an open `@swamp/factory/item` of version 2026.12.31.1 or
+  later. Name the ledger after it, `acme-42-attestation`, and run `open` with
+  its settings before anything is assembled.
+
+  Main settings:
+  - `requires`: the notes on the item that each kind of subject needs, such as
+    `findings-commit`. Required. When one is missing, there is no document.
+
+  What it writes: the note `note-attestation-<kind>` on the item, with
+  `complete`, `missing`, `digest` and `at`.
+
+  Limits: it catches honest mistakes, such as shipping a version that is not
+  the one that was checked. Whoever may run your ledgers can still write
+  something false. Blocking findings are recorded and stop nothing here, so
+  keep your process's own conditions.
+
+  After a pull, `swamp behavior type describe @swamp/factory/attestation` lists
+  every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - attestation.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - ledger
+  - attestation
+platforms: []
+dependencies: []

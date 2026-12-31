@@ -61,7 +61,21 @@ const KIT_LEDGERS = [
   "@swamp/factory/outputs",
   "@swamp/factory/outcome",
   "@swamp/factory/approval",
+  "@swamp/factory/attestation",
 ];
+
+/** Its note says which subjects it covers, also of other kinds than its own. */
+const ATTESTATION = "attestation";
+const SubjectsSchema = z.record(z.string(), z.string());
+/**
+ * `voidsCovered` tells the attestation ledger that this item voids the note
+ * when anything it covers moves on. One from before that does not say so.
+ */
+const StoredNoteSchema = NoteSchema.extend({
+  voidsCovered: z.literal(true).optional(),
+});
+const subjectsOf = (summary: Record<string, unknown> | undefined) =>
+  summary?.subjects === undefined ? {} : SubjectsSchema.parse(summary.subjects);
 
 /** The kit's one ledger per resource, not per item: named `lease-<resource>`. */
 const LEASE = "@swamp/factory/lease";
@@ -474,7 +488,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.30.6",
+  version: "2026.12.31.1",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -547,13 +561,21 @@ export const model = {
     description:
       "Takes notes from @swamp/factory/approval, which reserves the name approval: a ledger of your own with that name must get another. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.31.1",
+    description:
+      "Takes notes from @swamp/factory/attestation, which reserves the name attestation: a ledger of your own with that name is refused until you rename it. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
   resources: {
     item: kept("The item: its title, source and fields", ItemSchema),
     links: kept("What the item is linked to", LinksSchema),
     subject: kept("The current version of one kind of subject", CurrentSchema),
-    note: kept("One ledger's summary about one kind of subject", NoteSchema),
+    note: kept(
+      "One ledger's summary about one kind of subject",
+      StoredNoteSchema,
+    ),
     index: kept("The kinds of subject and who wrote about each", IndexSchema),
     settings: kept(
       "The team's ledger types and leases in force",
@@ -680,13 +702,23 @@ export const model = {
         // than open on what was said about the last version.
         const handles = await voidRefused(context);
         const { kinds, writers } = await indexOf(context);
-        for (const source of kinds[kind] ?? []) {
-          const note = await context.readResource(noteName(source, kind));
+        const about = (kinds[kind] ?? []).map((source) =>
+          noteName(source, kind)
+        );
+        for (const [other, sources] of Object.entries(kinds)) {
+          if (other === kind || !sources.includes(ATTESTATION)) continue;
+          const name = noteName(ATTESTATION, other);
+          const note = await context.readResource(name);
+          const { summary } = note ? NoteSchema.parse(note) : {};
+          if (Object.hasOwn(subjectsOf(summary), kind)) about.push(name);
+        }
+        for (const name of about) {
+          const note = await context.readResource(name);
           if (!note) continue;
           handles.push(
             await context.writeResource(
               "note",
-              noteName(source, kind),
+              name,
               voidNote(NoteSchema.parse(note)),
             ),
           );
@@ -738,6 +770,18 @@ export const model = {
             `"${args.subject}" is not the current ${subject.kind} of "${context.definition.name}"`,
           );
         }
+        if (args.source === ATTESTATION) {
+          for (
+            const [kind, covered] of Object.entries(subjectsOf(args.summary))
+          ) {
+            const now = await context.readResource(currentSubjectName(kind));
+            if (now?.subject === covered) continue;
+            throw new FactoryError(
+              "subject_not_current",
+              `The attestation covers "${covered}", which is not the current ${kind} of "${context.definition.name}"`,
+            );
+          }
+        }
         const voided = await voidRefused(context);
         // The index goes first, so no note exists that advance would miss.
         const { kinds, writers } = await indexOf(context);
@@ -755,12 +799,15 @@ export const model = {
           await context.writeResource(
             "note",
             name,
-            noteAbout(
-              args.source,
-              subject,
-              args.summary &&
-                { summary: args.summary, judgedAt: args.judgedAt ?? null },
-            ),
+            {
+              ...noteAbout(
+                args.source,
+                subject,
+                args.summary &&
+                  { summary: args.summary, judgedAt: args.judgedAt ?? null },
+              ),
+              ...(args.source === ATTESTATION ? { voidsCovered: true } : {}),
+            },
           ),
           ...voided,
         );

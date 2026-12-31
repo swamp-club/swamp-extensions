@@ -111,6 +111,19 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
+      - dir: factory/ledgers/attestation
+        triggers: [
+          factory/ledgers/attestation/,
+          factory/_shared/,
+          factory/ledgers/item/,
+          factory/ledgers/findings/,
+          factory/ledgers/evidence/,
+          factory/ledgers/decision/,
+        ]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
       - dir: factory/ledgers/decision
         triggers: [
           factory/ledgers/decision/,

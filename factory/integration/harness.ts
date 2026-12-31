@@ -221,6 +221,7 @@ export class Repo {
         "ledgers/outputs",
         "ledgers/outcome",
         "ledgers/approval",
+        "ledgers/attestation",
         "slots/checker-command",
         "slots/checker-lens",
         "slots/decider-rules",

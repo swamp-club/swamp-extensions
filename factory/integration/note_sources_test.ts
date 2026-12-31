@@ -192,7 +192,14 @@ Deno.test("a process that lists repin can take new note sources", async () => {
     await repo.run(ledger, "decide", decide);
 
     // A listed type still cannot write as one of the kit's ledgers.
-    const kit = ["findings", "signals", "outputs", "outcome", "approval"];
+    const kit = [
+      "findings",
+      "signals",
+      "outputs",
+      "outcome",
+      "approval",
+      "attestation",
+    ];
     for (const source of kit) {
       await repo.create("@demo/approval", `${item}-${source}`);
       await repo.refused(

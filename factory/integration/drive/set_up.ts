@@ -12,6 +12,7 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
+import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { withFolder } from "../../_shared/testing/outside_temporary.ts";
 import { filesInReadme, filesOf, Repo, type Shared } from "../harness.ts";
@@ -275,3 +276,41 @@ export const onItsOwn = (
 
 export const nameOf = (datastore: typeof datastores[number]) =>
   datastore?.type ?? "a shared folder";
+
+/** The files of a process whose approvals count without a server. */
+export function withoutServer(
+  own: Record<string, string>,
+): Record<string, string> {
+  const checked = "  `!${answered}.unchecked`,\n";
+  const process = own["acme_process.ts"];
+  assertEquals(process.split(checked).length, 2);
+  return { ...own, "acme_process.ts": process.replace(checked, "") };
+}
+
+/** The approval ledger and its stage, with whoever runs this as the owner. */
+export async function openApproval(repo: Repo) {
+  const text = await Deno.readTextFile(
+    new URL("../../ledgers/approval/README.md", import.meta.url),
+  );
+  const approving = text.split("```yaml\n# workflow: acme-approving\n")[1]
+    ?.split("\n```")[0];
+  assert(approving, "the approval README has no stage");
+  await repo.workflow("acme-approving", `${approving}\n`);
+  const { createdBy } = await repo.data(ITEM, "item-main") as {
+    createdBy: { initiatedBy: string };
+  };
+  await repo.create("@swamp/factory/approval", `${ITEM}-approval`, {
+    people: { me: [createdBy.initiatedBy] },
+    approvals: { plan: { owner: { from: ["me"] } } },
+    signIn: "not_checked",
+  });
+}
+
+/** The plan has its approval, so its stage lets the item go on by itself. */
+export async function approve(repo: Repo, subject: string) {
+  const ledger = `${ITEM}-approval`;
+  await repo.run(ledger, "ask", { subject });
+  await repo.run(ledger, "answer", {
+    ...{ subject, approval: "owner", answer: "approved" },
+  });
+}
