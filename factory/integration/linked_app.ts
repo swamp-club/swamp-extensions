@@ -18,6 +18,8 @@ import { type Repo, until } from "./harness.ts";
 /** Who links the app: serve knows them by their id at swamp-club. */
 export const PERSON = "person-1";
 export const APP = "chat";
+/** What the approval README gives an app to read: a wide ceiling, narrowed. */
+const LEDGERS = ["--on", "data:acme-*", "--when", 'name.endsWith("-approval")'];
 
 /** Stands for swamp-club, where that person agrees to every link at once. */
 function club(): Deno.HttpServer<Deno.NetAddr> {
@@ -67,10 +69,28 @@ export interface AppRun {
   said: string;
 }
 
+/** What an app goes by in the approval ledger's two records. */
+interface LedgerRecord {
+  kinds?: Record<
+    string,
+    { subject: string; itemId: string; answers: unknown[] }[]
+  >;
+  settings?: { approvals: Record<string, Record<string, unknown>> };
+}
+
+export interface AppRead {
+  status: number;
+  /** What serve said, whole. */
+  said: string;
+  /** The record, unless it was refused. */
+  attributes?: LedgerRecord;
+}
+
 /**
  * Serves the repo with sign-in through a stand-in for swamp-club. `PERSON` has
  * linked `APP`, which may run these workflows. `byApp` runs one as the app
- * does, and `direct` runs any command as somebody with a token of their own.
+ * does, `direct` runs any command as somebody with a token of their own, and
+ * `read` reads as the app does.
  */
 export async function withLinkedApp(
   repo: Repo,
@@ -82,6 +102,7 @@ export async function withLinkedApp(
       inputs?: Record<string, unknown>,
     ) => Promise<AppRun>,
     direct: (...args: string[]) => ReturnType<Repo["swamp"]>,
+    read: (behavior: string, data: string) => Promise<AppRead>,
   ) => Promise<void>,
 ): Promise<void> {
   for (const workflow of workflows) {
@@ -90,9 +111,14 @@ export async function withLinkedApp(
       ...["--allow", "run,read", "--on", `workflow:${workflow}`],
     );
   }
+  await repo.must(
+    ...["access", "grant", "create", "--subject", `user:${PERSON}`],
+    ...["--allow", "read", ...LEDGERS],
+  );
   const registered = await repo.must(
     ...["access", "integration", "register", APP, "--name", "Chat", "--json"],
     ...workflows.flatMap((name) => ["--ceiling", `run,read=workflow:${name}`]),
+    ...["--ceiling", "read=data:acme-*"],
   );
   const { credential } = JSON.parse(
     registered.slice(registered.indexOf("{")),
@@ -150,9 +176,12 @@ export async function withLinkedApp(
       },
       ceiling: {
         version: 1,
-        ceiling: workflows.map((name) => ({
-          ...{ actions: ["read", "run"], resource: `workflow:${name}` },
-        })),
+        ceiling: [
+          ...workflows.map((name) => ({
+            ...{ actions: ["read", "run"], resource: `workflow:${name}` },
+          })),
+          { actions: ["read"], resource: "data:acme-*" },
+        ],
       },
     });
     const { pendingId, redeemSecret } = link.body;
@@ -191,6 +220,15 @@ export async function withLinkedApp(
           ...args,
           ...["--server", `ws://127.0.0.1:${port}`, "--token", secret],
         ),
+      async (behavior, data) => {
+        const { status, body } = await post("/api/v1/request", access, {
+          ...{ type: "data.get", id: crypto.randomUUID() },
+          payload: { modelIdOrName: behavior, dataName: data },
+        });
+        const said = JSON.stringify(body);
+        const content = body.payload?.data?.content;
+        return { status, said, attributes: content && JSON.parse(content) };
+      },
     );
   } finally {
     if (!ended) server.kill("SIGTERM");

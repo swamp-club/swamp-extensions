@@ -19,14 +19,8 @@ import {
   assertNextConformance,
   assertProcessConformance,
 } from "../_shared/testing/process_conformance.ts";
-import { BUG, filesInReadme, filesOf, Repo } from "./harness.ts";
+import { BUG, filesInReadme, filesOf, me, Repo } from "./harness.ts";
 import { FAIL, PASS } from "./reference/set_up.ts";
-
-/** Who swamp says runs the commands of this test. */
-async function me(repo: Repo, item: string): Promise<string> {
-  const { createdBy } = await repo.data(item, "item-main");
-  return (createdBy as { initiatedBy: string }).initiatedBy;
-}
 
 Deno.test("the README's process loads as written and gates an item", async () => {
   const files = await filesInReadme();

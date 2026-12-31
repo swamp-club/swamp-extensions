@@ -95,6 +95,9 @@ const PublicSchema = z.object({
   gone: Cel.describe(
     "CEL over the same: whether a refused update means that the object is gone",
   ),
+  replyStatus: Cel.optional().describe(
+    "CEL over the same: the status that a reply of 2xx really means, for a target that says 200 when it refuses",
+  ),
   retryAfter: Cel.optional().describe(
     "CEL over the same: the seconds a 429 says to wait, when it has no Retry-After header",
   ),
@@ -136,7 +139,8 @@ const SENDING = ["content", "id", "marker"];
 const REPLY = ["status", "headers", "body"];
 
 function compile(context: CelContext, settings: Public): Expressions {
-  const { create, update, find, read, id, gone, retryAfter, reason } = settings;
+  const { create, update, find, read } = settings;
+  const { id, gone, replyStatus, retryAfter, reason } = settings;
   if (settings.reconcile?.restore && !read) {
     throw new FactoryError(
       "settings_invalid",
@@ -177,7 +181,8 @@ function compile(context: CelContext, settings: Public): Expressions {
   if (read) {
     all["read.same"] = { cel: read.same, variables: [...REPLY, ...SENDING] };
   }
-  for (const [name, cel] of Object.entries({ id, gone, retryAfter, reason })) {
+  const overReply = { id, gone, replyStatus, retryAfter, reason };
+  for (const [name, cel] of Object.entries(overReply)) {
     if (cel !== undefined) all[name] = { cel, variables: REPLY };
   }
   return Expressions.compile(context, all);
@@ -344,6 +349,8 @@ async function replyFrom(response: Response): Promise<Reply> {
     body,
   };
 }
+
+const isDone = (status: number) => status >= 200 && status < 300;
 
 type Name = "create" | "update" | "find" | "read";
 
@@ -530,12 +537,22 @@ class HttpTarget implements Target {
         mayHaveLanded: !isUnreachable,
       };
     }
-    const { status } = reply;
-    if (status >= 200 && status < 300) return done(reply);
+    const status = this.#statusOf(reply);
+    if (status === undefined) {
+      const reason = `${name}: replyStatus gives no status for this reply`;
+      // After a create the object may be there, and another could make a second
+      // one each time, so a person looks, whatever whenUnsure or find says. The
+      // others make nothing, so for them only trying again matters.
+      return name === "create"
+        ? { is: "done", reason: `${reason}, so there may be an object` }
+        : { is: "later", reason, mayHaveLanded: true };
+    }
+    if (isDone(status)) return done(reply);
     const own = settings.reason === undefined
       ? undefined
       : this.#try("reason", reply);
-    const reason = `${name}: status ${status}${
+    const taken = status === reply.status ? "" : `, taken as ${status}`;
+    const reason = `${name}: status ${reply.status}${taken}${
       typeof own === "string" && own
         ? `, ${
           escaped(own, {
@@ -563,6 +580,18 @@ class HttpTarget implements Target {
       return { is: "later", reason, mayHaveLanded: !isAnswered };
     }
     return { is: "refused", reason };
+  }
+
+  /** The status to act on, or undefined when the settings give none. */
+  #statusOf(reply: Reply): number | undefined {
+    if (!isDone(reply.status) || this.settings.replyStatus === undefined) {
+      return reply.status;
+    }
+    const status = this.#try("replyStatus", reply);
+    return typeof status === "number" && Number.isInteger(status) &&
+        status >= 200 && status <= 599
+      ? status
+      : undefined;
   }
 
   /** How long a 429 says to wait, in its header or where the settings look. */
@@ -664,7 +693,7 @@ async function opened(context: LedgerContext & { signal?: AbortSignal }) {
 /** Shows what the factory wants shown, through any HTTP API. */
 export const model = {
   type: "@swamp/factory/output-http",
-  version: "2026.12.30.4",
+  version: "2026.12.31.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "deliver works on a remote worker; settings stay as they are",
@@ -712,6 +741,11 @@ export const model = {
     toVersion: "2026.12.30.4",
     description:
       "The refusal of settings that hold the text of a vault value says what to do when it is no secret; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.31.1",
+    description:
+      "The new optional setting replyStatus reads replies that say 200 and mean no; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

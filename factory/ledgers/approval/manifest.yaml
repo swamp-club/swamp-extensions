@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/approval"
-version: "2026.12.31.1"
+version: "2026.12.31.2"
 minSwampVersion: "20261230.210914.0"
 license: "AGPL-3.0-or-later"
 description: |

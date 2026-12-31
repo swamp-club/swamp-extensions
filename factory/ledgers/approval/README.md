@@ -170,9 +170,53 @@ Before you list an app:
 - **An AI tool that is registered as an ordinary app counts like any app.** One
   that signs in over MCP never counts.
 
+#### What the app does
+
+This works for any app. Signing in with `--server` stays the way that always
+works, so tell people how to do that too.
+
+1. **The factory posts the question,** as in
+   [output-http's Slack settings](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md#slack-to-ask-for-an-approval).
+   The message has the approval and the exact subject.
+2. **A click only opens a confirmation,** which nobody else sees. The app then
+   reads two records of `<item>-approval` from serve, as the person who clicked.
+3. **It compares.** The last entry of `kinds.<kind>` in `requests-main` is the
+   version that counts. When its `subject` is not the message's, or the approval
+   is not in `settings.approvals.<kind>` of `settings-main`, or it cannot read
+   them, the app says so and stops. It does not go on with the newer version.
+4. **It shows what serve said:** the subject and the approval. It shows nothing
+   out of the message as true, also no title and no link.
+5. **The person approves or rejects.** The app runs the workflow that answers as
+   them, here `acme-answer`, with the subject that it showed.
+6. **It says "recorded" only when that run succeeded.** Otherwise it shows that
+   person the reason.
+
+For this the app needs to read the ledger. Its own limit can only end in a
+wildcard, so it is wide, and what each person may read makes it narrow:
+
+```sh
+swamp access integration register slackwater --name Slackwater \
+  --require-email-match \
+  --ceiling run,read=workflow:acme-answer --ceiling 'read=data:acme-*'
+swamp access grant create --subject user:ann --allow run,read \
+  --on workflow:acme-answer
+swamp access grant create --subject user:ann --allow read \
+  --on 'data:acme-*' --when 'name.endsWith("-approval")'
+```
+
+`requests-main` also keeps what was asked about an earlier item of the same
+name, until the new one is asked about. The app cannot tell, and need not: the
+ledger refuses an answer to it.
+
+With these it reads the approval ledgers and neither the items nor their other
+ledgers. If somebody may read more of `data:acme-*`, so may the app for them.
+
+#### When you no longer trust the app
+
 An answer keeps its `app` and the `link` it came by. Ending a link stops new
 answers, and takes none back: `repin` without the app does that, and keeps the
-rejections. Do that too before you go back to an older version of this ledger.
+rejections. So an item that the app rejected needs a new version. Do that too
+before you go back to an older version of this ledger.
 
 ### Without a server
 

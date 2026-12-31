@@ -647,11 +647,16 @@ const done = () => ({ dataHandles: [] });
 /** Who approved or rejected exactly which version, and whether it is enough. */
 export const model = {
   type: "@swamp/factory/approval",
-  version: "2026.12.31.1",
+  version: "2026.12.31.2",
   upgrades: [{
     toVersion: "2026.12.31.1",
     description:
       "An approval can name the apps it takes answers from, none by default; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.31.2",
+    description:
+      "The README says what an app has to do; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

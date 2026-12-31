@@ -349,6 +349,46 @@ Deno.test("an app that a person linked counts once, cannot change the settings, 
     assertEquals(await stateOf(repo), "building");
   }, THROUGH_APP));
 
+Deno.test("what an app reads as the person says which version waits and which approvals there are, and nothing else", () =>
+  waiting(async (repo, first) => {
+    await repo.create("@swamp/factory/item", "acme-2");
+    await repo.run("acme-2", "open", { title: "Another one" });
+    await withLinkedApp(
+      repo,
+      ["acme-answer"],
+      "bob",
+      async (byApp, _, read) => {
+        const requests = await read(LEDGER, "requests-main");
+        const newest = () => requests.attributes?.kinds?.plan.at(-1);
+        assertEquals(newest()?.subject, first, requests.said);
+        assertEquals([newest()?.itemId !== "", newest()?.answers], [true, []]);
+        const settings = await read(LEDGER, "settings-main");
+        assertEquals(
+          Object.keys(settings.attributes?.settings?.approvals.plan ?? {}),
+          ["owner"],
+          settings.said,
+        );
+        for (
+          const [behavior, data] of [
+            [ITEM, "note-approval-plan"],
+            [`${ITEM}-findings`, "settings-main"],
+            ["acme-2", "_lifecycle"],
+          ]
+        ) {
+          await repo.data(behavior, data);
+          const { said, attributes } = await read(behavior, data);
+          assertEquals(attributes, undefined, said);
+          assertStringIncludes(said, "Access denied");
+        }
+        const { status, said } = await byApp("acme-answer", {
+          ...{ item: ITEM, subject: newest()?.subject, approval: "owner" },
+          answer: "approved",
+        });
+        assertEquals(status, "succeeded", said);
+      },
+    );
+  }, THROUGH_APP));
+
 const HERE = fromFileUrl(new URL("../ledgers/item", import.meta.url));
 
 Deno.test("an item from before the ledger refuses its note, and says what to do", async () =>

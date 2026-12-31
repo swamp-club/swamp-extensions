@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/workflows"
-version: "2026.12.30.3"
+version: "2026.12.31.1"
 minSwampVersion: "20261229.183410.0"
 license: "AGPL-3.0-or-later"
 description: |

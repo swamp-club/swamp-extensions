@@ -276,11 +276,14 @@ is just a behavior method. It doesn't need a slot.
 
 ### Asking people
 
-Nothing in this folder sends a message to a person yet. The note on the item
-says who can still answer, and an output can post to a chat that something
-waits. People answer from the command line or the dashboard, or through
-[an app that they linked](ledgers/approval/README.md#through-an-app-people-linked)
-to `swamp serve`.
+The note on the item says who can still answer. People answer from the command
+line or the dashboard, signed in to `swamp serve`.
+
+They can also answer through
+[an app that they linked](ledgers/approval/README.md#through-an-app-people-linked).
+An output posts the question with a button for that app: there are
+[settings for Slack](slots/output-http/README.md#slack-to-ask-for-an-approval).
+The app is not in this folder. Its README section says what it has to do.
 
 ### Sources
 
@@ -979,9 +982,16 @@ later without changing the factory:
 - **Without a server, let cron run
   [`@swamp/factory/heal`](workflows/README.md#heal).** It starts the items again
   that nothing moves on, and fails when a person should look at one.
-- **With one, `heal` is not needed.** Swamp sends a start that was lost again
-  for 15 minutes, and goes on with most runs that were cut off. After that the
+- **With one, `heal` is not needed** for lost starts, nor for stages that were
+  cut off, if every step of the stage has a guard, as in
+  [the lease README's stage](ledgers/lease/README.md). Swamp sends a lost start
+  again for 15 minutes, and goes on with such a stage by itself. After that the
   state's timer moves the item, so give every state that works one.
+- **Swamp leaves some cut-off runs to you:** one with a step that has no guard,
+  since it cannot tell whether that is safe to run again, one whose workflow
+  changed meanwhile or has `autoContinue: false`, and one that was continued
+  three times in a row and got nowhere. Look, then use
+  `swamp workflow recover <workflow> --server <url>`.
 - **A server takes a moment to notice.** It starts a stage about 30 seconds
   after a move that was made through it, and up to 5 minutes after one made
   beside it.

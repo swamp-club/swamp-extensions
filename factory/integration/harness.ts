@@ -871,3 +871,9 @@ export class Line {
     }
   }
 }
+
+/** Who swamp says runs the commands of this test. */
+export async function me(repo: Repo, item: string): Promise<string> {
+  const { createdBy } = await repo.data(item, "item-main");
+  return (createdBy as { initiatedBy: string }).initiatedBy;
+}

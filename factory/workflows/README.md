@@ -176,9 +176,10 @@ its output says what to do. `swamp data get healer-acme report-main` has it all:
   repository. Each item that it drives adds about 1 second to what its stage
   takes. On an S3 or GCS datastore every pass also uploads its records.
 - **Not needed under `swamp serve`,** which
-  [recovers by itself](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#choose-how-it-runs).
-  With `--server <url>` a pass works there too, and the server's own start of a
-  stage and that of `heal` still do its work once.
+  [recovers by itself](https://github.com/swamp-club/swamp-extensions/blob/main/factory/README.md#choose-how-it-runs)
+  when every step of your stages has a guard. With `--server <url>` a pass works
+  there too, and the server's own start of a stage and that of `heal` still do
+  its work once.
 
 ### Items that no checkout knows
 

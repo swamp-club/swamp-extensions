@@ -840,3 +840,217 @@ Deno.test("output-http: read only reads, and restore needs it", async () => {
     await assertRejects(async () => await host.run("open"));
   }
 });
+
+/** A target that says 200 whatever it did, as Slack does. */
+const MEANT = {
+  replyStatus:
+    'body.ok ? 200 : body.error == "limited" ? 429 : body.error == "busy" ? 408 : body.error == "broken" ? 500 : 400',
+  gone: 'body.error == "not_found"',
+  reason: "body.error",
+};
+const no = (error: string, init?: ResponseInit) => () =>
+  Response.json({ ok: false, error }, init);
+
+Deno.test("output-http: with replyStatus, a create that said 200 is what it meant", async () => {
+  let reply: Handler;
+  let asked = 0;
+  await serving((request) => {
+    asked++;
+    return reply(request);
+  }, async (server) => {
+    const first = async (
+      answer: Handler,
+      more = {},
+    ): Promise<Record<string, unknown>> => {
+      reply = answer;
+      asked = 0;
+      const host = await ready(to(server, { ...MEANT, ...more }));
+      const { result, reason } = await host.deliver();
+      const { state, unsure, nextAt } = host.note();
+      const wait = nextAt
+        ? Math.round((+new Date(String(nextAt)) - Date.now()) / 1000)
+        : null;
+      return { result, reason, state, unsure, wait };
+    };
+    const later = { result: "failed", state: "behind", wait: 60 };
+    const taken = (as: number, why: string) => ({
+      reason: `create: status 200, taken as ${as}, ${why}`,
+    });
+    assertEquals(await first(() => Response.json({ ok: true, id: "1" })), {
+      ...{ result: "created", reason: undefined, state: "delivered" },
+      ...{ unsure: false, wait: null },
+    });
+    assertEquals(await first(no("bad_channel")), {
+      ...{ result: "refused", state: "stuck", wait: null, unsure: false },
+      ...taken(400, "bad_channel"),
+    });
+    assertEquals(
+      await first(no("limited", { headers: { "retry-after": "90" } })),
+      { ...later, ...taken(429, "limited"), unsure: false, wait: 90 },
+    );
+    for (const [error, as] of [["busy", 408], ["broken", 500]] as const) {
+      const expected = { ...later, ...taken(as, error) };
+      assertEquals(await first(no(error)), { ...expected, unsure: true });
+      // The target answered, so with person nobody has to look.
+      assertEquals(
+        await first(no(error), { whenUnsure: "person" }),
+        { ...expected, unsure: false },
+      );
+    }
+    // What HTTP itself refuses is not looked at again.
+    assertEquals(
+      (await first(() => Response.json({ ok: true }, { status: 403 }))).reason,
+      "create: status 403",
+    );
+    // Without the setting, 200 is done, as it always was.
+    assertEquals(
+      (await first(no("bad_channel"), { replyStatus: undefined })).reason,
+      "the target made an object and its answer has no id",
+    );
+  });
+});
+
+Deno.test("output-http: a create whose replyStatus gives no status is not sent again", async () => {
+  let asked = 0;
+  await serving(() => {
+    asked++;
+    return Response.json({ ok: true, id: "1", text: "x" });
+  }, async (server) => {
+    const nothing = [
+      ...["body.nothing", "body.text", "null", "true", '"200"'],
+      ...["100", "199", "600", "200.5", "-200"],
+    ];
+    for (const replyStatus of nothing) {
+      for (const whenUnsure of ["resend", "person"]) {
+        asked = 0;
+        const host = await ready(to(server, { replyStatus, whenUnsure }));
+        const { result, reason } = await host.deliver();
+        assertEquals([result, reason], [
+          "refused",
+          "create: replyStatus gives no status for this reply, so there may be an object",
+        ], replyStatus);
+        const { state, unsure } = host.note();
+        assertEquals([state, unsure], ["stuck", true]);
+        host.wait();
+        await host.deliver();
+        assertEquals(asked, 1, `${replyStatus}, ${whenUnsure}`);
+      }
+    }
+    for (const replyStatus of ["200", "200.0", "299"]) {
+      const host = await ready(to(server, { replyStatus }));
+      assertEquals((await host.deliver()).result, "created", replyStatus);
+    }
+  });
+});
+
+Deno.test("output-http: with replyStatus, an update that said 200 is what it meant", async () => {
+  const replies: Handler[] = [];
+  const asked: string[] = [];
+  await serving((request) => {
+    asked.push(request.method);
+    const reply = replies.shift();
+    return reply ? reply(request) : Response.json({ ok: true, id: "1" });
+  }, async (server) => {
+    const second = async (reply: Handler) => {
+      const host = await ready(to(server, MEANT));
+      await host.deliver();
+      await host.want("two");
+      asked.length = 0;
+      replies.push(reply);
+      const { result, reason } = await host.deliver();
+      return { host, result, reason, state: host.note().state };
+    };
+    for (
+      const [reply, result, state, why] of [
+        [no("denied"), "refused", "stuck", "status 200, taken as 400, denied"],
+        [no("limited"), "failed", "behind", "taken as 429, limited"],
+        [no("broken"), "failed", "behind", "taken as 500, broken"],
+        [
+          () => new Response("<html>"),
+          "failed",
+          "behind",
+          "update: replyStatus gives no status",
+        ],
+      ] as [Handler, string, string, string][]
+    ) {
+      const { host, ...was } = await second(reply);
+      assertEquals([was.result, was.state], [result, state], why);
+      assertStringIncludes(String(was.reason), why);
+      assertEquals(asked, ["PATCH"]);
+      if (state !== "behind") continue;
+      host.wait();
+      assertEquals((await host.deliver()).result, "updated");
+    }
+    // Gone makes another, and is asked for only when the reply is no success.
+    assertEquals((await second(no("not_found"))).result, "recreated");
+    assertEquals(asked, ["PATCH", "POST"]);
+    const fine = () => Response.json({ ok: true, error: "not_found" });
+    assertEquals((await second(fine)).result, "updated");
+    assertEquals(asked, ["PATCH"]);
+  });
+});
+
+Deno.test("output-http: with replyStatus, a find that said 200 and meant no makes nothing", async () => {
+  const asked: string[] = [];
+  let reply: Handler;
+  await serving((request) => {
+    asked.push(request.method);
+    return request.method === "GET"
+      ? reply(request)
+      : Response.json({ ok: true, id: "1" });
+  }, async (server) => {
+    for (
+      const [answer, result] of [
+        // Each looks like "there is none" to found.
+        [
+          () => Response.json({ ok: false, error: "x", found: null }),
+          "refused",
+        ],
+        [
+          () => Response.json({ ok: false, error: "limited", found: null }),
+          "failed",
+        ],
+        [() => Response.json({ found: null }), "failed"],
+      ] as [Handler, string][]
+    ) {
+      asked.length = 0;
+      reply = answer;
+      const host = await ready(
+        to(server, { ...MEANT, whenUnsure: undefined, find: FIND }),
+      );
+      assertEquals((await host.deliver()).result, result);
+      assertEquals(asked, ["GET"]);
+    }
+  });
+});
+
+Deno.test("output-http: with replyStatus, a read that said 200 and meant no is unknown or gone", async () => {
+  // The chat's own replies have no `ok`.
+  const settings = {
+    ...MEANT,
+    replyStatus:
+      "has(body.ok) ? (body.ok ? 200 : 400) : has(body.id) || has(body.text) ? 200 : body.nothing",
+  };
+  await chat(async ({ reconcile, replies }) => {
+    // It has the text, so read.same alone would call it the same.
+    replies.push(() =>
+      Response.json({ ok: false, error: "denied", text: "one" })
+    );
+    const denied = await reconcile();
+    assertEquals([denied.found, denied.did], ["unknown", "nothing"]);
+    assertStringIncludes(String(denied.reason), "taken as 400, denied");
+    replies.push(() => new Response("<html>"));
+    const unread = await reconcile();
+    assertEquals([unread.found, unread.did], ["unknown", "nothing"]);
+    assertStringIncludes(String(unread.reason), "gives no status");
+    replies.push(no("not_found"));
+    assertEquals((await reconcile()).found, "gone");
+  }, settings);
+});
+
+Deno.test("output-http: open refuses a replyStatus that does not parse or reads too much", async () => {
+  for (const replyStatus of ["body.", "content.text", "secrets.hook", ""]) {
+    const host = new OutputHost(model, to("127.0.0.1:1", { replyStatus }));
+    await assertRejects(async () => await host.run("open"));
+  }
+});

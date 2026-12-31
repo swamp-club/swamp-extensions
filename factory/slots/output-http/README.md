@@ -74,6 +74,7 @@ record the result.
 | `reconcile`      | `restore: true` puts back, once, what somebody changed.                                                                                                                                                                                                                          | A change is only reported       |
 | `id`             | Where a reply to `create` has the object's id.                                                                                                                                                                                                                                   | Refused                         |
 | `gone`           | Whether a refused update means that the object is gone. True makes another, so be exact.                                                                                                                                                                                         | Refused                         |
+| `replyStatus`    | What a reply of 2xx really means, as a status from 200 to 599, for a target that says 200 when it refuses. See [below](#a-target-that-says-200-and-means-no).                                                                                                                    | A 2xx is done                   |
 | `retryAfter`     | Where a 429 says how many seconds to wait, if it has no `Retry-After` header.                                                                                                                                                                                                    | Only the header counts          |
 | `reason`         | The target's own word for what went wrong. It is saved.                                                                                                                                                                                                                          | Only the status is noted        |
 | `text`           | What is done to every text of the content: `escape`, the characters that get a backslash, as one in the text then does too, and `longest`, where it is cut. In names inside it, all but letters, digits and `_` becomes `_`; of two names that end up the same, the last counts. | Refused                         |
@@ -81,11 +82,39 @@ record the result.
 | `allowHttp`      | Allows `http`, and only to this machine.                                                                                                                                                                                                                                         | Only `https`                    |
 
 `url`, `headers` and `body` are CEL over `content` and `marker`. `id`, `gone`,
-`retryAfter`, `reason` and `found` are CEL over the reply's `status`, `headers`
-and `body`, which is data when the reply is JSON. A `body` is data too: it is
-sent as JSON, so no text in it can break out.
+`replyStatus`, `retryAfter`, `reason` and `found` are CEL over the reply's
+`status`, `headers` and `body`, which is data when the reply is JSON. A `body`
+is data too: it is sent as JSON, so no text in it can break out.
 
 There are no defaults for where to send or what counts as gone.
+
+### A target that says 200 and means no
+
+Slack answers most errors with status 200 and `"ok": false`. By HTTP that is a
+success, so the message would be noted as delivered. `replyStatus` says which
+status to act on instead, for all four requests:
+
+```yaml
+replyStatus: |
+  body.ok ? 200
+    : body.error == "ratelimited" ? 429
+    : body.error in ["internal_error", "fatal_error"] ? 500
+    : 400
+```
+
+- It is only read when the reply says 2xx. What it gives is then handled like a
+  reply with that status, and the reason has both:
+  `create: status 200, taken as 400, channel_not_found`.
+- `gone`, `reason` and the others still read the real `status`, so go by `body`
+  there.
+- **When it gives no status,** as for a page of HTML, nothing counts as done. An
+  update, a `find` or a `read` is tried again. After a `create` a person looks,
+  also with `resend` or a `find`: each try could have worked, and would make one
+  more.
+- For a target that failed, give 500. 502, 503 and 504 count as a gateway's
+  answer, so with `whenUnsure: person` a person has to look.
+- An older version of this output refuses the setting. Before you go back to
+  one, run `repin` without it.
 
 ### Text from outside
 
@@ -197,6 +226,108 @@ text: { escape: '\*_~`|<>[]()#-@:', longest: 500 }
 
 The small last line of each message is its marker, which `find` looks for. It
 checks the author, since anybody could copy the line.
+
+### Slack, to ask for an approval
+
+People can answer an approval through an app that they linked to `swamp serve`.
+The
+[approval ledger's README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/approval/README.md#through-an-app-people-linked)
+says what such an app has to do. This posts the question, with a button for that
+app. Post it with the app's own bot token, since Slack sends a click to the app
+that posted the message. The outputs ledger's settings say what to show:
+
+```yaml
+# slack-purpose
+purposes:
+  approval_owner:
+    output: { type: "@swamp/factory/output-http", name: slack }
+    when: '"approval_plan" in notes'
+    content:
+      title: item.title
+      approval: '"owner"'
+      subject: notes.approval_plan.subject
+      state: notes.approval_plan.state
+```
+
+These are the settings of `slack`. Put in your channel's id. The bot needs the
+scope `chat:write` and to be in the channel:
+
+```yaml
+# slack
+hosts: [slack.com]
+secrets:
+  bot: ${{ vault.get(ops, slack-bot) }}
+create:
+  method: POST
+  url: '"https://slack.com/api/chat.postMessage"'
+  headers: { Authorization: '"Bearer " + secrets.bot' }
+  body: |
+    {
+      "channel": "CHANNEL",
+      "text": "An approval is asked for",
+      "unfurl_links": false,
+      "unfurl_media": false,
+      "blocks": [
+        {"type": "section", "text": {"type": "plain_text", "emoji": false,
+          "text": content.title.trim() == "" ? "(no title)" : content.title}},
+        {"type": "section", "text": {"type": "plain_text", "emoji": false,
+          "text": content.subject}},
+        {"type": "section", "text": {"type": "plain_text", "emoji": false,
+          "text": content.approval + ": " + content.state}}
+      ] + (content.state == "waiting" ? [
+        {"type": "actions", "elements": [
+          {"type": "button", "action_id": "factory_answer",
+            "text": {"type": "plain_text", "text": "Answer"},
+            "value": content.approval + " " + content.subject}]}
+      ] : [])
+    }
+update:
+  method: POST
+  url: '"https://slack.com/api/chat.update"'
+  headers: { Authorization: '"Bearer " + secrets.bot' }
+  body: |
+    {
+      "channel": "CHANNEL",
+      "ts": id,
+      "text": "An approval is asked for",
+      "blocks": [
+        {"type": "section", "text": {"type": "plain_text", "emoji": false,
+          "text": content.title.trim() == "" ? "(no title)" : content.title}},
+        {"type": "section", "text": {"type": "plain_text", "emoji": false,
+          "text": content.subject}},
+        {"type": "section", "text": {"type": "plain_text", "emoji": false,
+          "text": content.approval + ": " + content.state}}
+      ] + (content.state == "waiting" ? [
+        {"type": "actions", "elements": [
+          {"type": "button", "action_id": "factory_answer",
+            "text": {"type": "plain_text", "text": "Answer"},
+            "value": content.approval + " " + content.subject}]}
+      ] : [])
+    }
+id: body.ts
+gone: body.error == "message_not_found"
+replyStatus: |
+  body.ok ? 200
+    : body.error == "ratelimited" ? 429
+    : body.error in ["internal_error", "fatal_error"] ? 500
+    : 400
+reason: body.error
+whenUnsure: resend
+text: { escape: "", longest: 500 }
+```
+
+- **Text from outside goes into `plain_text` only.** `escape` puts a backslash
+  before a character, and Slack's markup does not go by that. So keep `content`
+  out of `text` and of `mrkdwn`.
+- **Each line is a block of its own.** Slack puts the lines of one `plain_text`
+  together.
+- **The button says which approval and which version the message is about.** An
+  app compares that with what serve has, and shows none of it as true.
+- **When it is decided, the update takes the button away.** A new version
+  changes the same message, and Slack notifies nobody of a change.
+- **`resend` can post the question twice.** Either button leads to the same
+  version, so that does no harm.
+- There is no `find` and no `read`: both need the right to read the channel.
 
 ### A pull request
 

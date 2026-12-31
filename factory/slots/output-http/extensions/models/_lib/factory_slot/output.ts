@@ -66,8 +66,11 @@ export interface Desired {
 
 /** How a request went. */
 export type Answer =
-  /** Done. A create must say the object's id, and find the one it found. */
-  | { readonly is: "done"; readonly id?: string }
+  /**
+   * Done. A create must say the object's id, and find the one it found. After a
+   * create without one a person looks, and `reason` tells them why.
+   */
+  | { readonly is: "done"; readonly id?: string; readonly reason?: string }
   /** The object to update is not there any more. */
   | { readonly is: "gone" }
   /** Find looked, and there is none. */
@@ -329,7 +332,8 @@ async function reconcile(
     return {
       result: "refused",
       unsure: true,
-      reason: "the target made an object and its answer has no id",
+      reason: made.reason ??
+        "the target made an object and its answer has no id",
     };
   }
   const result = current ? "recreated" : "created";
