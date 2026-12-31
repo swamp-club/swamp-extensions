@@ -65,6 +65,41 @@ const Phase2DHGroupNumbersRequestListValueSchema = z.object({
   ]).describe("The Diffie-Hellmann group number.").optional(),
 });
 
+const AdditionalKeyExchangeMethodsRequestListValueSchema = z.object({
+  Value: z.union([
+    z.literal(2),
+    z.literal(5),
+    z.literal(14),
+    z.literal(15),
+    z.literal(16),
+    z.literal(17),
+    z.literal(18),
+    z.literal(19),
+    z.literal(20),
+    z.literal(21),
+    z.literal(22),
+    z.literal(23),
+    z.literal(24),
+    z.literal(35),
+    z.literal(36),
+    z.literal(37),
+  ]).optional(),
+});
+
+const VpnAdditionalKeyExchangeSpecificationSchema = z.object({
+  Requirement: z.enum(["required", "optional"]).describe(
+    "Indicates whether this round must be included in an acceptable proposal (required) or may be omitted (optional).",
+  ).optional(),
+  KeyExchangeMethods: z.array(
+    AdditionalKeyExchangeMethodsRequestListValueSchema,
+  ).describe(
+    "One or more key exchange methods that are permitted for this additional key exchange round.",
+  ).optional(),
+  AdditionalKeyExchangeRound: z.number().int().min(1).max(7).describe(
+    "The additional key exchange round that this entry configures. Constraints: A value between 1 and 7.",
+  ).optional(),
+});
+
 const IKEVersionsRequestListValueSchema = z.object({
   Value: z.enum(["ikev1", "ikev2"]).describe("The IKE version.").optional(),
 });
@@ -139,7 +174,7 @@ const VpnTunnelOptionsSpecificationSchema = z.object({
   ).optional(),
   Phase2DHGroupNumbers: z.array(Phase2DHGroupNumbersRequestListValueSchema)
     .describe(
-      "One or more Diffie-Hellman group numbers that are permitted for the VPN tunnel for phase 2 IKE negotiations. Valid values: 2 | 5 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24",
+      "One or more Diffie-Hellman group numbers that are permitted for the VPN tunnel for phase 2 IKE negotiations. Valid values: 2 | 5 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 35 | 36 | 37",
     ).optional(),
   TunnelInsideIpv6Cidr: z.string().describe(
     "The range of inside IPv6 addresses for the tunnel. Any specified CIDR blocks must be unique across all VPN connections that use the same transit gateway. Constraints: A size /126 CIDR block from the local fd00::/8 range.",
@@ -147,7 +182,11 @@ const VpnTunnelOptionsSpecificationSchema = z.object({
   StartupAction: z.enum(["add", "start"]).describe(
     "The action to take when the establishing the tunnel for the VPN connection. By default, your customer gateway device must initiate the IKE negotiation and bring up the tunnel. Specify start for AWS to initiate the IKE negotiation. Valid Values: add | start Default: add",
   ).optional(),
-  Phase2AdditionalKeyExchanges: z.array(z.unknown()).optional(),
+  Phase2AdditionalKeyExchanges: z.array(
+    VpnAdditionalKeyExchangeSpecificationSchema,
+  ).describe(
+    "One or more additional key exchange rounds that are permitted for the VPN tunnel for phase 2 IKE negotiations. Additional key exchanges occur after the initial Diffie-Hellman exchange. Each round must have a unique round number. Additional key exchanges are supported only with IKEv2. You can't specify a required round if IKEVersions contains only ikev1.",
+  ).optional(),
   TunnelInsideCidr: z.string().describe(
     "The range of inside IP addresses for the tunnel. Any specified CIDR blocks must be unique across all VPN connections that use the same virtual private gateway. Constraints: A size /30 CIDR block from the 169.254.0.0/16 range. The following CIDR blocks are reserved and cannot be used: 169.254.0.0/30 169.254.1.0/30 169.254.2.0/30 169.254.3.0/30 169.254.4.0/30 169.254.5.0/30 169.254.169.252/30",
   ).optional(),
@@ -159,7 +198,7 @@ const VpnTunnelOptionsSpecificationSchema = z.object({
   ).optional(),
   Phase1DHGroupNumbers: z.array(Phase1DHGroupNumbersRequestListValueSchema)
     .describe(
-      "One or more Diffie-Hellman group numbers that are permitted for the VPN tunnel for phase 1 IKE negotiations. Valid values: 2 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24",
+      "One or more Diffie-Hellman group numbers that are permitted for the VPN tunnel for phase 1 IKE negotiations. Valid values: 2 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 35",
     ).optional(),
   ReplayWindowSize: z.number().int().min(64).max(2048).describe(
     "The number of packets in an IKE replay window. Constraints: A value between 64 and 2048. Default: 1024",
@@ -173,7 +212,11 @@ const VpnTunnelOptionsSpecificationSchema = z.object({
   DPDTimeoutAction: z.enum(["clear", "none", "restart"]).describe(
     "The action to take after DPD timeout occurs. Specify restart to restart the IKE initiation. Specify clear to end the IKE session. Valid Values: clear | none | restart Default: clear",
   ).optional(),
-  Phase1AdditionalKeyExchanges: z.array(z.unknown()).optional(),
+  Phase1AdditionalKeyExchanges: z.array(
+    VpnAdditionalKeyExchangeSpecificationSchema,
+  ).describe(
+    "One or more additional key exchange rounds that are permitted for the VPN tunnel for phase 1 IKE negotiations. Additional key exchanges occur after the initial Diffie-Hellman exchange. Each round must have a unique round number. Additional key exchanges are supported only with IKEv2. You can't specify a required round if IKEVersions contains only ikev1.",
+  ).optional(),
   Phase2LifetimeSeconds: z.number().int().min(900).max(3600).describe(
     "The lifetime for phase 2 of the IKE negotiation, in seconds. Constraints: A value between 900 and 3,600. The value must be less than the value for Phase1LifetimeSeconds. Default: 3600",
   ).optional(),
@@ -219,6 +262,18 @@ const Phase2DHGroupNumbersRequestListValueStateSchema = z.object({
   Value: z.number(),
 }).partial();
 
+const AdditionalKeyExchangeMethodsRequestListValueStateSchema = z.object({
+  Value: z.number(),
+}).partial();
+
+const VpnAdditionalKeyExchangeSpecificationStateSchema = z.object({
+  Requirement: z.string(),
+  KeyExchangeMethods: z.array(
+    AdditionalKeyExchangeMethodsRequestListValueStateSchema,
+  ),
+  AdditionalKeyExchangeRound: z.number(),
+}).partial();
+
 const IKEVersionsRequestListValueStateSchema = z.object({
   Value: z.string(),
 }).partial();
@@ -261,7 +316,9 @@ const VpnTunnelOptionsSpecificationStateSchema = z.object({
   ),
   TunnelInsideIpv6Cidr: z.string(),
   StartupAction: z.string(),
-  Phase2AdditionalKeyExchanges: z.array(z.unknown()),
+  Phase2AdditionalKeyExchanges: z.array(
+    VpnAdditionalKeyExchangeSpecificationStateSchema,
+  ),
   TunnelInsideCidr: z.string(),
   IKEVersions: z.array(IKEVersionsRequestListValueStateSchema),
   LogOptions: VpnTunnelLogOptionsSpecificationStateSchema,
@@ -272,7 +329,9 @@ const VpnTunnelOptionsSpecificationStateSchema = z.object({
   EnableTunnelLifecycleControl: z.boolean(),
   RekeyMarginTimeSeconds: z.number(),
   DPDTimeoutAction: z.string(),
-  Phase1AdditionalKeyExchanges: z.array(z.unknown()),
+  Phase1AdditionalKeyExchanges: z.array(
+    VpnAdditionalKeyExchangeSpecificationStateSchema,
+  ),
   Phase2LifetimeSeconds: z.number(),
   Phase2IntegrityAlgorithms: z.array(
     Phase2IntegrityAlgorithmsRequestListValueStateSchema,
@@ -465,7 +524,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 VPNConnection. Registered at `@swamp/aws/ec2/vpnconnection`. */
 export const model = {
   type: "@swamp/aws/ec2/vpnconnection",
-  version: "2026.12.28.1",
+  version: "2026.12.31.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -554,6 +613,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.31.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

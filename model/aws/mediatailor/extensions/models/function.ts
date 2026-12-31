@@ -107,6 +107,7 @@ const GlobalArgsSchema = z.object({
     "SEQUENTIAL_EXECUTOR",
     "VAST_REQUEST",
     "HLS_TAG_PROCESSOR",
+    "DASH_NODE_PROCESSOR",
   ]).describe(
     "The type of the function. Determines which configuration object is used.",
   ).optional(),
@@ -187,8 +188,8 @@ const GlobalArgsSchema = z.object({
     TimeoutMilliseconds: z.number().int().min(100).max(2000).describe(
       "The maximum time, in milliseconds, for all child functions to complete. This timeout covers every function in the list, including any HTTP calls the child functions make. If the executor exceeds this timeout, MediaTailor discards all output from the executor and proceeds with default behavior. Valid values are 100 to 2000.",
     ),
-    MaxConcurrency: z.number().int().min(1).max(2).describe(
-      "The maximum number of child functions that MediaTailor runs simultaneously. When the list contains more functions than MaxConcurrency, MediaTailor starts additional functions as running ones complete, so that no more than MaxConcurrency functions run at the same time. Valid values are 1 to 2.",
+    MaxConcurrency: z.number().int().min(1).max(5).describe(
+      "The maximum number of child functions that MediaTailor runs simultaneously. When the list contains more functions than MaxConcurrency, MediaTailor starts additional functions as running ones complete, so that no more than MaxConcurrency functions run at the same time. Valid values are 1 to 5.",
     ),
   }).describe(
     "The configuration for a CONCURRENT_EXECUTOR function. Required when FunctionType is CONCURRENT_EXECUTOR.",
@@ -250,6 +251,24 @@ const GlobalArgsSchema = z.object({
     ).optional(),
   }).describe(
     "The configuration for an HLS_TAG_PROCESSOR function. Required when FunctionType is HLS_TAG_PROCESSOR.",
+  ).optional(),
+  DashNodeProcessorConfiguration: z.object({
+    Runtime: z.enum(["JSONATA"]).describe(
+      "The expression language used to evaluate expressions in the function configuration. Set this to JSONATA.",
+    ),
+    Output: z.record(z.string(), z.string()).describe(
+      "A map of output bindings that define how MediaTailor processes each matching node.",
+    ).optional(),
+    NodeFilter: z.array(
+      z.enum(["EVENT_SCTE_35_BINARY", "EVENT_SCTE_35_SPLICE_INFO"]),
+    ).describe(
+      "The DASH XML nodes that this function processes. Add one entry for each node type.",
+    ),
+    RunCondition: z.string().describe(
+      "An optional JSONata expression that must evaluate to true for the processor to run.",
+    ).optional(),
+  }).describe(
+    "The configuration for a DASH_NODE_PROCESSOR function. Required when FunctionType is DASH_NODE_PROCESSOR.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags to assign to the function resource.",
@@ -316,6 +335,12 @@ const StateSchema = z.object({
     TagFilter: z.array(z.string()),
     RunCondition: z.string(),
   }).partial().optional(),
+  DashNodeProcessorConfiguration: z.object({
+    Runtime: z.string(),
+    Output: z.record(z.string(), z.unknown()),
+    NodeFilter: z.array(z.string()),
+    RunCondition: z.string(),
+  }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
@@ -336,6 +361,7 @@ const InputsSchema = z.object({
     "SEQUENTIAL_EXECUTOR",
     "VAST_REQUEST",
     "HLS_TAG_PROCESSOR",
+    "DASH_NODE_PROCESSOR",
   ]).describe(
     "The type of the function. Determines which configuration object is used.",
   ).optional(),
@@ -417,8 +443,8 @@ const InputsSchema = z.object({
     TimeoutMilliseconds: z.number().int().min(100).max(2000).describe(
       "The maximum time, in milliseconds, for all child functions to complete. This timeout covers every function in the list, including any HTTP calls the child functions make. If the executor exceeds this timeout, MediaTailor discards all output from the executor and proceeds with default behavior. Valid values are 100 to 2000.",
     ).optional(),
-    MaxConcurrency: z.number().int().min(1).max(2).describe(
-      "The maximum number of child functions that MediaTailor runs simultaneously. When the list contains more functions than MaxConcurrency, MediaTailor starts additional functions as running ones complete, so that no more than MaxConcurrency functions run at the same time. Valid values are 1 to 2.",
+    MaxConcurrency: z.number().int().min(1).max(5).describe(
+      "The maximum number of child functions that MediaTailor runs simultaneously. When the list contains more functions than MaxConcurrency, MediaTailor starts additional functions as running ones complete, so that no more than MaxConcurrency functions run at the same time. Valid values are 1 to 5.",
     ).optional(),
   }).describe(
     "The configuration for a CONCURRENT_EXECUTOR function. Required when FunctionType is CONCURRENT_EXECUTOR.",
@@ -481,6 +507,24 @@ const InputsSchema = z.object({
   }).describe(
     "The configuration for an HLS_TAG_PROCESSOR function. Required when FunctionType is HLS_TAG_PROCESSOR.",
   ).optional(),
+  DashNodeProcessorConfiguration: z.object({
+    Runtime: z.enum(["JSONATA"]).describe(
+      "The expression language used to evaluate expressions in the function configuration. Set this to JSONATA.",
+    ).optional(),
+    Output: z.record(z.string(), z.string()).describe(
+      "A map of output bindings that define how MediaTailor processes each matching node.",
+    ).optional(),
+    NodeFilter: z.array(
+      z.enum(["EVENT_SCTE_35_BINARY", "EVENT_SCTE_35_SPLICE_INFO"]),
+    ).describe(
+      "The DASH XML nodes that this function processes. Add one entry for each node type.",
+    ).optional(),
+    RunCondition: z.string().describe(
+      "An optional JSONata expression that must evaluate to true for the processor to run.",
+    ).optional(),
+  }).describe(
+    "The configuration for a DASH_NODE_PROCESSOR function. Required when FunctionType is DASH_NODE_PROCESSOR.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "The tags to assign to the function resource.",
   ).optional(),
@@ -505,7 +549,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MediaTailor Function. Registered at `@swamp/aws/mediatailor/function`. */
 export const model = {
   type: "@swamp/aws/mediatailor/function",
-  version: "2026.12.28.1",
+  version: "2026.12.31.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -561,6 +605,11 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.31.1",
+      description: "Added: DashNodeProcessorConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -345,6 +345,7 @@ const RESOURCES = {
         }),
       ).nullish(),
       region_id: z.string().nullish(),
+      requested_region_id: z.string().nullish(),
       reservation_id: z.string().nullish(),
       snapshot: z.looseObject({
         id: z.string().nullish(),
@@ -567,7 +568,7 @@ const LIFECYCLE_SETTINGS = [
 /** Swamp extension model for Daytona sandbox. Registered at `@swamp/daytona/sandbox`. */
 export const model = {
   type: "@swamp/daytona/sandbox",
-  version: "2026.12.30.1",
+  version: "2026.12.31.1",
   upgrades: [
     {
       toVersion: "2026.12.28.2",
@@ -576,6 +577,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.30.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.31.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

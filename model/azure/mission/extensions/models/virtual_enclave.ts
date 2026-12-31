@@ -52,6 +52,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -71,6 +72,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -90,6 +92,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -109,6 +112,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -128,6 +132,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -147,6 +152,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -183,6 +189,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -205,6 +212,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -226,6 +234,7 @@ const RESOURCE: ResourceDescriptor = {
       "virtualEnclaveName": "name",
     },
     "knownApiVersions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -313,6 +322,11 @@ const RESOURCE: ResourceDescriptor = {
       [
         "properties.allowSubnetCommunication",
         "2026-10-01-preview",
+        null,
+      ],
+      [
+        "properties.dnsServers",
+        "2026-11-01-preview",
         null,
       ],
       [
@@ -554,6 +568,7 @@ const VirtualEnclavePropertiesCreate: z.ZodType = z.object({
   "addressSpaces": z.array(AddressSpaceEntryCreate).nullish(),
   "subnetConfigurations": z.array(SubnetConfigurationCreate).nullish(),
   "allowSubnetCommunication": z.boolean().nullish(),
+  "dnsServers": z.array(z.string()).nullish(),
   "enclaveDefaultSettings": EnclaveDefaultSettingsModelCreate.nullish(),
   "maintenanceModeConfiguration": MaintenanceModeConfigurationModelCreate
     .nullish(),
@@ -659,6 +674,7 @@ const VirtualEnclavePatchPropertiesUpdate: z.ZodType = z.object({
   "governedServiceList": z.array(GovernedServiceItemUpdate).nullish(),
   "addressSpaces": z.array(AddressSpaceEntryUpdate).nullish(),
   "subnetConfigurations": z.array(SubnetConfigurationUpdate).nullish(),
+  "dnsServers": z.array(z.string()).nullish(),
   "enclaveDefaultSettings": EnclaveDefaultSettingsPatchModelUpdate.nullish(),
   "maintenanceModeConfiguration": MaintenanceModeConfigurationPatchModelUpdate
     .nullish(),
@@ -939,6 +955,9 @@ const VirtualEnclaveProperties = z.looseObject({
   "allowSubnetCommunication": z.boolean().describe(
     "Whether subnets within the enclave can communicate with each other.",
   ).nullish(),
+  "dnsServers": z.array(z.string()).describe(
+    "Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or omitting the property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves the current setting unchanged.",
+  ).nullish(),
   "enclaveDefaultSettings": EnclaveDefaultSettingsModel.describe(
     "Enclave default settings.",
   ).nullish(),
@@ -1078,6 +1097,9 @@ const GlobalArgsSchema = z.object({
     "allowSubnetCommunication": z.boolean().describe(
       "Whether subnets within the enclave can communicate with each other. Set at create; cannot change.",
     ).nullish(),
+    "dnsServers": z.array(z.string()).describe(
+      "Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or omitting the property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves the current setting unchanged.",
+    ).nullish(),
     "enclaveDefaultSettings": z.object({
       "diagnosticDestination": z.string().describe(
         "Diagnostic Destination. Known values: CommunityOnly, EnclaveOnly, Both, Unspecified.",
@@ -1144,7 +1166,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/virtualEnclaves. Registered at `@swamp/azure/mission/virtual-enclave`. */
 export const model = {
   type: "@swamp/azure/mission/virtual-enclave",
-  version: "2026.12.28.1",
+  version: "2026.12.31.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -1165,6 +1187,12 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.31.1",
+      description:
+        "API versions added: 2026-11-01-preview. Nested fields added: properties.dnsServers",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

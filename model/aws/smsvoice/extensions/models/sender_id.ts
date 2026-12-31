@@ -72,9 +72,11 @@ const GlobalArgsSchema = z.object({
   IsoCountryCode: z.string().regex(new RegExp("^[A-Z]{2}$")).describe(
     "The two-character code, in ISO 3166-1 alpha-2 format, for the country or region.",
   ).optional(),
-  SenderId: z.string().regex(new RegExp("^[A-Z0-9_-]+$")).describe(
-    "The sender ID string to request.",
-  ).optional(),
+  SenderId: z.string().regex(
+    new RegExp(
+      "^#?[A-Z0-9\\u00D1\\u00C7@&.+_-]+( [A-Z0-9\\u00D1\\u00C7@&.+_-]+)*$",
+    ),
+  ).describe("The sender ID string to request.").optional(),
   DeletionProtectionEnabled: z.boolean().describe(
     "When set to true the sender ID can't be deleted. By default this is set to false.",
   ).optional(),
@@ -102,9 +104,11 @@ const InputsSchema = z.object({
   IsoCountryCode: z.string().regex(new RegExp("^[A-Z]{2}$")).describe(
     "The two-character code, in ISO 3166-1 alpha-2 format, for the country or region.",
   ).optional(),
-  SenderId: z.string().regex(new RegExp("^[A-Z0-9_-]+$")).describe(
-    "The sender ID string to request.",
-  ).optional(),
+  SenderId: z.string().regex(
+    new RegExp(
+      "^#?[A-Z0-9\\u00D1\\u00C7@&.+_-]+( [A-Z0-9\\u00D1\\u00C7@&.+_-]+)*$",
+    ),
+  ).describe("The sender ID string to request.").optional(),
   DeletionProtectionEnabled: z.boolean().describe(
     "When set to true the sender ID can't be deleted. By default this is set to false.",
   ).optional(),
@@ -132,7 +136,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SMSVOICE SenderId. Registered at `@swamp/aws/smsvoice/sender-id`. */
 export const model = {
   type: "@swamp/aws/smsvoice/sender-id",
-  version: "2026.12.28.1",
+  version: "2026.12.31.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -206,6 +210,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.31.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

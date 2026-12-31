@@ -65,7 +65,7 @@ const GlobalArgsSchema = z.object({
     vpc_uuid: z.string().optional(),
     subnet_uuid: z.string().optional(),
   }).describe(
-    "Create-time egress for a sandbox: optional forward-proxy allow lists and an optional customer VPC attachment. It is applied when the sandbox is created and is not returned when you get the sandbox. There is no way to change it afterward. When `network` is set, at least one of `allow_hosts`, `allow_ips`, or `vpc_uuid` is required.",
+    "Egress for a sandbox: optional forward-proxy allow lists and an optional customer VPC attachment. A sandbox created with an agent returns it in `agent.egress` and can change its allow lists with `PATCH /v2/sandboxes/{sandbox_id}/agent`. For a sandbox without an agent it is applied at create only and is not returned. When set, at least one of `allow_hosts`, `allow_ips`, or `vpc_uuid` is required.",
   ).optional(),
   workspace_id: z.string().describe(
     "The ID of a persistent workspace to attach to the sandbox. The workspace must be `WORKSPACE_STATE_AVAILABLE`. Create one with `POST /v2/sandboxes/workspaces`.",
@@ -129,6 +129,16 @@ const GlobalArgsSchema = z.object({
         secret: z.string().meta({ sensitive: true }),
       }).optional(),
     })).optional(),
+    name: z.string().optional(),
+    keep_warm: z.boolean().optional(),
+    resume_on_topoff: z.boolean().optional(),
+    egress: z.object({
+      allow_hosts: z.array(z.string()).optional(),
+      allow_ips: z.array(z.string()).optional(),
+      vpc_uuid: z.string().optional(),
+      subnet_uuid: z.string().optional(),
+    }).optional(),
+    allow_internet_access: z.boolean().optional(),
   }).describe(
     "Create the sandbox with a managed coding agent already running in it. The template must be one that carries the agent (for example `coding-claude-code` for harness `claude-code`). `env_vars` are given to the agent as secrets. May be combined with `workspace_id`. Cannot be combined with `restore_from_snapshot_id` or `mounts`. Omit it for a sandbox without an agent.",
   ).optional(),
@@ -193,6 +203,16 @@ const ResourceSchema = z.object({
         secret: z.string().meta({ sensitive: true }).optional(),
       }).optional(),
     })).optional(),
+    name: z.string().optional(),
+    keep_warm: z.boolean().optional(),
+    resume_on_topoff: z.boolean().optional(),
+    egress: z.object({
+      allow_hosts: z.array(z.string()).optional(),
+      allow_ips: z.array(z.string()).optional(),
+      vpc_uuid: z.string().optional(),
+      subnet_uuid: z.string().optional(),
+    }).optional(),
+    allow_internet_access: z.boolean().optional(),
   }).optional(),
 }).passthrough();
 
@@ -268,6 +288,16 @@ const InputsSchema = z.object({
         secret: z.string().meta({ sensitive: true }),
       }).optional(),
     })).optional(),
+    name: z.string().optional(),
+    keep_warm: z.boolean().optional(),
+    resume_on_topoff: z.boolean().optional(),
+    egress: z.object({
+      allow_hosts: z.array(z.string()).optional(),
+      allow_ips: z.array(z.string()).optional(),
+      vpc_uuid: z.string().optional(),
+      subnet_uuid: z.string().optional(),
+    }).optional(),
+    allow_internet_access: z.boolean().optional(),
   }).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
@@ -275,7 +305,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean sandbox. Registered at `@swamp/digitalocean/sandbox`. */
 export const model = {
   type: "@swamp/digitalocean/sandbox",
-  version: "2026.12.28.1",
+  version: "2026.12.31.1",
   upgrades: [
     {
       toVersion: "2026.12.03.1",
@@ -304,6 +334,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.31.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

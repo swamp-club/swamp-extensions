@@ -105,6 +105,12 @@ const InferenceConfigurationSchema = z.object({
   ).optional(),
 });
 
+const PromptCachingConfigurationSchema = z.object({
+  Mode: z.enum(["MODEL_DEFAULT", "SERVICE_MANAGED", "DISABLED"]).describe(
+    "How prompt caching applies to the evaluator's model calls. MODEL_DEFAULT adds no cache points and leaves the model's own caching behavior. SERVICE_MANAGED places cache points in the session history and honors cache point markers in the instructions. DISABLED turns off prompt caching where the model supports it.",
+  ),
+});
+
 const BedrockEvaluatorModelConfigSchema = z.object({
   ModelId: z.string().describe(
     "The identifier of the Amazon Bedrock model to use for evaluation.",
@@ -114,6 +120,9 @@ const BedrockEvaluatorModelConfigSchema = z.object({
   ).optional(),
   AdditionalModelRequestFields: z.record(z.string(), z.unknown()).describe(
     "Additional model-specific request fields.",
+  ).optional(),
+  PromptCachingConfig: PromptCachingConfigurationSchema.describe(
+    "The prompt caching configuration for the evaluator's model calls. When omitted, prompt caching follows the model's default behavior.",
   ).optional(),
 });
 
@@ -138,6 +147,9 @@ const OpenResponsesEvaluatorModelConfigSchema = z.object({
   ).optional(),
   Reasoning: ReasoningConfigurationSchema.describe(
     "The reasoning configuration for reasoning models.",
+  ).optional(),
+  PromptCachingConfig: PromptCachingConfigurationSchema.describe(
+    "The prompt caching configuration for the evaluator's model calls. When omitted, prompt caching follows the model's default behavior.",
   ).optional(),
 });
 
@@ -233,10 +245,15 @@ const InferenceConfigurationStateSchema = z.object({
   StopSequences: z.array(z.string()),
 }).partial();
 
+const PromptCachingConfigurationStateSchema = z.object({
+  Mode: z.string(),
+}).partial();
+
 const BedrockEvaluatorModelConfigStateSchema = z.object({
   ModelId: z.string(),
   InferenceConfig: InferenceConfigurationStateSchema,
   AdditionalModelRequestFields: z.record(z.string(), z.unknown()),
+  PromptCachingConfig: PromptCachingConfigurationStateSchema,
 }).partial();
 
 const ReasoningConfigurationStateSchema = z.object({
@@ -249,6 +266,7 @@ const OpenResponsesEvaluatorModelConfigStateSchema = z.object({
   Temperature: z.number(),
   TopP: z.number(),
   Reasoning: ReasoningConfigurationStateSchema,
+  PromptCachingConfig: PromptCachingConfigurationStateSchema,
 }).partial();
 
 const EvaluatorModelConfigStateSchema = z.object({
@@ -410,7 +428,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Evaluator. Registered at `@swamp/aws/bedrockagentcore/evaluator`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/evaluator",
-  version: "2026.12.28.1",
+  version: "2026.12.31.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -519,6 +537,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.31.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

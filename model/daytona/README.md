@@ -321,10 +321,10 @@ holds the files only; a snapshot holds the running programs too.
 
 | Argument                 | What it sets                                                                                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `builder_sandbox`        | Where the image is built. Only `region_id` is accepted.                                                                                                      |
 | `cpu_arch`               | The CPU architecture: `amd64` or `arm64`. Omit it to use the region default.                                                                                 |
 | `create_timeout_seconds` | Seconds that a build may wait for a free builder. Daytona's own limit without it.                                                                            |
 | `dockerfile`             | Content of a Dockerfile to build. With context it is the path of the Dockerfile in there instead, and Dockerfile if left out.                                |
-| `region_id`              | The region to create the image in. When omitted, the project's default region is used, then the organization's, then the platform's default region.          |
 | `source`                 | An image to import instead of building one: { type: registry, ref: python:3.12-slim } from a registry, or { type: named, name: my-image } from your project. |
 
 ## `@swamp/daytona/secret`

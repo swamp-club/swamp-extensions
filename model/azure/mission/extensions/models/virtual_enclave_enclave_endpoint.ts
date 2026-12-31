@@ -52,6 +52,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -71,6 +72,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -90,6 +92,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -109,6 +112,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -128,6 +132,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -147,6 +152,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -183,6 +189,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -205,6 +212,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -227,6 +235,7 @@ const RESOURCE: ResourceDescriptor = {
       "enclaveEndpointName": "name",
     },
     "knownApiVersions": [
+      "2026-11-01-preview",
       "2026-10-01-preview",
       "2026-04-01",
       "2026-03-01-preview",
@@ -425,7 +434,7 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Mission/virtualEnclaves/enclaveEndpoints. Registered at `@swamp/azure/mission/virtual-enclave-enclave-endpoint`. */
 export const model = {
   type: "@swamp/azure/mission/virtual-enclave-enclave-endpoint",
-  version: "2026.12.28.1",
+  version: "2026.12.31.1",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
@@ -446,6 +455,11 @@ export const model = {
     {
       toVersion: "2026.12.28.1",
       description: "The shared library changed; the model itself is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.31.1",
+      description: "API versions added: 2026-11-01-preview",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

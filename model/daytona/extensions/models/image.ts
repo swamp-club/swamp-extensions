@@ -49,6 +49,12 @@ const GlobalArgsSchema = z.object({
   exclude: z.array(z.string().min(1)).describe(
     "Files and directories of context not to send, such as node_modules or *.log. One with a slash is a path from the top of context.",
   ).optional(),
+  builder_sandbox: z.strictObject({
+    region_id: z.string().describe(
+      "The region to create the image in. When omitted, the project's default region is used, then the organization's, then the platform's default region.",
+    ).optional(),
+  }).describe("Where the image is built. Only `region_id` is accepted.")
+    .optional(),
   cpu_arch: z.string().describe(
     "The CPU architecture: `amd64` or `arm64`. Omit it to use the region default.",
   ).optional(),
@@ -57,9 +63,6 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   dockerfile: z.string().describe(
     "Content of a Dockerfile to build. With context it is the path of the Dockerfile in there instead, and Dockerfile if left out.",
-  ).optional(),
-  region_id: z.string().describe(
-    "The region to create the image in. When omitted, the project's default region is used, then the organization's, then the platform's default region.",
   ).optional(),
   source: z.union([
     z.strictObject({
@@ -143,17 +146,27 @@ const RESOURCES = {
 
 /** What is sent to Daytona. */
 const SETTINGS = [
+  "builder_sandbox",
   "cpu_arch",
   "create_timeout_seconds",
   "dockerfile",
-  "region_id",
   "source",
 ];
 
 /** Swamp extension model for Daytona image. Registered at `@swamp/daytona/image`. */
 export const model = {
   type: "@swamp/daytona/image",
-  version: "2026.12.28.1",
+  version: "2026.12.31.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.31.1",
+      description: "Added: builder_sandbox. Removed: region_id",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { region_id: _region_id, ...rest } = old;
+        return rest;
+      },
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: RESOURCES,
   methods: {
