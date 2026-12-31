@@ -184,6 +184,19 @@ function clausesOf(condition: string): string[] | undefined {
   return inner.flat();
 }
 
+/**
+ * Refuses a comment, and text that is written in another way than "so". With
+ * those nothing here can tell where a text ends, and an || could look like a
+ * part of one.
+ */
+function assertPlainText(when: string, reader: string): void {
+  assert(
+    !/['\\]|"""/.test(when) &&
+      !/\b[rb]{1,2}""|\/\//i.test(when.replaceAll(/"[^"]*"/g, '""')),
+    `${reader}, so its condition must write every text in plain double quotes, without ', \\, """, a prefix such as r" or a // comment`,
+  );
+}
+
 /** What a transition wants a kind's approval to be: `asked` is not rejected. */
 type Wanted = "approved" | "rejected" | "asked";
 
@@ -198,10 +211,7 @@ function approvalsIn(
     [...when.matchAll(/note-approval-[a-z0-9_]+/g)].map(([note]) => note),
   );
   if (notes.size === 0) return wanted;
-  assert(
-    !/[\\']/.test(when),
-    `approvals: "${method}" has a \\ or a ' in a condition that reads an approval, which can hide what it says; write it with "`,
-  );
+  assertPlainText(when, `approvals: "${method}" reads an approval`);
   const clauses = clausesOf(when);
   assert(
     clauses,
@@ -392,16 +402,6 @@ function waitingForApproval({
 }
 
 /**
- * Whether it has a comment, or writes text in another way than "so". Then
- * `demands` cannot tell where a text ends, and could take an || for a part of
- * one.
- */
-function hasOtherQuotes(when: string): boolean {
-  return /['\\]|"""/.test(when) ||
-    /\b[rb]{1,2}""|\/\//i.test(when.replaceAll(/"[^"]*"/g, '""'));
-}
-
-/**
  * Whether the condition can only hold when this value is true: it is one of the
  * parts that a plain chain of && joins.
  */
@@ -514,10 +514,12 @@ export function assertProcessConformance(
           requiresTrue(when, note, "current"),
         `gates: "${method}" reads a plan in "${note}" without its current, so an earlier version would count`,
       );
-      assert(
-        !note.startsWith("note-attestation-") || !hasOtherQuotes(when),
-        `gates: "${method}" reads an attestation in "${note}", so its condition must write every text in plain double quotes, without ', \\, """, a prefix such as r" or a // comment`,
-      );
+      if (note.startsWith("note-attestation-")) {
+        assertPlainText(
+          when,
+          `gates: "${method}" reads an attestation in "${note}"`,
+        );
+      }
       // It is current too while it is written, and when something was missing.
       for (const field of ["current", "summary.complete"]) {
         assert(

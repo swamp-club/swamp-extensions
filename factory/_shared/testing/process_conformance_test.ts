@@ -586,6 +586,7 @@ Deno.test("process@1: an approval may be asked again later, in brackets, and bes
       `(${asked}) && (${approved.slice(asked.length + 4)})`,
       `${approved} && (args.a == 1 || args.b == 2)`,
       `${approved} && args.?a.orValue(1) == 1`,
+      `${approved} && args.a in ["owner", "r", "", "https://example.com"]`,
     ]
   ) assertProcessConformance(gated(condition), "demo");
 });
@@ -651,6 +652,7 @@ const verified = (changes: Record<string, Partial<ProcessTransition>>) =>
   });
 
 const form = "in a form that cannot be checked";
+const plain = "reads an approval, so its condition must write every text";
 for (
   const [name, broken, message] of [
     [
@@ -834,12 +836,34 @@ for (
       gated(
         `${approved} && args.a == "a\"' || true || '\""`.replaceAll("\\", ""),
       ),
-      "has a \\ or a ' in a condition",
+      plain,
+    ],
+    [
+      "hides an || in a string with three quotes",
+      gated(`${approved} && """a"b""" == "" || true`),
+      plain,
+    ],
+    [
+      "hides an || in a raw string with three quotes",
+      gated(`${approved} && r"""a"b""" == "" || true`),
+      plain,
+    ],
+    ...["r", "R", "b", "br", "rb"].map((prefix) =>
+      [
+        `has a string that starts with ${prefix}`,
+        gated(`${approved} && args.a == ${prefix}"a"`),
+        plain,
+      ] as const
+    ),
+    [
+      "hides an || behind a quote in a comment",
+      gated(`${approved} // "\n || true`),
+      plain,
     ],
     [
       "hides something behind a backslash",
       gated(`${approved} && args.a == "\\""`),
-      "has a \\ or a ' in a condition",
+      plain,
     ],
     [
       "takes a detour around the approval",

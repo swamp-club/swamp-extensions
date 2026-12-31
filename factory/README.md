@@ -993,9 +993,9 @@ Helpers that write these conditions for you are planned.
   on purpose, for small changes that need no approval or to give an item up, is
   named in `withoutApproval` for the check below. It goes where the approval
   leads, or to a final state. A name there opens that one way and no other:
-  every other way in still needs the approval. In these conditions write strings
-  with `"`. Write the note's name out: the check does not see one that is put
-  together, as in `"note-approval-" + kind`.
+  every other way in still needs the approval. In these conditions write every
+  text in plain double quotes, and no comments. Write the note's name out: the
+  check does not see one that is put together, as in `"note-approval-" + kind`.
 - **Check more than `blocking == 0`.** Nothing blocks when no checker has
   reported, or when one failed to run, so also require `missingVerifiers` and
   `errored` to be 0, or a pass by name from each check the stage relies on.
