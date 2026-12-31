@@ -107,7 +107,7 @@ Deno.test("process@1: only a gate that takes findings as clean needs all three, 
       `${summary}.blocking == 0 && ${summary}.verifiers["tests"] == "pass"`,
       `${summary}.blocking == 0 && ${summary}.verifiers.tests == 'pass'`,
       `${summary}.blocking <= 0 && ${summary}.missingVerifiers < 1 && ${summary}.errored == 0`,
-      'self.data["note-approval-plan"].attributes.summary.approved',
+      'self.data["note-review-plan"].attributes.summary.approved',
     ]
   ) assertProcessConformance(gate(condition), "demo");
 });
@@ -384,6 +384,428 @@ for (const [name, [broken, message]] of Object.entries(BROKEN)) {
   });
 }
 
+const A = 'self.data["note-approval-plan"]';
+const asked =
+  `${A} != null && ${A}.attributes.current && "summary" in ${A}.attributes`;
+const state = `${A}.attributes.summary.state`;
+const askable =
+  `${asked} && ${A}.attributes.summary.state in ["waiting", "approved"]`;
+const approved = `${asked} && ${A}.attributes.summary.state == "approved" && ` +
+  `!${A}.attributes.summary.unchecked`;
+
+/** The good process with a state that waits for a person. */
+function waits(
+  changes: Record<string, Partial<ProcessTransition> | undefined> = {},
+): Process {
+  const states = [...good.lifecycle.states, "approving"];
+  const but = states.filter((state) => state !== "approving");
+  const waiting: Record<string, ProcessTransition> = {
+    ...itemHousekeeping(states),
+    advance: { from: but },
+    demo_planned: {
+      from: ["planning"],
+      to: "approving",
+      requires: when(`${clean} && ${askable}`),
+    },
+    demo_approve: {
+      from: ["approving"],
+      to: "building",
+      requires: when(approved),
+    },
+    demo_reject: {
+      from: ["approving"],
+      to: "planning",
+      requires: when(`${asked} && ${A}.attributes.summary.state == "rejected"`),
+    },
+    demo_replan: { from: ["approving"], to: "planning" },
+  };
+  const changed = Object.entries(changes).map(([method, change]) => [
+    method,
+    change && { ...waiting[method], ...change },
+  ]);
+  return process({ ...waiting, ...Object.fromEntries(changed) }, { states });
+}
+
+Deno.test("process@1: a state that waits for approval passes, also when a later gate asks again", () => {
+  assertProcessConformance(waits(), "demo");
+  assertProcessConformance(
+    waits({
+      demo_ship: { requires: when(approved) },
+    }),
+    "demo",
+  );
+  const unchecked = waits({
+    demo_approve: {
+      requires: when(`${asked} && ${state} == "approved"`),
+    },
+  });
+  assertProcessConformance({ ...unchecked, uncheckedApprovals: true }, "demo");
+});
+
+const gated = (condition: string) =>
+  waits({ demo_approve: { requires: when(condition) } });
+
+/** The same with more states, in all of which the version can change. */
+function longer(
+  more: string[],
+  changes: Record<string, Partial<ProcessTransition>>,
+): Process {
+  const states = [...good.lifecycle.states, "approving", ...more];
+  const { lifecycle } = waits({
+    ...itemHousekeeping(states),
+    advance: { from: states.filter((state) => state !== "approving") },
+    ...changes,
+  });
+  return { ...good, lifecycle: { ...lifecycle, states } };
+}
+
+Deno.test("process@1: an approval may be asked again later, in brackets, and beside an || of its own", () => {
+  const later = {
+    demo_built: { from: ["building"], to: "verifying" },
+    demo_ship: { from: ["verifying"], requires: when(approved) },
+  };
+  assertProcessConformance(longer(["verifying"], later), "demo");
+  // Also when the work goes back and forth behind the gate.
+  assertProcessConformance(
+    longer(["verifying", "fixing"], {
+      ...later,
+      demo_fix: { from: ["verifying"], to: "fixing" },
+      demo_fixed: { from: ["fixing"], to: "verifying" },
+    }),
+    "demo",
+  );
+  for (
+    const condition of [
+      approved.replace(/!(\S+unchecked)/, "$1 == false"),
+      approved.replace(/!(\S+unchecked)/, "!($1)"),
+      `(${approved})`,
+      `(${asked}) && (${approved.slice(asked.length + 4)})`,
+      `${approved} && (args.a == 1 || args.b == 2)`,
+      `${approved} && args.?a.orValue(1) == 1`,
+    ]
+  ) assertProcessConformance(gated(condition), "demo");
+});
+
+Deno.test("process@1: work may pause before and behind an approval", () => {
+  assertProcessConformance(
+    longer(["paused"], {
+      demo_pause: { from: ["approving", "building"], to: "paused" },
+      demo_unpause: { from: ["paused"], to: "planning" },
+    }),
+    "demo",
+  );
+  assertProcessConformance(
+    longer(["clarifying"], {
+      demo_clarify: { from: ["planning"], to: "clarifying" },
+      demo_clear: { from: ["clarifying"], to: "planning" },
+    }),
+    "demo",
+  );
+});
+
+Deno.test("process@1: a person may put an item back behind the approval, if it has it", () => {
+  assertProcessConformance(
+    waits({
+      demo_again: {
+        ...{ from: ["needs_attention"], to: "building" },
+        requires: when(approved),
+      },
+    }),
+    "demo",
+  );
+});
+
+Deno.test("process@1: an item may be given up, or go around an approval, by a way that says so", () => {
+  for (
+    const [method, way] of [
+      ["demo_cancel", { from: ["approving"], to: "done" }],
+      ["demo_cancel", { from: "*", to: "done" }],
+      ["demo_small", { from: ["planning"], to: "building" }],
+    ] as const
+  ) {
+    const around = waits({ [method]: way });
+    assertThrows(() => assertProcessConformance(around, "demo"), Error, method);
+    assertProcessConformance({ ...around, withoutApproval: [method] }, "demo");
+    assertThrows(
+      () =>
+        assertProcessConformance(
+          { ...around, withoutApproval: ["demo_smal"] },
+          "demo",
+        ),
+      Error,
+      "is no transition",
+    );
+  }
+});
+
+/** Work is verified before it ships, and this can go around the approval. */
+const verified = (changes: Record<string, Partial<ProcessTransition>>) =>
+  longer(["verifying"], {
+    demo_built: { from: ["building"], to: "verifying" },
+    demo_ship: { from: ["verifying"] },
+    ...changes,
+  });
+
+const form = "in a form that cannot be checked";
+for (
+  const [name, broken, message] of [
+    [
+      "approves without current",
+      gated(approved.replace(`${A}.attributes.current && `, "")),
+      ".attributes.current, so an answer",
+    ],
+    [
+      "approves without asking for a summary",
+      gated(approved.replace(`"summary" in ${A}.attributes && `, "")),
+      '"summary"in',
+    ],
+    [
+      "takes unchecked approvals and does not say so",
+      gated(`${asked} && ${state} == "approved"`),
+      "without !summary.unchecked",
+    ],
+    [
+      "takes everything that is not rejected",
+      gated(`${asked} && ${state} != "rejected"`),
+      form,
+    ],
+    [
+      "writes the approval another way",
+      gated(`${asked} && ${state} in ["approved"]`),
+      form,
+    ],
+    [
+      "writes the approval the other way round",
+      gated(`${asked} && "approved" == ${state}`),
+      form,
+    ],
+    [
+      "reads the summary by its name",
+      gated(`${asked} && ${A}.attributes["summary"].state == "approved"`),
+      form,
+    ],
+    [
+      "reads one approval alone",
+      gated(
+        `${asked} && ${A}.attributes.summary.approvals.owner.state == "approved"`,
+      ),
+      form,
+    ],
+    [
+      "also opens while it waits",
+      gated(`${approved} || ${state} == "waiting"`),
+      "has an ||",
+    ],
+    [
+      "also opens for something else",
+      gated(`${approved} || args.force == true`),
+      "has an ||",
+    ],
+    [
+      "goes on as soon as somebody was asked",
+      gated(asked),
+      "must say once which state",
+    ],
+    [
+      "goes on while people are still asked",
+      gated(askable),
+      "does not wait for it",
+    ],
+    [
+      "takes an approved item on from everywhere",
+      waits({ demo_approve: { from: "*" } }),
+      'from "*"',
+    ],
+    [
+      "chooses beside the approval",
+      gated(`args.force == true ? true : args.a == 1 && ${approved}`),
+      "or a ? beside",
+    ],
+    [
+      "chooses after the approval",
+      gated(`${approved} && args.a == 1 ? true : true`),
+      "or a ? beside",
+    ],
+    [
+      "can skip the approval",
+      waits({ demo_skip: { from: ["approving"], to: "building" } }),
+      '"demo_skip" enters "building" without the approval',
+    ],
+    [
+      "can skip the approval from everywhere",
+      waits({ demo_skip: { from: "*", to: "building" } }),
+      '"demo_skip" enters "building" without the approval',
+    ],
+    [
+      "never comes to the approval",
+      waits({ demo_skip: { from: ["planning"], to: "building" } }),
+      '"demo_skip" enters "building" without the approval',
+    ],
+    [
+      "resumes behind the approval",
+      waits({ demo_resume: { to: "building" } }),
+      '"demo_resume" enters "building" without the approval',
+    ],
+    [
+      "skips to a state further on that asks again",
+      longer(["verifying", "shipping"], {
+        demo_built: { from: ["building"], to: "verifying" },
+        demo_verified: {
+          from: ["verifying"],
+          to: "shipping",
+          requires: when(approved),
+        },
+        demo_ship: { from: ["shipping"] },
+        demo_skip: { from: ["approving"], to: "verifying" },
+      }),
+      '"demo_skip" enters "verifying"',
+    ],
+    ...[
+      ["approving"],
+      ["planning"],
+      ["needs_attention"],
+      ["approving", "building"],
+      ["planning", "building"],
+      ["needs_attention", "building"],
+      "*" as const,
+    ].map((from) =>
+      [
+        `goes from ${from} to a state further on that asks nothing`,
+        verified({
+          demo_skip: { from, to: "verifying" },
+          // Work that goes back does not make it right.
+          demo_again: { from: ["verifying"], to: "planning" },
+        }),
+        '"demo_skip" enters "verifying" without the approval',
+      ] as const
+    ),
+    [
+      "has two ways around the approval, each hiding the other",
+      verified({
+        demo_skip: { from: ["approving"], to: "verifying" },
+        demo_jump: { from: ["planning"], to: "verifying" },
+      }),
+      '"demo_skip" or "demo_jump" enters "verifying"',
+    ],
+    [
+      "widens the way that comes after the approval",
+      verified({
+        demo_built: { from: ["approving", "building"], to: "verifying" },
+      }),
+      'an item can come to "done"',
+    ],
+    ...["approving", "planning", "needs_attention"].map((state) =>
+      [
+        `ships from ${state} too`,
+        waits({ demo_ship: { from: ["building", state] } }),
+        'an item can come to "done" by "demo_ship"',
+      ] as const
+    ),
+    [
+      "ends with its approval, and also without",
+      waits({
+        demo_approve: { from: ["approving"], to: "done" },
+        demo_skip: { from: ["approving"], to: "done" },
+      }),
+      '"demo_skip" enters "done" without the approval',
+    ],
+    ...[
+      ["approving"],
+      ["approving", "building"],
+    ].map((from) =>
+      [
+        `goes from ${from} around the approval by a side state that it names`,
+        {
+          withoutApproval: ["demo_park"],
+          ...longer(["parked"], {
+            demo_park: { from, to: "parked" },
+            demo_unpark: { from: ["parked"], to: "building" },
+          }),
+        },
+        '"demo_park" in withoutApproval goes to "parked"',
+      ] as const
+    ),
+    [
+      "hides an || between two kinds of quotes",
+      gated(
+        `${approved} && args.a == "a\"' || true || '\""`.replaceAll("\\", ""),
+      ),
+      "has a \\ or a ' in a condition",
+    ],
+    [
+      "hides something behind a backslash",
+      gated(`${approved} && args.a == "\\""`),
+      "has a \\ or a ' in a condition",
+    ],
+    [
+      "takes a detour around the approval",
+      longer(["paused"], {
+        demo_pause: { from: ["approving"], to: "paused" },
+        demo_unpause: { from: ["paused"], to: "building" },
+      }),
+      '"demo_unpause" enters "building" without the approval',
+    ],
+    [
+      "has a way back that never returns",
+      {
+        withoutApproval: ["demo_give_up"],
+        ...longer(["paused"], {
+          demo_replan: { to: "paused" },
+          demo_give_up: { from: ["paused"], to: "done" },
+        }),
+      },
+      "has no way back",
+    ],
+    [
+      "asks again about what was rejected",
+      waits({
+        demo_planned: {
+          requires: when(`${asked} && ${state} == "rejected"`),
+        },
+      }),
+      '"demo_planned" enters "approving"',
+    ],
+    [
+      "puts an item back to work behind the approval, and asks for none",
+      waits({ demo_again: { from: ["needs_attention"], to: "building" } }),
+      '"demo_again" enters "building" without the approval',
+    ],
+    [
+      "waits for what nobody was asked for",
+      waits({ demo_planned: { requires: when(clean) } }),
+      '"demo_planned" enters "approving"',
+    ],
+    [
+      "resumes into waiting unasked",
+      waits({ demo_resume: { to: "approving" } }),
+      '"demo_resume" enters "approving"',
+    ],
+    [
+      "lets the version change while it waits",
+      waits(itemHousekeeping([...states, "approving"])),
+      '"advance" can run in "approving"',
+    ],
+    [
+      "has no way back while nobody answers",
+      waits({ demo_replan: undefined }),
+      "has no way back",
+    ],
+    [
+      "leaves advance out of another state",
+      waits({ advance: { from: ["new", "planning", "done"] } }),
+      'housekeeping: "advance" cannot run in',
+    ],
+  ] as const
+) {
+  Deno.test(`process@1: a process that ${name} fails`, () => {
+    assertThrows(
+      () => assertProcessConformance(broken, "demo"),
+      Error,
+      message,
+    );
+  });
+}
+
 Deno.test("process@1: the README's example passes", async () => {
   const readme = await Deno.readTextFile(
     new URL("../../README.md", import.meta.url),
@@ -396,6 +818,7 @@ Deno.test("process@1: the README's example passes", async () => {
   assertProcessConformance({
     lifecycle: example.extension.lifecycle,
     workingStates: example.workingStates,
+    nonWorkingStages: example.nonWorkingStages,
   }, "acme");
 });
 

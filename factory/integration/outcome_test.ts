@@ -45,7 +45,11 @@ async function watchedFiles(): Promise<Record<string, string>> {
     );
     own[name[0]] = own[name[0]].replace(before, () => after);
   }
-  return own;
+  // There is no server here, so the word of whoever runs this counts.
+  const checked = "  `!${answered}.unchecked`,\n";
+  const process = own["acme_process.ts"];
+  assertEquals(process.split(checked).length, 2);
+  return { ...own, "acme_process.ts": process.replace(checked, "") };
 }
 
 /** The nth task in the README that names this method. */
@@ -93,6 +97,31 @@ ${indent(taskOf("record"), "        ")}`,
     subject: await repo.advance(ITEM, "plan", "v1"),
     ...{ verifier: "security", verdict: "pass", findings: [] },
   });
+  await approved(repo);
+}
+
+/** The plan has its approval, so its stage lets the item go on by itself. */
+async function approved(repo: Repo) {
+  const text = await Deno.readTextFile(
+    new URL("approval/README.md", LEDGERS),
+  );
+  const approving = text.split("```yaml\n# workflow: acme-approving\n")[1]
+    ?.split("\n```")[0];
+  assert(approving, "the approval README has no stage");
+  await repo.workflow("acme-approving", `${approving}\n`);
+  const { createdBy } = await repo.data(ITEM, "item-main") as {
+    createdBy: { initiatedBy: string };
+  };
+  const [ledger, subject] = [`${ITEM}-approval`, `plan:${ITEM}@v1#1`];
+  await repo.create("@swamp/factory/approval", ledger, {
+    people: { me: [createdBy.initiatedBy] },
+    approvals: { plan: { owner: { from: ["me"] } } },
+    signIn: "not_checked",
+  });
+  await repo.run(ledger, "ask", { subject });
+  await repo.run(ledger, "answer", {
+    ...{ subject, approval: "owner", answer: "approved" },
+  });
 }
 
 async function openOutcome(repo: Repo): Promise<string> {
@@ -104,8 +133,6 @@ async function openOutcome(repo: Repo): Promise<string> {
 }
 
 async function ship(repo: Repo) {
-  await repo.must(...DRIVE);
-  await repo.run(ITEM, "acme_approve");
   await repo.must(...DRIVE);
   assertEquals(await state(repo), "watching");
 }
@@ -130,9 +157,14 @@ Deno.test("the README's watch takes an item from open to done, and a later rever
   await Repo.with(async (repo) => {
     const own = (name: string) =>
       import(`file://${join(repo.dir, "extensions/models", name)}`);
-    const { extension, workingStates } = await own("acme_process.ts");
+    const { extension, workingStates, nonWorkingStages } = await own(
+      "acme_process.ts",
+    );
     const { lifecycle } = extension;
-    assertProcessConformance({ lifecycle, workingStates }, "acme");
+    assertProcessConformance({
+      ...{ lifecycle, workingStates, nonWorkingStages },
+      uncheckedApprovals: true,
+    }, "acme");
     const { extension: { methods } } = await own("acme_next.ts");
     await assertNextConformance(extension, methods[0].acme_next);
 

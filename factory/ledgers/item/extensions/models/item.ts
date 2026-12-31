@@ -60,6 +60,7 @@ const KIT_LEDGERS = [
   "@swamp/factory/signals",
   "@swamp/factory/outputs",
   "@swamp/factory/outcome",
+  "@swamp/factory/approval",
 ];
 
 /** The kit's one ledger per resource, not per item: named `lease-<resource>`. */
@@ -69,7 +70,7 @@ const isLeaseName = (source: string) => /^lease(-|$)/.test(source);
 /** As swamp writes a type, so an entry in another form cannot go unnoticed. */
 const TypeName = z.string().regex(
   /^@?[a-z0-9_-]+(\/[a-z0-9_-]+)*$/,
-  "a type as swamp shows it, in lowercase, such as @local/approval",
+  "a type as swamp shows it, in lowercase, such as @local/review",
 );
 
 const SettingsSchema = z.object({
@@ -473,7 +474,7 @@ const done = (...dataHandles: ResourceHandle[]) => ({ dataHandles });
  */
 export const model = {
   type: "@swamp/factory/item",
-  version: "2026.12.30.5",
+  version: "2026.12.30.6",
   upgrades: [{
     toVersion: "2026.12.23.2",
     description: "noteSources lists a team's own ledger types; none by default",
@@ -540,6 +541,11 @@ export const model = {
     toVersion: "2026.12.30.5",
     description:
       "Takes notes from @swamp/factory/outcome, which reserves the name outcome: a ledger of your own with that name is refused until you rename it. Settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.30.6",
+    description:
+      "Takes notes from @swamp/factory/approval, which reserves the name approval: a ledger of your own with that name must get another. Settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

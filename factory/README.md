@@ -90,6 +90,7 @@ Those that are ready have their own pages: [item](ledgers/item/README.md),
 [plan](ledgers/plan/README.md), with a process to copy,
 [signals](ledgers/signals/README.md), [findings](ledgers/findings/README.md),
 [evidence](ledgers/evidence/README.md), [decision](ledgers/decision/README.md),
+[approval](ledgers/approval/README.md), with the workflow people answer with,
 [lease](ledgers/lease/README.md), with a stage to copy,
 [outputs](ledgers/outputs/README.md), and [outcome](ledgers/outcome/README.md),
 with a watch period to copy.
@@ -561,16 +562,20 @@ const states = [
 ];
 
 // The states where the factory itself does something that can get stuck.
-// "approving" only waits for a person, so it is not one.
 export const workingStates = ["planning", "building"];
+// "approving" waits for a person, however long that takes. Its stage only looks
+// whether the answer is there.
+export const nonWorkingStages = ["approving"];
 
 // The item methods ledgers and people use in any state. Swamp refuses a method
 // your lifecycle does not name, and `from: "*"` leaves out the final states.
-const housekeeping = Object.fromEntries(
-  ["note", "link", "set_field", "advance"].map((
-    m,
-  ) => [m, { from: states }]),
-);
+const housekeeping = {
+  ...Object.fromEntries(
+    ["note", "link", "set_field"].map((m) => [m, { from: states }]),
+  ),
+  // The plan cannot change while somebody is asked about it.
+  advance: { from: states.filter((state) => state !== "approving") },
+};
 
 // A note counts only if it is there, about the current subject and finished.
 const note = 'self.data["note-findings-plan"]';
@@ -584,10 +589,25 @@ const planIsClean = [
   `${summary}.errored == 0`,
 ].join(" && ");
 
-const needsCleanPlan = {
-  when: "${{ " + planIsClean + " }}",
-  message: "The plan needs clean checks.",
-};
+// What people said about the plan, from the approval ledger.
+const answer = 'self.data["note-approval-plan"]';
+const answered = `${answer}.attributes.summary`;
+const planIsAsked = [
+  `${answer} != null`,
+  `${answer}.attributes.current`,
+  `"summary" in ${answer}.attributes`,
+].join(" && ");
+
+// No server checked who answered when it is `unchecked`.
+const planIsApproved = [
+  planIsAsked,
+  `${answered}.state == "approved"`,
+  `!${answered}.unchecked`,
+].join(" && ");
+
+const requires = (message: string, ...all: string[]) => ({
+  requires: { when: "${{ " + all.join(" && ") + " }}", message },
+});
 
 export const extension = {
   type: "@swamp/factory/item",
@@ -601,14 +621,35 @@ export const extension = {
       acme_planned: {
         from: ["planning"],
         to: "approving",
-        requires: needsCleanPlan,
+        // A version that was rejected is not asked about twice.
+        ...requires(
+          "The plan needs clean checks, and approvals that were asked for.",
+          planIsClean,
+          planIsAsked,
+          `${answered}.state in ["waiting", "approved"]`,
+        ),
       },
-      // Asked again, since the plan may have changed while it waited.
+      // The checks count again: one may have found something since.
       acme_approve: {
         from: ["approving"],
         to: "building",
-        requires: needsCleanPlan,
+        ...requires(
+          "The plan needs clean checks and its approvals.",
+          planIsClean,
+          planIsApproved,
+        ),
       },
+      acme_reject: {
+        from: ["approving"],
+        to: "planning",
+        ...requires(
+          "Nobody rejected the plan.",
+          planIsAsked,
+          `${answered}.state == "rejected"`,
+        ),
+      },
+      // The way back for a plan that has to change while people are asked.
+      acme_replan: { from: ["approving"], to: "planning" },
       acme_ship: { from: ["building"], to: "done" },
       // A failed stage passes its own state, so it cannot stall an item that
       // has moved on. `drive` passes since when the item was in the state whose
@@ -632,7 +673,7 @@ export const extension = {
     })),
     // The workflow of each stage, which swamp serve starts by itself and
     // `@swamp/factory/drive` starts without a server.
-    triggers: workingStates.map((state) => ({
+    triggers: [...workingStates, ...nonWorkingStages].map((state) => ({
       on: { transition: { to: state } },
       signal: {
         workflow: `acme-${state}`,
@@ -677,7 +718,9 @@ export const extension = {
   type: "@swamp/factory/item",
   methods: [{
     acme_planned: stage("The plan is ready to approve"),
-    acme_approve: stage("A person approves the plan"),
+    acme_approve: stage("The plan has its approvals"),
+    acme_reject: stage("Somebody rejected the plan"),
+    acme_replan: stage("The plan has to change before anybody answers"),
     acme_ship: stage("It is out"),
     acme_stalled: stage("A stage failed or went quiet"),
     acme_resume: stage("A person looked at it"),
@@ -809,6 +852,7 @@ Everything the first stage needs, once per repository:
 swamp extension pull @swamp/factory/workflows
 swamp extension pull @swamp/factory/checker-command
 swamp extension pull @swamp/factory/checker-lens
+swamp extension pull @swamp/factory/approval
 ```
 
 Then, with a `plan.md` to judge, take an item as far as a checked plan. One
@@ -816,7 +860,8 @@ check is a command and the other an AI review, which uses the `claude` login on
 your machine:
 
 ```sh
-# Open the item and its two ledgers, and say what a plan needs. If a ledger, or
+# Open the item and its three ledgers, and say what a plan needs. "ann" is the
+# name you sign in with. If a ledger, or
 # a checker below, answers "already_open", stop: it has other settings than
 # these. Find out who opened it before you go on.
 swamp behavior run @swamp/factory/item open acme-42 \
@@ -827,6 +872,9 @@ swamp behavior run @swamp/factory/findings open acme-42-findings \
     {"name":"security","type":"@swamp/factory/checker-lens","checker":"security"}]}}'
 swamp behavior run @swamp/factory/evidence open acme-42-evidence \
   --input 'settings:json={"requiredEvidence":{"plan":[]}}'
+swamp behavior run @swamp/factory/approval open acme-42-approval \
+  --input 'settings:json={"people":{"ann":["user:ann"]},
+    "approvals":{"plan":{"owner":{"from":["ann"]}}}}'
 
 # Open its checkers before anything runs them. Nothing is checked yet.
 swamp behavior run @swamp/factory/checker-command open acme-42-rollback \
@@ -846,15 +894,17 @@ swamp workflow run @swamp/factory/verify \
   --input item=acme-42 --input kind=plan \
   --input 'checkers:json=["acme-42-rollback","acme-42-security"]'
 
-# Your process lets it on only if both checks are clean.
+# Ask for its approval. Your process lets it on only if both checks are clean.
+swamp behavior run acme-42-approval ask --input "subject=$(swamp data query \
+  'modelName == "acme-42" && name == "subject-plan"' --select attributes.subject)"
 swamp behavior run acme-42 acme_planned
 ```
 
 If the last command is refused,
 `swamp data query 'modelName == "acme-42-findings" && name == "outcome-main"' --select attributes.why`
 says why, unless somebody asked about something else since. Change the plan,
-then run the last three commands again. In a factory that runs by itself, a
-stage's workflow runs these steps, and
+then run the last commands again, from `advance` on. In a factory that runs by
+itself, a stage's workflow runs these steps, and
 [verify's result](workflows/README.md#how-it-ended) tells it what to do next.
 
 ### Choose how it runs
@@ -903,10 +953,21 @@ later without changing the factory:
 
 ### Know the rules
 
-When the approval ledger is built, `acme_approve` will ask for its note as well.
-Until then the person who runs the method is the approval. Helpers that write
-these conditions for you are planned.
+Helpers that write these conditions for you are planned.
 
+- **Let people approve on the
+  [approval ledger](ledgers/approval/README.md#in-your-process),** not by
+  running a method of the item. It counts different people, keeps a rejection,
+  and knows which version they saw. A state that waits for them only waits: its
+  way in needs the note, `advance` does not run there, and there is a way back.
+  What lies behind the approval has no other way in, not even from
+  `needs_attention`, and neither has the end. A transition that goes around it
+  on purpose, for small changes that need no approval or to give an item up, is
+  named in `withoutApproval` for the check below. It goes where the approval
+  leads, or to a final state. A name there opens that one way and no other:
+  every other way in still needs the approval. In these conditions write strings
+  with `"`. Write the note's name out: the check does not see one that is put
+  together, as in `"note-approval-" + kind`.
 - **Check more than `blocking == 0`.** Nothing blocks when no checker has
   reported, or when one failed to run, so also require `missingVerifiers` and
   `errored` to be 0, or a pass by name from each check the stage relies on.
@@ -920,11 +981,11 @@ these conditions for you are planned.
   `note`. Have the workflow record on a ledger instead.
 - **List your own ledgers.** An item takes notes only from its ledgers: the
   kit's, and the types in the `noteSources` you create it with, such as
-  `["@local/approval"]`. A ledger writes only its own note, so it must be named
+  `["@local/review"]`. A ledger writes only its own note, so it must be named
   `<item>-<ledger>`. Only the kit's own ledgers can use the names `findings`,
-  `evidence`, `decision`, `plan`, `signals`, `outputs`, `outcome`, `lease` and
-  any that start with `lease-`. A note from a person, an agent or a workflow
-  step is refused.
+  `evidence`, `decision`, `plan`, `signals`, `outputs`, `outcome`, `approval`,
+  `lease` and any that start with `lease-`. A note from a person, an agent or a
+  workflow step is refused.
 - **Limit who can run the parts directly.** Anyone who can run a ledger's
   `record` can make a claim there, under any checker's name. Under
   `swamp serve`, grant people `run` on your workflows and not on the item or its
@@ -1134,7 +1195,7 @@ The reference factories below are complete examples to copy.
 Rules, easiest first:
 
 1. **Settings:** plain values. _Critical and high findings block. Approvals need
-   two people and expire after a day._
+   two people._
 2. **One-line rules:** CEL expressions. _Block if any finding is a security
    finding. The approver can't be the author._
 3. **Your own steps and methods:** attach your own lifecycle to a ledger, or add

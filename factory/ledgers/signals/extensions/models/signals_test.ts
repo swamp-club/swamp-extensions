@@ -129,7 +129,7 @@ Deno.test("signals: passes ledger@1 against the real item", async () => {
     settings: SETTINGS,
     stricterSettings: {
       source: SOURCE,
-      item: { noteSources: ["@local/approval"] },
+      item: { noteSources: ["@local/review"] },
     },
     badSettings: [
       { settings: { source: "grafana" }, code: "settings_invalid" },

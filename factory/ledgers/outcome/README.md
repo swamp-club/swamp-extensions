@@ -159,7 +159,7 @@ In `extensions/models/acme_process.ts`:
 +  `size(${outcome}.attributes.summary.missing) == 0`,
 +].join(" && ");
 +
- const needsCleanPlan = {
+ const requires = (message: string, ...all: string[]) => ({
 ```
 
 ```diff
@@ -180,8 +180,13 @@ In `extensions/models/acme_process.ts`:
 +          message: "The outcome is not settled.",
 +        },
 +      },
-+      // Not acme_resume, which would do the work again.
-+      acme_settle_again: { from: ["needs_attention"], to: "settling" },
++      // Not acme_resume, which would do the work again. An item that stalled
++      // before anybody approved its plan cannot go this way.
++      acme_settle_again: {
++        from: ["needs_attention"],
++        to: "settling",
++        ...requires("The plan has no approval.", planIsApproved),
++      },
 ```
 
 ```diff
@@ -199,6 +204,10 @@ In `extensions/models/acme_process.ts`:
 +      })),
 +    ],
 ```
+
+The plan's approval is asked for again where a person puts an item back to
+settling. See
+[the approval ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/approval/README.md#in-your-process).
 
 Give the timer of `watching` no `maxLate`. With one, a pass that comes too late
 leaves the item there for good.

@@ -86,18 +86,18 @@ Deno.test("only an item's own ledgers can write a note", async () => {
     assert(!forge.ok && forge.output.includes(REFUSED), forge.output);
 
     // From a team's own ledger: its own note, and nobody else's.
-    await repo.create("@demo/approval", `${item}-approval`);
+    await repo.create("@demo/approval", `${item}-review`);
     const decide = { item, subject, summary: { approved: true } };
-    await repo.refused(`${item}-approval`, "decide", {
+    await repo.refused(`${item}-review`, "decide", {
       ...decide,
       source: "findings",
     }, REFUSED);
     assertEquals(await hasNote(repo, item, "note-findings-plan"), false);
-    await repo.run(`${item}-approval`, "decide", {
+    await repo.run(`${item}-review`, "decide", {
       ...decide,
-      source: "approval",
+      source: "review",
     });
-    assertEquals(await repo.summary(item, "approval", "plan"), {
+    assertEquals(await repo.summary(item, "review", "plan"), {
       approved: true,
     });
 
@@ -119,12 +119,12 @@ Deno.test("a run cannot add a note source, nor loosen a ledger", async () => {
     await repo.create(ITEM, item);
     await repo.run(item, "open", { title: "Fix it" });
     const subject = await repo.advance(item, "plan", "v1");
-    await repo.create("@demo/approval", `${item}-approval`);
+    await repo.create("@demo/approval", `${item}-review`);
     const decide = () =>
       repo.refused(
-        `${item}-approval`,
+        `${item}-review`,
         "decide",
-        { item, subject, source: "approval" },
+        { item, subject, source: "review" },
         REFUSED,
       );
     await decide(); // not one of its sources
@@ -174,9 +174,9 @@ Deno.test("a process that lists repin can take new note sources", async () => {
     await repo.create(ITEM, item);
     await repo.run(item, "open", { title: "Fix it" });
     const subject = await repo.advance(item, "plan", "v1");
-    const ledger = `${item}-approval`;
+    const ledger = `${item}-review`;
     await repo.create("@demo/approval", ledger);
-    const decide = { item, subject, source: "approval" };
+    const decide = { item, subject, source: "review" };
     await repo.refused(ledger, "decide", decide, REFUSED);
 
     const file = join(repo.dir, "models", ITEM, `${item}.yaml`);
@@ -192,7 +192,8 @@ Deno.test("a process that lists repin can take new note sources", async () => {
     await repo.run(ledger, "decide", decide);
 
     // A listed type still cannot write as one of the kit's ledgers.
-    for (const source of ["findings", "signals", "outputs", "outcome"]) {
+    const kit = ["findings", "signals", "outputs", "outcome", "approval"];
+    for (const source of kit) {
       await repo.create("@demo/approval", `${item}-${source}`);
       await repo.refused(
         `${item}-${source}`,

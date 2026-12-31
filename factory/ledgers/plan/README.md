@@ -415,9 +415,11 @@ export const extension = {
   one. A new plan voids what was said of the last plan, not of the work, so run
   `advance` with `kind=commit`, its digest and `newRound=true`, and then
   `verify`. Until then `acme_finish` is refused.
-- **A person approves by running `acme_approve`,** until the approval ledger is
-  built. With sign-in on under `swamp serve`, grant it to people only. Then the
-  same gate will ask for that ledger's note as well.
+- **A person approves by running `acme_approve`.** With sign-in on under
+  `swamp serve`, grant it to people only. To count different people and keep a
+  rejection, have the gate read the note of the
+  [approval ledger](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/approval/README.md)
+  as well.
 - **Another plan written after the approval** shuts `acme_finish`, and
   `acme_replan` takes the item back to have it reviewed. The same plan written
   again shuts nothing.

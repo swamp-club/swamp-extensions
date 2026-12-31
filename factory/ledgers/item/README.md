@@ -72,7 +72,8 @@ who ran the method. What a caller says is never marked as verified. `createdBy`
 has the same form: who asked for the item, when that is not who runs `open`.
 
 Your process must let `note`, `link`, `set_field` and `advance` run in every
-state.
+state, but for `advance` in one that waits for an
+[approval](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/approval/README.md#in-your-process).
 
 ## Settings
 
@@ -100,18 +101,19 @@ globalArguments:
 Gates believe what notes say, so the item takes them only from its ledgers. The
 kit's `@swamp/factory/findings`, `@swamp/factory/evidence`,
 `@swamp/factory/decision`, `@swamp/factory/plan`, `@swamp/factory/signals`,
-`@swamp/factory/outputs` and `@swamp/factory/outcome` always count. List your
-own ledger types in `noteSources`, in lowercase, as swamp shows them:
+`@swamp/factory/outputs`, `@swamp/factory/outcome` and `@swamp/factory/approval`
+always count. List your own ledger types in `noteSources`, in lowercase, as
+swamp shows them:
 
 ```yaml
 globalArguments:
-  noteSources: ["@local/approval"]
+  noteSources: ["@local/review"]
 ```
 
-A ledger can write only its own note, so `acme-42`'s approval ledger must be
-named `acme-42-approval`. Anything else is refused with `note_source_refused`: a
-person, an agent, a workflow step, a type you did not list, or a ledger writing
-as another.
+A ledger can write only its own note, so `acme-42`'s review ledger must be named
+`acme-42-review`. Anything else is refused with `note_source_refused`: a person,
+an agent, a workflow step, a type you did not list, or a ledger writing as
+another.
 
 A lease is named after what it is for, not after the item, so list the ones the
 item may hold by name:
@@ -124,12 +126,12 @@ globalArguments:
 It takes their notes only from `@swamp/factory/lease`, and from no other lease.
 
 The names `findings`, `evidence`, `decision`, `plan`, `signals`, `outputs`,
-`outcome`, `lease` and any that start with `lease-` belong to the kit, so
-another type cannot write under them even if you list it. To use a ledger of
-your own in place of one of them, give it another name and have your gates read
-that note. `signals` and `outputs` became the kit's in 2026.12.24.1, and
-`outcome` in 2026.12.30.5: from then on, a ledger of your own with such a name
-is refused until you rename it.
+`outcome`, `approval`, `lease` and any that start with `lease-` belong to the
+kit, so another type cannot write under them even if you list it. To use a
+ledger of your own in place of one of them, give it another name and have your
+gates read that note. `signals` and `outputs` became the kit's in 2026.12.24.1,
+`outcome` in 2026.12.30.5 and `approval` in 2026.12.30.6: from then on, a ledger
+of your own with such a name is refused until you rename it.
 
 **A note stops counting once the item no longer takes notes from its ledger,**
 because `repin` dropped the type or lease, a new version of the item reserves

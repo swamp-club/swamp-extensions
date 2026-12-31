@@ -231,14 +231,14 @@ Deno.test("item: linking twice keeps one link", async () => {
 });
 
 Deno.test("item: show and summary are reads that say the state and the notes", async () => {
-  const approval = "@local/approval";
+  const approval = "@local/review";
   const item = new RealItem("wi-1", { noteSources: [approval] }, "planning");
   await item.run("show");
   assertEquals(item.data.get("view-main")?.notes, {});
   await item.run("open", { title: "t" });
   const subject = await item.advance("plan", "v1");
   await leave(item, { source: "findings", subject, ...JUDGEMENT });
-  await leave(item, { source: "approval", subject }, approval);
+  await leave(item, { source: "review", subject }, approval);
   await item.run("show");
   const shown = item.data.get("view-main")!;
   assertEquals([shown.state, shown.title, shown.subjects], [
@@ -247,8 +247,8 @@ Deno.test("item: show and summary are reads that say the state and the notes", a
     { plan: subject },
   ]);
   assertEquals(Object.keys(shown.notes as object).sort(), [
-    "note-approval-plan",
     "note-findings-plan",
+    "note-review-plan",
   ]);
   await item.run("summary");
   assertEquals(item.data.get("summary-main"), {
@@ -258,13 +258,13 @@ Deno.test("item: show and summary are reads that say the state and the notes", a
     subjects: { plan: subject },
     notes: {
       "note-findings-plan": { blocking: 0 },
-      "note-approval-plan": null,
+      "note-review-plan": null,
     },
   });
 });
 
 Deno.test("item: only its own ledgers may write a note", async () => {
-  const item = new RealItem("wi-1", { noteSources: ["@local/approval"] });
+  const item = new RealItem("wi-1", { noteSources: ["@local/review"] });
   const subject = await item.advance("plan", "v1");
   const from = (modelType: string, modelName: string, source = "findings") =>
     item.run("note", { source, subject, ...JUDGEMENT }, {
@@ -276,15 +276,16 @@ Deno.test("item: only its own ledgers may write a note", async () => {
     item.run("note", { source: "findings", subject, ...JUDGEMENT }),
     from("@local/other", "wi-1-findings"),
     // A listed ledger that writes in another's name, or for another item.
-    from("@local/approval", "wi-1-approval"),
-    from("@local/approval", "wi-1-findings"),
+    from("@local/review", "wi-1-review"),
+    from("@local/review", "wi-1-findings"),
     from("@swamp/factory/evidence", "wi-1-findings"),
     from(kit, "wi-2-findings"),
-    from("@local/approval", "wi-1-decision", "decision"),
-    from("@local/approval", "wi-1-plan", "plan"),
-    from("@local/approval", "wi-1-signals", "signals"),
-    from("@local/approval", "wi-1-outputs", "outputs"),
-    from("@local/approval", "wi-1-outcome", "outcome"),
+    from("@local/review", "wi-1-decision", "decision"),
+    from("@local/review", "wi-1-plan", "plan"),
+    from("@local/review", "wi-1-signals", "signals"),
+    from("@local/review", "wi-1-outputs", "outputs"),
+    from("@local/review", "wi-1-outcome", "outcome"),
+    from("@local/review", "wi-1-approval", "approval"),
     from("@swamp/factory/signals", "wi-2-signals", "signals"),
     from("@swamp/factory/outputs", "wi-1-signals", "signals"),
   ];
@@ -297,12 +298,13 @@ Deno.test("item: only its own ledgers may write a note", async () => {
   await from("@swamp/factory/signals", "wi-1-signals", "signals");
   await from("@swamp/factory/outputs", "wi-1-outputs", "outputs");
   await from("@swamp/factory/outcome", "wi-1-outcome", "outcome");
-  await from("@local/approval", "wi-1-approval", "approval");
+  await from("@swamp/factory/approval", "wi-1-approval", "approval");
+  await from("@local/review", "wi-1-review", "review");
 });
 
 Deno.test("item: a run cannot bring its own note sources", async () => {
   const mine = { noteSources: ["@local/mine"] };
-  const approval = { noteSources: ["@local/approval"] };
+  const approval = { noteSources: ["@local/review"] };
   const noted = (item: RealItem, type: string, source: string) =>
     leave(item, { source, subject: "plan:wi-1@v1#1" }, type);
   const allowed = async (item: RealItem, type: string, source: string) =>
@@ -314,11 +316,11 @@ Deno.test("item: a run cannot bring its own note sources", async () => {
   await item.run("open", { title: "again" });
   await item.advance("plan", "v1");
   assertEquals(await allowed(item, "@local/mine", "mine"), false);
-  assertEquals(await allowed(item, "@local/approval", "approval"), true);
+  assertEquals(await allowed(item, "@local/review", "review"), true);
   // Whoever owns the settings changes them on purpose.
   await item.run("repin");
   assertEquals(await allowed(item, "@local/mine", "mine"), true);
-  assertEquals(await allowed(item, "@local/approval", "approval"), false);
+  assertEquals(await allowed(item, "@local/review", "review"), false);
   await item.run("show");
   assertEquals(item.data.get("view-main")?.noteSources, [
     "@swamp/factory/findings",
@@ -328,6 +330,7 @@ Deno.test("item: a run cannot bring its own note sources", async () => {
     "@swamp/factory/signals",
     "@swamp/factory/outputs",
     "@swamp/factory/outcome",
+    "@swamp/factory/approval",
     "@local/mine",
   ]);
 
@@ -345,11 +348,11 @@ Deno.test("item: one opened before the kit had a ledger takes its notes too", as
   // The signals ledger names its own type when it opens an item.
   const signals = "@swamp/factory/signals";
   const item = new RealItem("wi-1", {
-    noteSources: ["@local/approval", signals],
+    noteSources: ["@local/review", signals],
   });
   await item.run("open", { title: "t" });
   assertEquals(item.data.get("settings-main")?.noteSources, [
-    "@local/approval",
+    "@local/review",
     signals,
   ]);
   const subject = await item.advance("event", "v1");
@@ -358,7 +361,7 @@ Deno.test("item: one opened before the kit had a ledger takes its notes too", as
       [signals, "signals"],
       ["@swamp/factory/outputs", "outputs"],
       ["@swamp/factory/outcome", "outcome"],
-      ["@local/approval", "approval"],
+      ["@local/review", "review"],
     ]
   ) {
     await leave(item, { source, subject }, type);
@@ -372,7 +375,7 @@ Deno.test("item: a note source is written as swamp writes a type", () => {
   const parses = (type: string) =>
     model.globalArguments.safeParse({ noteSources: [type] }).success;
   assertEquals(
-    ["@local/approval", "@Local/Approval", "@local::approval", ""].map(parses),
+    ["@local/review", "@Local/Review", "@local::review", ""].map(parses),
     [true, false, false, false],
   );
 });
@@ -420,7 +423,7 @@ Deno.test("item: hears only from the leases it names", async () => {
   );
 });
 
-const APPROVAL = "@local/approval";
+const APPROVAL = "@local/review";
 const APPROVED = { summary: { approved: true }, judgedAt: null };
 
 /** An item whose team ledger approved the plan, then lost its place. */
@@ -428,7 +431,7 @@ async function dropped(change: (item: RealItem) => void) {
   const item = new RealItem("wi-1", { noteSources: [APPROVAL] });
   await item.run("open", { title: "t" });
   const subject = await item.advance("plan", "v1");
-  await leave(item, { source: "approval", subject, ...APPROVED }, APPROVAL);
+  await leave(item, { source: "review", subject, ...APPROVED }, APPROVAL);
   await leave(item, { source: "findings", subject, ...JUDGEMENT });
   assertEquals(await item.check("ship"), []);
   change(item);
@@ -452,7 +455,7 @@ Deno.test("item: a note stops counting once its source is refused, and any write
       item.data.get("settings-main")!.noteSources = [];
     });
     const [error, help] = await item.check("ship");
-    assertStringIncludes(error, '"note-approval-plan" does not count');
+    assertStringIncludes(error, '"note-review-plan" does not count');
     assertStringIncludes(help, "Run summary on one of the ledgers");
     // What moves the item is held up, and what repairs it is not.
     assertEquals((await item.check("open")).length, 2);
@@ -462,11 +465,11 @@ Deno.test("item: a note stops counting once its source is refused, and any write
     const { notes } = item.data.get("view-main") as {
       notes: Record<string, { current: boolean; summary?: unknown }>;
     };
-    assertEquals(notes["note-approval-plan"].current, false);
-    assertEquals(item.noteOf("approval", "plan")?.current, true);
+    assertEquals(notes["note-review-plan"].current, false);
+    assertEquals(item.noteOf("review", "plan")?.current, true);
 
     await write(item, subject);
-    const { current, summary } = item.noteOf("approval", "plan")!;
+    const { current, summary } = item.noteOf("review", "plan")!;
     assertEquals([current, summary], [false, undefined], name);
     assertEquals(item.noteOf("findings", "plan")?.current, true, name);
     assertEquals(await item.check("ship"), []);

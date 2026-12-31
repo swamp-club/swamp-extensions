@@ -69,7 +69,7 @@ once, for the newest.
 ```yaml
 source: { type: "@swamp/factory/source-payload", name: grafana }
 item:
-  noteSources: ["@local/approval"]
+  noteSources: ["@local/review"]
 ```
 
 | Setting  | Means                                                                                                                                                                                                                                                                                                                                                                        | Without it                                    |

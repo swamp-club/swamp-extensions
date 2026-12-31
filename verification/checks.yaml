@@ -161,6 +161,16 @@ groups:
           check: .
           paths: .
           testFlags: --allow-read --allow-env
+      - dir: factory/ledgers/approval
+        triggers: [
+          factory/ledgers/approval/,
+          factory/_shared/,
+          factory/ledgers/item/,
+        ]
+        vars:
+          check: .
+          paths: .
+          testFlags: --allow-read --allow-env
       # Its tests answer it from a server on this machine.
       - dir: factory/slots/output-http
         triggers: [

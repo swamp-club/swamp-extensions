@@ -220,6 +220,7 @@ export class Repo {
         "ledgers/signals",
         "ledgers/outputs",
         "ledgers/outcome",
+        "ledgers/approval",
         "slots/checker-command",
         "slots/checker-lens",
         "slots/decider-rules",

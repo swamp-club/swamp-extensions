@@ -51,6 +51,14 @@ export interface Process {
    * only copies the state to a tracker.
    */
   nonWorkingStages?: readonly string[];
+  /** Says that approvals count here which `swamp serve` has not checked. */
+  uncheckedApprovals?: true;
+  /**
+   * Transitions that go around an approval on purpose: for small changes that
+   * need none, or to give an item up. Each goes where an approval leads, or to
+   * a final state, since what comes after it is not looked at again.
+   */
+  withoutApproval?: readonly string[];
 }
 
 /** Where an item goes when a stage fails, for a person to look at. */
@@ -144,6 +152,249 @@ function requiresCurrent(when: string, note: string): boolean {
 }
 
 /**
+ * What a condition requires, clause by clause, with one quote style and no
+ * spaces. Undefined when something else could open it: an `||` or a `? :` outside
+ * a clause.
+ */
+function clausesOf(condition: string): string[] | undefined {
+  const text = condition.replaceAll(/\s+/g, "").replaceAll("'", '"')
+    .replace(/^\$\{\{(.*)\}\}$/, "$1");
+  const clauses: string[] = [];
+  let [depth, start, isQuoted, isWrapped] = [0, 0, false, text.startsWith("(")];
+  for (let at = 0; at < text.length; at++) {
+    const one = text[at];
+    if (one === '"') isQuoted = !isQuoted;
+    if (isQuoted) continue;
+    if ("([{".includes(one)) depth++;
+    if (")]}".includes(one)) depth--;
+    if (depth > 0) continue;
+    if (at < text.length - 1) isWrapped = false;
+    // `a.?b` only looks something up.
+    if (text.startsWith("||", at) || one === "?" && text[at - 1] !== ".") {
+      return undefined;
+    }
+    if (text.startsWith("&&", at)) {
+      clauses.push(text.slice(start, at));
+      start = ++at + 1;
+    }
+  }
+  if (isWrapped) return clausesOf(text.slice(1, -1));
+  clauses.push(text.slice(start));
+  if (clauses.length === 1) return clauses;
+  const inner = clauses.map((clause) =>
+    clause.startsWith("(") ? clausesOf(clause) ?? [clause] : [clause]
+  );
+  return inner.flat();
+}
+
+/** What a transition wants a kind's approval to be: `asked` is not rejected. */
+type Wanted = "approved" | "rejected" | "asked";
+
+/** The approvals a condition reads, each in the one form that is allowed. */
+function approvalsIn(
+  method: string,
+  when: string,
+  uncheckedApprovals?: true,
+): Map<string, Wanted> {
+  const wanted = new Map<string, Wanted>();
+  const notes = new Set(
+    [...when.matchAll(/note-approval-[a-z0-9_]+/g)].map(([note]) => note),
+  );
+  if (notes.size === 0) return wanted;
+  assert(
+    !/[\\']/.test(when),
+    `approvals: "${method}" has a \\ or a ' in a condition that reads an approval, which can hide what it says; write it with "`,
+  );
+  const clauses = clausesOf(when);
+  assert(
+    clauses,
+    `approvals: "${method}" has an || or a ? beside its approval, which could open it without; put that in brackets of its own`,
+  );
+  for (const note of notes) {
+    const read = `self.data["${note}"]`;
+    const summary = `${read}.attributes.summary`;
+    const states: Record<string, Wanted> = {
+      [`${summary}.state=="approved"`]: "approved",
+      [`${summary}.state=="rejected"`]: "rejected",
+      [`${summary}.statein["waiting","approved"]`]: "asked",
+      [`${summary}.statein["approved","waiting"]`]: "asked",
+    };
+    const checked = [
+      `!${summary}.unchecked`,
+      `!(${summary}.unchecked)`,
+      `${summary}.unchecked==false`,
+    ];
+    const present = [
+      `${read}!=null`,
+      `${read}.attributes.current`,
+      `"summary"in${read}.attributes`,
+    ];
+    const own = clauses.filter((clause) =>
+      new RegExp(`${note}(?![a-z0-9_])`).test(clause)
+    );
+    for (const clause of own) {
+      assert(
+        clause in states || checked.includes(clause) ||
+          present.includes(clause),
+        `approvals: "${method}" reads "${note}" in a form that cannot be checked: ${clause}. Write it as the approval README does`,
+      );
+    }
+    for (const clause of present) {
+      assert(
+        own.includes(clause),
+        `approvals: "${method}" reads "${note}" without ${clause}, so an answer about another version could count`,
+      );
+    }
+    const said = own.filter((clause) => clause in states);
+    assert(
+      said.length === 1,
+      `approvals: "${method}" must say once which state it wants "${note}" to have`,
+    );
+    const state = states[said[0]];
+    assert(
+      state !== "approved" || uncheckedApprovals ||
+        own.some((clause) => checked.includes(clause)),
+      `approvals: "${method}" takes "${note}" as approved without !summary.unchecked, so anybody at a computer could approve; set uncheckedApprovals if that is meant`,
+    );
+    wanted.set(note, state);
+  }
+  return wanted;
+}
+
+/**
+ * The rules for waiting for people, and the states that only wait for them. In
+ * such a state the item must never wait for an answer that no longer counts.
+ *
+ * What lies behind an approval must not be reached without it, by any path and
+ * also not the end: a transition that gives an item up says so in
+ * `withoutApproval`. A note whose name is put together, as in
+ * `"note-approval-" + kind`, is not seen.
+ */
+function waitingForApproval({
+  lifecycle: { states, transitions, final = [] },
+  uncheckedApprovals,
+  withoutApproval = [],
+}: Process): string[] {
+  const all = Object.entries(transitions).map(([method, one]) => ({
+    ...{ method, to: one.to },
+    from: one.from === "*"
+      ? states.filter((state) => !final.includes(state))
+      : one.from,
+    isFromAll: one.from === "*",
+    wants: approvalsIn(method, one.requires?.when ?? "", uncheckedApprovals),
+  }));
+  const led = all.filter(({ wants }) =>
+    [...wants.values()].includes("approved")
+  )
+    .map(({ to }) => to);
+  for (const method of withoutApproval) {
+    const to = transitions[method]?.to;
+    assert(
+      to !== undefined,
+      `approvals: "${method}" in withoutApproval is no transition`,
+    );
+    assert(
+      final.includes(to) || led.includes(to),
+      `approvals: "${method}" in withoutApproval goes to "${to}", which is neither final nor where an approval leads, so what comes after it could go around the approval too`,
+    );
+  }
+  /** Every state there is a way to from these, by some of the transitions. */
+  const reachable = (from: readonly string[], ways: typeof all) => {
+    const reached = new Set(from);
+    for (const state of reached) {
+      for (const way of ways) {
+        if (way.to !== undefined && way.from.includes(state)) {
+          reached.add(way.to);
+        }
+      }
+    }
+    return reached;
+  };
+  const start = all.find(({ method }) => method === "open")?.from ?? [];
+  const waiting = new Set<string>();
+  const waitsFor = new Set<string>();
+  for (const note of new Set(all.flatMap(({ wants }) => [...wants.keys()]))) {
+    const gates = all.filter(({ wants }) => wants.get(note) === "approved");
+    const others = all.filter((way) =>
+      !gates.includes(way) && !withoutApproval.includes(way.method)
+    );
+    // Where an item can be without its approval.
+    const free = reachable(start, others);
+    for (const { method, isFromAll } of gates) {
+      assert(
+        !isFromAll,
+        `approvals: "${method}" takes an approved item on from "*"; name the state that waits`,
+      );
+    }
+    // Behind the gate: a state that is reached after it, and otherwise only by
+    // ways without which the item would still come to wait for its approval.
+    const behind = gates.flatMap(({ to }) => to ?? []);
+    const isLoose = ({ from }: { from: readonly string[] }) =>
+      from.some((state) => free.has(state));
+    for (const to of new Set(others.flatMap(({ to }) => to ?? []))) {
+      if (to === NEEDS_ATTENTION) continue;
+      const loose = others.filter((way) => way.to === to && isLoose(way));
+      const rest = others.filter((way) => !loose.includes(way));
+      if (loose.length === 0 || !reachable(behind, rest).has(to)) continue;
+      const without = reachable(start, rest);
+      assert(
+        without.has(to) ||
+          !gates.some(({ from }) => from.some((state) => without.has(state))),
+        `approvals: "${
+          loose.map(({ method }) => method).join('" or "')
+        }" enters "${to}" without the approval in "${note}", which an item otherwise has there; require it there too, or list it in withoutApproval if that is meant`,
+      );
+    }
+    // And the end, whatever way leads there.
+    for (const to of reachable(behind, others)) {
+      const last = others.find((way) => way.to === to && isLoose(way));
+      assert(
+        !final.includes(to) || !last,
+        `approvals: an item can come to "${to}" by "${last?.method}" without ever having the approval in "${note}"; require it on every way there, or list the one that is meant in withoutApproval, as for giving an item up`,
+      );
+    }
+    // Elsewhere a gate asks whether an approval it has still stands.
+    // In needs_attention a person has the item, so it waits for no answer.
+    const waits = gates.flatMap(({ from }) => from)
+      .filter((state) => state !== NEEDS_ATTENTION && free.has(state));
+    for (const state of waits) {
+      waiting.add(state);
+      waitsFor.add(`${note} ${state}`);
+      for (const { method, to, wants } of all) {
+        assert(
+          to !== state || ["asked", "approved"].includes(wants.get(note) ?? ""),
+          `approvals: "${method}" enters "${state}" without requiring that "${note}" is there and its state is in ["waiting", "approved"], so the item could wait for an answer that nobody was asked for`,
+        );
+      }
+      assert(
+        others.some(({ from, isFromAll, to, wants }) =>
+          !isFromAll && from.includes(state) && to !== undefined &&
+          to !== state && to !== NEEDS_ATTENTION && !wants.has(note) &&
+          reachable([to], others).has(state)
+        ),
+        `approvals: "${state}" has no way back that needs no answer, for when the version must change`,
+      );
+    }
+  }
+  for (const { method, to, wants } of all) {
+    for (const [note, state] of wants) {
+      assert(
+        state !== "asked" || waitsFor.has(`${note} ${to}`),
+        `approvals: "${method}" goes on while "${note}" is still waiting, and "${to}" does not wait for it`,
+      );
+    }
+  }
+  const advance = transitions.advance?.from ?? [];
+  for (const state of waiting) {
+    assert(
+      advance !== "*" && !advance.includes(state),
+      `approvals: "advance" can run in "${state}", so the item could wait for an answer about a version it has left; take the state out of its from`,
+    );
+  }
+  return [...waiting];
+}
+
+/**
  * Runs `process@1` on a factory's process. `prefix` is the factory's own: stage
  * methods are `<prefix>_<transition>`, since two factories in one repository
  * cannot both add a method of the same name.
@@ -157,6 +408,9 @@ export function assertProcessConformance(
   const { states, transitions, final = [], timers = [], triggers = [] } =
     process.lifecycle;
 
+  // approvals: an answer is about the item's version, and there is one to give.
+  const waiting = waitingForApproval(process);
+
   // housekeeping: ledgers can write to the item in every state.
   for (const method of ITEM_HOUSEKEEPING) {
     const transition = transitions[method];
@@ -165,7 +419,10 @@ export function assertProcessConformance(
       transition.from !== "*",
       `housekeeping: "${method}" from "*" leaves out the final states; use itemHousekeeping(states)`,
     );
-    const missing = states.filter((s) => !transition.from.includes(s));
+    const missing = states.filter((s) =>
+      !transition.from.includes(s) &&
+      !(method === "advance" && waiting.includes(s))
+    );
     assertEquals(missing, [], `housekeeping: "${method}" cannot run in`);
     assert(
       transition.to === undefined && transition.requires === undefined &&

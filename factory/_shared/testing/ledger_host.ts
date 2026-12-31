@@ -126,6 +126,10 @@ export class LedgerHost {
   looksUp: boolean | "fails" = true;
   /** The names it looked up. */
   readonly lookedUp: string[] = [];
+  /** What serve says of who started a run, when it checked them. */
+  checked: { client: string } | undefined;
+  /** The behavior that calls the ledger, when one does. */
+  calledBy: { modelType: string; modelName: string } | undefined;
   /** Whether a query for records throws. */
   queryFails = false;
   readonly #answers = new RemoteAnswers();
@@ -202,6 +206,8 @@ export class LedgerHost {
           },
           // Swamp does not tell a remote worker who started the run.
           initiatedBy: this.remote ? undefined : initiatedBy,
+          ...(this.checked ? { initiatorChecked: this.checked } : {}),
+          ...(this.calledBy ? { calledBy: this.calledBy } : {}),
           repoDir: this.repoDir,
           runModel,
           readModelData: (behavior: string) =>

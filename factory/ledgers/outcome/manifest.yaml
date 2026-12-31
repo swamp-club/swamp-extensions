@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/outcome"
-version: "2026.12.30.5"
+version: "2026.12.30.6"
 license: "AGPL-3.0-or-later"
 description: |
   Records what became of finished work: it was reverted, reopened, came back, was rated, or nothing was reported.

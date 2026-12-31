@@ -1,0 +1,47 @@
+manifestVersion: 1
+name: "@swamp/factory/approval"
+version: "2026.12.30.1"
+minSwampVersion: "20261230.210914.0"
+license: "AGPL-3.0-or-later"
+description: |
+  Records who approved or rejected exactly which version of something, and tells the item's gate whether that is enough.
+
+  A ledger for a swamp factory. Your factory asks, people answer through
+  `swamp serve`, and the gate opens once enough different people approved. A
+  new version is asked about anew.
+
+  What it needs: an open `@swamp/factory/item`, and a `swamp serve` with
+  sign-in, which checks who answers. Name the ledger after the item,
+  `<item>-approval`, and run `open` with its settings before the first `ask`.
+
+  Main settings:
+  - `people`: each person, with every principal they sign in as.
+  - `approvals`: for each kind of subject, who may give which approval and how
+    many people it needs.
+  - `author`: a rule that says who wrote it. Their own approval does not count.
+  - `signIn`: `not_checked` takes answers without a server. The note then says
+    so.
+
+  What it writes: the note `note-approval-<kind>` on the item: `waiting`,
+  `approved` or `rejected`, with who approved and who can still answer.
+
+  Limits: it stops honest mistakes, not a dishonest member of the team who may
+  write to the item. Approvals do not run out yet.
+
+  After a pull, `swamp behavior type describe @swamp/factory/approval` lists
+  every method, argument and setting. To build a factory, start with the
+  factory guide in the swamp skill, which `swamp repo init` installs.
+repository: "https://github.com/swamp-club/swamp-extensions"
+models:
+  - approval.ts
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - factory
+  - ledger
+  - approval
+  - review
+platforms: []
+dependencies:
+  - "@swamp/factory/item"

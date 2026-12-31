@@ -22,6 +22,12 @@ import {
 import { BUG, filesInReadme, filesOf, Repo } from "./harness.ts";
 import { FAIL, PASS } from "./reference/set_up.ts";
 
+/** Who swamp says runs the commands of this test. */
+async function me(repo: Repo, item: string): Promise<string> {
+  const { createdBy } = await repo.data(item, "item-main");
+  return (createdBy as { initiatedBy: string }).initiatedBy;
+}
+
 Deno.test("the README's process loads as written and gates an item", async () => {
   const files = await filesInReadme();
   assertEquals(Object.keys(files), [
@@ -30,11 +36,11 @@ Deno.test("the README's process loads as written and gates an item", async () =>
     "acme_next.ts",
   ]);
   await Repo.with(async (repo) => {
-    const { extension, workingStates } = await import(
+    const { extension, workingStates, nonWorkingStages } = await import(
       `file://${join(repo.dir, "extensions/models/acme_process.ts")}`
     );
     assertProcessConformance(
-      { lifecycle: extension.lifecycle, workingStates },
+      { lifecycle: extension.lifecycle, workingStates, nonWorkingStages },
       "acme",
     );
     const { extension: stages } = await import(
@@ -57,24 +63,55 @@ Deno.test("the README's process loads as written and gates an item", async () =>
         verdict,
         findings,
       });
-    const shut = (method: string) =>
-      repo.refused(item, method, {}, "The plan needs clean checks.");
+    const CLEAN = "The plan needs clean checks";
+    const approval = `${item}-approval`;
+    // This serve-less test takes the word of who runs it.
+    await repo.create("@swamp/factory/approval", approval, {
+      people: { me: [await me(repo, item)] },
+      approvals: { plan: { owner: { from: ["me"] } } },
+      signIn: "not_checked",
+    });
+    const ask = (subject: string) => repo.run(approval, "ask", { subject });
 
     const v1 = await repo.advance(item, "plan", "v1");
     await check(v1, "fail", [BUG]);
-    await shut("acme_planned");
-    await check(await repo.advance(item, "plan", "v2"), "pass", []);
+    await ask(v1);
+    await repo.refused(item, "acme_planned", {}, CLEAN);
+    const v2 = await repo.advance(item, "plan", "v2");
+    await check(v2, "pass", []);
+    // Nobody was asked about this version yet.
+    await repo.refused(item, "acme_planned", {}, CLEAN);
+    await ask(v2);
     await repo.run(item, "acme_planned");
-    // The plan changes while a person looks at it.
+    // The plan cannot change while a person looks at it.
+    await repo.refused(
+      item,
+      "advance",
+      { kind: "plan", digest: "v3" },
+      '"advance" cannot run',
+    );
+    await repo.refused(item, "acme_approve", {}, CLEAN);
+    await repo.refused(item, "acme_reject", {}, "Nobody rejected the plan.");
+    await repo.run(approval, "answer", {
+      ...{ subject: v2, approval: "owner", answer: "rejected" },
+    });
+    await repo.refused(item, "acme_approve", {}, CLEAN);
+    await repo.run(item, "acme_reject");
+    // The same version is not asked about twice.
+    await repo.refused(item, "acme_planned", {}, CLEAN);
     const v3 = await repo.advance(item, "plan", "v3");
-    await shut("acme_approve");
     await check(v3, "pass", []);
-    await repo.run(item, "acme_approve");
-    await repo.run(item, "acme_stalled", { state: "building" });
-    await repo.run(item, "acme_resume");
+    await ask(v3);
     await repo.run(item, "acme_planned");
-    await repo.run(item, "acme_approve");
-    await repo.run(item, "acme_ship");
+    await repo.run(item, "acme_replan");
+    await repo.run(item, "acme_planned");
+    await repo.run(approval, "answer", {
+      ...{ subject: v3, approval: "owner", answer: "approved" },
+    });
+    // Approved, and still shut: no server checked who answered.
+    const { state, unchecked } = await repo.summary(item, "approval", "plan");
+    assertEquals([state, unchecked], ["approved", true]);
+    await repo.refused(item, "acme_approve", {}, CLEAN);
 
     // An item the process does not cover runs no stage unguarded.
     await repo.create("@swamp/factory/item", "other-1");
@@ -115,7 +152,7 @@ Deno.test("the README's example takes an item past its gate as written", async (
     await assertRejects(
       () => repo.sh(example),
       Error,
-      "The plan needs clean checks.",
+      "The plan needs clean checks",
     );
     assertEquals(await state(), "planning");
     assertEquals(
