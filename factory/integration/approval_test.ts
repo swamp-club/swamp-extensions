@@ -263,6 +263,37 @@ Deno.test("an answer whose run was killed before the move is finished by the sam
     assertEquals(view.map(({ entries }) => entries.length), [1, 1]);
   }, ONE));
 
+Deno.test("an answer that comes before the item waits counts, and a rejected version never waits", () =>
+  waiting(async (repo, v1) => {
+    // As between `tell` and `move`: people are asked, and the item is not there.
+    await repo.run(ITEM, "acme_replan");
+    await repo.serve(ALL, async (_, run) => {
+      const { ok, output } = await run("ann", ...answer(v1));
+      assert(ok, output);
+    });
+    assertEquals(await stateOf(repo), "planning");
+    await repo.run(ITEM, "acme_planned");
+    await repo.must(...DRIVE);
+    assertEquals(await stateOf(repo), "building");
+
+    await repo.run(ITEM, "acme_stalled");
+    await repo.run(ITEM, "acme_resume");
+    const v2 = await planned(repo, "v2");
+    await repo.run(ITEM, "acme_replan");
+    await repo.serve({ amy: LEDGER }, async (as) => {
+      const { ok, output } = await as("amy", LEDGER, "answer", {
+        ...{ subject: v2, approval: "owner", answer: "rejected" },
+      });
+      assert(ok, output);
+    });
+    const { ok, output } = await repo.swamp(
+      ...["behavior", "run", ITEM, "acme_planned"],
+    );
+    assertEquals(ok, false);
+    assertStringIncludes(output, "approvals that were asked for");
+    assertEquals(await stateOf(repo), "planning");
+  }, ONE));
+
 /** Ann, as another principal, runs the method alone, so nothing moves the item. */
 async function approvedBeside(repo: Repo, subject: string): Promise<void> {
   await repo.serve({ amy: LEDGER }, async (as) => {

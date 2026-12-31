@@ -316,6 +316,18 @@ whenUnsure: resend
 text: { escape: "", longest: 500 }
 ```
 
+To have it asked by itself:
+
+1. Put `slack-purpose` in place of the settings in
+   [the workflows](#the-workflows), in each `open`, and your items' prefix in
+   place of `incident-`.
+2. Let your process
+   [start `outputs`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/outputs/README.md#your-process)
+   when an item enters a state. That takes the button away once it is decided.
+3. Run `outputs` in the stage before the wait, between `ask` and `move`, as
+   [the approval ledger's README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/approval/README.md#in-your-process)
+   shows. That posts the question.
+
 - **Text from outside goes into `plain_text` only.** `escape` puts a backslash
   before a character, and Slack's markup does not go by that. So keep `content`
   out of `text` and of `mrkdwn`.

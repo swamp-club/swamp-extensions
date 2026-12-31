@@ -226,6 +226,8 @@ const ItemViewSchema = z.object({
   openedAt: z.string().optional(),
   fields: z.record(z.string(), z.unknown()).default({}),
   links: z.array(z.unknown()).default([]),
+  /** The current version of each kind. */
+  subjects: z.record(z.string(), z.string()).default({}),
   notes: z.record(
     z.string(),
     z.object({
@@ -687,7 +689,7 @@ const ResultSchema = z.object({
 /** What an item shows outside, and whether it does. */
 export const model = {
   type: "@swamp/factory/outputs",
-  version: "2026.12.30.4",
+  version: "2026.12.31.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description:
@@ -736,6 +738,11 @@ export const model = {
     toVersion: "2026.12.30.4",
     description:
       "The refusal of settings that hold the text of a vault value says what to do when it is no secret; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.31.1",
+    description:
+      "render leaves the item alone when nothing changed, so it also works while the item waits for an approval; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
@@ -800,9 +807,8 @@ export const model = {
       arguments: z.object({}),
       execute: reportsKept(async (_args: unknown, context: OutputsContext) => {
         const { settings, settingsVersion } = await current(context);
-        const { item: name, title, state, fields, links, notes } = await show(
-          context,
-        );
+        const view = await show(context);
+        const { item: name, title, state, fields, links, notes } = view;
         const attribution = attributionFrom(context);
         const variables = {
           item: { name, title: title ?? "", state: state ?? "", fields, links },
@@ -825,6 +831,16 @@ export const model = {
           const before = Object.hasOwn(all.purposes, purpose)
             ? all.purposes[purpose]
             : undefined;
+          // An item that waits for an approval refuses `advance`, and needs
+          // none for what it has already. The view from before the loop will do:
+          // if the item has moved on since, it refuses the note.
+          if (
+            before && before.digest === made.digest &&
+            before.subject === view.subjects[`${KIND}${purpose}`]
+          ) {
+            await report(context, settings, purpose, before);
+            continue;
+          }
           // First, so what was said of the last version is void before this one
           // is saved.
           const subject = await advanceSubject(

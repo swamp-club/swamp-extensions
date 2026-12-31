@@ -253,7 +253,7 @@ the method and passes the slot's conformance suite can fill it.
 | **worker**    | `worker@1`    | coding agent (Claude Code, Codex)        | scripts, HTTP calls, runbooks                    |
 | **checker**   | `checker@1`   | command (tests, lint), LLM lens reviewer | scanners, policy checks, community review lenses |
 | **decider**   | `decider@1`   | CEL rules, any behavior's method         | Jev, any classifier, both through a method       |
-| **messenger** | none yet      | none: see [below](#asking-people)        | Slackwater for Slack, your own app               |
+| **messenger** | none yet      | none: see [below](#asking-people)        | your own app                                     |
 | **output**    | `output@1`    | any HTTP API, such as Discord messages   | GitHub, GitLab, deploys, ticket updates          |
 | **signer**    | `signer@1`    | swamp-club attestation                   | in-toto, cosign                                  |
 | **learner**   | `learner@1`   | counts what went bad, by checker         | an AI that reads the outcomes, your own          |

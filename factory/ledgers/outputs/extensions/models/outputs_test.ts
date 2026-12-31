@@ -640,6 +640,52 @@ Deno.test("outputs: a render that was cut off is finished by the next", async ()
   }
 });
 
+Deno.test("outputs: only a render that changes something advances the item", async () => {
+  const { item, run, begin, note, stored } = setUp();
+  let advanced = 0;
+  let isWaiting = false;
+  const real = item.run.bind(item);
+  item.run = (method, ...rest) => {
+    if (method !== "advance") return real(method, ...rest);
+    advanced++;
+    // What swamp says where the item's process leaves it out.
+    if (isWaiting) return Promise.reject(new Error("cannot run in approving"));
+    return real(method, ...rest);
+  };
+  /** Renders, and says how often that called the item's advance. */
+  const advances = async () => {
+    advanced = 0;
+    await run("render");
+    return advanced;
+  };
+  assertEquals(await advances(), 1);
+  assertEquals(await advances(), 0);
+  // One more space.
+  change(item, { title: "version 0 " });
+  assertEquals([await advances(), await advances()], [1, 0]);
+
+  isWaiting = true;
+  assertEquals(await advances(), 0);
+  assertEquals(note()?.state, "behind");
+  const before = { ...stored() };
+  change(item, { title: "version 1" });
+  await assertRejects(() => run("render"), Error, "cannot run in approving");
+  assertEquals(stored(), before);
+  change(item, { title: "version 0 " });
+  assertEquals(await advances(), 0);
+  assertEquals((await begin()).content, { text: "version 0 " });
+  isWaiting = false;
+
+  // Somebody else moved the item on, also back to this very content.
+  const { digest, subject } = stored();
+  for (const to of ["other", digest]) {
+    await real("advance", { kind: "out_message", digest: to, newRound: true });
+    assertEquals(await advances(), 1);
+    assertEquals(stored().digest, digest);
+    assert(stored().subject !== subject);
+  }
+});
+
 Deno.test("outputs: it needs an open item, and its own name", async () => {
   const { item, run } = setUp();
   item.data.clear();

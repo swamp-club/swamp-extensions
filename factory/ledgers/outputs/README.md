@@ -158,8 +158,10 @@ its way cannot be called back.
 
 ## Your process
 
-It must let the item take `advance` and `note` in every state, also in a final
-one, or the last change is never shown. This one starts the
+It must let the item take `note` and `advance` in every state, also in a final
+one, or the last change is never shown. Only a state that waits for an approval
+leaves `advance` out: see [below](#a-state-that-waits-for-an-approval). This one
+starts the
 [workflow](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md#the-workflows)
 `outputs` whenever an item enters a state:
 
@@ -213,8 +215,20 @@ This needs `@swamp/factory/item` 2026.12.24.1 or later, which takes notes from
 this ledger by itself. An older item takes them only if it is created with
 `noteSources: ["@swamp/factory/outputs"]`.
 
+A process that has triggers for its stages, as in the factory README, takes
+these beside them, for each of its states but `new`.
+
 If content depends on a ledger's note, such as how many alerts are firing, run
 the workflow after that ledger has recorded, too.
+
+### A state that waits for an approval
+
+It leaves `advance` out, so that nobody changes what people are asked about.
+From 2026.12.31.1 on, `render` works there as long as it makes the same content
+as before. So run the workflow
+[once before the item moves there](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/approval/README.md#in-your-process),
+and show nothing that changes during the wait, such as how many have answered. A
+render that makes something else is refused until the item leaves that state.
 
 ## The marker
 

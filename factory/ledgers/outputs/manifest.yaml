@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/factory/outputs"
-version: "2026.12.30.4"
+version: "2026.12.31.1"
 license: "AGPL-3.0-or-later"
 description: |
   Keeps track of what an item shows outside, such as a chat message or a ticket, and whether it got there.
@@ -10,8 +10,9 @@ description: |
   item never waits: when a chat is down, the factory goes on and the delivery
   is tried again.
 
-  What it needs: an open `@swamp/factory/item`, whose process lets `note` and
-  `advance` run in every state, and an output. Name the ledger after the item,
+  What it needs: an open `@swamp/factory/item`, whose process lets `note` run
+  in every state and `advance` in every state but one that waits for an
+  approval, and an output. Name the ledger after the item,
   `<item>-outputs`. In normal use a workflow calls `open`, `render` and the
   output's `deliver` whenever the item changes.
 

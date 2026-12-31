@@ -37,7 +37,7 @@ const ONE = {
 };
 const AUTHOR = "item.createdBy.initiatedBy";
 const CLI = { client: "direct:cli" };
-const CHAT = "slackwater";
+const CHAT = "chat";
 /** Two people, of whom one may count through the chat. */
 const APPS = {
   people: PEOPLE,
@@ -688,7 +688,7 @@ Deno.test("approval: one person counts through an app, and the other has to sign
   await refused(
     at,
     () => at.answer("bob", "approved", { app: CHAT }),
-    'No more than 1 can approve "owner" through the app "slackwater"',
+    'No more than 1 can approve "owner" through the app "chat"',
   );
   await at.answer("bob", "approved");
   // The gate of the README opens as it is.
@@ -1013,7 +1013,7 @@ Deno.test("approval: numbers for apps that mean nothing are refused", async () =
     const [settings, says] of [
       [withApps({ [CHAT]: 3 }), "more people count through an app"],
       [withApps({ [CHAT]: 0 }), "apps"],
-      [withApps({ "integration:slackwater": 1 }), "by its integration's id"],
+      [withApps({ "integration:chat": 1 }), "by its integration's id"],
       [{ ...APPS, signIn: "not_checked" }, "would hold nobody back"],
     ] as const
   ) {

@@ -128,12 +128,14 @@ called.
 
 People can answer from Slack, Discord or anything else through an app that
 [acts for them](https://swamp-club.com/manual/explanation/linking-an-app-to-swamp-serve)
-on `swamp serve`, such as
-[Slackwater](https://github.com/swamp-club/slackwater). Each person links it
-once. Then list the app in the approval, by its integration's id:
+on `swamp serve`, which you write or already have.
+[Slackwater](https://github.com/swamp-club/slackwater) is an example of how to
+link people and run workflows as them; it knows nothing of approvals. Each
+person links the app once. Then list it in the approval, by its integration's
+id:
 
 ```yaml
-owner: { from: [ann, bob, sam], need: 2, apps: { slackwater: 1 } }
+owner: { from: [ann, bob, sam], need: 2, apps: { chat: 1 } }
 ```
 
 The number is how many people can count through that app. One app answers for
@@ -195,7 +197,7 @@ For this the app needs to read the ledger. Its own limit can only end in a
 wildcard, so it is wide, and what each person may read makes it narrow:
 
 ```sh
-swamp access integration register slackwater --name Slackwater \
+swamp access integration register chat --name Chat \
   --require-email-match \
   --ceiling run,read=workflow:acme-answer --ceiling 'read=data:acme-*'
 swamp access grant create --subject user:ann --allow run,read \
@@ -319,9 +321,19 @@ first. `acme_planned` refuses the others in any case:
     behavior: ${{ inputs.item }}-approval
     methodName: ask
     inputs: { subject: "${{ steps.look.outputs.subjects.plan }}" }
-- name: move
+# Only if an output asks people, for example in a chat. Else `move` follows `ask`.
+- name: tell
   dependsOn:
     - { step: ask, condition: { type: succeeded } }
+  guard: >-
+    ${{ !model.method('lease-' + inputs.item + '-stage-planning', 'keep', {'turn': steps.claim.outputs.turn}).mayWork }}
+  task:
+    type: workflow
+    workflowIdOrName: outputs
+    inputs: { item: "${{ inputs.item }}" }
+- name: move
+  dependsOn:
+    - { step: tell, condition: { type: succeeded } }
   guard: >-
     ${{ !model.method('lease-' + inputs.item + '-stage-planning', 'keep', {'turn': steps.claim.outputs.turn}).mayWork }}
   task:
@@ -329,6 +341,21 @@ first. `acme_planned` refuses the others in any case:
     behavior: ${{ inputs.item }}
     methodName: acme_planned
 ```
+
+`tell` runs the
+[workflow that shows what an item should](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md#the-workflows).
+It comes before `move` because a new question is a new version of the message,
+and the item takes none in `approving`. A chat that is down holds nothing up:
+the question is sent later.
+
+Somebody can answer between `tell` and `move`:
+
+- **An approval counts.** The stage of `approving` finds it and moves the item
+  on. The run of `outputs` that starts there may fail, since the message would
+  change and the item refuses that. The next one, when the item has moved on,
+  shows the answer.
+- **A rejection stops the item.** `acme_planned` is refused, so the stage fails
+  and the item goes to `needs_attention`, where a person looks.
 
 People answer with this workflow. It moves the item when that decided it:
 
