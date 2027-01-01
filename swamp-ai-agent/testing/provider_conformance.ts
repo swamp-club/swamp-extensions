@@ -106,6 +106,7 @@ export async function assertModelProviderConformance(
   ): ModelCall => ({
     model,
     instructions: "INSTRUCTIONS",
+    rule: "THE RULE",
     messages: [{ from: "caller", text: "QUESTION" }],
     tools: [TOOL],
     maxOutputTokens: 1234,
@@ -140,9 +141,15 @@ export async function assertModelProviderConformance(
         cacheWriteTokens: 3,
       }, "the four counts never overlap");
       const [request] = service.received();
-      for (const part of ["INSTRUCTIONS", "QUESTION", "look", "1234"]) {
+      for (
+        const part of ["INSTRUCTIONS", "THE RULE", "QUESTION", "look", "1234"]
+      ) {
         assert(request.includes(part), `the service was not sent ${part}`);
       }
+      assert(
+        request.indexOf("INSTRUCTIONS") < request.indexOf("THE RULE"),
+        "the rule differs for each question, so it goes after what doesn't",
+      );
     },
   );
 
@@ -338,6 +345,7 @@ export async function assertUsageNeverUndercounts(
       const turn = await provider.call({
         model,
         instructions: "I",
+        rule: "R",
         messages: [{ from: "caller", text: "Q" }],
         tools: [],
         maxOutputTokens: 5000,
@@ -402,6 +410,7 @@ export async function assertOutputWithinHeld(
           model,
           effort,
           instructions: "I",
+          rule: "R",
           tools: [TOOL],
           messages: [{ from: "caller", text: "Q" }],
           maxOutputTokens: held,

@@ -733,6 +733,20 @@ server says it used**, and as the price you typed in:
   input counts at the dearer of the two prices. So the cost shown can be higher
   than your bill.
 
+**Questions asked close together cost less.** An agent's tools are sent with
+every model call, and are often most of what it costs. Claude and OpenAI models,
+asked directly or through `gateway`, cache them, and the next question to the
+same agent reads them at a small part of the price. There is nothing to set.
+
+- The cache lasts about 5 minutes after its last use on Claude, and at least 30
+  on GPT-5.6 and later. Older OpenAI models cache by themselves, as they see
+  fit.
+- People who may use different tools don't share it.
+- Writing to the cache costs about a quarter more than plain input on Claude,
+  and may differ on OpenAI. A question that no other came shortly before, and
+  that takes only one model call, can cost slightly more than without it. The
+  cost limit uses the listed price for writing either way.
+
 ## Limits to know about
 
 - There is a limit for each question, but none for total spending. Set one with

@@ -46,6 +46,7 @@ Deno.test("AiSdkProvider: a request for more output than was held is never sent"
       provider.call({
         model: "m",
         instructions: "I",
+        rule: "R",
         tools: [],
         messages: [{ from: "caller", text: "Q" }],
         maxOutputTokens: 2000,

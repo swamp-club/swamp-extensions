@@ -18,6 +18,8 @@ import type { APICallError } from "npm:@ai-sdk/provider@4.0.43";
 import type { ModelProvider } from "../provider.ts";
 import type { Lookup } from "./address.ts";
 import { AiSdkProvider } from "./ai_sdk.ts";
+import { CACHED } from "./anthropic.ts";
+import { openAICacheMarks } from "./openai.ts";
 import {
   gateFor,
   microsReported,
@@ -76,6 +78,13 @@ export function createGatewayProvider(
         ? { openai: { store: false, serviceTier: "default" } }
         : {}),
     }),
+    // unasked, the gateway has nothing cached for Claude
+    cacheMarks: (model) =>
+      model.startsWith("anthropic/")
+        ? { tools: { anthropic: CACHED }, messages: { anthropic: CACHED } }
+        : model.startsWith("openai/")
+        ? openAICacheMarks(model.slice("openai/".length))
+        : {},
     routed: {
       prepare: gateFor({
         baseUrl,

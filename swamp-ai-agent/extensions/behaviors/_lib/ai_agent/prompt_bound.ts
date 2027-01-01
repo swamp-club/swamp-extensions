@@ -28,6 +28,7 @@ const bytesOf = (value: unknown) =>
 
 export interface Prompt {
   readonly instructions: string;
+  readonly rule: string;
   readonly tools: readonly ToolDefinition[];
   readonly messages: readonly ModelMessage[];
 }
@@ -51,7 +52,9 @@ export class PromptBound {
       .filter((message) => message.from !== "model");
     this.#last = prompt;
     return Math.ceil(this.#counted * RECOUNT_MARGIN) + FIXED_TOKENS +
-      (this.#counted === 0 ? bytesOf(prompt.instructions) : 0) +
+      (this.#counted === 0
+        ? bytesOf(prompt.instructions) + bytesOf(prompt.rule)
+        : 0) +
       tools.reduce((sum, tool) => sum + bytesOf(tool) + TOKENS_PER_PART, 0) +
       messages.reduce(
         (sum, message) =>

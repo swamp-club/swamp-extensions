@@ -15,9 +15,25 @@
 
 import { createOpenAI } from "npm:@ai-sdk/openai@4.0.142";
 import type { ModelProvider } from "../provider.ts";
-import { AiSdkProvider, type ProviderAccess } from "./ai_sdk.ts";
+import {
+  AiSdkProvider,
+  type CacheMarks,
+  type ProviderAccess,
+} from "./ai_sdk.ts";
 
 const API_URL = "https://api.openai.com/v1";
+const CACHED_TO_HERE = {
+  openai: { promptCacheBreakpoint: { mode: "explicit" } },
+} as const;
+
+/** has the tools and instructions cached, for at least 30 minutes, by a model that takes the mark */
+export function openAICacheMarks(model: string): CacheMarks {
+  const [, major, minor = 0] = /^gpt-(\d+)(?:\.(\d+))?/.exec(model) ?? [];
+  // before GPT-5.6 a request with the mark is refused, and the SDK doesn't know every such model
+  return Number(major) > 5 || (Number(major) === 5 && Number(minor) >= 6)
+    ? { instructions: CACHED_TO_HERE }
+    : {};
+}
 
 export function createOpenAIProvider(access: ProviderAccess): ModelProvider {
   const baseURL = access.baseUrl ?? API_URL;
@@ -43,6 +59,8 @@ export function createOpenAIProvider(access: ProviderAccess): ModelProvider {
         reasoningSummary: null,
       },
     },
+    // unasked, GPT-5.6 and later cache only up to the question, which the next doesn't share
+    cacheMarks: openAICacheMarks,
     region,
   });
 }

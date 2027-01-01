@@ -125,6 +125,7 @@ export class FakeProvider implements ModelProvider {
     this.#factor = this.recount();
     const prompt = Math.floor(
       this.#tokensOf(call.instructions, share.input) +
+        this.#tokensOf(call.rule, share.input) +
         this.#tokensOf(call.tools, share.input) +
         call.messages.reduce(
           (sum, message) =>

@@ -226,6 +226,65 @@ test("gateway: asks only the model's maker, or whom the agent names", async () =
   });
 });
 
+test("gateway: has Claude and OpenAI cache what the next call repeats, and asks nothing of others", async () => {
+  const tool = (name: string) => ({ name, description: "d", inputSchema: {} });
+  const question = { from: "caller" as const, text: "Q" };
+  const marksOf = (items: { providerOptions?: unknown }[]) =>
+    items.map(({ providerOptions }) => providerOptions);
+  const cached = { anthropic: { cacheControl: { type: "ephemeral" } } };
+  const joined = [{ role: "system", content: "I\n\nR" }];
+  for (
+    const [model, mark, system] of [
+      [MODEL, cached, joined],
+      ["openai/gpt-6.2-sol", undefined, [
+        {
+          role: "system",
+          content: "I",
+          providerOptions: {
+            openai: { promptCacheBreakpoint: { mode: "explicit" } },
+          },
+        },
+        { role: "system", content: "R" },
+      ]],
+      ["openai/gpt-5.5", undefined, joined],
+      ["some-maker/claude-like", undefined, joined],
+    ] as const
+  ) {
+    await open([
+      {
+        toolCalls: [{ id: "t1", tool: "b", json: "{}" }],
+        finish: "done",
+        usage: null,
+      },
+      { raw: reply() },
+      { raw: reply() },
+    ], async ({ provider, requests }) => {
+      const tools = [tool("a"), tool("b")];
+      const turn = await provider.call(
+        callOf(model, { messages: [question], tools }),
+      );
+      await provider.call(callOf(model, {
+        messages: [question, { from: "model", turn }, {
+          from: "tools",
+          results: [{ callId: "t1", tool: "b", ok: true, text: "R" }],
+        }],
+        tools,
+      }));
+      await provider.call(callOf(model));
+      const [first, second, bare] = requests.map(({ text }) =>
+        JSON.parse(text)
+      );
+      assertEquals(marksOf(first.tools), [undefined, mark]);
+      assertEquals(second.tools, first.tools);
+      assertEquals(first.prompt.slice(0, -1), system);
+      assertEquals(marksOf(first.prompt.slice(-1)), [mark]);
+      const turns = second.prompt.slice(system.length);
+      assertEquals(marksOf(turns), [undefined, undefined, mark]);
+      assertEquals(bare.tools ?? [], []);
+    });
+  }
+});
+
 test("gateway: says who answered, in no words of its own choosing", async () => {
   for (
     const [routing, by] of [

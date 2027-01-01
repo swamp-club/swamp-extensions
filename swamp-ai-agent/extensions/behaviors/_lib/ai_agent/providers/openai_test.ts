@@ -45,6 +45,7 @@ const INCOMPLETE = {
 const CALL = {
   model: MODEL,
   instructions: "I",
+  rule: "R",
   messages: [{ from: "caller", text: "Q" }] as ModelMessage[],
   tools: [],
   maxOutputTokens: 2000,
@@ -236,6 +237,46 @@ Deno.test({
       }
       assertEquals(requests[0].headers.get("authorization"), `Bearer ${KEY}`);
     });
+  },
+});
+
+Deno.test({
+  name:
+    "createOpenAIProvider: has what questions share cached, apart from the rule and the question",
+  ...PROVIDER_TEST,
+  fn: async () => {
+    const mark = { prompt_cache_breakpoint: { mode: "explicit" } };
+    const apart = [[{ type: "input_text", text: "I", ...mark }], "R"];
+    const joined = ["I\n\nR"];
+    for (
+      const [model, system] of [
+        ["gpt-5.6", apart],
+        ["gpt-6-sol", apart],
+        ["gpt-6.2-sol", apart],
+        ["gpt-10.1", apart],
+        // these refuse the mark, and cache by themselves
+        ["gpt-5-2025-08-07", joined],
+        // the SDK doesn't know this one, and would send the mark
+        ["gpt-5.3-codex", joined],
+        ["gpt-5.5-pro", joined],
+        ["gpt-4o", joined],
+        ["o3", joined],
+        ["gpt-oss-120b", joined],
+      ] as const
+    ) {
+      await withOpenAI(
+        [{ text: "x", finish: "done", usage: null }],
+        async ({ provider, requests }) => {
+          await provider.call({ ...CALL, model, signal: signal() });
+          const { input } = JSON.parse(requests[0].text);
+          assertEquals(
+            input.map(({ content }: { content: unknown }) => content),
+            [...system, [{ type: "input_text", text: "Q" }]],
+            model,
+          );
+        },
+      );
+    }
   },
 });
 

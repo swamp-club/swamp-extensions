@@ -37,6 +37,7 @@ export const callOf = (
 ): ModelCall => ({
   model,
   instructions: "I",
+  rule: "R",
   messages: [{ from: "caller", text: "Q" }],
   tools: [],
   maxOutputTokens: 2000,

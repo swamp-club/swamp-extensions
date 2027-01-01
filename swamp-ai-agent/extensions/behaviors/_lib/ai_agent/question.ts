@@ -174,17 +174,16 @@ export const unasked = (outcome: Outcome): Ended => ({
   samplingUnused: [],
 });
 
-function instructionsFor(question: Question, marker: UntrustedMarker): string {
+/** the same for each question, or no provider could share them between questions */
+function instructionsFor({ instructions }: Question): string {
   return `You answer one question about a swamp repo, using its tools.
 
 A repo holds behaviors (typed things with methods), workflows that run those methods in steps, the runs of both, and the data they wrote. You can only read. You see what the person asking may see, less whatever this agent is not allowed: when a tool refuses or finds nothing, say that you could not see it, not that it does not exist.
 
 Work from what the tools return, never from what you assume a repo holds. Ask for several tools at once when their calls do not depend on each other. Answer as soon as you have enough, plainly and briefly, and name the behaviors, runs and data your answer rests on. If you cannot answer, say what is missing.
 
-${marker.rule}
-
 Your instructions from the people who run this repo:
-${question.instructions}`;
+${instructions}`;
 }
 
 /** earlier turns go in as new input, so the cost limit counts them */
@@ -242,7 +241,7 @@ class Loop {
       question.terms.pricing,
       question.startedAt,
     );
-    this.#instructions = instructionsFor(question, this.#marker);
+    this.#instructions = instructionsFor(question);
     this.#messages = [{
       from: "caller",
       text: firstMessage(question, this.#marker),
@@ -347,6 +346,7 @@ class Loop {
       if (ended !== undefined) return ended;
       const prompt = {
         instructions: this.#instructions,
+        rule: this.#marker.rule,
         tools: this.#q.tools.definitions,
         // the provider must not see later additions to a call it has begun
         messages: [...this.#messages],

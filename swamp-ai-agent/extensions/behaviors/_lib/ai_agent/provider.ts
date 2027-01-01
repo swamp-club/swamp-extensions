@@ -72,7 +72,10 @@ export type ModelMessage =
 export interface ModelCall {
   readonly model: string;
   readonly effort?: ModelEffort;
+  /** the same for every question, so a provider can reuse what it has read */
   readonly instructions: string;
+  /** more instructions, for this question alone; always sent, and after the others */
+  readonly rule: string;
   /** only ever added to within a run, so a provider can reuse what it has read */
   readonly messages: readonly ModelMessage[];
   readonly tools: readonly ToolDefinition[];

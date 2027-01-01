@@ -20,8 +20,8 @@ import { AiSdkProvider, type ProviderAccess, type Refit } from "./ai_sdk.ts";
 const ANYWHERE: ReadonlySet<string> = new Set(["global", "not_available"]);
 const API_URL = "https://api.anthropic.com/v1";
 const COUNT_TIMEOUT_MS = 5000;
-// each turn repeats the ones before it, so they are read from the cache
-const CACHED = { cacheControl: { type: "ephemeral" } } as const;
+/** has Anthropic cache a request up to where this is, for about five minutes */
+export const CACHED = { cacheControl: { type: "ephemeral" } } as const;
 /** the least that Anthropic takes as a thinking budget */
 const MIN_THINKING_TOKENS = 1024;
 const MIN_ANSWER_TOKENS = 1024;
@@ -112,7 +112,10 @@ export function createAnthropicProvider(access: ProviderAccess): ModelProvider {
     countRequest: countTokens,
     outputLimitOf: (body) => body.max_tokens,
     refit: thinkWithinLimit,
+    // each turn repeats the ones before it, so they are read from the cache
     providerOptions: { anthropic: CACHED },
+    // the next question has the same tools, but not the same turns
+    cacheMarks: () => ({ tools: { anthropic: CACHED } }),
     // a workspace may keep its calls in one place, at a higher price
     regionOf: ({ inference_geo: geo }) =>
       // a proxy may drop it, and then the call counts at the dearest region

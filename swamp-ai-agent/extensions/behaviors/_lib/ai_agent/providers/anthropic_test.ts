@@ -185,6 +185,7 @@ Deno.test({
         model,
         effort: "low" as const,
         instructions: "I",
+        rule: "R",
         messages: [question],
         tools: [{
           name: "look",
@@ -219,6 +220,56 @@ Deno.test({
       }
       assertEquals(requests[0].headers.get("x-api-key"), KEY);
     }),
+});
+
+Deno.test({
+  name:
+    "createAnthropicProvider: has the tools cached apart from the question, and the turns with it",
+  ...PROVIDER_TEST,
+  fn: async () => {
+    const tool = (name: string) => ({
+      name,
+      description: "d",
+      inputSchema: {},
+    });
+    const cached = { type: "ephemeral" };
+    for (
+      const [model, names, marks] of [
+        ["claude-opus-5-6", ["a", "b", "c"], [undefined, undefined, cached]],
+        // thinks to a budget, so its request is made a second time
+        ["claude-haiku-4-5", ["a", "b"], [undefined, cached]],
+        ["claude-opus-5-6", [], undefined],
+      ] as const
+    ) {
+      await withAnthropic(
+        [{ rawUsage: { input_tokens: 1, output_tokens: 1 } }],
+        async ({ provider, requests }) => {
+          await provider.call({
+            model,
+            effort: "high",
+            instructions: "I",
+            rule: "R",
+            messages: [{ from: "caller", text: "Q" }],
+            tools: names.map(tool),
+            maxOutputTokens: 8000,
+            signal: new AbortController().signal,
+          });
+          const body = JSON.parse(requests[0].text);
+          assertEquals(
+            body.thinking?.type,
+            model === "claude-haiku-4-5" ? "enabled" : "adaptive",
+          );
+          assertEquals(
+            body.tools?.map((
+              { cache_control }: { cache_control?: unknown },
+            ) => cache_control),
+            marks,
+          );
+          assertEquals(body.cache_control, cached);
+        },
+      );
+    }
+  },
 });
 
 Deno.test({
@@ -279,6 +330,7 @@ Deno.test({
             await provider.call({
               model,
               instructions: "I",
+              rule: "R",
               messages: [{ from: "caller", text: "Q" }],
               tools: [],
               maxOutputTokens: 2000,
@@ -319,6 +371,7 @@ Deno.test({
         model: "claude-opus-5-6",
         effort: "low" as const,
         instructions: "I",
+        rule: "R",
         messages: [{ from: "caller" as const, text: "Q" }],
         tools: [{ name: "look", description: "d", inputSchema: {} }],
         maxOutputTokens: 2000,

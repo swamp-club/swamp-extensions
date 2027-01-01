@@ -103,7 +103,22 @@ Deno.test("answerQuestion: uses its tools, then answers", async () => {
   assert(last.from === "tools");
   const tag = /<(repo-data-[0-9a-f]{32})>/.exec(last.results[0].text)![1];
   assertEquals(last.results[0].text, `<${tag}>\nSEEN\n</${tag}>`);
-  assertStringIncludes(first.instructions, `<${tag}>`);
+  assertStringIncludes(first.rule, `<${tag}>`);
+});
+
+Deno.test("answerQuestion: only the rule differs between questions", async () => {
+  const earlier = { turns: [{ question: "Q1", answer: "A1" }] };
+  const asked = [ask([{ text: "A" }]), ask([{ text: "A" }], { earlier })];
+  await Promise.all(asked.map(({ ended }) => ended));
+  const [one, other] = asked.map(({ provider }) => provider.calls[0]);
+  // or a provider can't read the one's instructions from its cache for the other
+  assertEquals(one.instructions, other.instructions);
+  assertEquals(/[0-9a-f]{32}/.test(one.instructions), false);
+  const tagIn = (text: string) => /repo-data-[0-9a-f]{32}/.exec(text)![0];
+  assert(tagIn(one.rule) !== tagIn(other.rule));
+  const [message] = other.messages;
+  assert(message.from === "caller");
+  assertEquals(tagIn(message.text), tagIn(other.rule));
 });
 
 Deno.test("answerQuestion: earlier turns are new input, marked as data", async () => {

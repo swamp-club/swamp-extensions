@@ -53,6 +53,13 @@ export interface Refit {
   readonly effortDropped?: boolean;
 }
 
+export interface CacheMarks {
+  /** sends them apart from the question's own rule, for a model that takes two */
+  readonly instructions?: SharedV4ProviderOptions;
+  readonly tools?: SharedV4ProviderOptions;
+  readonly messages?: SharedV4ProviderOptions;
+}
+
 export interface AiSdkProviderOptions {
   readonly name: string;
   /** when it differs from the price list's name */
@@ -66,6 +73,8 @@ export interface AiSdkProviderOptions {
   readonly providerOptions?:
     | SharedV4ProviderOptions
     | ((model: string) => SharedV4ProviderOptions);
+  /** what goes with a part of the request, to have all up to its end cached */
+  readonly cacheMarks?: (model: string) => CacheMarks;
   /** the most output, thinking included, that a request body allows */
   readonly outputLimitOf: (body: Record<string, unknown>) => unknown;
   /** what to ask of the SDK instead, when the body it made for a call won't do */
@@ -244,18 +253,22 @@ export class AiSdkProvider implements ModelProvider {
   }
 
   #optionsOf(call: ModelCall): LanguageModelV4CallOptions {
-    const { providerOptions } = this.#options;
+    const { providerOptions, cacheMarks } = this.#options;
+    const marks = cacheMarks?.(call.model);
     return {
       prompt: [
-        { role: "system", content: call.instructions },
-        ...call.messages.map(promptMessage),
+        ...systemMessages(call, marks?.instructions),
+        ...lastMarked(call.messages.map(promptMessage), marks?.messages),
       ],
-      tools: call.tools.map((tool) => ({
-        type: "function",
-        name: tool.name,
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-      })),
+      tools: lastMarked(
+        call.tools.map((tool) => ({
+          type: "function" as const,
+          name: tool.name,
+          description: tool.description,
+          inputSchema: tool.inputSchema,
+        })),
+        marks?.tools,
+      ),
       maxOutputTokens: call.maxOutputTokens,
       abortSignal: call.signal,
       reasoning: call.effort,
@@ -288,6 +301,29 @@ export class AiSdkProvider implements ModelProvider {
     };
   }
 }
+
+/** one message unless marked, as some servers' templates drop a second one */
+function systemMessages(
+  { instructions, rule }: ModelCall,
+  mark?: SharedV4ProviderOptions,
+): LanguageModelV4Message[] {
+  return mark === undefined
+    ? [{ role: "system", content: `${instructions}\n\n${rule}` }]
+    : [
+      { role: "system", content: instructions, providerOptions: mark },
+      { role: "system", content: rule },
+    ];
+}
+
+const lastMarked = <T extends object>(
+  items: readonly T[],
+  mark?: SharedV4ProviderOptions,
+): T[] =>
+  items.map((item, at) =>
+    mark !== undefined && at === items.length - 1
+      ? { ...item, providerOptions: mark }
+      : item
+  );
 
 const bodyOf = (init?: RequestInit): Record<string, unknown> =>
   JSON.parse(String(init?.body));
