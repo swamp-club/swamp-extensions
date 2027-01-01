@@ -66,7 +66,7 @@ const compatible = (baseUrl: string): Service => ({
       message: { role: "assistant", content: "A" },
       finish_reason: "stop",
     }],
-    usage: { prompt_tokens: 100, completion_tokens: 1 },
+    usage: { prompt_tokens: 150, completion_tokens: 1 },
   },
 });
 
@@ -82,7 +82,7 @@ const ANTHROPIC: Service = {
     model: "m",
     content: [{ type: "text", text: "A" }],
     stop_reason: "end_turn",
-    usage: { input_tokens: 100, output_tokens: 1, inference_geo: "global" },
+    usage: { input_tokens: 150, output_tokens: 1, inference_geo: "global" },
   },
 };
 const OPENAI: Service = {
@@ -100,7 +100,7 @@ const OPENAI: Service = {
       role: "assistant",
       content: [{ type: "output_text", text: "A", annotations: [] }],
     }],
-    usage: { input_tokens: 100, output_tokens: 1 },
+    usage: { input_tokens: 150, output_tokens: 1 },
   },
 };
 const GATEWAY: Service = {
@@ -109,7 +109,7 @@ const GATEWAY: Service = {
   reply: {
     content: [{ type: "text", text: "A" }],
     finishReason: { unified: "stop", raw: "stop" },
-    usage: { inputTokens: { total: 100 }, outputTokens: { total: 1 } },
+    usage: { inputTokens: { total: 150 }, outputTokens: { total: 1 } },
     warnings: [],
   },
 };
@@ -272,7 +272,7 @@ Deno.test("sampling: a setting refused by name is left out, for the rest of the 
     ]);
     assertEquals([ended.modelCalls, ended.samplingUnused], [3, ["seed"]]);
     // a refusal is free
-    assertEquals([ended.spend.inputTokens, ended.estimated], [200, false]);
+    assertEquals([ended.spend.inputTokens, ended.estimated], [300, false]);
   }
 });
 

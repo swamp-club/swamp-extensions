@@ -398,6 +398,10 @@ get another result. A mock gives nobody access: a tool that you can't use is
 left out, mocked or not. The arguments of a mocked call are checked as usual,
 the guard included.
 
+**Each case is told the real date and time.** So a question such as "What
+expires in the next 30 days?" gets another answer as time passes when its mocks
+have fixed dates. Name the dates in the question instead.
+
 **One run takes no longer than one question may** (`limits.seconds`), because
 other people's questions wait meanwhile. It asks up to 10 cases at once. A case
 that no longer fits in the time or the cost doesn't run, and the report says so.
@@ -697,10 +701,12 @@ returned is saved only if an admin [has it kept](#how-it-got-to-an-answer), but
 the answer can repeat it.
 
 **Sent to the model's provider:** your question, the instructions, what the
-tools return, and earlier turns when you follow up. The key and any headers of
-your own go only there. They are never put in a prompt, a record or the log. A
-gateway or router passes the rest on to whoever runs the model. The record's
-`servedBy` has the server's name, and who it says answered.
+tools return, and earlier turns when you follow up, with when you asked them. It
+is also told the date and time, in UTC, so "in the next 30 days" counts from
+today in UTC and not in your own time zone. The key and any headers of your own
+go only there. They are never put in a prompt, a record or the log. A gateway or
+router passes the rest on to whoever runs the model. The record's `servedBy` has
+the server's name, and who it says answered.
 
 **Fetched:** the public price list, from `ai-gateway.vercel.sh`, with nothing
 about you in the request. A server that can't reach it can use a copy, set as

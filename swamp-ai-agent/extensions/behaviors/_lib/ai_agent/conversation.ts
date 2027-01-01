@@ -88,6 +88,7 @@ export const AnswerSchema = z.object({
 export type Answer = z.infer<typeof AnswerSchema>;
 
 export interface Turn {
+  readonly askedAt: string;
   readonly question: string;
   readonly answer: string;
 }
@@ -143,7 +144,8 @@ export async function conversationTo(
     if (!parsed.success || parsed.data.askedBy !== askedBy) {
       throw new NoSuchAnswerError();
     }
-    const { question, status, answer, after: before }: Answer = parsed.data;
+    const { askedAt, question, status, answer, after: before }: Answer =
+      parsed.data;
     if (status !== "answered" || answer === undefined) {
       throw new Error(
         "That question got no answer, so there is nothing to follow. Ask again without `after`, or follow the answer before it",
@@ -153,7 +155,7 @@ export async function conversationTo(
     if (chars > MAX_CHARS && turns.length > 0) {
       return { turns, omitted: "too_long" };
     }
-    turns.unshift({ question, answer });
+    turns.unshift({ askedAt, question, answer });
     id = before;
   }
   return id === undefined || seen.has(id)

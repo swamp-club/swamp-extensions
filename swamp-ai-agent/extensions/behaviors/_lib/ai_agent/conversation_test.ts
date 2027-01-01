@@ -87,6 +87,10 @@ Deno.test("conversationTo: people see only their own turns, none is lost, and ev
             }
             const { turns: used, omitted } = await work;
             before = used.map(({ question }) => question);
+            assertEquals(
+              used.map(({ askedAt }) => askedAt),
+              before.map((question) => question.replace("Q", "T")),
+            );
             // it always says so when there was more
             cut = was || before.length < turns.length;
             assertEquals(
@@ -102,6 +106,7 @@ Deno.test("conversationTo: people see only their own turns, none is lost, and ev
             answerOf({
               question: `Q${i}`,
               askedBy: who,
+              askedAt: `T${i}`,
               ...(after === undefined ? {} : { after }),
             }),
           );
@@ -117,6 +122,35 @@ Deno.test("conversationTo: people see only their own turns, none is lost, and ev
     ),
     { numRuns: 200, seed: 6545 },
   );
+});
+
+Deno.test("conversationTo: an answer that the first version saved can still be followed", async () => {
+  const id = newAnswerId();
+  const first = {
+    question: "Q",
+    askedBy: "user:ann",
+    askedAt: "2026-12-29T09:00:00.000Z",
+    status: "answered",
+    answer: "A",
+    provider: "anthropic",
+    model: "m",
+    modelCalls: 1,
+    toolCalls: [],
+    inputTokens: 1,
+    outputTokens: 1,
+    costUsd: 0,
+    estimated: false,
+  };
+  const { turns } = await conversationTo(
+    id,
+    "user:ann",
+    readFrom(new Map([[id, first]])),
+  );
+  assertEquals(turns, [{
+    askedAt: "2026-12-29T09:00:00.000Z",
+    question: "Q",
+    answer: "A",
+  }]);
 });
 
 Deno.test("conversationTo: never reads a name that is not an answer's, and says no more of it", async () => {

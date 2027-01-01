@@ -614,7 +614,7 @@ async function deleteEvalReport(
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2027.01.01.1",
+  version: "2027.01.01.2",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -660,6 +660,11 @@ export const behavior = {
     toVersion: "2027.01.01.1",
     description:
       "Claude and OpenAI models cache an agent's tools; the settings you have still work",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2027.01.01.2",
+    description:
+      "The model is told the date and time; the settings you have still work",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,

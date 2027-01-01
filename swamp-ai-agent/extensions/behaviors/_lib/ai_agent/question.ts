@@ -186,8 +186,24 @@ Your instructions from the people who run this repo:
 ${instructions}`;
 }
 
+/** to the minute, such as "Friday 2027-01-01 18:10 UTC" */
+function timeOf(at: Date): string {
+  const day = at.toLocaleDateString("en-US", {
+    weekday: "long",
+    timeZone: "UTC",
+  });
+  return `${day} ${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+/** the time goes here, as in the instructions it would end their caching */
+function firstMessage(question: Question, marker: UntrustedMarker): string {
+  return `It is now ${timeOf(question.startedAt)}.\n\n${
+    withEarlier(question, marker)
+  }`;
+}
+
 /** earlier turns go in as new input, so the cost limit counts them */
-function firstMessage({ text, earlier }: Question, marker: UntrustedMarker) {
+function withEarlier({ text, earlier }: Question, marker: UntrustedMarker) {
   const { turns, omitted } = earlier;
   if (turns.length === 0) return text;
   const note = omitted === undefined ? "" : `${OMITTED[omitted]} `;

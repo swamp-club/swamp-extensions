@@ -16,6 +16,7 @@
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertRejects,
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
@@ -293,7 +294,15 @@ test("ask: a follow-up brings your own earlier turn, and nobody else's", async (
     agent.script(says("SECOND"));
     await agent.ask({ question: "And then?", after: id });
     assertStringIncludes(agent.asked[1].text, "FIRST ANSWER");
-    assertEquals(answers(agent.saved)[1].after, id);
+    const [first, second] = answers(agent.saved);
+    assertStringIncludes(agent.asked[1].text, first.askedAt);
+    assertMatch(agent.asked[1].text, /It is now \w+day \d{4}-\d\d-\d\d/);
+    // the model is told the time, and the record has only what was asked
+    assertEquals([first.question, second.question], [
+      "FIRST QUESTION",
+      "And then?",
+    ]);
+    assertEquals(second.after, id);
     const refusal = async (after: string) =>
       (await assertRejects(
         () =>
