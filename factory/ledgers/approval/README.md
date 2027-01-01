@@ -346,7 +346,9 @@ first. `acme_planned` refuses the others in any case:
 [workflow that shows what an item should](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md#the-workflows).
 It comes before `move` because a new question is a new version of the message,
 and the item takes none in `approving`. A chat that is down holds nothing up:
-the question is sent later.
+the question is sent later, by the workflow `outputs-again` from the same place.
+Install that one too. Without it, a question that did not arrive at once is not
+sent while the item waits.
 
 Somebody can answer between `tell` and `move`:
 

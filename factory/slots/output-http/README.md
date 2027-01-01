@@ -327,6 +327,10 @@ To have it asked by itself:
 3. Run `outputs` in the stage before the wait, between `ask` and `move`, as
    [the approval ledger's README](https://github.com/swamp-club/swamp-extensions/blob/main/factory/ledgers/approval/README.md#in-your-process)
    shows. That posts the question.
+4. Run `outputs-again` too. When serve ends while a question is being posted,
+   the item goes on to wait, and only this workflow finds out whether the
+   question has to be posted again. Without it, a question that never reached
+   Slack is not posted while the item waits.
 
 - **Text from outside goes into `plain_text` only.** `escape` puts a backslash
   before a character, and Slack's markup does not go by that. So keep `content`
@@ -594,6 +598,7 @@ jobs:
   - name: prepare
     steps:
       - name: prepare
+        guard: ${{ false }}
         task:
           type: behavior
           behaviorType: "@swamp/factory/outputs"
@@ -605,6 +610,7 @@ jobs:
         condition: { type: completed }
     steps:
       - name: open
+        guard: ${{ false }}
         task:
           type: behavior
           behaviorType: "@swamp/factory/outputs"
@@ -620,6 +626,7 @@ jobs:
         dependsOn:
           - step: open
             condition: { type: succeeded }
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ inputs.item }}-outputs
@@ -637,6 +644,7 @@ jobs:
             && name.startsWith("note-outputs-")
             && "summary" in attributes
             && attributes.summary.state == "behind"') }}
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ self.note.attributes.summary.output }}
@@ -645,6 +653,22 @@ jobs:
             item: ${{ inputs.item }}
             purpose: ${{ self.note.attributes.summary.purpose }}
 ```
+
+`guard: ${{ false }}` is there so that `swamp serve` can go on by itself after
+it was stopped or crashed. Swamp skips a step whose guard is true, so this one
+never skips. Having a guard tells swamp that the step may run again when it was
+cut off. Without one swamp leaves the run to a person, and a stage that called
+`outputs` stays there with it. Each step may run again:
+
+- `prepare` saves nothing.
+- `open` changes nothing when the settings are the same.
+- `render` works out the same content from the same item, and changes nothing
+  then. If the item has moved on, it works out what to show now.
+- `deliver` asks the ledger first. What was delivered is not sent again. While
+  an attempt that was cut off may still land, it sends nothing and succeeds. So
+  the run goes on, and
+  [what becomes of that attempt](#when-an-attempt-was-cut-off) is settled by a
+  later run, which `outputs-again` starts.
 
 The second runs on a schedule. It looks again at every item that moved in the
 last hour, in case a kill or a lost signal kept the first from running, and then
@@ -665,6 +689,7 @@ jobs:
             && modelName.startsWith("incident-") && name == "_lifecycle"
             && timestamp(createdAt) > timestamp("' + run.startedAt + '")
             - duration("1h")') }}
+        guard: ${{ false }}
         task:
           type: behavior
           behaviorType: "@swamp/factory/outputs"
@@ -683,6 +708,7 @@ jobs:
             && modelName.startsWith("incident-") && name == "_lifecycle"
             && timestamp(createdAt) > timestamp("' + run.startedAt + '")
             - duration("1h")') }}
+        guard: ${{ false }}
         task:
           type: behavior
           behaviorType: "@swamp/factory/outputs"
@@ -707,6 +733,7 @@ jobs:
             && modelName.startsWith("incident-") && name == "_lifecycle"
             && timestamp(createdAt) > timestamp("' + run.startedAt + '")
             - duration("1h")') }}
+        guard: ${{ false }}
         task:
           type: behavior
           behaviorType: "@swamp/factory/outputs"
@@ -727,6 +754,7 @@ jobs:
             && attributes.summary.state == "behind"
             && (attributes.summary.nextAt == null
             || attributes.summary.nextAt < "' + run.startedAt + '")') }}
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ self.note.attributes.summary.output }}
@@ -760,6 +788,7 @@ jobs:
             && (attributes.summary.deliveredAt == null
             || timestamp(attributes.summary.deliveredAt)
             > timestamp("' + run.startedAt + '") - duration("168h"))') }}
+        guard: ${{ false }}
         task:
           type: behavior
           behavior: ${{ self.note.attributes.summary.output }}

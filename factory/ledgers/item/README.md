@@ -27,7 +27,8 @@ export const extension = {
     states,
     transitions: {
       open: { from: ["new"], to: "open" },
-      // Ledgers and people need these four in every state.
+      // Ledgers and people need these four. Only a state that waits for an
+      // approval leaves `advance` out.
       note: { from: states },
       link: { from: states },
       set_field: { from: states },

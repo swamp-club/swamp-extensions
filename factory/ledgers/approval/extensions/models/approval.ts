@@ -647,7 +647,7 @@ const done = () => ({ dataHandles: [] });
 /** Who approved or rejected exactly which version, and whether it is enough. */
 export const model = {
   type: "@swamp/factory/approval",
-  version: "2026.12.31.3",
+  version: "2027.01.01.1",
   upgrades: [{
     toVersion: "2026.12.31.1",
     description:
@@ -662,6 +662,11 @@ export const model = {
     toVersion: "2026.12.31.3",
     description:
       "The README says when to ask in a chat; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2027.01.01.1",
+    description:
+      "The README says what sends a question that did not arrive; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

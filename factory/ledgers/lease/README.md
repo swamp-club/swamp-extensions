@@ -183,6 +183,13 @@ with its `lease` and `turn`. When serve is stopped or crashes, swamp can go on
 with a workflow that a stage called while another run has the stage, and the
 work of your own workflow is then done twice, even at the same time.
 
+The one exception is
+[`outputs`](https://github.com/swamp-club/swamp-extensions/blob/main/factory/slots/output-http/README.md#the-workflows),
+to ask people in a chat before the item waits for them. Its ledger has each
+attempt on record before anything is sent, so what was delivered is not sent
+again, however many runs there are. Keep the guards on its steps, or a stage
+that was in it when serve was stopped does not go on by itself.
+
 Let every stage end with these two, whatever became of the steps before, so name
 each of its last steps in the first `dependsOn`. The first sends an item that
 has not moved to a person, and the second gives the claim back:

@@ -307,8 +307,9 @@ jobs:
             turn: ${{ steps.acquire.outputs.turn }}
 ```
 
-- **`approvedWhen` here only asks for a complete plan.** Put your own approval
-  in it, such as a decision: `notes.decision.outcomes.approve == "yes"`.
+- **`approvedWhen` here only asks for a complete plan.** Where a person must say
+  yes, ask for it here too:
+  `notes.approval.state == "approved" && !notes.approval.unchecked`.
 - **`guard: ${{ false }}` never skips.** It says that a step is safe to run
   again, and `work` is: see [after a crash](#after-a-crash).
 - **Tell the evidence ledger about work.** It must know both kinds of subject,

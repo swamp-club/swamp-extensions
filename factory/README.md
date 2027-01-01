@@ -33,7 +33,6 @@ one your team actually runs.
 - [Your rules and your data](#your-rules-and-your-data)
 - [AI in a factory](#ai-in-a-factory)
 - [Learning from results](#learning-from-results)
-- [Reference factories](#reference-factories)
 - [What's in this folder](#whats-in-this-folder)
 - [Words we use](#words-we-use)
 - [Contributing](#contributing)
@@ -49,7 +48,7 @@ the factory guide in the swamp skill, which `swamp repo init` installs and
 | Part             | What it is                                                                                                                                                         | Who changes it                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
 | **Ledgers**      | Where results are kept: the item, its plan, findings, evidence, decisions, approvals, proof, leases and outcomes. One of each, so everything reads the same place. | You set the rules. Nobody swaps a ledger.           |
-| **Slots**        | Jobs any tool or AI can do: bring work in, do it, check it, decide, ask a person, act on the world, sign the proof, learn.                                         | You plug in whatever you use.                       |
+| **Slots**        | Jobs any tool or AI can do: bring work in, do it, check it, decide, ask a person, act on the world, learn.                                                         | You plug in whatever you use.                       |
 | **Your process** | The steps, your rules, and which tool fills each slot, as a lifecycle on the item.                                                                                 | You write it, and publish it as your own extension. |
 
 A slot does a job, then writes what happened into a ledger. The rest of the
@@ -65,7 +64,6 @@ Codex, a linter for your own tests), nothing else has to change.
 | decider: choose automatically | →           | decision           |
 | messenger: ask a person       | →           | approval           |
 | output: act on the world      | →           | outputs, evidence  |
-| signer: sign the proof        | →           | attestation        |
 | learner: learn from results   | ← reads     | outcome            |
 
 ## Ledgers
@@ -255,7 +253,6 @@ the method and passes the slot's conformance suite can fill it.
 | **decider**   | `decider@1`   | CEL rules, any behavior's method         | Jev, any classifier, both through a method       |
 | **messenger** | none yet      | none: see [below](#asking-people)        | your own app                                     |
 | **output**    | `output@1`    | any HTTP API, such as Discord messages   | GitHub, GitLab, deploys, ticket updates          |
-| **signer**    | `signer@1`    | swamp-club attestation                   | in-toto, cosign                                  |
 | **learner**   | `learner@1`   | counts what went bad, by checker         | an AI that reads the outcomes, your own          |
 
 Every filler:
@@ -480,7 +477,8 @@ everything but the deciding.
 
 One is ready: [`output-http`](slots/output-http/README.md) makes one object in
 any system with an HTTP API show what your factory wants shown, with settings to
-copy for a Discord webhook and a Discord bot.
+copy for a Discord webhook, a Discord bot, asking for an approval in Slack, and
+a pull request on GitHub or Forgejo.
 
 What was decided comes first and delivery follows, so a chat that is down never
 holds up an item. The [outputs ledger](ledgers/outputs/README.md) works out what
@@ -1141,9 +1139,11 @@ Helpers that write these conditions for you are planned.
   [rules first, then an AI](ledgers/decision/README.md#rules-first-then-an-ai).
 - **Give every step that is safe to repeat a `guard`.** After a crash swamp
   continues a run only from a guarded step. In a stage that begins with
-  [`claim`](ledgers/lease/README.md#one-run-per-stage) the guard asks `keep`. In
-  a workflow that takes a person's answer the guard must never skip, or a crash
-  drops an approval that was accepted.
+  [`claim`](ledgers/lease/README.md#one-run-per-stage) the guard asks `keep`.
+  This goes for the steps of a workflow that a stage calls too, such as
+  [`outputs`](slots/output-http/README.md#the-workflows). In a workflow that
+  takes a person's answer the guard must never skip, or a crash drops an
+  approval that was accepted.
 - **In a new clone, run `swamp extension install` first.** What you pulled is in
   `.swamp/`, which git leaves out, so until then `@swamp/factory/verify` and the
   types of your items are missing there.
@@ -1235,8 +1235,6 @@ Deno.test("the process follows the rules", () => {
 deno test --import-map='data:application/json,{"imports":{"@std/assert":"jsr:@std/assert@1.0.19"}}' factory_tests/
 ```
 
-The reference factories below are complete examples to copy.
-
 ## Your rules and your data
 
 Rules, easiest first:
@@ -1315,13 +1313,6 @@ counts which checkers and deciders had let bad work through, and proposes which
 to look at. Each proposal is an item in a factory of its own, so a person
 decides on every change.
 
-## Reference factories
-
-| Factory                        | Extension                                  | Shows                                                                                                              |
-| ------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| **Software, lights off**       | `@swamp/factory/reference-software`        | Issue by webhook, plan, adversarial review, approval, build, verify with a fix loop, ship. A person only approves. |
-| **Production change approval** | `@swamp/factory/reference-change-approval` | Two distinct approvers, pre-checks bound to the exact change, an attestation for audit. Nothing to do with code.   |
-
 ## What's in this folder
 
 ```
@@ -1330,8 +1321,8 @@ factory/
   _shared/           code every ledger and slot uses, copied into each by a generator
   ledgers/           one extension per ledger
   slots/             one extension per slot filler
-  workflows/         verify, intake and the stage template
-  reference/         complete example factories
+  workflows/         verify, drive, heal and heal-item
+  integration/       tests of the parts together, on a real swamp
 ```
 
 ## Words we use
@@ -1360,9 +1351,9 @@ factory/
   default because it takes minutes.
 - A new ledger passes `ledger@1`, a checker `checker@1`, a decider `decider@1`,
   a source `source@1`, a workspace `workspace@1`, a worker `worker@1` and, if it
-  repairs, `repair@1`, and a factory's process `process@1`. They are in
-  `_shared/testing/` and will move to `@swamp-club/swamp-testing`, so you can
-  run them on your own extensions too.
+  repairs, `repair@1`, an output `output@1`, a learner `learner@1`, and a
+  factory's process `process@1`. They are in `_shared/testing/` and will move to
+  `@swamp-club/swamp-testing`, so you can run them on your own extensions too.
 - Never change a ledger's fixed core or a slot's contract in place. A breaking
   change is a new contract version.
 - Shared code lives in `_shared/lib/` and is copied into each extension, as each

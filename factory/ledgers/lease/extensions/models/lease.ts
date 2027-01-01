@@ -461,7 +461,7 @@ const HolderArguments = z.object({
  */
 export const model = {
   type: "@swamp/factory/lease",
-  version: "2026.12.30.4",
+  version: "2027.01.01.1",
   upgrades: [{
     toVersion: "2026.12.24.1",
     description:
@@ -510,6 +510,11 @@ export const model = {
     toVersion: "2026.12.30.4",
     description:
       "maxClaims goes on counting where nobody can tell the id of the item, and the refusal of settings with a vault value says more; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2027.01.01.1",
+    description:
+      "Only the README changes: it names the one workflow of yours that a stage may call; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,

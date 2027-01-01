@@ -34,6 +34,8 @@ export class Slack {
   readonly asked: string[] = [];
   /** Errors to give instead of doing the next requests. */
   readonly errors: string[] = [];
+  /** Called when a message was posted, and before that is answered. */
+  onPosted: () => Promise<void> = () => Promise.resolve();
   readonly #server = Deno.serve(
     { hostname: "127.0.0.1", port: 0, onListen() {} },
     (request) => this.#answer(request),
@@ -100,6 +102,7 @@ export class Slack {
     if (method !== "chat.postMessage") return no("unknown_method");
     const made = `17000000${this.messages.length}.000100`;
     this.messages.push({ ts: made, text, blocks });
+    await this.onPosted();
     return Response.json({ ok: true, channel, ts: made });
   }
 }

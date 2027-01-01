@@ -693,7 +693,7 @@ async function opened(context: LedgerContext & { signal?: AbortSignal }) {
 /** Shows what the factory wants shown, through any HTTP API. */
 export const model = {
   type: "@swamp/factory/output-http",
-  version: "2026.12.31.2",
+  version: "2027.01.01.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "deliver works on a remote worker; settings stay as they are",
@@ -751,6 +751,11 @@ export const model = {
     toVersion: "2026.12.31.2",
     description:
       "The README says how a question in Slack is asked by itself; settings stay as they are",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2027.01.01.1",
+    description:
+      "The README's workflows go on by themselves after serve was stopped; settings stay as they are",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: SettingsSchema,
