@@ -1330,6 +1330,7 @@ factory/
   slots/             one extension per slot filler
   workflows/         verify, drive, heal and heal-item
   integration/       tests of the parts together, on a real swamp
+  e2e/               slow tests that end servers, run on demand
 ```
 
 ## Words we use

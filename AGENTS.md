@@ -89,6 +89,12 @@ deno task test
 `deno task test` there. It also loads the process example out of
 `factory/README.md`, so keep that example complete.
 
+`factory/e2e` holds the slow tests, which kill or stop a server in the middle of
+a stage. `verify-build` checks their types but doesn't run them. Whoever changes
+`factory/workflows`, `factory/ledgers/lease`, `factory/ledgers/item` or
+`factory/_shared/lib` runs `deno task test` there before asking for the merge,
+and puts the result in the pull request: a new version is published on merge.
+
 A new factory extension's target in `verification/checks.yaml` also triggers on
 `factory/_shared/lib/`. A ledger passes `assertLedgerConformance`, a checker
 `assertCheckerConformance`, a workspace `assertWorkspaceConformance`, a worker

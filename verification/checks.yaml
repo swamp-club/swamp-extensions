@@ -304,6 +304,14 @@ groups:
           check: .
           paths: .
           testFlags: --parallel --allow-read --allow-write --allow-env --allow-run=swamp,git,sh --allow-net=127.0.0.1
+      # Slow tests that end servers. They run on demand, see AGENTS.md.
+      - dir: factory/e2e
+        triggers: [factory/]
+        vars:
+          check: .
+          paths: .
+        commands:
+          test: deno test --no-run .
       - dir: issue-lifecycle
         vars:
           check: extensions/models/issue_lifecycle.ts
