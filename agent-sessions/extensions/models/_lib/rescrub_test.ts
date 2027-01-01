@@ -86,6 +86,53 @@ Deno.test("rescrubRecord: masks what an older rule missed in calls and findings"
   assert(AgentSessionRecordV2Schema.safeParse(out).success);
 });
 
+Deno.test("rescrubRecord: masks a token an older rule left in a category or rule", () => {
+  const token = "sk_" + "live_" + "aB3dE5fG7hJ9kL2mN4pQ6rS8";
+  const out = rescrubRecord(
+    record([
+      call("a", "x", {
+        label: "bypass",
+        category: `other CLI: ${token}`,
+        rule: `program = ${token}; no installed extension covers it`,
+      }),
+      call("b", "x"),
+    ]),
+    CTX,
+  );
+  const [a, b] = out.turns[0].calls;
+  assertEquals(a.category, "other CLI: ‹redacted›");
+  assertEquals(
+    a.rule,
+    "program = ‹redacted›; no installed extension covers it",
+  );
+  assertEquals("category" in b || "rule" in b, false);
+  AgentSessionRecordV2Schema.parse(out);
+});
+
+Deno.test("rescrubRecord: ordinary categories and rules stay as they are", () => {
+  const labels = [
+    [
+      "bypass",
+      "git — covered by @swamp/git",
+      "program = git; @swamp/git is installed in this repo",
+    ],
+    [
+      "bypass",
+      "hand-edited definition",
+      "shell write to a swamp-managed path then ran swamp",
+    ],
+    [
+      "bypass",
+      "other CLI: pass",
+      "program = pass; no installed extension covers it",
+    ],
+    ["swamp", "swamp access token", "program = swamp"],
+    ["neutral", "skill: swamp:token-help", "Skill tool"],
+  ].map(([label, category, rule]) => ({ label, category, rule }));
+  const before = record(labels.map((l, i) => call(`c${i}`, "x", l)));
+  assertEquals(rescrubRecord(before, CTX), before);
+});
+
 Deno.test("rescrubRecord: masks a transcript root an older rule kept, given the roots", () => {
   const out = rescrubRecord(
     record([call("a", "cat /data/agents/projects/demo/s1.jsonl")]),

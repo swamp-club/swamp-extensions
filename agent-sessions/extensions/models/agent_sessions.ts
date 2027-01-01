@@ -75,7 +75,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.12.18.3";
+export const VERSION = "2027.01.01.1";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -282,7 +282,7 @@ export function compareImporter(
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.12.18.3",
+  version: "2027.01.01.1",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -372,6 +372,12 @@ export const model = {
       toVersion: "2026.12.18.3",
       description:
         "compare uses what an import that failed partway wrote, and an unreadable candidate set is a refusal saying to run assess again; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2027.01.01.1",
+      description:
+        "Redaction masks more token shapes, secrets given by position and one-time codes in URLs, in labels too; every session is imported again once and stored records are redacted again (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

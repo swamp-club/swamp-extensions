@@ -54,14 +54,16 @@ function fit(text: string, max: number): string {
 
 /**
  * A stored record with the current redaction applied: each call's text is
- * elided (shell calls), redacted and capped again, and each finding's title
- * and detail redacted. Paths in a stored text are already relative, so the
+ * elided (shell calls), redacted and capped again, and its category and rule
+ * and each finding's title and detail redacted. Paths in a stored text are already relative, so the
  * context needs no cwd.
  */
 export function rescrubRecord(
   record: AgentSessionRecord,
   ctx: RedactContext,
 ): AgentSessionRecord {
+  const label = (text: string) =>
+    fit(redact(text, ctx), AGENT_SESSION_LIMITS.labelTextLength);
   return {
     ...record,
     turns: record.turns.map((turn) => ({
@@ -75,6 +77,10 @@ export function rescrubRecord(
         return {
           ...rest,
           text: capped.text,
+          ...(call.category !== undefined
+            ? { category: label(call.category) }
+            : {}),
+          ...(call.rule !== undefined ? { rule: label(call.rule) } : {}),
           ...(call.truncated || capped.truncated ? { truncated: true } : {}),
         };
       }),

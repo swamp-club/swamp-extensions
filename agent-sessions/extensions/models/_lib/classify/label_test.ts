@@ -199,3 +199,34 @@ Deno.test("labelCall: the swamp state rule names the folder it read", () => {
     "path under .swamp/outputs; swamp data and output commands cover it",
   );
 });
+
+Deno.test("labelCall: a token in a skill, tool or program name never reaches a label", () => {
+  const filler = "aB3dE5fG7hJ9kL2mN4pQ6rS8tU1vW3xY5zA7";
+  for (const token of ["sk_" + "live_" + filler, "gh" + "p_" + filler]) {
+    for (
+      const label of [
+        labelCall("Skill", { kind: "skill", name: token }, bare),
+        labelCall(`mcp__${token}__query`, { kind: "none" }, bare),
+        labelCall(token, { kind: "file-read", path: "a.ts" }, bare),
+        labelCall(token, { kind: "file-write", path: "a.ts" }, bare),
+        shell(`${token} --x`),
+        shell(`/opt/${token} --x`),
+      ]
+    ) {
+      const text = `${label.category} ${label.rule}`.toLowerCase();
+      assertEquals(text.includes(filler.toLowerCase()), false, text);
+    }
+  }
+});
+
+Deno.test("labelCall: an ordinary skill or tool name is kept", () => {
+  assertEquals(
+    labelCall("Skill", { kind: "skill", name: "swamp:token-help" }, bare)
+      .category,
+    "skill: swamp:token-help",
+  );
+  assertEquals(
+    labelCall("mcp__acme-db__query", { kind: "none" }, bare).category,
+    "mcp__acme-db__query",
+  );
+});

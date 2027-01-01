@@ -31,7 +31,7 @@ const REDACTED = "‹redacted›";
  * missed (swamp-club#5069). CalVer, compared part by part as numbers
  * (2026.11.25.1 is newer than 2026.11.3.1), never as strings.
  */
-export const REDACTION_VERSION = "2026.11.25.1";
+export const REDACTION_VERSION = "2027.01.01.1";
 
 /** Tag key that carries the redaction version a session record was written under. */
 export const REDACTION_TAG = "redaction";
@@ -101,7 +101,7 @@ const SECRET_FLAG = new RegExp(
 // An assignment to a secret-named variable, quoted or not:
 // DB_PASSWORD="correct horse", -e POSTGRES_PASSWORD='two words', AUTH=x.
 const KEY_VALUE = new RegExp(
-  `(token|secret|passwd|password|pass|credentials?|auth|key|signature|sig)=${VALUE}`,
+  `(token|secret|passwd|password|passphrase|pass|credentials?|creds?|auth|key|signature|sig)=${VALUE}`,
   "gi",
 );
 
@@ -140,7 +140,105 @@ const VAULT_PAIR = new RegExp(`(\\s[\\w.-]+=)(?!@)${VALUE}`, "g");
 
 // Well-known provider token shapes, wherever they appear.
 const PROVIDER_TOKEN =
-  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{20,})/g;
+  /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|A[KS]IA[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{20,})/g;
+
+// A PEM private key, whole or only its first line; a quote right after that
+// line means a search for the marker, not a key. This and the next rules
+// ignore case, since an assessment label is made from a lower-cased key.
+const PEM_PRIVATE_KEY =
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?!['"])(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|[\s\S]*$)/gi;
+
+// A JSON Web Token: three base64url parts, the first a JSON header.
+const JWT =
+  /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/gi;
+
+// Shapes that carry no keyword: Google API keys and OAuth tokens, Stripe keys,
+// Hugging Face, npm, PyPI, Shopify, Docker and SendGrid tokens.
+const KEYLESS_TOKEN =
+  /(?<![A-Za-z0-9])(?:AIza[0-9A-Za-z_-]{35}|ya29\.[0-9A-Za-z_-]{20,}|(?:sk|rk|pk)_(?:live|test)_[0-9A-Za-z]{16,}|hf_[0-9A-Za-z]{30,}|npm_[0-9A-Za-z]{36,}|pypi-AgE[0-9A-Za-z_-]{40,}|shp(?:at|ca|pa|ss)_[0-9a-f]{32}|dckr_(?:pat|oat)_[0-9A-Za-z_-]{20,}|SG\.[0-9A-Za-z_-]{16,}\.[0-9A-Za-z_-]{32,})/gi;
+
+// A chat webhook, whose path is its credential: Slack, Discord.
+const WEBHOOK_URL =
+  /(\bhttps?:\/\/(?:hooks\.slack(?:-gov)?\.com\/(?:services|workflows|triggers)|(?:[\w-]+\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks)\/)[^\s'";&|()<>]+/gi;
+
+// The words between a program and its option, up to the end of its command.
+// A quoted word or a continued line may hold a separator.
+const ARGS = String
+  .raw`(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\[\s\S]|[^\n|;&()\`'"\\])*?`;
+
+// One shell word, which ends at a separator as the shell reads it.
+const WORD = String.raw`(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'";|&()<>\\])+`;
+
+// curl's -u and -U (a proxy's), alone or ending a cluster (-su), whose value may be a bare token
+// or be glued to the flag.
+const CURL_USER = new RegExp(
+  `(\\bcurl\\b${ARGS}\\s(?:-[A-Za-z]*[uU]\\s+|-[uU](?=[^\\s'";]{6})|--(?:proxy-)?user(?:\\s+|=)))${WORD}`,
+  "g",
+);
+
+// redis-cli -a x, --pass x.
+const REDIS_PASSWORD = new RegExp(
+  `(\\b(?:redis|valkey)-cli\\b${ARGS}\\s(?:-a|--pass)\\s+)${WORD}`,
+  "g",
+);
+
+// htpasswd with -b takes the password as its last word: after a file and a
+// user, or after the user alone with -n.
+const HTPASSWD = new RegExp(`\\bhtpasswd(?:[^\\S\\n]+${WORD})+`, "g");
+const HTPASSWD_WORD = new RegExp(WORD, "g");
+
+// What echo or printf pipes into a command that reads a secret from stdin.
+const PIPED_SECRET =
+  /(\b(?:echo|printf)\s+)[^\n|;&]*[^\n|;&\s](\s*\|(?:[^\n|;&]*\s)?(?:sudo\s+(?:-[ugpCDhrtTU]\s+[^\s-]\S*\s+|-(?![ugpCDhrtTU]\s)[\w-]+(?:=\S+)?\s+)*(?:-[A-Za-z]*S[A-Za-z]*|--stdin)(?![\w-])|chpasswd\b|passwd\s[^\n|;&]*--stdin\b|[^\n|;&]*\s--(?:password-stdin|with-token)\b))/g;
+
+// A personal access token's variable: PAT=x, GITHUB_PAT=x. PAT also names a
+// search pattern, so only a value made of token characters counts.
+const PAT_VALUE =
+  /((?<![A-Za-z0-9])PAT=)(?:'[\w.~+/=-]+'|"[\w.~+/=-]+"|[\w.~+/=-]+(?![^\s;|&)]))/g;
+
+// A quoted value assigned to a secret's name in code: apiKey = 'x'.
+const CODE_SECRET =
+  /((?:token|secret|passwd|password|passphrase|api_?key|access_?key|private_?key|credentials?|creds?)\s*=\s*)(\\?["'])(?!\s)(?:(?!\2)[^\n])+\2/gi;
+
+// A one-time code in a URL. `t` is often a timestamp, so it counts only on a
+// path that confirms something or signs someone in.
+const URL_CODE = /([?&](?:code|otp)=)[^\s&#'"]+/gi;
+const URL_LINK_TOKEN =
+  /(\/[\w.~%-]*(?:reset|verif|confirm|invit|magic|activat|log-?in|sign-?in)[^\s?#'"]*\?(?:[^\s#'"]*&)?t=)[^\s&#'"]+/gi;
+
+/** Masks the password of an `htpasswd -b` command. */
+function maskHtpasswd(command: string): string {
+  const words = [...command.matchAll(HTPASSWD_WORD)].slice(1);
+  let flags = "";
+  let i = 0;
+  while (i < words.length && words[i][0].startsWith("-")) {
+    const flag = words[i++][0];
+    flags += flag;
+    // -C and -r take a number.
+    if (/[Cr]$/.test(flag)) i++;
+  }
+  if (!flags.includes("b")) return command;
+  const password = words[i + (flags.includes("n") ? 1 : 2)];
+  if (password === undefined) return command;
+  return command.slice(0, password.index) + REDACTED +
+    command.slice(password.index + password[0].length);
+}
+
+/** Masks a `user:password` or a bare token, keeping the user and the quotes. */
+function maskUserPass(value: string): string {
+  const quote = /^['"]/.exec(value)?.[0] ?? "";
+  const inner = quote ? value.slice(1, -1) : value;
+  const colon = inner.indexOf(":");
+  // A user alone, as an email, is left to the email rule.
+  if (colon < 0 && /@[\w-]+\./.test(inner)) return value;
+  // An API key given as the user has nothing after its colon.
+  if (colon === inner.length - 1 && colon > 0) {
+    return `${quote}${REDACTED}:${quote}`;
+  }
+  return colon < 0
+    ? REDACTED
+    : `${quote}${inner.slice(0, colon + 1)}${REDACTED}${quote}`;
+}
 
 // A path ends where no file-name character follows, so <cwd>-two or
 // /home/alicebob is not the cwd or the home it starts with.
@@ -201,7 +299,7 @@ export function stripHeredocs(text: string): string {
 
 /** Applies every redaction rule to one piece of call text. */
 export function redact(text: string, ctx: RedactContext): string {
-  let s = text;
+  let s = text.replace(PEM_PRIVATE_KEY, () => REDACTED);
   // The harness's own folders first: they can sit under the cwd or home.
   s = s.replace(SCRATCH, () => "$SCRATCH");
   for (const dir of ctx.logDirs ?? []) {
@@ -257,11 +355,22 @@ export function redact(text: string, ctx: RedactContext): string {
   s = s.replace(ESCAPED_JSON_SECRET, (_m, key) => `${key}\\"${REDACTED}\\"`);
   s = s.replace(CURL_COOKIE, (_m, flag) => `${flag}${REDACTED}`);
   s = s.replace(HERE_STRING, () => `<<< ${REDACTED}`);
+  s = s.replace(
+    PIPED_SECRET,
+    (_m, echo, reader) => `${echo}${REDACTED}${reader}`,
+  );
   s = s.replace(SECRET_FLAG, (_m, flag, sep) => `${flag}${sep}${REDACTED}`);
   s = s.replace(
     USER_PASS,
     (_m, flag, quote, user) => `${flag}${quote}${user}:${REDACTED}${quote}`,
   );
+  s = s.replace(
+    CURL_USER,
+    (m, flag) => `${flag}${maskUserPass(m.slice(flag.length))}`,
+  );
+  s = s.replace(REDIS_PASSWORD, (_m, flag) => `${flag}${REDACTED}`);
+  s = s.replace(HTPASSWD, maskHtpasswd);
+  s = s.replace(WEBHOOK_URL, (_m, before) => `${before}${REDACTED}`);
   s = s.replace(URL_PASSWORD, (_m, before) => `${before}${REDACTED}@`);
   s = s.replace(CONFIG_SET, (_m, before) => `${before}${REDACTED}`);
   s = s.replace(GH_SECRET_BODY, (_m, before) => `${before}${REDACTED}`);
@@ -271,6 +380,15 @@ export function redact(text: string, ctx: RedactContext): string {
   );
   s = s.replace(DASH_P_PASSWORD, (_m, flag, sep) => `${flag}${sep}${REDACTED}`);
   s = s.replace(PROVIDER_TOKEN, () => REDACTED);
+  s = s.replace(JWT, () => REDACTED);
+  s = s.replace(KEYLESS_TOKEN, () => REDACTED);
+  s = s.replace(
+    CODE_SECRET,
+    (_m, before, quote) => `${before}${quote}${REDACTED}${quote}`,
+  );
+  s = s.replace(PAT_VALUE, (_m, key) => `${key}${REDACTED}`);
+  s = s.replace(URL_CODE, (_m, key) => `${key}${REDACTED}`);
+  s = s.replace(URL_LINK_TOKEN, (_m, before) => `${before}${REDACTED}`);
   s = s.replace(KEY_VALUE, (_m, key) => `${key}=${REDACTED}`);
   s = s.replace(EMAIL, "‹email›");
   s = s.replace(USER_AT_IP, "‹email›");
@@ -280,20 +398,15 @@ export function redact(text: string, ctx: RedactContext): string {
 // Rules for prose: the prompt text the assessment keeps as short excerpts
 // and labels (swamp-club#4621). Call text never goes through them.
 
-// A PEM private key, whole or only its first line.
-// Case-insensitive, like the rest of the prose rules that look for a shape,
-// since a label is made from a lower-cased key.
-const PEM_PRIVATE_KEY =
+// The same key in prose, where code quoted in a prompt can split it across
+// strings, so a quote after its first line does not clear it.
+const PROSE_PRIVATE_KEY =
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|[\s\S]*$)/gi;
 
-// A JSON Web Token: three base64url parts, the first a JSON header.
-const JWT = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/gi;
-
-// Cloud secret shapes that carry no keyword: Google API keys and OAuth
-// tokens, AWS access and session key ids (lower case too, as in a label), Stripe live keys, Azure account keys (88
-// base64 characters ending in ==).
-const CLOUD_KEY =
-  /\b(?:AIza[0-9A-Za-z_-]{35}|ya29\.[0-9A-Za-z_-]{20,}|A(?:K|S)IA[0-9A-Z]{16}|(?:sk|rk|pk)_live_[0-9A-Za-z]{16,}|[A-Za-z0-9+/]{86}==)/gi;
+// Shapes too close to ordinary words or digests for a command line: AWS key
+// ids in any case, as a label lower-cases them, and Azure account keys (88
+// base64 characters ending in ==, as an npm sha512 digest also is).
+const PROSE_CLOUD_KEY = /\b(?:A[KS]IA[0-9A-Z]{16}|[A-Za-z0-9+/]{86}==)/gi;
 
 // A query string that signs or authorises a URL (S3, GCS, Azure SAS, or a
 // token parameter): the whole query goes.
@@ -358,17 +471,15 @@ const PROSE_INPUT_LIMIT = AGENT_SESSION_LIMITS.textLength * 4;
 
 /**
  * Redacts prose: every call-text rule, then the rules for secrets prose
- * carries without a flag or a header: PEM private keys, JWTs, keyless cloud
- * keys, signed URL queries, "password is …", IP addresses and other long
+ * carries without a flag or a header: signed URL queries, "password is …", IP addresses and other long
  * high-entropy strings.
  */
 export function redactProse(text: string, ctx: RedactContext): string {
   let s = text.slice(0, PROSE_INPUT_LIMIT);
-  s = s.replace(PEM_PRIVATE_KEY, () => REDACTED);
+  s = s.replace(PROSE_PRIVATE_KEY, () => REDACTED);
   s = s.replace(SIGNED_QUERY, (_m, url) => `${url}?${REDACTED}`);
   s = redact(s, ctx);
-  s = s.replace(JWT, () => REDACTED);
-  s = s.replace(CLOUD_KEY, () => REDACTED);
+  s = s.replace(PROSE_CLOUD_KEY, () => REDACTED);
   s = s.replace(
     AWS_SECRET,
     (m) =>

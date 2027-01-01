@@ -163,6 +163,11 @@ function shownName(prog: string): string {
     : "an unnamed program";
 }
 
+/** A skill or tool name for a label, with any token in it masked. */
+function masked(name: string): string {
+  return redact(name, { cwd: "" });
+}
+
 /** A git segment's subcommand, past global options (-C and -c take a value). */
 export function gitSubcommand(segment: string): string {
   const ws = words(segment).slice(1);
@@ -267,10 +272,11 @@ function isManagedPath(path: string, ctx: LabelContext): boolean {
  * in a category or rule, so every harness gets the same rules.
  */
 export function labelCall(
-  tool: string,
+  toolName: string,
   action: CallAction,
   ctx: LabelContext,
 ): CallLabel {
+  const tool = masked(toolName);
   switch (action.kind) {
     case "shell":
       return labelShell(action.command, ctx);
@@ -312,7 +318,7 @@ export function labelCall(
       return result("neutral", "read file", `${tool} tool`);
     }
     case "skill":
-      return result("neutral", `skill: ${action.name}`, `${tool} tool`);
+      return result("neutral", `skill: ${masked(action.name)}`, `${tool} tool`);
     default:
       return result("neutral", tool.toLowerCase(), `${tool} tool`);
   }

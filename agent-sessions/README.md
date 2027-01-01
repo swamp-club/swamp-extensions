@@ -444,7 +444,8 @@ carry. A call keeps only its target,
 from an allowlist per tool: the shell command, the file path, the skill name,
 the fetched URL, or a search's path. Any other tool keeps no text.
 
-The target is redacted before it is written:
+The target is redacted before it is written, and a skill, tool or program name
+before it goes into a call's category or rule:
 
 | Rule | Example |
 | ---- | ------- |
@@ -452,14 +453,18 @@ The target is redacted before it is written:
 | Home becomes `~` | `/home/a/notes` → `~/notes` |
 | The harness's scratch folders and both harnesses' transcript roots are masked | `$SCRATCH`, `$HARNESS_LOGS/…` |
 | Git SHAs (40 hex in a git command, after `@`/`#`, in a `/commit/` URL) and `sha256:` digests are shortened; any other 40-hex, 64-hex or longer hex value is redacted | first 10 characters |
-| `token=`, `secret=`, `password=`, `pass=`, `credentials=`, `auth=`, `key=`, `sig=`, `signature=` values, quoted or not (`DB_PASSWORD="two words"`, a signed URL's `X-Goog-Signature=`) | `token=‹redacted›` |
+| `token=`, `secret=`, `password=`, `passphrase=`, `pass=`, `credentials=`, `cred=`, `auth=`, `key=`, `sig=`, `signature=` and upper-case `PAT=` values, quoted or not (`DB_PASSWORD="two words"`, a signed URL's `X-Goog-Signature=`), and a quoted value with spaces around the equals sign (`apiKey = 'x'`) | `token=‹redacted›` |
 | Authorization headers and bearer tokens | `Authorization: Bearer ‹redacted›` |
 | Secret flags, quoted or not, and flags ending in a secret's name (`--client-secret x`, `--db-password 'x'`) | `--password ‹redacted›` |
 | Headers named for a secret (`X-Api-Key: x`, `PRIVATE-TOKEN: x`, `X-Auth: x`), and cookies (`Cookie: a=1; b=2`, `curl -b x`) | `X-Api-Key: ‹redacted›` |
 | Secret-named fields in a JSON body, plain or with escaped quotes (`{"password":"x"}`) | `{"password":"‹redacted›"}` |
-| `-u` credentials, passwords in URLs, `-p` passwords for mysql, `docker login` and `sshpass`, here-strings (`<<< x`) | `curl -u ‹redacted›` |
-| Positional secrets: `configure set <secret-name> x`, `config set …:_authToken x`, `gh secret set NAME --body x`, every `k=v` of `vault kv put` / `vault write` | `aws configure set aws_secret_access_key ‹redacted›` |
-| Known token shapes (`ghp_`, `github_pat_`, `sk-ant-`, `sk-`, `xox?-`, `AKIA`, `glpat-`) | `‹redacted›` |
+| `-u` credentials (for `curl`, a bare token too), passwords in URLs, `-p` passwords for mysql, `docker login` and `sshpass`, `redis-cli -a`, here-strings (`<<< x`) | `curl -u ‹redacted›` |
+| What `echo` or `printf` pipes into `sudo -S`, `chpasswd`, `passwd --stdin`, `--password-stdin` or `--with-token` | `echo ‹redacted› \| sudo -S ls` |
+| One-time codes in URLs: `code=` and `otp=`, and `t=` on a reset, verify, confirm, invite, activate or sign-in path | `https://x/reset?t=‹redacted›` |
+| Slack and Discord webhook URLs | `https://hooks.slack.com/services/‹redacted›` |
+| Positional secrets: `configure set <secret-name> x`, `config set …:_authToken x`, `gh secret set NAME --body x`, `htpasswd -b file user x`, every `k=v` of `vault kv put` / `vault write` | `aws configure set aws_secret_access_key ‹redacted›` |
+| Known token shapes: GitHub (`ghp_`, `github_pat_`), Anthropic and OpenAI (`sk-ant-`, `sk-`), Slack (`xox?-`), AWS (`AKIA`, `ASIA`), GitLab (`glpat-`), Stripe (`sk_live_`, `rk_live_`, `sk_test_`), Google (`AIza`, `ya29.`), Hugging Face (`hf_`), npm (`npm_`), PyPI (`pypi-`), Shopify (`shpat_`), Docker (`dckr_pat_`), SendGrid (`SG.`), and JWTs | `‹redacted›` |
+| Inline PEM private keys | `‹redacted›` |
 | Emails in any script, including domains that start with a digit (`bob@3m.com`), non-ASCII addresses, punctuation inside the name (`mary.o'neil@`), quoted names (`"jane doe"@`), and an at sign written escaped, encoded or fullwidth (`\@`, `%40`, `%2540`, `&#64;`, `\u0040`, `＠`); logins at an IP address in the same shapes (`user@` and an IPv4 address, or a bracketed IP literal) | `‹email›` |
 | Heredoc bodies, empty or left unterminated too | `<<EOF … EOF` |
 | Quoted free text in a shell command: `git commit`/`git tag` `-m` and `--message`; `gh` `--body`, `--title` and `--notes`; `python -c`, `node -e`/`--eval`/`-p`, `deno eval`, `ruby -e`, `perl -e`; every quoted argument of `echo` and `printf`. A quote left open drops the rest of the command. The commands of `sh -c` are kept | `git commit -m ‹text, 27 chars›` |

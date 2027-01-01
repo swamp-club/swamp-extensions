@@ -297,6 +297,18 @@ Deno.test("redact: the email rule stays fast on long runs of address characters"
   }
 });
 
+Deno.test("redact: repeated options and quotes do not slow the command rules", () => {
+  // A backtracking rule doubles its work every few repeats, so a short input
+  // already takes far longer than this loose bound.
+  for (const start of ["echo a | sudo ", "curl ", "redis-cli ", "htpasswd "]) {
+    for (const part of ["-u ", "-S", "-a ", "--a=b ", "'a' ", '"a"', "\\\\"]) {
+      const before = performance.now();
+      redact(`${start}${part.repeat(60)}!`, CTX);
+      assert(performance.now() - before < 2000, `${start}${part}`);
+    }
+  }
+});
+
 Deno.test("stripHeredocs: drops the body and keeps the rest of the line", () => {
   const cmd = "cat > f.yaml <<'EOF' && echo done\nsecret body\nmore\nEOF\nls";
   assertEquals(stripHeredocs(cmd), "cat > f.yaml <<EOF … EOF && echo done\nls");
@@ -902,6 +914,8 @@ Deno.test("elideQuotedText: a raw comment shaped like a placeholder is still eli
 const REDACTION_PINS: Readonly<Record<string, string>> = {
   "2026.11.25.1":
     "cf6e65b3055705be25b518e5ba468da555e6ce803bfbe92a171ac37d35560eb2",
+  "2027.01.01.1":
+    "76954ae34b2e3f70952544279144b57ccbb0fbc74e29afde9ba74f353cfd71d1",
 };
 
 const REDACTION_CORPUS = [
@@ -930,6 +944,19 @@ const REDACTION_CORPUS = [
   "ls #‹text, 5 chars› && echo $((1<<4))",
   "ls #‹te…",
   "ls #‹te…\nls",
+  // Joined at run time, so no secret-shaped literal is committed.
+  `a ${"sk_" + "live_" + "a1B2".repeat(6)} ${"npm" + "_" + "a1B2".repeat(9)}`,
+  `b ${"hf" + "_" + "a1B2".repeat(8)} ${"dckr" + "_pat_" + "a1B2".repeat(6)}`,
+  `c ${"pypi" + "-AgEI" + "a1B2".repeat(12)} ${
+    "shp" + "at_" + "0a1b".repeat(8)
+  }`,
+  `d ${["S" + "G", "a1B2".repeat(5), "a1B2".repeat(10)].join(".")}`,
+  `e ${["eyJhbGci", "eyJzdWIi", "a1B2a1B2"].join(".")}`,
+  `f https://hooks.${"slack.com"}/services/T/B/x https://${"discord.com"}/api/webhooks/1/x`,
+  `g '-----BEGIN ${"PRIVATE"} KEY-----\nx\n-----END ${"PRIVATE"} KEY-----'`,
+  "curl -u tok u && redis-cli -a pw ping && htpasswd -b f bob pw",
+  "echo pw | sudo -S ls && MY_CRED=x PAT=y run",
+  "bun -e \"const apiKey = 'x'\" && curl 'https://x/cb?code=1' https://x/reset?t=1",
 ];
 
 Deno.test("REDACTION_VERSION moves whenever a redaction rule does", async () => {
@@ -952,4 +979,246 @@ Deno.test("REDACTION_VERSION moves whenever a redaction rule does", async () => 
     Object.keys(REDACTION_PINS).length,
     "Each REDACTION_VERSION pins a different digest.",
   );
+});
+
+// Mixed-case filler. Samples are joined at run time, so no secret-shaped
+// literal is committed.
+const FILL = "aB3dE5fG7hJ9kL2mN4pQ6rS8tU1vW3xY5zA7bC9dE2fG4hJ6kL8mN1pQ3rS5tU7";
+const fill = (n: number) => FILL.slice(0, n);
+const HEX32 = "0a1b2c3d".repeat(4);
+const PEM_BODY = `-----BEGIN RSA ${"PRIVATE"} KEY-----\n${
+  fill(60)
+}\n-----END RSA ${"PRIVATE"} KEY-----`;
+
+/** Every token shape, as [name, token]. */
+const TOKENS: readonly (readonly [string, string])[] = [
+  ["Stripe live", "sk_" + "live_" + fill(24)],
+  ["Stripe restricted", "rk_" + "live_" + fill(24)],
+  ["Stripe test", "sk_" + "test_" + fill(24)],
+  ["JWT", ["eyJhbGciOiJI", "eyJzdWIiOiIx", fill(30)].join(".")],
+  ["Google API key", "AI" + "za" + fill(35)],
+  ["Google OAuth", "ya" + "29." + fill(40)],
+  ["Hugging Face", "hf" + "_" + fill(34)],
+  ["npm", "npm" + "_" + fill(36)],
+  ["PyPI", "pypi" + "-AgEI" + fill(50)],
+  ["Shopify", "shp" + "at_" + HEX32],
+  ["Docker", "dckr" + "_pat_" + fill(27)],
+  ["SendGrid", ["S" + "G", fill(22), fill(43)].join(".")],
+];
+
+const shellText = (command: string) =>
+  callText({ kind: "shell", command }, CTX).text;
+
+Deno.test("callText: every known token shape is masked wherever it stands", () => {
+  for (const [name, token] of TOKENS) {
+    assertEquals(shellText(`run ${token} next`), "run ‹redacted› next", name);
+    for (
+      const command of [
+        `run "${token}"`,
+        `run --x=${token}`,
+        `curl https://x.test/${token}/y`,
+        `MY_VALUE_${token} run`,
+      ]
+    ) {
+      assertFalse(shellText(command).includes(token), `${name}: ${command}`);
+    }
+    // Assessment labels are made from lower-cased prose.
+    assertFalse(
+      redactProse(`use ${token.toLowerCase()} now`, CTX)
+        .includes(token.toLowerCase()),
+      `${name}: prose`,
+    );
+  }
+});
+
+Deno.test("callText: a webhook URL keeps its host and loses its path", () => {
+  const slack = "https://hooks." + "slack.com/services/";
+  const discord = "https://discord." + "com/api/webhooks/";
+  assertEquals(
+    shellText(`curl -d x ${slack}T0AB/B0CD/${fill(24)} && ls`),
+    `curl -d x ${slack}‹redacted› && ls`,
+  );
+  assertEquals(
+    shellText(`curl -d x '${discord}123456/${fill(40)}?wait=true'`),
+    `curl -d x '${discord}‹redacted›'`,
+  );
+});
+
+Deno.test("callText: an inline private key is masked, whole or cut short", () => {
+  assertEquals(
+    shellText(`deploy --pem '${PEM_BODY}' --now`),
+    "deploy --pem '‹redacted›' --now",
+  );
+  assertFalse(shellText(`echo "${PEM_BODY}" > k`).includes(fill(10)));
+  assertFalse(shellText(`x ${PEM_BODY.slice(0, 70)}`).includes(fill(10)));
+});
+
+Deno.test("redactProse: a private key split across quoted strings is masked", () => {
+  const marker = `-----BEGIN ${"PRIVATE"} KEY-----`;
+  assertEquals(
+    redactProse(`const k = "${marker}" + "MIIEvQabc"`, CTX),
+    'const k = "‹redacted›',
+  );
+});
+
+Deno.test("callText: AWS key ids are masked, temporary ones too", () => {
+  for (const prefix of ["AK" + "IA", "AS" + "IA"]) {
+    assertEquals(
+      shellText(`run ${prefix}${"A1B2".repeat(4)}`),
+      "run ‹redacted›",
+    );
+  }
+});
+
+Deno.test("callText: secrets a command takes by position or flag are masked", () => {
+  for (
+    const [command, expected] of [
+      ["curl -u dXNlcjpwYXNz https://x", "curl -u ‹redacted› https://x"],
+      ["curl -udXNlcjpwYXNz https://x", "curl -u‹redacted› https://x"],
+      ["curl --user tok https://x", "curl --user ‹redacted› https://x"],
+      ["curl -u bob:pw https://x", "curl -u bob:‹redacted› https://x"],
+      ["curl -u 'bob:two words' u", "curl -u 'bob:‹redacted›' u"],
+      [
+        "curl 'https://x?a=1&b=2' -u tok",
+        "curl 'https://x?a=1&b=2' -u ‹redacted›",
+      ],
+      ["curl https://x \\\n  -u tok", "curl https://x \\\n  -u ‹redacted›"],
+      ["x=$(curl -u tok u); ls", "x=$(curl -u ‹redacted› u); ls"],
+      ["curl u -u tok; ls", "curl u -u ‹redacted›; ls"],
+      ["curl -u k3yv4lue: https://x", "curl -u ‹redacted›: https://x"],
+      ["curl -U bob:pw https://x", "curl -U bob:‹redacted› https://x"],
+      ["curl --proxy-user bob:pw u", "curl --proxy-user bob:‹redacted› u"],
+      ["redis-cli -h h -a hunter2 ping", "redis-cli -h h -a ‹redacted› ping"],
+      ["redis-cli --pass 'a b' ping", "redis-cli --pass ‹redacted› ping"],
+      ["htpasswd -b /etc/f bob hunter2", "htpasswd -b /etc/f bob ‹redacted›"],
+      [
+        "htpasswd -cbB f bob 'a b' && ls",
+        "htpasswd -cbB f bob ‹redacted› && ls",
+      ],
+      ["x=$(htpasswd -nbB bob pw)", "x=$(htpasswd -nbB bob ‹redacted›)"],
+      ["htpasswd -nbBC 10 bob pw > f", "htpasswd -nbBC 10 bob ‹redacted› > f"],
+      ["echo hunter2 | sudo -S ls", "echo ‹redacted› | sudo -S ls"],
+      [
+        "printf %s hunter2 | sudo -u bob -S ls",
+        "printf ‹redacted› | sudo -u bob -S ls",
+      ],
+      [
+        "echo pw | docker login -u a --password-stdin",
+        "echo ‹redacted› | docker login -u a --password-stdin",
+      ],
+      [
+        "echo tok | gh auth login --with-token",
+        "echo ‹redacted› | gh auth login --with-token",
+      ],
+      ["echo bob:pw | sudo chpasswd", "echo ‹redacted› | sudo chpasswd"],
+      [
+        "docker run -e MY_CRED=hunter2 img",
+        "docker run -e MY_CRED=‹redacted› img",
+      ],
+      [
+        "PAT=abc GITHUB_PAT=def run",
+        "PAT=‹redacted› GITHUB_PAT=‹redacted› run",
+      ],
+      [`bun -e "const apiKey = 'abc'"`, `bun -e "const apiKey = '‹redacted›'"`],
+      [
+        `bun -e "const apiKey = \\"abc\\""`,
+        `bun -e "const apiKey = \\"‹redacted›\\""`,
+      ],
+      [
+        "curl 'https://x/cb?code=482913&a=1'",
+        "curl 'https://x/cb?code=‹redacted›&a=1'",
+      ],
+      [
+        "curl https://x/cb?a=1&code=482913",
+        "curl https://x/cb?a=1&code=‹redacted›",
+      ],
+      ["curl https://x/reset?t=abc", "curl https://x/reset?t=‹redacted›"],
+      [
+        "curl 'https://x/verify-email/go?u=1&t=abc'",
+        "curl 'https://x/verify-email/go?u=1&t=‹redacted›'",
+      ],
+    ]
+  ) {
+    assertEquals(shellText(command), expected);
+    // Stored text is redacted again on import, and must not change.
+    assertEquals(redact(expected, CTX), expected);
+  }
+});
+
+Deno.test("callText: a command's password is masked whole, however it is quoted", () => {
+  // Every part of a password reads ZZ, so any part left behind is found.
+  const passwords = [
+    "ZZ",
+    "'ZZ;ZZ'",
+    "'ZZ(1)ZZ&ZZ'",
+    '"ZZ|ZZ <ZZ>"',
+    '"ZZ\\"ZZ"',
+    "'ZZ'\\''ZZ'",
+    'ZZ"ZZ ZZ"ZZ',
+    "ZZ\\;ZZ",
+  ];
+  const commands = [
+    "curl -u % https://x",
+    "curl -su % https://x",
+    "curl -sSLu % https://x",
+    "curl -u bob:% https://x",
+    "curl -ku bob:% https://x",
+    "curl --user bob:% https://x",
+    "curl --user=% https://x",
+    "redis-cli -h h -a % ping",
+    "redis-cli --pass % ping",
+    "htpasswd -b f bob %",
+    "htpasswd -nbB bob % > f",
+    "htpasswd -b -C 10 f bob % && ls",
+  ];
+  for (const command of commands) {
+    for (const password of passwords) {
+      const text = shellText(command.replace("%", () => password));
+      assertFalse(text.includes("ZZ"), `${command} ${password}: ${text}`);
+      assert(text.includes("‹redacted›"), text);
+      assertEquals(redact(text, CTX), text);
+    }
+  }
+});
+
+Deno.test("callText: ordinary commands come back unchanged", () => {
+  for (
+    const command of [
+      "PATH=/usr/bin:/bin COMPAT=1 make",
+      "sudo -u postgres psql -a -f x.sql",
+      "git push -u origin main",
+      "curl -fsSL --user-agent x https://x.test/a?t=1699999999",
+      "curl 'https://x.test/list?page=2&zipcode=90210'",
+      "htpasswd -c /etc/f bob",
+      "redis-cli -h localhost ping",
+      "ls -a && echo done | tee log",
+      "echo hello | sudo tee /etc/motd",
+      "npm run build && npm_config_yes=1 npx tsc",
+      "pip install pypi-simple hf_transfer",
+      "grep -rn sk_live_ src",
+      "cat src/hf_model_loader_for_tests.py",
+      "deno test -A src/domain/auth/webhooks/api_test.ts",
+      "jq 'select(.name == \"token\")' f.json",
+      "swamp access token list --json",
+      "cd asiapacificregionconfigs && ls",
+      "echo hi | sudo ls -laS",
+      `grep sha512-${"k7Qz".repeat(21)}k7== package-lock.json`,
+      "curl -s https://x.test/$(id -u) && x=$(journalctl -u swamp-serve)",
+      "curl -d $(sudo journalctl -u swamp-serve) https://x.test",
+      "PAT='foo\\.bar|baz' && grep -E \"$PAT\" f",
+      'grep "MEMBER_SECRET =" -A3 src/a.ts && grep "x" f',
+      `grep -- '-----BEGIN ${"PRIVATE"} KEY-----' f && ls`,
+    ]
+  ) assertEquals(shellText(command), command);
+});
+
+Deno.test("redact: redacting twice is the same as redacting once", () => {
+  for (const [, token] of TOKENS) {
+    const once = redact(`run ${token} --token ${token} K=${token}`, CTX);
+    assertEquals(redact(once, CTX), once);
+  }
+  for (const text of REDACTION_CORPUS) {
+    const once = redact(text, CTX);
+    assertEquals(redact(once, CTX), once);
+  }
 });
