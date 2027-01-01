@@ -546,6 +546,92 @@ Deno.test("process@1: a state that waits for approval passes, also when a later 
   assertProcessConformance({ ...unchecked, uncheckedApprovals: true }, "demo");
 });
 
+/** A process that only a person drives: nothing in it starts by itself. */
+const byHand = (
+  one: Process,
+  rest: Partial<Process["lifecycle"]> = {},
+): Process => ({
+  drivenBy: "person",
+  workingStates: [],
+  lifecycle: { ...one.lifecycle, timers: undefined, ...rest },
+});
+
+Deno.test("process@1: a process that only a person drives passes", () => {
+  const states = ["new", "planning", "building", "done"];
+  const plain = process({
+    ...itemHousekeeping(states),
+    demo_rework: { limit: undefined },
+    demo_stalled: undefined,
+    demo_resume: undefined,
+  }, { states });
+  assertProcessConformance(byHand(plain), "demo");
+  // With needs_attention, and with an approval that no server checked.
+  const unchecked = waits({
+    demo_approve: { requires: when(`${asked} && ${state} == "approved"`) },
+  });
+  assertProcessConformance(
+    { ...byHand(unchecked), uncheckedApprovals: true },
+    "demo",
+  );
+});
+
+const BY_HAND: Record<string, [Process, string]> = {
+  "starts a stage": [
+    byHand(good, signals("building")),
+    "but triggers is not empty",
+  ],
+  "has a schedule": [
+    byHand(good, { triggers: [{ on: { schedule: "0 * * * *" } }] }),
+    "but triggers is not empty",
+  ],
+  "has a timer": [
+    byHand(good, { timers: good.lifecycle.timers }),
+    "but timers is not empty",
+  ],
+  "has a working state": [
+    { ...byHand(good), workingStates: ["building"] },
+    "but workingStates is not empty",
+  ],
+  "has a state that signals": [
+    { ...byHand(good), nonWorkingStages: ["done"] },
+    "but nonWorkingStages is not empty",
+  ],
+  "does not say so": [
+    { ...byHand(good), drivenBy: undefined },
+    'say drivenBy: "person"',
+  ],
+  // And what every process must keep to.
+  "stops a ledger from writing": [
+    byHand(process({ note: undefined })),
+    'housekeeping: "note" is not declared',
+  ],
+  "has no way in": [byHand(process({ open: undefined })), "open: the process"],
+  "takes findings as clean too soon": [
+    byHand(gate(`${summary}.blocking == 0`)),
+    'takes "note-findings-plan" as clean',
+  ],
+  "takes an approval that nobody checked": [
+    byHand(waits({
+      demo_approve: { requires: when(`${asked} && ${state} == "approved"`) },
+    })),
+    "without !summary.unchecked",
+  ],
+  "cannot resume": [
+    byHand(process({ demo_resume: undefined })),
+    "attention: no transition resumes",
+  ],
+};
+
+for (const [name, [broken, message]] of Object.entries(BY_HAND)) {
+  Deno.test(`process@1: a process that only a person drives and that ${name} fails`, () => {
+    assertThrows(
+      () => assertProcessConformance(broken, "demo"),
+      Error,
+      message,
+    );
+  });
+}
+
 const gated = (condition: string) =>
   waits({ demo_approve: { requires: when(condition) } });
 

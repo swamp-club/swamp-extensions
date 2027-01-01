@@ -51,6 +51,12 @@ export interface Process {
    * only copies the state to a tracker.
    */
   nonWorkingStages?: readonly string[];
+  /**
+   * Says that nothing in this process starts by itself: a person, or the agent
+   * they talk to, makes every move. It then has no working states, which are
+   * an empty list, and no timer or trigger.
+   */
+  drivenBy?: "person";
   /** Says that approvals count here which `swamp serve` has not checked. */
   uncheckedApprovals?: true;
   /**
@@ -547,10 +553,25 @@ export function assertProcessConformance(
 
   // stalls: a failed or silent stage always ends up in front of a person.
   const stalled = `${prefix}_stalled`;
-  const { workingStates, nonWorkingStages = [] } = process;
+  const { workingStates, nonWorkingStages = [], drivenBy } = process;
+  if (drivenBy === "person") {
+    for (
+      const [what, declared] of Object.entries({
+        triggers,
+        timers,
+        workingStates,
+        nonWorkingStages,
+      })
+    ) {
+      assert(
+        declared.length === 0,
+        `stalls: drivenBy "person" says that nothing starts by itself, but ${what} is not empty; empty it, or leave drivenBy out`,
+      );
+    }
+  }
   assert(
-    workingStates.length > 0,
-    "stalls: workingStates is empty, so nothing notices a stage that is stuck",
+    workingStates.length > 0 || drivenBy === "person",
+    'stalls: workingStates is empty, so nothing notices a stage that is stuck; if only a person moves the items, say drivenBy: "person"',
   );
   for (const state of nonWorkingStages) {
     assert(

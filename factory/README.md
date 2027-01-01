@@ -1176,6 +1176,13 @@ Helpers that write these conditions for you are planned.
   `nonWorkingStages`. Each working state needs a timer and the `<name>_stalled`
   transition to `needs_attention`, so a stage that fails or goes quiet always
   ends up in front of a person.
+- **Say so when a person makes every move,** by hand or through their agent.
+  Such a process has no timer and no trigger, so nothing in it starts by itself,
+  and it needs no `drive`, `heal` or `next` method. Give
+  `assertProcessConformance` `drivenBy: "person"` and `workingStates: []`. It
+  then asks for no timers, and refuses a process that still declares something
+  that would start. If a person only starts your stages and these then work on
+  their own, keep the working states and their timers.
 - **Let people resume.** `needs_attention` is not a final state and has a way
   back to work. Every `limit` lists it in `resetOn`, so a person who steps in
   gets a fresh set of tries.
