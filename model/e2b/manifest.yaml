@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/e2b"
-version: "2026.12.28.5"
+version: "2027.01.01.1"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [E2B](https://e2b.dev) sandboxes from swamp: isolated Linux
@@ -124,7 +124,7 @@ labels:
   - volume
   - storage
 releaseNotes: |
-  - Updated: sandbox
+  - Updated: sandbox, snapshot, template, secret, volume
   - Generated from e2b-dev/E2B@3b5bddd7d9c4
 models:
   - sandbox.ts

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Elder Swamp Club, Inc.
+// Copyright (C) 2027 Elder Swamp Club, Inc.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -93,7 +93,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Detective OrganizationAdmin. Registered at `@swamp/aws/detective/organization-admin`. */
 export const model = {
   type: "@swamp/aws/detective/organization-admin",
-  version: "2026.12.28.1",
+  version: "2027.01.01.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -167,6 +167,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2027.01.01.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

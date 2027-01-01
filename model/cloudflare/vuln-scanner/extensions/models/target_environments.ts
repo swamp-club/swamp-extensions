@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Elder Swamp Club, Inc.
+// Copyright (C) 2027 Elder Swamp Club, Inc.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -85,7 +85,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Target Environments. Registered at `@swamp/cloudflare/vuln-scanner/target-environments`. */
 export const model = {
   type: "@swamp/cloudflare/vuln-scanner/target-environments",
-  version: "2026.12.28.2",
+  version: "2027.01.01.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -134,6 +134,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.28.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2027.01.01.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Elder Swamp Club, Inc.
+// Copyright (C) 2027 Elder Swamp Club, Inc.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -156,7 +156,7 @@ const SETTINGS = [
 /** Swamp extension model for Daytona image. Registered at `@swamp/daytona/image`. */
 export const model = {
   type: "@swamp/daytona/image",
-  version: "2026.12.31.1",
+  version: "2027.01.01.1",
   upgrades: [
     {
       toVersion: "2026.12.31.1",
@@ -165,6 +165,11 @@ export const model = {
         const { region_id: _region_id, ...rest } = old;
         return rest;
       },
+    },
+    {
+      toVersion: "2027.01.01.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
   globalArguments: GlobalArgsSchema,

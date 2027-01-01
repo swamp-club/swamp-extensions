@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/daytona"
-version: "2026.12.31.1"
+version: "2027.01.01.1"
 license: "AGPL-3.0-or-later"
 description: |
   Create and run [Daytona](https://www.daytona.com) sandboxes from swamp:
@@ -131,8 +131,8 @@ labels:
   - secrets
   - volume
 releaseNotes: |
-  - Updated: sandbox, image
-  - Generated from daytona/clients@85df458dc365
+  - Updated: sandbox, snapshot, image, secret, volume, registry
+  - Generated from daytona/clients@869b57bf9442
 models:
   - image.ts
   - registry.ts

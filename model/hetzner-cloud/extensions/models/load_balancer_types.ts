@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Elder Swamp Club, Inc.
+// Copyright (C) 2027 Elder Swamp Club, Inc.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -72,7 +72,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Hetzner Cloud load balancer type. Registered at `@swamp/hetzner-cloud/load-balancer-types`. */
 export const model = {
   type: "@swamp/hetzner-cloud/load-balancer-types",
-  version: "2026.11.03.1",
+  version: "2027.01.01.1",
   upgrades: [
     {
       toVersion: "2026.06.10.2",
@@ -111,6 +111,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.03.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2027.01.01.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

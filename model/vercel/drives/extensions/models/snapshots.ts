@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Elder Swamp Club, Inc.
+// Copyright (C) 2027 Elder Swamp Club, Inc.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published by
@@ -86,7 +86,14 @@ function unwrapResponse(
 /** Swamp extension model for Vercel Snapshots. Registered at `@swamp/vercel/drives/snapshots`. */
 export const model = {
   type: "@swamp/vercel/drives/snapshots",
-  version: "2026.12.28.1",
+  version: "2027.01.01.1",
+  upgrades: [
+    {
+      toVersion: "2027.01.01.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
