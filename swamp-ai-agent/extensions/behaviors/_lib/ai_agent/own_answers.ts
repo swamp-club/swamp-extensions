@@ -23,6 +23,9 @@ const MAX_TITLE = 100;
 
 const TurnSchema = AnswerSchema.omit({ askedBy: true }).extend({
   id: z.string(),
+  offer: z.string().optional().describe(
+    "The command that shows a workflow made from this answer, and saves it after a yes",
+  ),
 });
 
 const page = z.object({
@@ -51,7 +54,7 @@ export const DeletionSchema = z.object({
   answers: z.number().int().positive().describe("How many were deleted"),
 });
 
-export type OwnAnswer = z.infer<typeof TurnSchema>;
+export type OwnAnswer = Omit<z.infer<typeof TurnSchema>, "offer">;
 
 /** what is read of a record; the rest is for its schema to say */
 export interface StoredRecord extends Timed {
@@ -75,7 +78,7 @@ export function ownAnswersQuery(agent: string, askedBy: string): string {
 }
 
 /** The query is not trusted to have kept other people's out */
-function ownOf(
+export function ownOf(
   records: readonly StoredRecord[],
   askedBy: string,
 ): Map<string, Answer> {
@@ -150,11 +153,16 @@ export function conversationWith(
   id: string,
   records: readonly StoredRecord[],
   askedBy: string,
+  /** the command for a workflow that was offered with an answer */
+  offerFor: (id: string) => string | undefined = () => undefined,
 ): z.infer<typeof ConversationSchema> {
   const turns = turnsWith(id, records, askedBy);
   return {
     id: turns[0].id,
-    turns: turns.slice(-PAGE),
+    turns: turns.slice(-PAGE).map((turn) => {
+      const offer = offerFor(turn.id);
+      return offer === undefined ? turn : { ...turn, offer };
+    }),
     more: turns.length > PAGE,
   };
 }

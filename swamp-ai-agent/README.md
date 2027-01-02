@@ -5,9 +5,11 @@ which model it uses and what it may look at. Whoever asks gets answers only from
 what they may read themselves. The agent changes nothing.
 
 > **Questions and answers are not private.** They are logged and saved like any
-> other run, so anyone who may read the agent's runs and data can read them,
-> whoever asked. Grant read on an agent's runs and data only to people who may
-> read everything its askers can.
+> other run, so anyone who may read the agent, its runs or its data can read
+> them, whoever asked. The same goes for what a
+> [saved workflow](#save-a-question-as-a-workflow) gets from its tools. Grant
+> read on an agent, its runs and its data only to people who may read everything
+> its askers can.
 
 ## Your first agent
 
@@ -82,6 +84,7 @@ Edit them with `swamp behavior edit helper`.
 | `outputSchema`   | A JSON Schema the answer must match. A workflow can then read it from the record's `output`                                      |
 | `keepAnswersFor` | How long questions and answers are kept: 30 days unless set. See [How long answers are kept](#how-long-answers-are-kept)         |
 | `trace`          | Whether to keep what the tools return, for looking back: not unless set. See [How it got to an answer](#how-it-got-to-an-answer) |
+| `offerWorkflows` | `false` turns off [saved workflows](#save-a-question-as-a-workflow), which are on for every agent that keeps answers             |
 | `evals`          | Test cases for the agent, and the most a run of them may cost. See [Test an agent](#test-an-agent)                               |
 
 Whoever asks can change none of these.
@@ -253,8 +256,38 @@ A method runs as it always does, so what it writes is saved under its behavior.
 `workflow:` and a name, which may end with `*`. It gets no such tool if you
 leave it out. It can then search and read data, behaviors, workflows and runs.
 That includes the definition, runs and logs of the behaviors its tools use, as
-far as its settings and the person asking may read them. Set `reads.tools` to
-`all` for every read tool swamp has.
+far as its settings and the person asking may read them. With a `workflow:`
+entry it can also list the approvals that workflows wait for. Set `reads.tools`
+to `all` for every read tool swamp has.
+
+### Saved queries
+
+A query that you write once becomes a tool of its own, so the model doesn't have
+to work it out each time:
+
+```yaml
+reads:
+  resources: ["data:*"]
+  queries:
+    - name: low_disks
+      description: Disks with less free space than this percentage.
+      predicate: specName == "disk" && attributes.freePercent < {{percent}}
+      select: '{"host": modelName, "free": attributes.freePercent}'
+      inputs:
+        percent: { type: integer }
+```
+
+- `predicate` and `select` are as in `swamp data query`. Without `select`, each
+  match has its name and its attributes.
+- **An input is always one value**, so it can't change the query. It may stand
+  only beside a comparison or `in`, and not in `select`. Its `type` is `string`,
+  `integer` or `boolean`.
+- With its inputs filled in, a query may have up to 4,096 characters. `.?` and
+  `[?` can't be used, as swamp's data queries don't have them.
+- It finds what `swamp data query` finds for whoever asks, and only in the data
+  that `resources` names.
+- `limit` is 1000 unless you set it, and `sort` says which come first.
+  `maxResultChars` is the most the model gets, 20,000 unless you set it.
 
 ### In a workflow
 
@@ -287,6 +320,75 @@ jobs:
 An answer in any other form fails the step, after the model has had one more
 try.
 
+## Save a question as a workflow
+
+When you have asked the same thing in three conversations within 30 days, the
+agent checks whether a workflow could answer it without a model. If so, it
+offers one after the answer:
+
+```
+You have asked this in 3 conversations. A workflow can do it without a model.
+To see it, and save it if you may create a workflow of that name:
+swamp workflow create <name> --from helper.draft --input id=answer-<id>
+```
+
+Put a name of your own for `<name>`. The command shows the workflow and saves it
+only after you say yes. From then on it runs the same tools each time, as
+whoever runs it, and no model is paid for. What differed between your questions,
+such as the host or the percentage, becomes an input.
+
+**Before it offers one, the agent runs the tools again** for three such
+questions, and compares the results with the answers you got. If they don't
+agree, because the data has changed for example, there is no offer. It looks for
+the same question again after 30 days, also if you didn't save the offer. This
+happens after the answer, takes at most 10 seconds, and may make one small model
+call, which has to fit what is left of the question's own limits. Its cost is in
+the log.
+
+**Read the workflow before you save it.** The check compares it with a model's
+answers, and can miss a mistake that those have too. A workflow also keeps doing
+the same when what you meant changes.
+
+> **This is on for every agent that keeps answers, also one with an
+> `outputSchema`.** A saved workflow writes what the tools gave, or what it
+> worked out from that, to its log and the agent's data. Anyone who may read the
+> agent, its runs or its data, or the workflow's runs, can read the results,
+> even if they may not use the tools. With `offerWorkflows: false` there are no
+> offers, and workflows that were saved stop working. An agent whose answers are
+> `ephemeral`, or go with a workflow run, has none of this.
+
+You can also write such a step yourself, with the method `run_tools`:
+
+```yaml
+task:
+  type: behavior
+  behavior: helper
+  methodName: run_tools
+  inputs:
+    calls:
+      - { tool: low_disks, arguments: { percent: 20 } }
+    calculation:
+      where: []
+      then: count
+```
+
+- `calls` names up to 10 calls of the agent's own tools, its saved queries,
+  `run_search` and `workflow_approval_list`. Fixed arguments, guards and
+  `returns` count as they do for a question. swamp's other read tools can't be
+  used.
+- `calculation` is optional. `where` keeps records by `equals`, `below`,
+  `above`, `within_next_days` or `within_last_days`, and `then` is `each`,
+  `count`, `least`, `greatest`, `all_equal` or `last_more_than_before`. Days are
+  counted in UTC.
+- It fails rather than work with part of the data: when a tool is refused, when
+  a field is missing from a record, or when a list isn't whole.
+- **It runs with the rights of whoever runs the workflow.** On a schedule that
+  is `service:scheduler`, which needs grants of its own. If somebody else
+  resumes a paused run, both need the rights.
+- Under serve, whoever saves the workflow needs `write` on it and `run` on the
+  agent. To save an offer they need `read` on the agent too.
+- There are no offers in a workflow or a schedule.
+
 ## Under `swamp serve`
 
 Only an admin can create or change an agent. If its definition is changed any
@@ -314,9 +416,16 @@ swamp access grant create --subject group:support --allow read --on vault:suppor
   with `--methods`, name each one people need: `ask`, `conversations`,
   `conversation`, `delete_conversation` and `trace`. Without
   `delete_conversation`, deleting a conversation is refused, in the chat app
-  too. Without `trace`, nobody can open what the tools returned. For test cases,
+  too. Without `trace`, nobody can open what the tools returned. For saved
+  workflows, name `run_tools`, `offer_workflow` and `draft`. For test cases,
   name `eval`, `eval_reports`, `eval_report` and `delete_eval_report`. Leave out
   `eval` to keep people from running them.
+- **Whoever may read an agent can read everyone's questions and answers, and
+  what saved workflows got from its tools.** That goes for `read` on the
+  behavior `helper`, which the [chat app](#chat-app) needs, and for `read` on
+  `data:helper`. If some people may not see what others ask, give them an agent
+  of their own.
+- An offer to save a workflow also needs `read` on the agent.
 - Nobody here gets `read` on `data:helper`, because those records hold
   everyone's answers. A wide grant such as `read` on `data:*` includes them, so
   check the grants you already have.
@@ -459,12 +568,13 @@ swamp access grant create --subject group:support --allow read --on behavior:hel
 ```
 
 The second one shows them the agent's settings, including its instructions, and
-when it ran. It doesn't show them anyone's questions or answers.
+its runs. **Whoever may read the agent can read everyone's questions and
+answers**, so give it only to people who may read them all.
 
-- **You see only your own conversations.** The app can't read the agent's data.
-  It gets conversations only from `conversations` and `conversation`, so a link
-  to somebody else's shows nothing. An admin can read everyone's, and can follow
-  a question while it runs.
+- **The app shows you only your own conversations.** The app can't read the
+  agent's data. It gets conversations only from `conversations` and
+  `conversation`, so a link to somebody else's shows nothing. An admin can read
+  everyone's, and can follow a question while it runs.
 - **It waits while the agent is busy.** An agent does one thing at a time, so
   your list also waits while it answers somebody else, and the app says so.
 - **There is no Stop button.** A question goes on until it ends or reaches a
@@ -495,6 +605,8 @@ when it ran. It doesn't show them anyone's questions or answers.
   while the agent is answering in it. See
   [Delete a conversation](#delete-a-conversation) for what stays.
 
+- **A workflow for what you keep asking** is offered under the answer, with its
+  command to copy. See [above](#save-a-question-as-a-workflow).
 - **Evals**, for an agent that has them, runs its test cases and shows your
   reports. More than 10 cases go as runs of 10, so that others get a turn in
   between, and each run has a report of its own. Keep the page open until the
@@ -516,8 +628,8 @@ when it ran. It doesn't show them anyone's questions or answers.
 
 After an update that changes what the app may do, an admin has to approve it
 again, and until then nobody can open it. Version 2026.12.29.4 added copying to
-the clipboard, 2026.12.29.5 added evals, and 2026.12.30.4 added opening what the
-tools returned.
+the clipboard, 2026.12.29.5 added evals, 2026.12.30.4 added opening what the
+tools returned, and 2027.01.02.1 added offers of a workflow.
 
 ## How long answers are kept
 
@@ -643,10 +755,10 @@ swamp behavior run helper delete_conversation --input id=answer-<id>
 
 This deletes every saved question and answer in one of your own conversations,
 by the id of any answer in it, with what was
-[kept of its tools](#how-it-got-to-an-answer). Nobody can delete somebody else's
-this way, not even an admin. There is no undo. If it fails partway, run it again
-with the same id. A follow-up saved while it ran can be left as a conversation
-of its own, which you can delete too.
+[kept of its tools](#how-it-got-to-an-answer) and the workflows drafted from it.
+Nobody can delete somebody else's this way, not even an admin. There is no undo.
+If it fails partway, run it again with the same id. A follow-up saved while it
+ran can be left as a conversation of its own, which you can delete too.
 
 Each delete also removes what was kept of answers that are gone, as after a
 crash, whoever asked, once it is two hours old. Nobody could open that through
@@ -654,16 +766,19 @@ the agent any more.
 
 **What stays:**
 
-| What                                       | What it holds                                                                  | Who can read it                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------ | -------------------------------------- |
-| The log of each `ask` run                  | The question, the tools' names, the answer and the cost                        | Whoever may read the agent's runs      |
-| The record of each run                     | Who asked and when, the answers' ids, and any error, which can repeat an input | Whoever may read the agent's runs      |
-| swamp's own summary of each run            | The answers' ids, but no text                                                  | Whoever may read the agent's data      |
-| What serve sends to people following a run | The same as the log, while the run goes on                                     | Whoever may follow that run            |
-| A workflow that asked the agent            | Its inputs, and what its later steps saved                                     | Whoever may read that workflow or data |
-| Runs of the agent's tools                  | What each tool logged and saved                                                | Whoever may read that tool's runs      |
-| Reports that an admin added to the agent   | Whatever they include                                                          | Whoever may read them                  |
-| What was sent to the model's provider      | The questions, and all that went with them                                     | The provider, under its terms          |
+| What                                       | What it holds                                                                  | Who can read it                                                          |
+| ------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| The log of each `ask` run                  | The question, the tools' names, the answer and the cost                        | Whoever may read the agent's runs                                        |
+| The record of each run                     | Who asked and when, the answers' ids, and any error, which can repeat an input | Whoever may read the agent's runs                                        |
+| swamp's own summary of each run            | The answers' ids, but no text                                                  | Whoever may read the agent's data                                        |
+| What serve sends to people following a run | The same as the log, while the run goes on                                     | Whoever may follow that run                                              |
+| A workflow that asked the agent            | Its inputs, and what its later steps saved                                     | Whoever may read that workflow or data                                   |
+| A workflow that you saved from an offer    | What you asked for, as its inputs and their descriptions                       | Whoever may read that workflow                                           |
+| Results of `run_tools`                     | What the tools gave, or what was worked out from it                            | Whoever may read the agent, its runs or its data, or the workflow's runs |
+| That the agent looked for a workflow       | The time, under a name that is a hash                                          | Whoever may read the agent's data                                        |
+| Runs of the agent's tools                  | What each tool logged and saved                                                | Whoever may read that tool's runs                                        |
+| Reports that an admin added to the agent   | Whatever they include                                                          | Whoever may read them                                                    |
+| What was sent to the model's provider      | The questions, and all that went with them                                     | The provider, under its terms                                            |
 
 Logs and run records go only when an admin runs `swamp run gc`, which removes
 those older than 30 days unless set otherwise. Serve does it by itself only with
@@ -777,6 +892,9 @@ same agent reads them at a small part of the price. There is nothing to set.
   marked as data and the model is told not to obey it, which lowers the risk but
   doesn't remove it. The agent can only read, and only what you may read.
 - An answer can be wrong. Check it before you act on it.
+- An agent with `offerWorkflows` or `reads.queries`, and a workflow that uses
+  `run_tools`, need version 2027.01.02.1 or later in every checkout.
+- Saving an offer needs swamp 20270102.015753.0 or later.
 - An agent with `trace` needs version 2026.12.30.4 or later in every checkout.
 - Once an agent has `evals`, every checkout that uses it needs version
   2026.12.29.5 or later. Older ones refuse its settings. Agents without `evals`

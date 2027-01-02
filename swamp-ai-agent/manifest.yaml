@@ -1,7 +1,7 @@
 manifestVersion: 1
 name: "@swamp/swamp-ai-agent"
-version: "2027.01.01.2"
-minSwampVersion: "20261229.145711.0"
+version: "2027.01.02.1"
+minSwampVersion: "20270102.015753.0"
 license: "AGPL-3.0-or-later"
 description: |
   Ask an AI agent about your swamp repo. An admin sets up what the agent is
@@ -9,8 +9,8 @@ description: |
   only from what they may read themselves. The agent changes nothing.
 
   **Questions and answers are not private.** They are logged and saved like
-  any other run, so anyone who may read the agent's runs and data can read
-  them. Give that only to people who may read everything its askers can. An
+  any other run, so anyone who may read the agent, its runs or its data can
+  read them. Give that only to people who may read everything its askers can. An
   agent can be set to keep none.
 
   What it needs: a model that can use tools, from Anthropic, OpenAI, Vercel's AI
@@ -30,6 +30,12 @@ description: |
     conversations. The logs of its runs stay.
   - `trace`: opens what the tools returned for one of your own answers, if an
     admin has the agent keep it.
+  - `run_tools`: runs the agent's tools for a saved workflow, without a model,
+    as whoever runs it. Anyone who may read the agent, its runs or its data, or
+    the workflow's runs, can read the results.
+  - `offer_workflow` and `draft`: for a question you keep asking, the agent
+    offers a workflow that does it without a model. You see it before you save
+    it with `swamp workflow create --from`.
   - `eval`: asks the agent's test cases and checks the answers. Each run is paid
     for, up to a limit that an admin sets first.
   - `eval_reports`, `eval_report` and `delete_eval_report`: list, read and
@@ -39,7 +45,7 @@ description: |
   follow up, copy answers and code, come back to your own conversations and
   delete them, see how the agent got to an answer, and run its test cases. An
   admin turns it on with `swamp app approve`, and again after an update that
-  changes what the app may do, as 2026.12.30.4 does. It can't read the agent's data.
+  changes what the app may do, as 2027.01.02.1 does. It can't read the agent's data.
 
   Main settings:
   - `model`: the provider, the model's id and the key, named by `vault.get`.
@@ -52,7 +58,9 @@ description: |
   - `instructions`: what the agent is for.
   - `tools`: behavior methods it may run. Each must be declared `read` or
     `list`. You can fix arguments and add a guard.
-  - `reads`: what it may look at with swamp's own read tools.
+  - `reads`: what it may look at with swamp's own read tools. `queries` holds
+    data queries that you write once, each a tool of its own. Older versions
+    refuse an agent that has them.
   - `limits`: the most one question may use. $0.50, 10 model calls, 20 tool
     calls and 45 seconds unless you set them.
   - `keepAnswersFor`: how long answers are kept. 30 days unless you set it, from
@@ -67,6 +75,9 @@ description: |
     has this setting, so update every checkout first.
   - `inputSchema`: a JSON Schema, for an agent that takes values.
   - `outputSchema`: a JSON Schema, for an answer that a workflow can use.
+  - `offerWorkflows`: `false` turns off `run_tools` and its offers, which are on
+    for every agent that keeps answers. Older versions refuse an agent that has
+    this setting.
   - `evals`: test cases, with checks and canned tool results. Off until an admin
     sets the most that one run may cost. Older versions refuse an agent that has
     this setting, so update every checkout first.

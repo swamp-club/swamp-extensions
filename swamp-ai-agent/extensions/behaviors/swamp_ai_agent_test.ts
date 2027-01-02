@@ -96,6 +96,12 @@ async function withAgent(
       args?: Record<string, unknown>,
       as?: Partial<EvalMethodContext>,
     ): Promise<unknown>;
+    /** one of the methods that take an answer's id; gives what it saved */
+    withId(
+      method: "offer_workflow" | "draft" | "conversation",
+      id: string,
+      as?: Partial<AskContext>,
+    ): Promise<Record<string, unknown>>;
     script(...replies: Reply[]): void;
     /** only what the model was asked, not the free counts */
     asked: Seen[];
@@ -168,9 +174,16 @@ async function withAgent(
     queryData: (predicate) => {
       queries.push(predicate);
       const all = [...times].flatMap(([name, timed]) => [
-        { name, ...timed, modelName: "helper" },
+        {
+          name,
+          ...timed,
+          modelName: "helper",
+          attributes: saved.get(name),
+        },
         { name, lifetime: "1m", createdAt: LONG_AGO, modelName: "other" },
-      ]);
+      ]).filter(({ name }) =>
+        predicate.includes(`specName == "${name.split("-")[0]}"`)
+      );
       const of = /modelName == "([^"]+)"/.exec(predicate)?.[1];
       return Promise.resolve(
         all.filter(({ modelName }) => of === undefined || of === modelName),
@@ -183,7 +196,9 @@ async function withAgent(
     },
     writeResource: (spec, name, data, overrides) => {
       const { schema } = behavior
-        .resources[spec as "answer" | "price" | "evalReport" | "trace"];
+        .resources[spec as "answer" | "price" | "evalReport" | "trace"] as {
+          schema: { parse(data: unknown): unknown };
+        };
       times.set(name, {
         lifetime: overrides?.lifetime,
         createdAt: new Date().toISOString(),
@@ -215,6 +230,19 @@ async function withAgent(
             { ...context, createCelEnvironment: realCel, ...as },
           )
         ),
+      withId: async (method, id, as = {}) => {
+        const { execute } = behavior.methods[method] as {
+          execute(args: { id: string }, context: AskContext): Promise<unknown>;
+        };
+        await execute({ id }, { ...context, ...as });
+        return saved.get(
+          {
+            offer_workflow: "offer",
+            draft: "workflowDraft",
+            conversation: "conversation",
+          }[method],
+        )!;
+      },
       script: (...next) => {
         replies = next;
       },
@@ -1215,11 +1243,11 @@ function kept(
     },
     queryData: (predicate) => {
       const specOf = (name: string) =>
-        name.startsWith("trace") ? "trace" : "answer";
+        /^(trace|draft)/.exec(name)?.[0] ?? "answer";
       const found = [...store].filter(([name]) =>
-        specOf(name) === "trace"
-          ? predicate.includes('specName == "trace"')
-          : /specName == "(?!trace")/.test(predicate)
+        specOf(name) === "answer"
+          ? /specName == "(?!trace|draft)/.test(predicate)
+          : predicate.includes(`specName == "${specOf(name)}"`)
       ).map(([name, attributes]) => ({
         name,
         spec: specOf(name),
@@ -2527,5 +2555,247 @@ test("eval: a method's canned nothing is told as a real one", async () => {
     agent.script(uses({ host: "a" }), says("done"));
     await agent.evaluate();
     assert(!agent.asked[1].text.includes("Nothing came back"));
+  });
+});
+
+/** may do all that an offer needs */
+const offered = (over: Parameters<typeof fakeCaller>[1] = {}) => {
+  const caller = web(over);
+  return {
+    ...caller,
+    me: {
+      ...caller.me,
+      request:
+        ((type, payload) =>
+          type === "access.can-i"
+            ? Promise.resolve({ ok: true, payload: { callerMay: "yes" } })
+            : caller.me.request(type, payload)) as typeof caller.me.request,
+    },
+  };
+};
+type Agent = Parameters<Parameters<typeof withAgent>[2]>[0];
+const ROOMY = { ...LOOK, limits: { costUsd: 1, seconds: 60 } };
+const MASKS = { redactor: fakeRedactor({}) };
+const IN_APP = { ...MASKS, runtimeTags: { "swamp.app": "agent-chat" } };
+
+/** asks the same of some hosts, and gives the last answer's id */
+async function askOf(
+  agent: Agent,
+  hosts: readonly string[],
+  as?: Partial<AskContext>,
+): Promise<string> {
+  for (const host of hosts) {
+    agent.script(uses({ host }), says(`${host} has SEEN and MORE.`));
+    await agent.ask({ question: `How is ${host}?` }, { ...MASKS, ...as });
+  }
+  return answers(agent.saved).at(-1)!.id;
+}
+const OFFER = "workflow create <name> --from helper.draft";
+const offers = (agent: Agent) =>
+  agent.logged.filter((line) => line.includes(OFFER)).length;
+
+test("offer: on the third time, after the answer, and the draft is the asker's alone", async () => {
+  await withAgent(ROOMY, offered(), async (agent) => {
+    await askOf(agent, ["a", "b"]);
+    assertEquals(offers(agent), 0);
+    const id = await askOf(agent, ["c"]);
+    assertEquals(offers(agent), 1);
+    const at = (text: string) =>
+      agent.logged.findIndex((line) => line.includes(text));
+    assert(at("c has SEEN") < at(OFFER));
+    const { turns } = await agent.withId("conversation", id) as {
+      turns: { offer?: string }[];
+    };
+    assertStringIncludes(turns[0].offer!, `id=${id}`);
+    const first = await agent.withId("draft", id);
+    assertEquals(Object.keys(first).sort(), ["warnings", "workflow"]);
+    // what is shown is what is saved
+    assertEquals(await agent.withId("draft", id), first);
+
+    const refusal = async (id: string, as: Partial<AskContext>) =>
+      (await assertRejects(() => agent.withId("draft", id, as), Error)).message;
+    const theirs = await refusal(id, { initiatedBy: "user:bob" });
+    assertEquals(theirs, await refusal(newAnswerId(), {}));
+    await assertRejects(
+      () => agent.withId("offer_workflow", id, { initiatedBy: "user:bob" }),
+      Error,
+      "You have no conversation with that id",
+    );
+    agent.times.get(`draft-${id}`)!.createdAt = LONG_AGO;
+    assertEquals(await refusal(id, {}), theirs);
+  });
+});
+
+test("offer: an app gets the answer alone, and then asks for the offer", async () => {
+  await withAgent(ROOMY, offered(), async (agent) => {
+    const id = await askOf(agent, ["a", "b", "c"], IN_APP);
+    assertEquals([offers(agent), agent.saved.has(`draft-${id}`)], [0, false]);
+    const offer = await agent.withId("offer_workflow", id, IN_APP);
+    assertEquals([offer.offered, offer.times], [true, 3]);
+    assertStringIncludes(String(offer.command), `id=${id}`);
+    // the second time it is there already
+    const asked = agent.asked.length;
+    assertEquals(await agent.withId("offer_workflow", id, IN_APP), offer);
+    assertEquals(agent.asked.length, asked);
+  });
+});
+
+test("offer: none when it is off, in a workflow, for a service, or without the rights", async () => {
+  const workflow = { tagOverrides: { workflowRunId: "r" } };
+  for (
+    const [over, caller, as] of [
+      [{ offerWorkflows: false }, offered(), {}],
+      [{ keepAnswersFor: "ephemeral" }, offered(), {}],
+      [{}, offered(), workflow],
+      [{}, offered(), { initiatedBy: "service:nightly" }],
+      [{}, web(), {}],
+    ] as const
+  ) {
+    await withAgent({ ...ROOMY, ...over }, caller, async (agent) => {
+      const id = await askOf(agent, ["a", "b", "c"], as);
+      const { offered } = await agent.withId("offer_workflow", id, {
+        ...MASKS,
+        ...as,
+      });
+      assertEquals([offers(agent), offered], [0, false]);
+      const names = [...agent.saved.keys()];
+      assert(!names.some((name) => /^(draft|attempt)-/.test(name)), `${names}`);
+    });
+  }
+});
+
+test("offer: whatever fails after the answer, the answer stands and the log quotes nothing", async () => {
+  const fails: Partial<AskContext> = {
+    readResource: (name) =>
+      name.startsWith("attempt")
+        ? Promise.reject(new Error("SECRETVALUE"))
+        : Promise.resolve(null),
+  };
+  await withAgent(ROOMY, offered(), async (agent) => {
+    await askOf(agent, ["a", "b"]);
+    const id = await askOf(agent, ["c"], fails);
+    assertEquals(answers(agent.saved).length, 3);
+    assertEquals([offers(agent), agent.saved.has(`draft-${id}`)], [0, false]);
+    const log = agent.logged.join("\n");
+    assert(!log.includes("SECRETVALUE"), log);
+    assertStringIncludes(log, "No workflow is offered for this");
+  });
+});
+
+test("draft: refused once a tool points elsewhere, or saved workflows are off", async () => {
+  const caller = offered();
+  await withAgent(ROOMY, caller, async (agent) => {
+    const id = await askOf(agent, ["a", "b", "c"]);
+    const settings = (over: Record<string, unknown>) => ({
+      globalArgs: SettingsSchema.parse({
+        model: { provider: "anthropic", id: "claude-test-1", apiKey: KEY },
+        instructions: "OTHER",
+        ...ROOMY,
+        ...over,
+      }),
+    });
+    // other instructions change nothing that a workflow runs
+    await agent.withId("draft", id, settings({}));
+    const [tool] = LOOK.tools;
+    await assertRejects(
+      () =>
+        agent.withId(
+          "draft",
+          id,
+          settings({ tools: [{ ...tool, arguments: { depth: 1 } }] }),
+        ),
+      Error,
+      "tools have changed",
+    );
+    await assertRejects(() =>
+      agent.withId("draft", id, settings({ offerWorkflows: false }))
+    );
+    const { closed } = caller.state;
+    await agent.withId("draft", id);
+    assertEquals(caller.state.closed, closed + 1);
+  });
+});
+
+Deno.test("delete: a draft goes before its answer, and one without an answer once old", async () => {
+  const [a, bobs, gone, recent] = [1, 2, 3, 4].map(newAnswerId);
+  for (let done = 0; done < 2; done++) {
+    const all = kept({
+      [a]: saved("user:ann"),
+      [bobs]: saved("user:bob"),
+      [`draft-${a}`]: {},
+      [`draft-${bobs}`]: {},
+      [`draft-${gone}`]: {},
+      [`draft-${recent}`]: {},
+    }, (name) => name === `draft-${gone}`);
+    const again = () =>
+      behavior.methods.delete_conversation.execute(
+        { id: a },
+        all.as("user:ann"),
+      );
+    all.failAfter(done);
+    await assertRejects(again, Error, "the disk is full");
+    assert(all.store.has(a), "the answer went first");
+    all.failAfter(Infinity);
+    await again();
+    assertEquals([...all.store.keys()], [
+      bobs,
+      `draft-${bobs}`,
+      `draft-${recent}`,
+    ]);
+  }
+});
+
+test("draft: it goes no later than its answer, and not without it", async () => {
+  await withAgent(ROOMY, offered(), async (agent) => {
+    const id = await askOf(agent, ["a", "b", "c"], IN_APP);
+    // the answer is a day from its end
+    const old = Date.now() - 29 * 24 * 60 * 60 * 1000;
+    agent.times.get(id)!.createdAt = new Date(old).toISOString();
+    await agent.withId("offer_workflow", id, IN_APP);
+    const { lifetime } = agent.times.get(`draft-${id}`)!;
+    assert(["1439m", "1440m"].includes(lifetime!), lifetime);
+    const missing = (await assertRejects(
+      () => agent.withId("draft", newAnswerId()),
+      Error,
+    )).message;
+    for (
+      const end of [
+        () => agent.times.get(id)!.createdAt = LONG_AGO,
+        () => agent.times.delete(id),
+      ]
+    ) {
+      await agent.withId("draft", id);
+      const before = { ...agent.times.get(id)! };
+      end();
+      await assertRejects(() => agent.withId("draft", id), Error, missing);
+      agent.times.set(id, before);
+    }
+  });
+});
+
+test("offer: one that is there is offered again only while it can be used", async () => {
+  const caller = offered();
+  let may = "yes";
+  const { request } = caller.me;
+  caller.me.request = (type, payload) =>
+    type === "access.can-i"
+      ? Promise.resolve({ ok: true, payload: { callerMay: may } })
+      : request(type, payload);
+  await withAgent(ROOMY, caller, async (agent) => {
+    const id = await askOf(agent, ["a", "b", "c"]);
+    const isOffered = async (as: Partial<AskContext> = {}) =>
+      (await agent.withId("offer_workflow", id, { ...MASKS, ...as })).offered;
+    assertEquals(await isOffered(), true);
+    may = "no";
+    assertEquals(await isOffered(), false);
+    may = "yes";
+    const [tool] = LOOK.tools;
+    const globalArgs = SettingsSchema.parse({
+      model: { provider: "anthropic", id: "claude-test-1", apiKey: KEY },
+      instructions: "I",
+      ...ROOMY,
+      tools: [{ ...tool, arguments: { depth: 1 } }],
+    });
+    assertEquals(await isOffered({ globalArgs }), false);
   });
 });

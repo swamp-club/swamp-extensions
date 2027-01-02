@@ -15,6 +15,8 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  ceilingOf,
+  repeatable,
   type Settings,
   settingsProblems,
   SettingsSchema,
@@ -27,6 +29,28 @@ import {
   newAnswerId,
   type PriceFrom,
 } from "./_lib/ai_agent/conversation.ts";
+import {
+  commandFor,
+  DraftError,
+  draftNameOf,
+  type DraftRecord,
+  DraftRecordSchema,
+  DraftSchema,
+  type Offer,
+  OfferSchema,
+  ownDraft,
+  ownDraftsQuery,
+  toolsIn,
+} from "./_lib/ai_agent/draft.ts";
+import {
+  attemptNameOf,
+  AttemptSchema,
+  basisOf,
+  CHECK_SECONDS,
+  isRecent,
+  mayUse,
+  tryDraft,
+} from "./_lib/ai_agent/draft_check.ts";
 import { evaluate, shortfallOf } from "./_lib/ai_agent/eval.ts";
 import { evalsOf } from "./_lib/ai_agent/eval_cases.ts";
 import {
@@ -46,7 +70,9 @@ import {
   deletionOrder,
   DeletionSchema,
   followersOf,
+  NoSuchConversationError,
   ownAnswersQuery,
+  ownOf,
   type StoredRecord,
 } from "./_lib/ai_agent/own_answers.ts";
 import { maskOf, MASKS_SINCE } from "./_lib/ai_agent/masking.ts";
@@ -60,24 +86,35 @@ import {
 } from "./_lib/ai_agent/question.ts";
 import {
   askerOf,
+  closeAccess,
   noteOf,
   NotReadyError,
   type ReadyContext,
   usd,
   withReadyAgent,
 } from "./_lib/ai_agent/ready.ts";
+import { couldRepeat, type Repeat, repeatOf } from "./_lib/ai_agent/repeats.ts";
 import {
   isExpired,
   keptFor,
   overruled,
   type Timed,
+  timeLeft,
   TIMES,
   traceTime,
   unexpired,
 } from "./_lib/ai_agent/retention.ts";
+import {
+  runToolsOff,
+  RunToolsSchema,
+  type ToolResult,
+  toolResult,
+  ToolResultSchema,
+} from "./_lib/ai_agent/run_tools.ts";
 import { samplingOf } from "./_lib/ai_agent/sampling.ts";
 import { sentTo, textOf } from "./_lib/ai_agent/sent.ts";
 import {
+  besides,
   Keeper,
   leftBehind,
   NOTE,
@@ -128,6 +165,10 @@ const TraceArgsSchema = z.object({
   id: z.string().max(100).describe("The id of one of your answers"),
 });
 
+const AnswerArgsSchema = z.object({
+  id: z.string().max(100).describe("The id of one of your answers"),
+});
+
 const ReportArgsSchema = z.object({
   id: z.string().max(100).describe("The id of one of your eval reports"),
 });
@@ -159,6 +200,8 @@ export interface AskContext extends ReadyContext {
   readonly signal: AbortSignal;
   /** swamp's own notes on the run: in a workflow, which run of it */
   readonly tagOverrides?: Readonly<Record<string, string>>;
+  /** its tags on the run itself: from an app, which app */
+  readonly runtimeTags?: Readonly<Record<string, string>>;
   /** knows the vault values that this run has read */
   readonly redactor?: unknown;
   deleteResource(name: string): Promise<void>;
@@ -403,6 +446,213 @@ async function ask(args: z.infer<typeof AskSchema>, context: AskContext) {
     cost,
     id,
   });
+  // the app shows the answer first, and then asks for the offer itself
+  const inApp = Object.hasOwn(context.runtimeTags ?? {}, "swamp.app");
+  if (!inApp && couldRepeat(record, repeatable(settings))) {
+    const { times, command } = await offerFor(id, context);
+    if (command !== undefined) {
+      logger.info(
+        "You have asked this in {times} conversations. A workflow can do it without a model. To see it, and save it if you may create a workflow of that name: {command}",
+        { times, command },
+      );
+    }
+  }
+  return { dataHandles: [handle] };
+}
+
+const noOffer = (costUsd: number): Offer => ({ offered: false, costUsd });
+
+/**
+ * A workflow in place of a question that somebody keeps asking, or none. The
+ * answer is there already, so nothing that goes wrong here may say otherwise
+ */
+async function offerFor(id: string, context: AskContext): Promise<Offer> {
+  const { globalArgs: settings, logger, tagOverrides, definition } = context;
+  const inWorkflow = tagOverrides?.workflowRunId !== undefined;
+  if (runToolsOff(settings) !== undefined || inWorkflow) return noOffer(0);
+  let costUsd = 0;
+  try {
+    const { records, askedBy } = await own(context);
+    const answers = unexpired(records);
+    const repeat = repeatOf(id, answers, askedBy, repeatable(settings));
+    if (repeat === undefined) return noOffer(0);
+    const offer = (): Offer => ({
+      offered: true,
+      times: repeat.alike.length,
+      command: commandFor(definition.name, id),
+      costUsd,
+    });
+    const drafts = unexpired((await own(context, ownDraftsQuery)).records);
+    const known = ownDraft(id, drafts, askedBy);
+    if (known !== undefined) {
+      return await isUsable(known, context, true) ? offer() : noOffer(0);
+    }
+    const attempt = await attemptNameOf(askedBy, repeat, settings);
+    if (isRecent(await context.readResource(attempt))) return noOffer(0);
+    const spent = ownOf(answers, askedBy).get(id)!;
+    const tried = await tryRepeat(repeat, spent, askedBy, context);
+    costUsd = tried.costUsd;
+    if (costUsd > 0) {
+      logger.info("To look for a workflow cost {cost}", {
+        cost: usd(costUsd * 1_000_000),
+      });
+    }
+    if (!tried.ok) {
+      logger.info("No workflow is offered for this: {why}", { why: tried.why });
+      return noOffer(costUsd);
+    }
+    const answer = answers.find(({ name }) => name === id)!;
+    await saveDraft(tried.draft, timeLeft(answer), context);
+    return offer();
+  } catch (error) {
+    logger.info("No workflow is offered for this: {why}", {
+      // any other error could quote what was asked or found
+      why: error instanceof NotReadyError
+        ? error.why
+        : error instanceof DraftError
+        ? error.message
+        : "Something in the agent itself went wrong",
+    });
+    return noOffer(costUsd);
+  }
+}
+
+/** opens the agent once more, as an answer's own access has ended */
+function tryRepeat(
+  repeat: Repeat,
+  spent: Answer,
+  askedBy: string,
+  context: AskContext,
+) {
+  const { globalArgs: settings, readResource, writeResource } = context;
+  const signal = AbortSignal.any([
+    context.signal,
+    AbortSignal.timeout(CHECK_SECONDS * 1000),
+  ]);
+  return withReadyAgent(
+    settings,
+    context,
+    signal,
+    ({ me, question }) =>
+      tryDraft({
+        agent: context.definition.name,
+        settings,
+        askedBy,
+        repeat,
+        spent,
+        me,
+        cel: () => context.createCelEnvironment(),
+        base: question({
+          text: "",
+          earlier: { turns: [] },
+          startedAt: new Date(),
+          signal,
+        }),
+        redactor: context.redactor,
+        signal,
+        readAttempt: (name) => readResource(name),
+        saveAttempt: (name, attempt) =>
+          writeResource("attempt", name, attempt, { lifetime: "30d" }),
+      }),
+  );
+}
+
+/** whether a draft's tools are as they were, for whoever asks */
+async function isUsable(
+  draft: DraftRecord,
+  context: AskContext,
+  /** also whether they could save it and run it */
+  toOffer = false,
+): Promise<boolean> {
+  const { globalArgs: settings, signal, logger, definition } = context;
+  const { asCaller } = askerOf(context);
+  const me = await asCaller({ ceiling: ceilingOf(settings), signal });
+  try {
+    return await basisOf(me, settings, toolsIn(draft)) === draft.basis &&
+      (!toOffer || await mayUse(me, definition.name));
+  } finally {
+    closeAccess(me, logger);
+  }
+}
+
+/** a draft goes no later than its answer, or is not kept at all */
+async function saveDraft(
+  draft: DraftRecord,
+  lifetime: string | undefined,
+  { writeResource, deleteResource }: AskContext,
+) {
+  if (lifetime === undefined) {
+    throw new DraftError("The answer it is made from is about to expire");
+  }
+  const name = draftNameOf(draft.answer);
+  const handle = await writeResource("draft", name, draft, { lifetime });
+  if (isAsAsked(handle, name, lifetime)) return;
+  await deleteResource(nameOf(handle) ?? name);
+  throw new DraftError(OTHER_RULES);
+}
+
+async function offerWorkflow(
+  { id }: z.infer<typeof AnswerArgsSchema>,
+  context: AskContext,
+) {
+  const { records, askedBy } = await own(context);
+  if (!ownOf(unexpired(records), askedBy).has(id)) {
+    throw new NoSuchConversationError();
+  }
+  const handle = await context.writeResource(
+    "offer",
+    "offer",
+    { ...await offerFor(id, context) },
+  );
+  return { dataHandles: [handle] };
+}
+
+/** for `swamp workflow create --from`, which runs it again before it saves */
+async function draft(
+  { id }: z.infer<typeof AnswerArgsSchema>,
+  context: AskContext,
+) {
+  const off = runToolsOff(context.globalArgs);
+  if (off !== undefined) throw new DraftError(off);
+  const { records, askedBy } = await own(context, ownDraftsQuery);
+  const found = ownDraft(id, unexpired(records), askedBy);
+  const answers = ownOf(unexpired((await own(context)).records), askedBy);
+  if (found === undefined || !answers.has(id)) {
+    throw new DraftError(
+      "You have no draft from an answer with that id. It may have expired, or been deleted",
+    );
+  }
+  if (!await isUsable(found, context)) {
+    throw new DraftError(
+      "The agent's tools have changed since this draft was checked, or you may no longer use them",
+    );
+  }
+  const { workflow, warnings } = found;
+  const handle = await context.writeResource(
+    "workflowDraft",
+    "workflowDraft",
+    { workflow, warnings },
+  );
+  return { dataHandles: [handle] };
+}
+
+async function runTools(
+  args: z.infer<typeof RunToolsSchema>,
+  context: AskContext,
+) {
+  const result: ToolResult = await toolResult(args, context);
+  const { logger, globalArgs, tagOverrides } = context;
+  const kept = keptFor(globalArgs.keepAnswersFor, tagOverrides);
+  const handle = await context.writeResource(
+    "toolResult",
+    `result-${crypto.randomUUID()}`,
+    result,
+    { lifetime: kept.lifetime },
+  );
+  const other = overruled(kept, handle);
+  if (other !== undefined) logger.warn("{other}", { other });
+  // who may not read this behavior's data sees it only here
+  logger.info("Result: {result}", { result: JSON.stringify(result) });
   return { dataHandles: [handle] };
 }
 
@@ -437,7 +687,14 @@ async function conversation(
   context: OwnContext,
 ) {
   const { records, askedBy } = await own(context);
-  const found = conversationWith(id, unexpired(records), askedBy);
+  const drafts = unexpired((await own(context, ownDraftsQuery)).records);
+  const found = conversationWith(
+    id,
+    unexpired(records),
+    askedBy,
+    (id) =>
+      ownDraft(id, drafts, askedBy) && commandFor(context.definition.name, id),
+  );
   const handle = await context.writeResource(
     "conversation",
     "conversation",
@@ -453,23 +710,25 @@ async function deleteConversation(
   const deleted = new Set<string>();
   const { definition, queryData, deleteResource } = context;
   const { records, askedBy } = await own(context);
-  // read after the answers: each of those had its trace before it was saved
+  // read after the answers: each of those had its trace before it was saved,
+  // and a draft comes while the agent is busy, so never during a delete
   const notes = async () =>
     await queryData(notesQuery(definition.name), NOTE) as readonly Note[];
   let kept = await notes();
-  const deleteTrace = async (trace: string) => {
+  const deleteNote = async (note: string) => {
     try {
-      await deleteResource(trace);
+      await deleteResource(note);
     } catch (error) {
       // swamp's own cleanup may have been first
-      if ((await notes()).some(({ name }) => name === trace)) throw error;
+      if ((await notes()).some(({ name }) => name === note)) throw error;
     }
   };
   let next = deletionOrder(id, records, askedBy);
   while (next.length > 0) {
     for (const name of next) {
-      const trace = traceNameOf(name);
-      if (kept.some((note) => note.name === trace)) await deleteTrace(trace);
+      for (const note of besides(name)) {
+        if (kept.some((one) => one.name === note)) await deleteNote(note);
+      }
       await deleteResource(name);
       deleted.add(name);
     }
@@ -479,7 +738,7 @@ async function deleteConversation(
   }
   for (const name of leftBehind(kept)) {
     // none of this conversation's, which is gone by now
-    await deleteTrace(name).catch((error) =>
+    await deleteNote(name).catch((error) =>
       context.logger.warn(
         "{name}, which is left from another question, could not be deleted: {error}",
         { name, error: error instanceof Error ? error.message : String(error) },
@@ -614,7 +873,7 @@ async function deleteEvalReport(
 /** an agent that an admin sets up, and that answers as whoever asks */
 export const behavior = {
   type: "@swamp/swamp-ai-agent",
-  version: "2027.01.01.2",
+  version: "2027.01.02.1",
   upgrades: [{
     toVersion: "2026.12.29.2",
     description: "New methods; the settings are the same",
@@ -666,6 +925,11 @@ export const behavior = {
     description:
       "The model is told the date and time; the settings you have still work",
     upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2027.01.02.1",
+    description:
+      "Saved workflows run the agent's tools without a model, and are on unless offerWorkflows is false; the settings you have still work",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   definedBy: "admin" as const,
   globalArguments: SettingsSchema,
@@ -695,6 +959,27 @@ export const behavior = {
       schema: TraceSchema,
       lifetime: "7d" as const,
       garbageCollection: 5,
+    },
+    toolResult: {
+      description:
+        "What the agent's tools gave a saved workflow, or what was worked out from it. Anyone who may read this behavior's data can read it, whoever ran it.",
+      schema: ToolResultSchema,
+      lifetime: "30d" as const,
+      garbageCollection: 5,
+    },
+    draft: {
+      description:
+        "A workflow that could take the place of a question somebody keeps asking. Anyone who may read this behavior's data can read it, whoever asked.",
+      schema: DraftRecordSchema,
+      lifetime: "30d" as const,
+      garbageCollection: 5,
+    },
+    attempt: {
+      description:
+        "That the agent looked for such a workflow, so that it doesn't look again for 30 days. Its name is a hash.",
+      schema: AttemptSchema,
+      lifetime: "30d" as const,
+      garbageCollection: 1,
     },
     evalReport: {
       description:
@@ -742,6 +1027,20 @@ export const behavior = {
       lifetime: "ephemeral" as const,
       garbageCollection: 1,
     },
+    offer: {
+      description:
+        "Whether a workflow can take the place of one of your questions. It is not kept.",
+      schema: OfferSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 1,
+    },
+    workflowDraft: {
+      description:
+        "One of your drafts, for swamp workflow create --from. It is not kept.",
+      schema: DraftSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 1,
+    },
     deletion: {
       description: "What delete_conversation deleted. It is not kept.",
       schema: DeletionSchema,
@@ -756,6 +1055,30 @@ export const behavior = {
       kind: "read" as const,
       arguments: AskSchema,
       execute: ask,
+    },
+    run_tools: {
+      description:
+        "Run the agent's own tools without the model, for a saved workflow. It reads only what you may read.",
+      // it only reads, but agents are given only read and list methods, and
+      // none may have another's tools
+      kind: "action" as const,
+      arguments: RunToolsSchema,
+      execute: runTools,
+    },
+    offer_workflow: {
+      description:
+        "See whether a workflow can take the place of a question you keep asking. It can cost up to what is left of the question's own limit.",
+      // it only reads, but may cost money, so no agent can have it as a tool
+      kind: "action" as const,
+      arguments: AnswerArgsSchema,
+      execute: offerWorkflow,
+    },
+    draft: {
+      description:
+        "The workflow that was offered for one of your own answers, for swamp workflow create --from.",
+      kind: "read" as const,
+      arguments: AnswerArgsSchema,
+      execute: draft,
     },
     conversations: {
       description:

@@ -22,6 +22,8 @@ import {
   factsOf,
   keepsHere,
   keptFor,
+  mayRepeat,
+  offerIn,
   parsePath,
   pathFor,
   pricedBy,
@@ -90,12 +92,17 @@ describe("agents", () => {
         { name: "look", behavior: "web", method: "look_up" },
         { nothing: 1 },
       ],
+      reads: { queries: [{ name: "low", description: "Low disks" }] },
       inputSchema: { type: "object" },
     });
     expect(summary).toEqual({
+      offersWorkflows: true,
       model: "anthropic · m",
       instructions: "Help.",
-      tools: [{ name: "look", target: "web.look_up" }],
+      tools: [
+        { name: "look", target: "web.look_up" },
+        { name: "low", description: "Low disks" },
+      ],
       inputSchema: { type: "object" },
       structured: false,
       keepAnswersFor: "30d",
@@ -168,6 +175,34 @@ describe("what a run wrote", () => {
     expect([turns.map(({ id }) => id), more]).toEqual([[ID], false]);
     expect(root).toBe("answer-first");
     expect(turnsIn({ dataArtifacts: [] })).toEqual({ turns: [], more: false });
+  });
+
+  test("an offer, or none when the agent has none", () => {
+    const command = "swamp workflow create <name> --from a.draft";
+    const offer = { offered: true, times: 3, command, costUsd: 0 };
+    expect(offerIn(wrote("offer", offer))).toBe(command);
+    expect(offerIn(wrote("offer", { ...offer, offered: false })))
+      .toBeUndefined();
+    expect(offerIn({ dataArtifacts: [] })).toBeUndefined();
+    const { turns } = turnsIn(
+      wrote("conversation", { turns: [{ id: ID, ...TURN, offer: command }] }),
+    );
+    expect(turns[0].offer).toBe(command);
+  });
+
+  test("an offer is asked for only when an answer came from its tools", () => {
+    const turn = (over: object) => turnFrom(ID, { ...TURN, ...over })!;
+    expect(mayRepeat(turn({}))).toBe(true);
+    for (
+      const over of [
+        { status: "limit" },
+        { toolCalls: [] },
+        { toolCalls: [...TURN.toolCalls, { tool: "look", ok: false }] },
+      ]
+    ) expect(mayRepeat(turn(over))).toBe(false);
+    expect(summaryOf({}).offersWorkflows).toBe(true);
+    expect(summaryOf({ offerWorkflows: false }).offersWorkflows).toBe(false);
+    expect(summaryOf({ keepAnswersFor: "job" }).offersWorkflows).toBe(false);
   });
 
   test("a status it doesn't know is not shown as an answer", () => {

@@ -62,6 +62,12 @@ function script(question: string, turn: number): Say | Promise<Say> {
   if (question.includes('"site"')) {
     return JSON.stringify({ host: `![x](${FAR}/data)` });
   }
+  const host = /KEEPS ASKING about (\S+)/.exec(question)?.[1];
+  if (host !== undefined) {
+    return turn === 0
+      ? [{ tool: "look", input: { host } }]
+      : `${host} has MARK`;
+  }
   if (question.includes("LOOP")) {
     return [{ tool: "look", input: { host: "a" } }];
   }
@@ -254,6 +260,10 @@ Deno.test({
           ...[...access, "group:support", "--allow", "read,run"],
           ...["--on", "behavior:sited"],
         );
+        await repo.must(
+          ...[...access, "group:support", "--allow", "read,run"],
+          ...["--on", "behavior:repeated"],
+        );
         await withServe(repo, tokens, async (serve) => {
           const boss = serve.as("boss");
           const tools = [{
@@ -307,6 +317,11 @@ Deno.test({
               },
               outputSchema: HOST_ANSWER,
             }),
+          );
+          await boss.create(
+            "@swamp/swamp-ai-agent",
+            "repeated",
+            model.settings({ tools }),
           );
           const viewer = (who: string) =>
             Viewer.signIn(browser, serve.url, tokens.get(who)!);
@@ -689,6 +704,29 @@ Deno.test({
                 .click();
               await ann.app.getByRole("list").getByText("FRESH start")
                 .waitFor();
+            },
+          );
+
+          await t.step(
+            "a question she keeps asking gets an offer, after its answer",
+            async () => {
+              const offer = ann.app.getByLabel("A workflow for this question");
+              for (const host of ["north", "south", "east"]) {
+                await ann.open("/repeated");
+                await ann.ask("repeated", `KEEPS ASKING about ${host}`);
+                await ann.sees(`${host} has MARK`);
+                if (host !== "east") assertEquals(await offer.count(), 0);
+              }
+              await offer.waitFor();
+              const id = new URL(ann.page.url()).pathname.split("/").pop();
+              const command =
+                `swamp workflow create <name> --from repeated.draft --input id=${id}`;
+              assertEquals(await ann.copies("Copy command"), command);
+              // it is there again later, and looking cost no model call
+              const asked = model.asked.length;
+              await ann.page.reload();
+              await ann.sees(command);
+              assertEquals(model.asked.length, asked);
             },
           );
 

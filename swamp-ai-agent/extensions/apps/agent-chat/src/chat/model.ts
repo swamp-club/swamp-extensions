@@ -45,6 +45,8 @@ export interface AgentSummary {
   keepAnswersFor: string;
   /** For how long it keeps what tools return for a question asked here. */
   toolResultsFor?: string;
+  /** Whether it offers a workflow for a question somebody keeps asking. */
+  offersWorkflows: boolean;
   evals?: EvalSettings;
 }
 
@@ -82,6 +84,8 @@ export interface Turn {
   steps?: Step[];
   /** For how long what its tools returned is kept, if it is. */
   trace?: string;
+  /** The command that shows a workflow in place of this question, and saves it. */
+  offer?: string;
   /** Nothing is known of it but its reason. */
   unrecorded?: boolean;
 }
@@ -161,7 +165,10 @@ export function summaryOf(globalArguments: unknown): AgentSummary {
   return {
     ...(model ? { model } : {}),
     ...(instructions ? { instructions } : {}),
-    tools: objects(g.tools).flatMap(({ name, behavior, method, description }) =>
+    tools: [
+      ...objects(g.tools),
+      ...objects(isObj(g.reads) ? g.reads.queries : undefined),
+    ].flatMap(({ name, behavior, method, description }) =>
       typeof name !== "string" ? [] : [{
         name,
         ...(str(behavior) && str(method)
@@ -174,6 +181,7 @@ export function summaryOf(globalArguments: unknown): AgentSummary {
     structured: isObj(g.outputSchema),
     keepAnswersFor,
     ...(toolResultsFor ? { toolResultsFor } : {}),
+    offersWorkflows: g.offerWorkflows !== false && keepsHere(keepAnswersFor),
     ...(evals ? { evals } : {}),
   };
 }
@@ -273,6 +281,7 @@ export function turnFrom(id: unknown, v: unknown): Turn | undefined {
     seconds: num(v.seconds),
     ...(Array.isArray(v.steps) ? { steps: stepsFrom(v.steps) } : {}),
     trace: str(v.trace),
+    offer: str(v.offer),
   };
 }
 
@@ -296,6 +305,17 @@ export function written({ dataArtifacts }: Written, spec: string) {
 export function askedIn(run: Written): Turn | undefined {
   const answer = written(run, "answer");
   return answer && turnFrom(answer.name, answer.attributes);
+}
+
+/** Whether the agent could offer a workflow for it. Only the agent can tell. */
+export const mayRepeat = ({ status, toolCalls }: Turn): boolean =>
+  status === "answered" && toolCalls.length > 0 &&
+  toolCalls.every(({ ok }) => ok);
+
+/** The command that a run of `offer_workflow` offers, if it does. */
+export function offerIn(run: Written): string | undefined {
+  const offer = written(run, "offer")?.attributes;
+  return offer?.offered === true ? str(offer.command) : undefined;
 }
 
 export function conversationsIn(

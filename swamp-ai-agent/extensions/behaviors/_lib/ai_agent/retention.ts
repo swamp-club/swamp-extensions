@@ -80,6 +80,17 @@ export function traceTime(keepFor: string | undefined, kept: Kept): string {
   return answer !== undefined && answer < msOf(own)! ? kept.lifetime : own;
 }
 
+/** how long a record has left, or undefined when that is no time at all */
+export function timeLeft(
+  { lifetime, createdAt }: Timed,
+  now = Date.now(),
+): string | undefined {
+  if (lifetime === "infinite") return lifetime;
+  const ends = Date.parse(String(createdAt)) + (msOf(String(lifetime)) ?? NaN);
+  const minutes = Math.floor((ends - now) / MINUTE);
+  return minutes >= 1 ? `${minutes}m` : undefined;
+}
+
 /** what swamp says of a record's time */
 export interface Timed {
   readonly lifetime?: unknown;

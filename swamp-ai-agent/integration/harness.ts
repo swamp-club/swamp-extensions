@@ -27,6 +27,10 @@ export interface Datastore {
   readonly config: Readonly<Record<string, unknown>>;
 }
 
+/** a test that runs on it has it from here, as JSON, and otherwise uses a folder */
+export const testDatastore = (): Datastore | undefined =>
+  JSON.parse(Deno.env.get("AI_AGENT_TEST_DATASTORE") ?? "null") ?? undefined;
+
 /** a folder in the test's own repo, in either of swamp's formats */
 export interface Folder {
   readonly folder: string;

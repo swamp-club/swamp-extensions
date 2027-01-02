@@ -14,7 +14,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { accessEnded, type AsCaller, type RunData } from "./caller.ts";
-import type { MethodTool, Settings } from "./config.ts";
+import {
+  APPROVALS,
+  type MethodTool,
+  RUN_SEARCH,
+  type Settings,
+} from "./config.ts";
 import {
   isRecord,
   type JsonSchema,
@@ -22,6 +27,15 @@ import {
   shownArguments,
 } from "./json_schema.ts";
 import type { ToolDefinition } from "./provider.ts";
+import {
+  type DataQuery,
+  filled,
+  inputsSchema,
+  type Matches,
+  matchesIn,
+  queryProblem,
+  requestOf,
+} from "./queries.ts";
 import type { AgentTools, ToolReply } from "./question.ts";
 
 /** the ones most questions need; each is more for the model to read */
@@ -38,7 +52,19 @@ const BASIC: ReadonlySet<string> = new Set([
   "behavior_run_logs",
   "workflow_run_get",
   "workflow_run_logs",
+  APPROVALS,
 ]);
+
+/** swamp's own read tools that the agent's settings let its model use */
+const swampsFor = (me: AsCaller, { reads }: Settings) =>
+  reads.resources.length === 0
+    ? []
+    : me.tools().filter(({ name }) =>
+      reads.tools === "all" ||
+      BASIC.has(name) &&
+        (name !== APPROVALS ||
+          reads.resources.some((one) => one.startsWith("workflow:")))
+    );
 
 const NOTHING_FOUND =
   "Nothing came back. The person asking may not be allowed to see everything, so say that you found nothing you could see, not that there is nothing.";
@@ -95,11 +121,16 @@ export async function openTools(
       found === undefined ? [] : [[found.definition.name, found] as const]
     ),
   );
-  const { reads } = settings;
-  const swamps = reads.resources.length === 0
-    ? []
-    : me.tools().filter(({ name }) => reads.tools === "all" || BASIC.has(name));
-  const taken = swamps.find(({ name }) => methods.has(name));
+  const queries = new Map(
+    (settings.reads.queries ?? []).map((query) => {
+      assertRight(query, cel);
+      return [query.name, query] as const;
+    }),
+  );
+  const swamps = swampsFor(me, settings);
+  const taken = swamps.find(({ name }) =>
+    methods.has(name) || queries.has(name)
+  );
   if (taken !== undefined) {
     throw new Error(
       `The agent's tool ${taken.name} has the name of one of swamp's own. An admin needs to rename it`,
@@ -109,6 +140,11 @@ export async function openTools(
   const toolsWith = (options: CallOptions): AgentTools => ({
     definitions: [
       ...[...methods.values()].map(({ definition }) => definition),
+      ...[...queries.values()].map((query) => ({
+        name: query.name,
+        description: query.description,
+        inputSchema: inputsSchema(query),
+      })),
       ...swamps.map(({ name, description, inputSchema }) => ({
         name,
         description,
@@ -137,6 +173,8 @@ export async function openTools(
           ? { ok, text, whole: { text, most: text.length } }
           : { ok, text };
       }
+      const query = queries.get(name);
+      if (query !== undefined) return await lookUp(me, query, args, options);
       const method = methods.get(name);
       return method === undefined
         ? refusal("There is no such tool.")
@@ -230,6 +268,46 @@ async function describe(
   };
 }
 
+type Checked =
+  | { readonly ok: true; readonly values: Record<string, unknown> }
+  | { readonly ok: false; readonly reason: string };
+
+/** what the method would get, or why the agent's settings refuse the call */
+function checked(
+  tool: OpenTool,
+  args: unknown,
+  cel: () => CelEnvironment,
+): Checked {
+  const refused = (reason: string): Checked => ({ ok: false, reason });
+  if (!isRecord(args)) return refused("The arguments must be an object.");
+  const shown = tool.shown.properties as Record<string, unknown>;
+  const extra = Object.keys(args).find((name) => !Object.hasOwn(shown, name));
+  if (extra !== undefined) {
+    return refused(`The tool does not take ${JSON.stringify(extra)}.`);
+  }
+  const problems = problemsOf(tool.shown, args);
+  if (problems.length > 0) return refused(problems.join("\n"));
+  const values = { ...args, ...tool.arguments };
+  if (tool.guard !== undefined && !holds(tool.guard, values, cel)) {
+    return refused(
+      tool.guardMessage ?? "The agent's settings refuse this call.",
+    );
+  }
+  return { ok: true, values };
+}
+
+// from fixed fields: nothing that whoever calls it wrote says what runs
+const runAs = (
+  me: AsCaller,
+  tool: OpenTool,
+  values: Record<string, unknown>,
+) =>
+  me.runModel({
+    definition: tool.behavior,
+    method: tool.method,
+    arguments: values,
+  });
+
 async function run(
   me: AsCaller,
   tool: OpenTool,
@@ -237,20 +315,8 @@ async function run(
   cel: () => CelEnvironment,
   { mocks = {}, mayRun }: CallOptions,
 ): Promise<ToolReply> {
-  if (!isRecord(args)) return refusal("The arguments must be an object.");
-  const shown = tool.shown.properties as Record<string, unknown>;
-  const extra = Object.keys(args).find((name) => !Object.hasOwn(shown, name));
-  if (extra !== undefined) {
-    return refusal(`The tool does not take ${JSON.stringify(extra)}.`);
-  }
-  const problems = problemsOf(tool.shown, args);
-  if (problems.length > 0) return refusal(problems.join("\n"));
-  const values = { ...args, ...tool.arguments };
-  if (tool.guard !== undefined && !holds(tool.guard, values, cel)) {
-    return refusal(
-      tool.guardMessage ?? "The agent's settings refuse this call.",
-    );
-  }
+  const call = checked(tool, args, cel);
+  if (!call.ok) return refusal(call.reason);
   if (Object.hasOwn(mocks, tool.name)) {
     const text = mocked(mocks[tool.name]);
     return reply(
@@ -260,16 +326,234 @@ async function run(
     );
   }
   if (mayRun?.() === false) return refusal("No more tools may run.");
-  // from fixed fields: nothing the model wrote says what runs
-  const ran = await me.runModel({
-    definition: tool.behavior,
-    method: tool.method,
-    arguments: values,
-  });
+  const ran = await runAs(me, tool, call.values);
   const text = ran.ok
     ? resultOf(ran.resources, tool.returns)
     : ran.error.message;
   return reply(ran.ok, text, tool.maxResultChars);
+}
+
+export type Given =
+  | { readonly ok: true; readonly data: readonly RunData[] }
+  | {
+    readonly ok: false;
+    /**
+     * unknown: there is no such tool for whoever calls it;
+     * forbidden: they see it, and may not run it
+     */
+    readonly problem: "unknown" | "forbidden" | "refused" | "failed" | "cut";
+    readonly reason: string;
+  };
+
+/** one of the agent's tools, by name, for a call without a model */
+export async function toolNamed(
+  me: AsCaller,
+  settings: Settings,
+  name: string,
+  cel: () => CelEnvironment,
+  signal: AbortSignal,
+): Promise<((args: unknown) => Promise<Given>) | undefined> {
+  const query = settings.reads.queries?.find((query) => query.name === name);
+  if (query !== undefined) {
+    assertRight(query, cel);
+    return async (args) => {
+      const found = await matches(me, query, args);
+      if (!found.ok) return found;
+      return found.more ||
+          JSON.stringify(found.records).length > query.maxResultChars
+        ? { ok: false, problem: "cut", reason: "It finds too much" }
+        : { ok: true, data: asData(name, found.records) };
+    };
+  }
+  return await methodTool(me, settings, name, cel) ??
+    swampsTool(me, settings, name, signal);
+}
+
+const asData = (
+  specName: string,
+  records: readonly Record<string, unknown>[],
+): RunData[] =>
+  records.map((attributes, i) => ({
+    name: `${specName}-${i + 1}`,
+    specName,
+    kind: "resource",
+    attributes,
+  }));
+
+/** a query that could turn an input into more than a value never runs */
+function assertRight(query: DataQuery, cel: () => CelEnvironment): void {
+  const problem = queryProblem(query, (text) => cel().parse(text));
+  if (problem !== undefined) {
+    throw new Error(
+      `The agent's query ${query.name} is set up wrong: ${problem}. An admin needs to change it`,
+    );
+  }
+}
+
+type Found =
+  | (Matches & { readonly ok: true })
+  | (Given & { readonly ok: false });
+
+/** security: swamp checks each match as the caller, within `reads` */
+async function matches(
+  me: AsCaller,
+  query: DataQuery,
+  args: unknown,
+): Promise<Found> {
+  const asked = isRecord(args)
+    ? filled(query, args)
+    : { ok: false as const, reason: "The arguments must be an object." };
+  if (!asked.ok) return { ok: false, problem: "refused", reason: asked.reason };
+  const reply = await me.request(
+    "data.query",
+    requestOf(query, asked.predicate),
+  );
+  if (!reply.ok) {
+    return { ok: false, problem: "failed", reason: reply.message };
+  }
+  const found = matchesIn(query, reply.payload);
+  return found === undefined
+    ? {
+      ok: false,
+      problem: "failed",
+      reason: "swamp answered in a form the agent can't read",
+    }
+    : { ok: true, ...found };
+}
+
+async function lookUp(
+  me: AsCaller,
+  query: DataQuery,
+  args: unknown,
+  { mocks = {} }: CallOptions,
+): Promise<ToolReply> {
+  if (Object.hasOwn(mocks, query.name)) {
+    const asked = isRecord(args)
+      ? filled(query, args)
+      : { ok: false as const, reason: "The arguments must be an object." };
+    if (!asked.ok) return refusal(asked.reason);
+    const text = mocked(mocks[query.name]);
+    return reply(
+      true,
+      NOTHING.has(text.trim()) ? noted(text) : text,
+      query.maxResultChars,
+    );
+  }
+  const found = await matches(me, query, args);
+  if (!found.ok) return refusal(found.reason);
+  const { records, more } = found;
+  const text = JSON.stringify(records);
+  return reply(
+    true,
+    records.length === 0
+      ? noted(text)
+      : more
+      ? `There are more than these ${records.length}.\n${text}`
+      : text,
+    query.maxResultChars,
+  );
+}
+
+const LOADING_TRIES = 20;
+const LOADING_MS = 250;
+
+/** the two whose results come whole, and only if the model has them too */
+function swampsTool(
+  me: AsCaller,
+  settings: Settings,
+  name: string,
+  signal: AbortSignal,
+): ((args: unknown) => Promise<Given>) | undefined {
+  const type = {
+    [RUN_SEARCH]: "execution.search",
+    [APPROVALS]: "workflow.approvals",
+  }[name];
+  const offered = swampsFor(me, settings).find((tool) => tool.name === name);
+  if (type === undefined || offered === undefined) return undefined;
+  const failed = (reason: string): Given => ({
+    ok: false,
+    problem: "failed",
+    reason,
+  });
+  return async (args) => {
+    const problems = argumentProblems(offered.inputSchema, args);
+    if (problems.length > 0) {
+      return { ok: false, problem: "refused", reason: problems.join("\n") };
+    }
+    let payload: Record<string, unknown> = {};
+    // a swamp that has just started is still reading older runs
+    for (let tries = 1;; tries++) {
+      const reply = await me.request(type, {
+        ...(name === RUN_SEARCH ? { limit: 100 } : {}),
+        ...args as Record<string, unknown>,
+      });
+      if (!reply.ok) return failed(reply.message);
+      payload = isRecord(reply.payload) ? reply.payload : {};
+      if (payload.behaviorRuns === undefined || tries === LOADING_TRIES) break;
+      await new Promise((done) => setTimeout(done, LOADING_MS));
+      signal.throwIfAborted();
+    }
+    const data = isRecord(payload.data) ? payload.data : {};
+    const records = name === RUN_SEARCH ? data.results : data.approvals;
+    if (!Array.isArray(records) || !records.every(isRecord)) {
+      return failed("swamp answered in a form the agent can't read");
+    }
+    if (name === RUN_SEARCH) {
+      if (payload.behaviorRuns !== undefined) {
+        return failed("Some runs of behaviors are not loaded yet. Try again");
+      }
+      // nobody would see that the rest is missing
+      if (payload.total !== records.length) {
+        return { ok: false, problem: "cut", reason: "It finds too many runs" };
+      }
+    }
+    return { ok: true, data: asData(name, records) };
+  };
+}
+
+async function methodTool(
+  me: AsCaller,
+  settings: Settings,
+  name: string,
+  cel: () => CelEnvironment,
+): Promise<((args: unknown) => Promise<Given>) | undefined> {
+  const tool = settings.tools.find((tool) => tool.name === name);
+  if (tool === undefined) return undefined;
+  const open = () => describe(me, tool, cel);
+  if (await open() === undefined) return undefined;
+  return async (args) => {
+    // again, as another behavior may have taken its name since
+    const found = await open();
+    if (found === undefined) {
+      return { ok: false, problem: "unknown", reason: "It is gone" };
+    }
+    const call = checked(found.tool, args, cel);
+    if (!call.ok) return { ok: false, problem: "refused", reason: call.reason };
+    const ran = await runAs(me, found.tool, call.values);
+    if (!ran.ok) {
+      const problem = await mayNotRun(me, tool) ? "forbidden" : "failed";
+      return { ok: false, problem, reason: ran.error.message };
+    }
+    const data = shownOf(ran.resources, tool.returns);
+    return data.some(({ attributes }) => attributes === undefined) ||
+        JSON.stringify(listed(data)).length > tool.maxResultChars
+      ? { ok: false, problem: "cut", reason: "Its result is too large" }
+      : { ok: true, data };
+  };
+}
+
+/** only a plain no: anything less certain isn't told as a refusal */
+async function mayNotRun(
+  me: AsCaller,
+  { behavior, method }: { readonly behavior: string; readonly method: string },
+): Promise<boolean> {
+  const reply = await me.request("access.can-i", {
+    action: "run",
+    resource: `behavior:${behavior}`,
+    method,
+  });
+  return reply.ok && isRecord(reply.payload) &&
+    reply.payload.callerMay === "no";
 }
 
 /** a guard that fails refuses the call */
@@ -285,18 +569,27 @@ function holds(
   }
 }
 
-function resultOf(
+const shownOf = (
   resources: readonly RunData[],
   returns: readonly string[] | undefined,
-): string {
-  const data = resources.filter(({ kind, specName }) =>
+) =>
+  resources.filter(({ kind, specName }) =>
     kind !== "file" && (returns === undefined || returns.includes(specName))
-  ).map(({ specName, name, attributes }) => ({
+  );
+
+const listed = (data: readonly RunData[]) =>
+  data.map(({ specName, name, attributes }) => ({
     spec: specName,
     name,
     // swamp leaves it out of a run with very much data
     data: attributes ?? "too large to show",
   }));
+
+function resultOf(
+  resources: readonly RunData[],
+  returns: readonly string[] | undefined,
+): string {
+  const data = listed(shownOf(resources, returns));
   const text = JSON.stringify(data);
   return data.length === 0 ? noted(text) : text;
 }

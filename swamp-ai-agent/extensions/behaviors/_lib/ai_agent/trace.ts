@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
+import { draftNameOf } from "./draft.ts";
 import type { Mask } from "./masking.ts";
 import type { StoredRecord } from "./own_answers.ts";
 import { isExpired } from "./retention.ts";
@@ -136,12 +137,18 @@ export interface Note {
 /** everyone's, without a look into any: that would read all of them whole */
 export const notesQuery = (agent: string) =>
   `modelName == ${JSON.stringify(agent)} && ` +
-  '(specName == "trace" || specName == "answer")';
+  '(specName == "trace" || specName == "draft" || specName == "answer")';
 
 export const NOTE = '{"name": name, "spec": specName, "createdAt": createdAt}';
 
+/** what is kept beside an answer, and goes before it does */
+export const besides = (answer: string) => [
+  traceNameOf(answer),
+  draftNameOf(answer),
+];
+
 /**
- * Traces that nobody can open, as their answer is gone, and that no question
+ * Traces and drafts that nobody can open, as their answer is gone, and that no question
  * still running can have saved
  */
 export function leftBehind(
@@ -150,10 +157,10 @@ export function leftBehind(
 ): string[] {
   const names = new Set(
     notes.filter(({ spec }) => spec === "answer")
-      .map(({ name }) => traceNameOf(name)),
+      .flatMap(({ name }) => besides(name)),
   );
   return notes.filter(({ name, spec, createdAt }) =>
-    spec === "trace" && !names.has(name) &&
+    spec !== "answer" && !names.has(name) &&
     now - Date.parse(String(createdAt)) > LEFT_BEHIND_MS
   ).map(({ name }) => name);
 }

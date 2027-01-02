@@ -18,7 +18,13 @@ import EXAMPLES from "../../../apps/agent-chat/src/chat/kept_examples.json" with
   type: "json",
 };
 import { settingsProblems, SettingsSchema } from "./config.ts";
-import { isExpired, keptFor, traceTime, unexpired } from "./retention.ts";
+import {
+  isExpired,
+  keptFor,
+  timeLeft,
+  traceTime,
+  unexpired,
+} from "./retention.ts";
 
 const NOW = Date.UTC(2026, 11, 30);
 const MINUTE = 60_000;
@@ -165,4 +171,18 @@ Deno.test("trace: takes a time from 30 minutes to a year, and fits how answers a
     assertEquals(problems({ toolResults: true }, keep), 0);
     assertEquals(problems({ toolResults: true, keepFor: "1d" }, keep), 1);
   }
+});
+
+Deno.test("timeLeft: what a record has left, in whole minutes", () => {
+  const now = Date.parse("2027-01-02T00:00:00Z");
+  const left = (lifetime: unknown, createdAt: unknown) =>
+    timeLeft({ lifetime, createdAt }, now);
+  assertEquals(left("infinite", "2020-01-01T00:00:00Z"), "infinite");
+  assertEquals(left("30d", "2027-01-01T00:00:30Z"), "41760m");
+  assertEquals(left("1h", "2027-01-01T23:00:30Z"), undefined);
+  assertEquals(left("1h", "2020-01-01T00:00:00Z"), undefined);
+  for (const odd of [undefined, "ephemeral", "job"]) {
+    assertEquals(left(odd, "2027-01-01T00:00:00Z"), undefined);
+  }
+  assertEquals(left("1h", undefined), undefined);
 });

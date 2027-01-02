@@ -17,6 +17,7 @@ methods:
       - conversation
       - delete_conversation
       - trace
+      - offer_workflow
       - eval
       - eval_reports
       - eval_report

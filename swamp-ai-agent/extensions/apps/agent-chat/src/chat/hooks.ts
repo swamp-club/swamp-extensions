@@ -30,6 +30,7 @@ import {
   type AgentSummary,
   type Conversation,
   conversationsIn,
+  offerIn,
   summaryOf,
   type Turn,
   turnsIn,
@@ -225,6 +226,10 @@ export function useTurns(
   const turns: Turn[] = value?.turns ?? [];
   const current = useRef(value);
   current.current = value;
+  const latestKey = useRef<string>(undefined);
+  latestKey.current = agent !== undefined && conversation !== undefined
+    ? keyOf(agent, conversation)
+    : undefined;
   return {
     ...rest,
     turns,
@@ -241,8 +246,31 @@ export function useTurns(
       if (!now || now.turns.some((one) => one.id === turn.id)) return;
       put(keyOf(agent, id), { ...now, turns: [...now.turns, turn] });
     },
+    /** Adds the offer to a turn, if it is still open. */
+    offer: (agent: string, id: string, offer: string) => {
+      const now = current.current;
+      if (latestKey.current !== keyOf(agent, id) || !now) return;
+      put(keyOf(agent, id), {
+        ...now,
+        turns: now.turns.map((one) => one.id === id ? { ...one, offer } : one),
+      });
+    },
     read,
   };
+}
+
+/** Asks an agent for a workflow in place of a question. No is no news. */
+export function useOffer() {
+  const { run } = useMethodRun();
+  return useCallback(
+    (agent: string, id: string) =>
+      run({
+        modelIdOrName: agent,
+        methodName: "offer_workflow",
+        inputs: { id },
+      }).then(offerIn, () => undefined),
+    [run],
+  );
 }
 
 /** Opens what was kept of the steps of one of the viewer's own answers. */

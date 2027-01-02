@@ -12,7 +12,7 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import type { OpenAsCaller } from "./caller.ts";
+import type { AsCaller, OpenAsCaller } from "./caller.ts";
 import {
   ceilingOf,
   type ModelSettings,
@@ -22,7 +22,7 @@ import {
 } from "./config.ts";
 import type { Conversation, PriceFrom } from "./conversation.ts";
 import { OMITTED } from "./conversation.ts";
-import { answerCheck } from "./json_schema.ts";
+import { answerCheck, type JsonSchema } from "./json_schema.ts";
 import { termsOf } from "./kept_price.ts";
 import { fetchPriceCatalog } from "./price_catalog.ts";
 import type { PricedModel } from "./price_list.ts";
@@ -223,10 +223,31 @@ export type Asked =
   >;
 
 export interface ReadyAgent {
+  /** swamp as whoever asks, until `use` ends */
+  readonly me: AsCaller;
   readonly opened: OpenedTools;
   readonly priceFrom: PriceFrom;
   question(asked: Asked): Question;
 }
+
+/** what the access was used for must not be lost to this, and the end of the run closes it too */
+export function closeAccess(
+  me: AsCaller,
+  logger: ReadyContext["logger"],
+): void {
+  try {
+    me.close();
+  } catch (error) {
+    logger.warn("The agent's access could not be closed: {error}", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+export const inForm = (instructions: string, schema: JsonSchema) =>
+  `${instructions}\n\nGive your final answer as JSON and nothing else, matching this JSON Schema:\n${
+    JSON.stringify(schema)
+  }`;
 
 /** an agent with its access, tools and price, for as long as `use` takes */
 export async function withReadyAgent<T>(
@@ -264,6 +285,7 @@ export async function withReadyAgent<T>(
       );
       part = "run";
       return await use({
+        me,
         opened,
         priceFrom: from,
         question: (asked) => ({
@@ -272,9 +294,7 @@ export async function withReadyAgent<T>(
           ...asked,
           instructions: outputSchema === undefined
             ? instructions
-            : `${instructions}\n\nGive your final answer as JSON and nothing else, matching this JSON Schema:\n${
-              JSON.stringify(outputSchema)
-            }`,
+            : inForm(instructions, outputSchema),
           provider,
           model: model.id,
           effort: model.effort,
@@ -284,14 +304,7 @@ export async function withReadyAgent<T>(
         }),
       });
     } finally {
-      try {
-        me.close();
-      } catch (error) {
-        // what `use` gave is paid for, and the end of the run closes it too
-        context.logger.warn("The agent's access could not be closed: {error}", {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+      closeAccess(me, context.logger);
     }
   } catch (error) {
     throw new NotReadyError(part, error);

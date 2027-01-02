@@ -6,7 +6,7 @@ description: >
   names the extension, or asks to "create a swamp agent", "make an agent that
   answers questions about my repo", "give the agent a tool", "ask the helper
   agent", "let the support team ask the agent", "turn on the agent chat app",
-  "delete my conversation with the agent", "test the agent", "add evals", "how did the agent get to that answer", or "why did the agent refuse".
+  "delete my conversation with the agent", "test the agent", "add evals", "save this question as a workflow", "why was no workflow offered", "how did the agent get to that answer", or "why did the agent refuse".
   Not for running Claude Code or Codex on a task (@swamp/agent-runner), stagecraft
   or factory work, or agents outside swamp.
 ---
@@ -20,8 +20,8 @@ a question with read-only tools, as the person asking. `conversations` and
 of their answers, if the agent keeps it.
 
 **Tell the user before you set one up:** questions and answers are not private.
-They are logged and saved like any other run. Grant read on an agent's runs and
-data only to people who may read everything its askers can.
+They are logged and saved like any other run. Grant read on an agent, its runs
+and its data only to people who may read everything its askers can.
 
 ## Set one up
 
@@ -70,6 +70,13 @@ way around that: if the method really changes nothing, its author can declare
 it. Fix with `arguments` whatever the model shouldn't choose, and use `guard`
 for what it may choose only within bounds.
 
+## Give it a saved query
+
+If the agent should always look something up the same way, add the query under
+`reads.queries` with `name`, `description`, `predicate` and `inputs`. An input
+is written `{{name}}` beside a comparison or `in`. Try the predicate with
+`swamp data query` first, with a value in its place.
+
 ## Ask
 
 ```sh
@@ -109,6 +116,27 @@ only the secrets it knows. It needs swamp 20261229.165459.0 or later.
 Treat an answer as a model's reading of the data, and check it before acting on
 it.
 
+## Save a question as a workflow
+
+When somebody has asked the same in three conversations, the agent may log a
+command that starts `swamp workflow create <name> --from`. Show the user what it
+would save and ask before you save it. With `--json` the command only shows the
+workflow and its `digest`; the same command with `--digest <digest>` saves that
+one.
+
+To write such a step yourself, use the method `run_tools` with `calls`, and a
+`calculation` if one is needed. `swamp behavior type describe` lists both. Use
+it where the question is always the same, and `ask` where it takes judgment.
+
+Tell the user who can see the results. Anyone who may read the agent, its runs
+or its data, or the workflow's runs, can read them. An admin turns all of this
+off with `offerWorkflows: false`, which also stops the workflows that were
+saved.
+
+An offer is never certain, so don't promise one: there is none when the data
+changed since, when the answers can't be confirmed, or within 30 days of the
+last try. The run's log can say why.
+
 ## Test it
 
 An agent's setting `evals` holds test cases: a question, checks in CEL, and
@@ -131,7 +159,9 @@ Only an admin can create or change an agent. An asker needs `run` on the agent,
 `read` and `run` on the behavior of each tool, `read` on the data, and `read` on
 some vault, which limits them to the vaults they are granted. Never grant them
 the vault that holds the agent's key, or `read` on the agent's data, such as
-`data:helper` or `data:*`: that shows them everyone's answers.
+`data:helper` or `data:*`: that shows them everyone's answers. `read` on the
+agent itself, which the chat app and offers need, shows them everyone's
+questions and answers too.
 
 ## The chat app
 
@@ -140,8 +170,7 @@ the local one. Never turn it on for the user. Show them
 `swamp app approve @swamp/agent-chat`, which an admin runs. Each person also
 needs `read` on `access:swamp/apps/@swamp/agent-chat` and `read` on the agent.
 After an update that changes what the app may do, an admin approves it again,
-and nobody can open it until then; 2026.12.29.5 did, as it added evals, and
-2026.12.30.4, as it opens what the tools returned.
+and nobody can open it until then. 2027.01.02.1 does, as it offers workflows.
 
 ## When it refuses
 
@@ -160,6 +189,9 @@ and nobody can open it until then; 2026.12.29.5 did, as it added evals, and
 | `There is no answer with that id`            | It expired, was deleted, or isn't the asker's. Ask without `after`                                                                           |
 | `You have no conversation with that id`      | It expired, was deleted, or isn't the asker's. List them with `conversations`                                                                |
 | `Nothing is kept of what the tools returned` | The agent doesn't keep it, it expired, was deleted, or isn't the asker's                                                                     |
+| `An admin has turned this off`               | Saved workflows are off. Only an admin decides that                                                                                          |
+| `You have no draft from an answer`           | It expired, was deleted, or isn't the asker's. Each person saves their own                                                                   |
+| `The agent's tools have changed since`       | The draft no longer fits the agent. Write the step with `run_tools` instead                                                                  |
 | `Evals are off for this agent`               | An admin sets `evals.costUsd`                                                                                                                |
 | `The agent's evals can't run`                | It lists every mistake in the cases. An admin fixes them                                                                                     |
 | `vault_access_not_set_up`                    | An admin grants the asker `read` on a vault they need, never the agent's own                                                                 |

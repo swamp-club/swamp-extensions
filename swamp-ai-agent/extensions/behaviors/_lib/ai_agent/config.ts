@@ -18,6 +18,7 @@ import type { CeilingEntry } from "./caller.ts";
 import { EFFORTS } from "./provider.ts";
 import { addressProblem, isThisMachine } from "./providers/address.ts";
 import { PROVIDER_NAME } from "./providers/routed.ts";
+import { DataQuerySchema } from "./queries.ts";
 import { isTraceTime, KEEP_FOR } from "./retention.ts";
 
 const JsonSchemaObject = z.record(z.string(), z.unknown());
@@ -194,7 +195,11 @@ const ReadsSchema = z.strictObject({
     "What the agent may look at with swamp's own read tools, such as data:web-*. Never more than the person asking may read",
   ),
   tools: z.enum(["basic", "all"]).default("basic").describe(
-    "basic: search and read data, behaviors, workflows and runs. all: every read tool swamp has",
+    "basic: search and read data, behaviors, workflows, runs and waiting approvals. all: every read tool swamp has",
+  ),
+  // no default, like offerWorkflows
+  queries: z.array(DataQuerySchema).max(50).optional().describe(
+    "Data queries that are written once, each a tool of its own. They find only what `resources` covers and the person asking may read",
   ),
 });
 
@@ -254,9 +259,26 @@ export const SettingsSchema = z.strictObject({
       "How long that is kept, and never longer than the answer. 7 days if left out",
     ),
   }).optional().describe("What is kept of how an answer came about"),
+  // no default: older versions refuse an agent that has a setting they don't know
+  offerWorkflows: z.boolean().optional().describe(
+    "Whether the agent offers a workflow for a question somebody keeps asking, and lets saved workflows run its tools without the model. It does if left out, unless the agent keeps no answers. Anyone who may read the agent, its runs or its data, or the workflow's runs, can read the results",
+  ),
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;
+/** swamp's own tools whose whole results a saved workflow can use */
+export const RUN_SEARCH = "run_search";
+export const APPROVALS = "workflow_approval_list";
+
+/** the tools whose calls a saved workflow can repeat */
+export const repeatable = ({ tools, reads }: Settings) => [
+  ...tools,
+  ...(reads.queries ?? []),
+  ...(reads.resources.length === 0
+    ? []
+    : [{ name: RUN_SEARCH }, { name: APPROVALS }]),
+];
+
 export type ModelSettings = Settings["model"];
 export type MethodTool = Settings["tools"][number];
 
@@ -266,12 +288,24 @@ export type MethodTool = Settings["tools"][number];
  * as "Invalid input" when code in it sees a secret
  */
 export function settingsProblems(
-  { model, trace, keepAnswersFor }: Settings,
+  { model, trace, keepAnswersFor, tools, reads }: Settings,
 ): string[] {
   const { provider, apiKey, baseURL, headers, price } = model;
   const gateway = provider === "gateway";
   const compatible = provider === "openai-compatible";
   const problems: string[] = [];
+  const queries = reads.queries ?? [];
+  if (
+    new Set([...tools, ...queries].map(({ name }) => name)).size <
+      tools.length + queries.length
+  ) problems.push("two of its tools or queries have the same name");
+  if (
+    queries.length > 0 && !reads.resources.some((one) => /^data:/.test(one))
+  ) {
+    problems.push(
+      "reads.queries find nothing without a data: entry in reads.resources",
+    );
+  }
   if (trace?.toolResults === true && keepAnswersFor === "ephemeral") {
     problems.push(
       "trace.toolResults can't be on with keepAnswersFor: ephemeral, which keeps nothing",
@@ -390,4 +424,10 @@ export function ceilingOf({ tools, reads }: Settings): CeilingEntry[] {
       resource,
     })),
   ];
+}
+
+/** the settings with nothing secret in them; headers can hold a key too */
+export function withoutKey({ model, ...settings }: Settings) {
+  const { apiKey: _, headers: __, ...rest } = model;
+  return { ...settings, model: rest };
 }

@@ -28,11 +28,13 @@ import {
   useAgentSummary,
   useConversations,
   useEvals,
+  useOffer,
   useTurns,
 } from "./chat/hooks.ts";
 import {
   askedIn,
   keepsHere,
+  mayRepeat,
   notKept,
   parsePath,
   pathFor,
@@ -73,6 +75,7 @@ export function App() {
   here.current = { ...route, root: chat.root };
   const refocus = useRef(false);
   const asking = useMethodRun();
+  const askOffer = useOffer();
   const deletion = useMethodRun();
   const [pending, setPending] = useState<Pending>();
   const [deleting, setDeleting] = useState<string>();
@@ -142,7 +145,17 @@ export function App() {
       setLost({ agent, turn: failure });
     }
     setPending(undefined);
-    void list.reload();
+    const listed = list.reload();
+    if (
+      turn !== undefined && conversation === undefined &&
+      summary?.offersWorkflows && mayRepeat(turn)
+    ) {
+      const { id } = turn;
+      // the agent does one thing at a time, and this can take it a while
+      void listed.then(() => askOffer(agent, id)).then((offer) => {
+        if (offer !== undefined) chat.offer(agent, id, offer);
+      });
+    }
     return turn !== undefined || failure !== undefined;
   };
 

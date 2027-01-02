@@ -91,6 +91,8 @@ export interface Question {
   readonly limits: QuestionLimits;
   readonly tools: AgentTools;
   readonly check?: AnswerCheck;
+  /** a model call that could not write this much is not made */
+  readonly minOutputTokens?: number;
   readonly startedAt: Date;
   /** ends the question from outside */
   readonly signal: AbortSignal;
@@ -355,7 +357,7 @@ class Loop {
   }
 
   async #nextTurn(): Promise<ModelTurn | Outcome> {
-    const { terms, provider } = this.#q;
+    const { terms, provider, minOutputTokens = MIN_OUTPUT_TOKENS } = this.#q;
     const most = Math.min(MAX_OUTPUT_TOKENS, terms.maxOutputTokens);
     while (true) {
       const ended = this.ended();
@@ -374,7 +376,7 @@ class Loop {
       const admitted = this.#budget.admitModelCall({
         inputTokenBound,
         maxOutputTokens: most,
-        minOutputTokens: Math.min(MIN_OUTPUT_TOKENS, most),
+        minOutputTokens: Math.min(minOutputTokens, most),
       }, this.#now());
       if (!admitted.ok) return this.#atLimit(admitted.limit);
       this.#refused = [];
@@ -585,18 +587,24 @@ class Loop {
     else this.#q.keeper?.keep(step, whole.text, whole.most);
   }
 
-  /** a method that ignores its signal can't hold the question past its end */
   #unlessEnded<T>(work: Promise<T>): Promise<T> {
-    const signal = this.#signal;
-    return new Promise((resolve, reject) => {
-      const stop = () => reject(signal.reason);
-      if (signal.aborted) stop();
-      signal.addEventListener("abort", stop, { once: true });
-      work.then(resolve, reject).finally(() =>
-        signal.removeEventListener("abort", stop)
-      );
-    });
+    return unlessEnded(work, this.#signal);
   }
+}
+
+/** a method that ignores its signal can't hold its caller past the end */
+export function unlessEnded<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() =>
+      signal.removeEventListener("abort", stop)
+    );
+  });
 }
 
 const figuresOf = (spend: Spend, estimated: boolean) => ({

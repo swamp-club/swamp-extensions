@@ -133,6 +133,25 @@ function Details({ turn }: { turn: Turn }) {
   );
 }
 
+/** Saving is for the command line, which shows the workflow first. */
+function Offer({ command }: { command: string }) {
+  return (
+    <section
+      className="flex flex-col gap-2 rounded-lg border p-3 text-sm"
+      aria-label="A workflow for this question"
+    >
+      <p>
+        You keep asking this kind of question. A workflow can do it without a
+        model. This command shows it, and saves it if you say yes:
+      </p>
+      <div className="flex items-start justify-between gap-2">
+        <code className="min-w-0 break-words font-mono text-xs">{command}</code>
+        {copyButton("Copy command", () => copyOf(command))}
+      </div>
+    </section>
+  );
+}
+
 export function TurnView({ turn, onOpenTrace }: {
   turn: Turn;
   onOpenTrace(id: string): Promise<Trace>;
@@ -168,6 +187,7 @@ export function TurnView({ turn, onOpenTrace }: {
               </div>
             </>
           )}
+        {turn.offer && <Offer command={turn.offer} />}
         {turn.note && (
           <p className="text-muted-foreground text-xs">{turn.note}</p>
         )}
